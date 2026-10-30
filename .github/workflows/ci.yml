@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: bash tools/lint/ensure.sh
+      - run: bash tools/lint/run.sh
+
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .godot-engine
+          key: godot-${{ runner.os }}-${{ hashFiles('.godot-version') }}
+      - run: bash tools/godot/ensure.sh
+      - name: Run GUT suite
+        run: bash tools/test/run.sh
+        env:
+          GUT_JUNIT_XML: test-results/junit.xml
+      - name: Publish test results
+        if: always()
+        uses: EnricoMi/publish-unit-test-result-action@v2
+        with:
+          files: test-results/*.xml
