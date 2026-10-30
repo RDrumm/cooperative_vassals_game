@@ -1,0 +1,8 @@
+excluded_directories: !!set
+  .git: null
+  .godot: null
+  .godot-engine: null
+  addons: null
+max-line-length: 100
+max-file-lines: 1000
+tab-characters: 1

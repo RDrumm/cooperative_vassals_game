@@ -1,0 +1,44 @@
+# AGENTS.md
+
+Godot 4.7 project (GDScript). The engine version is pinned in `.godot-version`.
+
+## Commands
+
+Run these with bash (Git Bash on Windows).
+
+| Task | Command |
+| --- | --- |
+| Install pinned Godot and build the import cache (idempotent) | `bash tools/godot/ensure.sh` |
+| Install pinned gdlint (idempotent) | `bash tools/lint/ensure.sh` |
+| Run one test file (fails if it runs zero tests) | `bash tools/test/run.sh tests/unit/<file>.gd` |
+| Run the full test suite | `bash tools/test/run.sh` |
+| Lint | `bash tools/lint/run.sh` |
+
+A Claude Code SessionStart hook (`.claude/settings.json`) runs both `ensure.sh` scripts.
+`/review-pr <N>` runs an independent, read-only review of pull request N
+(`.claude/skills/review-pr/`).
+
+## Layout
+
+- `scripts/` - game GDScript. Every `.gd` here is loaded by `tests/unit/test_scripts_parse.gd`.
+- `tests/` - GUT tests. Files are named `test_*.gd`.
+- `tools/` - setup, lint and test scripts (see Commands).
+- `addons/gut/` - vendored GUT; do not edit, and it is excluded from lint.
+- After adding a `class_name` script, run `bash tools/godot/ensure.sh` to refresh the class cache
+  before running tests.
+
+## Code rules
+
+- All GDScript is fully typed (including tests). `untyped_declaration`, `unsafe_property_access`
+  and `unsafe_method_access` are set to Error in `project.godot`.
+- Code must pass `bash tools/lint/run.sh` (gdlint, version pinned in `requirements-lint.txt`).
+
+## Workflow rules
+
+- **Every change gets tests.** Add or update GUT tests in the same PR as the code change.
+- **Track work in GitHub issues.** Open one issue per task before starting.
+- **Every PR body contains `Closes #N`** for the issue it resolves.
+- **Never push to `main`.** Work on a feature branch, push it, and open a PR.
+- **CI must pass before a task is done.** After opening a PR, wait for CI and fix any failures.
+  Do not call the task done while CI is red or pending.
+- CI runs gdlint and the full GUT suite on every PR and posts the GUT test results as a PR comment.
