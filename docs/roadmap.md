@@ -1,0 +1,322 @@
+# Roadmap – Co-op Siege Game (working title)
+
+Last updated: 2026-10-31 | Status: draft for approval (step 4). Milestone 0 (tooling and workflow) is done.
+Design: `docs/design.md`. Architecture: `docs/architecture.md`. Reuse: `docs/reuse-inventory.md`.
+
+## How milestones work
+
+- **Thin vertical slices.** Each milestone is a playable or demonstrable path through client, server and
+  database, not a layer. Later milestones widen earlier ones.
+- **Must / Should / Later.** Each task carries a tag. A session finishes the Musts of its issue and stops.
+  Shoulds are picked up only when the designer says so. Later items are listed so they are not forgotten, not
+  scheduled.
+- **You click through every milestone by hand** before the next one starts. Each milestone below ends with a
+  click-through script you run yourself.
+- **Every task is a GitHub issue** with the full scope and Must / Should / Out-of-scope lists, so a fresh chat
+  can be told "implement #N". Every PR gets a review checked against those lists (and a `/security-review` for
+  security-sensitive changes: accounts, admin, QA, anything that filters hidden information).
+- **Open design questions are not guessed.** Each milestone names the questions that must be answered before
+  its tasks are cut. Numbers are tunable config with placeholder values (decision 2026-10-31).
+
+## Order and why
+
+| # | Milestone | Main risk it retires |
+|---|-----------|----------------------|
+| 1 | Walking skeleton (local only) | Event simulation, per-seat views, Postgres load-per-settle, time-scaled QA, a container image that builds |
+| 2 | Phone proof | Android export and push notifications |
+| 3 | Units, orders and fog | Hidden information done properly; order rules; touch UI for a fogged map |
+| 4 | Seats: removal and replacement | Lost devices and absent players: kicks, votes, frozen realms, replacement (doubles as recovery) |
+| 5 | The real map | Map generation for 4 to 12 players |
+| 6 | Raiders, combat and repair | Core enemy loop |
+| 7 | Economy and market | Interdependence and trade |
+| 8 | Sieges, holds and the final battle | The whole game can be won or lost |
+| 9 | First deployment | A real host, HTTPS from Godot, backups and a restore, real cost |
+| 10 | Game lifecycle and community | Lobbies, countdown, admin pause, required email, public exposure |
+| 11 | Playtest readiness | Onboarding, balance pass, operations |
+
+After milestone 8 the whole game is playable in a sandbox with QA time control ("a month in minutes"). Milestone
+10 lets real groups start games on their own. Milestone 11 makes outside playtests safe. **Nothing is hosted until
+Milestone 9**, and that milestone can be pulled earlier if you want someone else to play sooner (decided 2026-10-31:
+no paid hosting before it is needed).
+
+---
+
+## Milestone 1 – Walking skeleton
+
+**Slice.** Two accounts in a sandbox game on a tiny fixed map send each other a message carried by a bearer. The
+message arrives only when the bearer reaches the other hold, and a third party's view never contains it. A tester
+can pause, speed up and advance time. Everything runs on your PC: the server and a Postgres database in Docker.
+It is ugly on purpose.
+
+**Risks retired.** Architecture risks 1 and 5: lazy event simulation, per-seat filtered views, Postgres
+load-per-settle, and time-scaled testing. The real-host risk is deliberately left for Milestone 9.
+
+**Design questions to answer first.** None. The map is a fixed hand-built graph and all numbers are placeholders.
+
+**Tasks.**
+1. *Must* – Server scaffold: TypeScript, Fastify, `pg`, migrations, env config, `/health`, error shape, request
+   logging with redaction, CI job with a Postgres service container.
+2. *Must* – Accounts: register, token auth (hashed), simple first-run in the client. There is no recovery or email in
+   this milestone or any before milestone 10 (accepted: a lost device loses the account). *Should* – an admin command that
+   re-issues a device secret for a named account (same token pattern as the QA API); kick and replacement in milestone 4
+   is the player-facing way back.
+3. *Must* – World core: `GameClock` with pause and speed, per-game config snapshot, seeded RNG, event queue in
+   Postgres, settle loop under a per-game advisory lock, deterministic given seed and events.
+4. *Must* – Bearer and message delivery: a bearer unit moves hop by hop over a hand-built graph, delivery is an
+   event, and the message body is hidden until `delivered_at`.
+5. *Must* – Per-seat view endpoint with a revision number and the filter: another seat's bearer is not in your view
+   unless it is inside your vision.
+6. *Must* – Sandbox games and the QA API plus command-line tool: create a sandbox game, pause, set speed,
+   advance, view as a seat, deliver a bearer now. The routes exist only when enabled by environment variable and
+   need a token. Security review required.
+7. *Must* – Godot client shell: server-clock offset, `ApiClient` with one result type, view poller (one request in
+   flight, late answers dropped), map with nodes and an animated bearer, compose and send a message, inbox.
+8. *Must* – Local run: a documented way to run the server and Postgres on your PC (Docker Compose or equivalent), with `AGENTS.md` commands updated. *Should* – the server container image builds in CI and passes a `/health` smoke test (free, and it keeps the later deploy from being a surprise).
+9. *Should* – Headless end-to-end script: two clients, send and receive, run on the QA clock.
+10. *Should* – Record measurements of how often the database is touched per simulated month (input for pricing
+    a managed database later).
+11. *Should* – A local `pg_dump` and restore drill against the local database, so the backup scripts exist before they matter.
+
+**You click through.** Start the server locally. Register two accounts in two client windows. Create a sandbox
+game with the QA tool. Send a message from A to B and watch the bearer move. Confirm B sees nothing until it
+arrives. Speed time up and see it arrive. View as a third seat and confirm the message and bearer are not there.
+
+
+**Out of scope.** Any hosting or payment, real map, units other than the bearer, orders, combat, economy, push, Android,
+lobbies, email, account recovery of any kind.
+
+---
+
+## Milestone 2 – Phone proof
+
+**Slice.** The client runs as an Android build on your phone against the server on your PC, and a delivered message
+makes the phone buzz when the app is closed.
+
+**Risks retired.** Architecture risks 3 and 4.
+
+**Design questions first.** None. (iOS is out until a Mac and iPhone are available.)
+
+**Open technical point.** The phone has to reach your PC. Over home wifi that means plain HTTP, which Android restricts
+in release builds. The first task decides between allowing cleartext in a debug build only, and a free HTTPS tunnel
+to the local server (availability and terms to be checked then). Either way nothing is hosted or paid for. HTTPS
+from Godot on a real host is proven in Milestone 9.
+
+**Tasks.**
+1. *Must* – Android export pipeline from Windows with the server URL baked in, a signing key kept out of the repo,
+   the `--check-server` verification on the device, and the phone-to-PC connection decision above.
+2. *Must* – Push spike decision and implementation: pick the Godot Android plugin and Firebase Cloud Messaging
+   setup, store device tokens per account, send a push when a message is delivered. The text reveals only what
+   the seat may know.
+3. *Should* – Per-device notification on/off setting. *Should* – retry and clean up invalid tokens.
+4. *Should* – A phone-sized layout pass on the skeleton screens.
+5. *Later* – iOS.
+
+**You click through.** Start the local server. Install the build on your phone. Sign in. Close the app. Trigger a delivery from the QA
+tool. The phone buzzes, and tapping it opens the inbox.
+
+---
+
+## Milestone 3 – Units, orders and fog
+
+**Slice.** Soldiers, Scouts and Builders exist and move. You order a unit through a bearer, newer orders replace
+older ones, and each player sees only what they should: terrain and infrastructure always, allies inside vision,
+enemies only at full intel.
+
+**Risks retired.** Hidden information done properly (every rule in the information-model table gets a test) and a
+usable touch UI on a fogged map.
+
+**Design questions first.** The vision range (placeholder config until decided). Whether bearers are visible to
+enemies' fog (currently decided: allies in vision only).
+
+**Tasks (outline).**
+1. *Must* – Unit model and movement over the graph with per-hop timing from terrain and road condition.
+2. *Must* – Orders: send through a bearer, newest send time wins per unit, a destroyed bearer's order is lost.
+3. *Must* – Vision for allies and Scout intel (rising, draining) for enemies; the per-seat view includes the full
+   destination of allied units in vision.
+4. *Must* – One test per hidden-information rule: the secret field is absent from another seat's view.
+5. *Must* – QA: spawn and remove a unit, apply an order instantly, reveal-all view, set intel.
+6. *Must* – Client: select a unit, pick a destination, fog rendering, a fixed small map (still hand-built).
+7. *Should* – QA checkpoints (save and restore a named snapshot). *Should* – scenario fixtures as JSON.
+8. *Later* – Godot QA debug panel.
+
+**You click through.** Spawn a Scout and an enemy marker, order the Scout, watch intel build and reveal the marker.
+View as a second seat to confirm the marker is hidden. Send two orders to one unit, deliver the second first, and
+confirm the older one is ignored.
+
+---
+
+## Milestone 4 – Seats: removal and replacement
+
+**Slice.** A player who loses their device, or goes quiet, can be removed and replaced. Allies vote to kick, or the
+N-day inactivity timer fires; the realm freezes (units keep acting on their own, and every system that exists by then
+keeps running); a new account joins the running game with an invite code and takes over the seat with its full inbox.
+Until email sign-up arrives (milestone 10) this is the player-facing way back into a game after a lost device: register a
+new profile, have allies kick the old one, and take its place.
+
+**Design questions first.** The default value of N (config), how the kicked player is warned when a vote starts, and
+how replacements are invited (currently: an invite code for the running game). OQ-22, the replacement bonus, can stay
+undecided: no bonus is built until it is answered.
+
+**Tasks.**
+1. *Must* – Track last login per account; kick an account automatically after N days (config); record it in the event
+   log; remember kicked accounts per game so they cannot rejoin.
+2. *Must* – Ally vote: any member can start a vote against another; a majority of the other players kicks
+   immediately; the target is warned once a vote starts.
+3. *Must* – Frozen seat: no orders are accepted for it, its units still act on their own, and it can still be a
+   siege target (when sieges exist).
+4. *Must* – Invite code for a running game and a claim-a-frozen-seat flow: the replacement inherits the realm, the
+   map knowledge and the full message history.
+5. *Must* – QA: force a kick, set an account's last-login time, list frozen seats.
+6. *Should* – Client screens for starting and answering a vote, and for claiming a seat. *Should* – push notification
+   for a vote (if milestone 2 is done).
+7. *Later* – the replacement bonus (OQ-22), once decided.
+
+**You click through.** In a sandbox game with four seats, set one account's last login back past N days and watch it
+get kicked and its realm freeze. Start a vote against another seat and watch a majority kick it. Register a new
+profile, join with the code, and confirm the realm and the old inbox are yours. Confirm the kicked account cannot
+rejoin.
+
+**Out of scope.** Creating public or invite games, the pre-start countdown, auto-start timer, admin pause, email.
+
+---
+
+## Milestone 5 – The real map
+
+**Slice.** A game generates a full three-ring map for 4 to 12 players from a seed: capital and market at the centre,
+player domains with holds, towns and roads to the capital and edge, and rougher terrain further out.
+
+**Risks retired.** Architecture risk 6, plus map performance on a phone.
+
+**Design questions first.** OQ-01 (what the King does, if anything); number of towns per domain; terrain types and
+their speed effects (config placeholders are fine).
+
+**Tasks (outline).** *Must* – deterministic generator with per-player slices and tests for 4, 8 and 12 players and
+for road connectivity guarantees; *Must* – game creation uses the generator; *Must* – client pan and zoom for large
+maps; *Should* – a map preview in the QA tool; *Later* – map variety options.
+
+**You click through.** Create sandbox games for 4, 8 and 12 players. Confirm every domain has roads to the capital
+and the edge, and the outer ring is rougher.
+
+---
+
+## Milestone 6 – Raiders, combat and repair
+
+**Slice.** Raiders spawn where scouting and patrols are missing, raid adjacent tiles, can be found by Scouts and
+killed by Soldiers, damaged infrastructure slows output and travel, and Builders repair it. Bearers, Wagons and
+Builders are destroyed under the non-combatant rules.
+
+**Design questions first.** Placeholders are enough for the numbers (OQ-14, OQ-15, OQ-16). Confirm the repair
+rules (how long, where Builders must stand).
+
+**Tasks (outline).** *Must* – raider spawn, lifetime and raid events; patrol aura; time-based combat with dice per
+unit; damage, healing; Builder repair and respawn; bearer destruction and replacement; *Must* – QA: force a raider,
+force a fight; *Should* – combat log in the event history; *Later* – raider movement.
+
+**You click through.** Force a raider, find it with a Scout, send a Soldier, watch the fight resolve over time.
+Watch a road slow a bearer after a raid, then repair it.
+
+---
+
+## Milestone 7 – Economy and market
+
+**Slice.** Realms produce capped resources, units cost upkeep, training takes time, and players trade through the
+market using bearers and Wagons, including recurring trades.
+
+**Design questions first.** **OQ-07 final resource list and refineries** must be answered; OQ-09 how starting
+asymmetry works; OQ-17 and OQ-21 can be placeholders. These are real design decisions, so the designer is asked
+before the issues are written.
+
+**Tasks (outline).** *Must* – resource production, caps, upkeep with random disbanding on shortfall; *Must* –
+training queue at the hold; *Must* – market offers, accept by bearer, Wagons, cancellation, recurring trades;
+*Must* – starting asymmetry; *Should* – market page polish; *Later* – refining chains.
+
+**You click through.** Two realms with different starts trade a resource, watch the Wagons travel, break a road
+and see the trade slow. Let upkeep fail and watch a unit disband.
+
+---
+
+## Milestone 8 – Sieges, holds and the final battle
+
+**Slice.** The whole game can be won or lost in a sandbox: the enemy pool grows, sieges arrive unannounced on the road
+to a random target, holds bolster defenders, a destroyed hold ends the game, and the final battle teleports the
+gathered Soldiers at the known time.
+
+**Design questions first.** OQ-18 (hold details) and OQ-14 (pool scaling, siege shifts). OQ-02 (other win and loss
+conditions).
+
+**Tasks (outline).** *Must* – enemy pool; siege schedule, target and warriors; hold benefits and food store;
+hold destruction; final battle and results; *Must* – QA: force a siege, jump to the final battle; *Should* – a
+results summary screen; *Later* – extra loss conditions.
+
+**You click through.** Run a whole sandbox game at high speed, once winning and once losing.
+
+---
+
+## Milestone 9 – First deployment
+
+**Slice.** The server and its Postgres database run on a real always-on host, reachable over HTTPS from a real
+client, with backups that have been restored once. This is the first time anything is paid for.
+
+**Trigger.** Do this when you want anyone other than yourself to play, or earlier if you ask. It needs no new game
+features, so it can be moved before any other milestone.
+
+**Risks retired.** Architecture risk 2: a real host, HTTPS from Godot, Postgres on that host, and a restore.
+
+**Design questions first.** None. First step is to check the host's current official pricing and terms and record the
+real monthly cost (estimate about $13 to $14 a month on Fly with Postgres in a container).
+
+**Tasks (outline).** *Must* – host account setup walkthrough, app plus Postgres container with a volume, HTTPS,
+the `--check-server` check from a built client, real client IP in logs and a forged-header test, persistence check
+across restart and redeploy; *Must* – nightly `pg_dump` to storage off the host and a restore drill; *Must* – an
+uptime check; *Should* – deploy script with the git hash as build label, and a scripted teardown to stop billing;
+*Later* – managed Postgres if measured usage justifies it.
+
+**You click through.** Create a sandbox game on the hosted server from your PC, send a message, restart the app on the
+host and confirm the game survived, then restore a backup into a scratch database.
+
+---
+
+## Milestone 10 – Game lifecycle and community
+
+**Slice.** Real groups create public or invite-only games, a pre-start countdown gives everyone a fair start, and admins
+can pause a game after an outage. (Kicks, votes and replacement were moved to milestone 4.)
+
+**Design questions first.** OQ-23 (lobby timer details and countdown length).
+
+**Tasks (outline).** *Must* – lobbies (public and invite), minimum 4, auto-start timer, countdown; *Must* – admin pause and resume with player notice;
+*Must* – email required at sign-up with one-time sign-in links for new devices, a mailer interface (console in
+development), a real email provider and sending domain chosen after checking current pricing, and a prompt for earlier
+accounts to add an email; rate limits, caps and a `/security-review` of the public surface; *Should* – push for
+pause notices; *Later* – SG-04 scheduled start dates.
+
+**You click through.** Create a public and an invite game, start with 4 accounts, watch the countdown, pause the game and
+see the notice, then sign up a new account with an email and sign in on a second device through the link.
+
+---
+
+## Milestone 11 – Playtest readiness
+
+**Slice.** An outside group can play a real game safely.
+
+**Tasks (outline).** *Must* – onboarding and a short tutorial; first balance pass on config; client version check
+and forced update; automated nightly backups with a monitored restore drill; uptime check; a playtest runbook and
+tester instructions; *Should* – notification preferences; log search; *Later* – managed database if the measured
+cost justifies it.
+
+---
+
+## Later and stretch (not scheduled)
+
+Yearly council (WL-01), diplomats (WL-02), random events (WL-03), towns producing by terrain (WL-04), refineries
+(WL-05), core plus specialty resources (WL-06), difficulty scaling (WL-07), layered asymmetry (WL-08), cavalry
+(SG-01), magic (SG-02), scheduled starts (SG-04), QA debug panel in the client, bots (stretch goal, very low
+priority), iOS.
+
+## Rules for implementation sessions
+
+- Read `AGENTS.md`, then the issue; do the Musts and stop.
+- Tests with every change. Typed GDScript and TypeScript. Lint and tests green before a PR is done.
+- Open a PR from a feature branch with `Closes #N`. Never push to `main`.
+- Get the PR reviewed against the issue's Must, Should and Out-of-scope lists. Fix findings in the same PR and note
+  the review in the PR body. Security-sensitive PRs also get `/security-review`.
+- Update `docs/design.md` or `docs/architecture.md` when a decision changes.

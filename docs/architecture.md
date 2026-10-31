@@ -1,0 +1,375 @@
+# Architecture – Co-op Siege Game (working title)
+
+Last updated: 2026-10-31 | Status: draft for approval (step 2). Design rules live in `docs/design.md`; this
+document only covers how to build them. Feature IDs (MH-, WL-, OQ-) refer to that document.
+
+**Reading guide.** Each decision below is marked **one-way** (expensive to change once built on) or
+**two-way** (cheap to change later). The one-way ones are where review effort belongs.
+
+## 1. What this game demands of the architecture
+
+These requirements come from `docs/design.md`, not from any earlier project.
+
+1. **A shared world that keeps running with nobody online.** Raiders spawn, bearers arrive, fights resolve and
+   a hold can fall at 3 a.m. (Continuous real time, decided 2026-10-31.)
+2. **Hidden information is the core mechanic.** Each player sees a different world (fog, vision, intel,
+   hidden stockpiles, hidden pool, hidden siege schedule). A single leaked field breaks the game.
+3. **Slow cadence, long duration.** Events happen over minutes to hours. A game lasts about a month, so losing
+   state or corrupting the world is catastrophic, and a one-hour outage must not change who wins.
+4. **Small scale.** 4 to 12 players per game, probably few games at a time. Throughput is irrelevant;
+   correctness, fairness and testability are what matter.
+5. **Things in flight can change.** A bearer's route can be damaged or blocked by a raider after it left, so
+   a delivery time cannot be fixed at send time.
+6. **Seat is not account.** Players can be kicked and replaced (MH-13), and the replacement inherits the realm.
+7. **Tunable numbers.** Nearly every number is config, set at playtest (decided 2026-10-31).
+8. **Mobile, Android first** (no iPhone or Mac available): the app is closed most of the day, so
+   out-of-app notification is how urgent news reaches a player (WL-10).
+
+## 2. Decision summary
+
+| # | Decision | Recommendation | Reversibility |
+|---|----------|----------------|---------------|
+| A1 | Authority model | Server-authoritative; clients send commands and render a server-built view | One-way |
+| A2 | Simulation style | Event-driven over a graph of spaces, lazily caught up to "now", deterministic from a seed | One-way |
+| A3 | Game clock | A `GameClock` abstraction (wall time plus pause and speed), never raw `Date.now()` in rules | One-way |
+| A4 | Per-game config | Rules/config snapshot stored on each game at creation | One-way |
+| B1 | Persistence | Postgres only, behind a storage interface; the world is loaded per settle, not cached; local Docker for development, a container beside the app on the cloud host for real games, a managed service later (see B1) | Two-way (if the interface is kept) |
+| C1 | Timed messages | A bearer is a unit in the simulation that carries the message; delivery is an event | One-way |
+| C2 | Order precedence | Newest send time wins per target unit; a stale arriving order is ignored | One-way |
+| D1 | Identity | Account (device-bound secret; no recovery until email sign-up in milestone 10) separate from Seat (realm) | One-way |
+| E1 | Hosting | One always-on container with a persistent volume on a managed host | Two-way |
+| F1 | Client updates | HTTPS, per-player filtered snapshot with a revision, foreground polling, push for out-of-app | Two-way, except the view contract |
+| F2 | Commands | HTTPS POST with a client-generated idempotency key | One-way |
+| G1 | Server stack | TypeScript on Node, Fastify, `pg` (node-postgres), `node --test` | Two-way |
+
+## 3. Server authority and simulation
+
+### A1. Server authoritative (one-way)
+
+**Recommendation.** The client is a renderer and command sender. It never computes anything that depends on
+hidden state, never sees hidden state, and never decides an outcome. The list of things the server owns is
+in `docs/design.md`, "Information model and server authority".
+
+**Why.** Fog of war is the game. A client that is sent an unscouted enemy position, another player's stockpile
+or the siege schedule can leak it to a cheater or to a debugger. Rejected alternative: client-side
+simulation with server validation, which cannot work because the client would need the hidden state to simulate.
+
+**Consequence.** The API is built around *views*: the server computes, per player, exactly what they may know
+(see F1), and nothing else is serialized.
+
+### A2. Event-driven simulation on a graph, caught up lazily (one-way)
+
+**Map.** Spaces form a graph (hex or region cells; edges are movement links, roads are edge attributes).
+Movement means hopping edges. "Position" is derived from the current edge, departure time and arrival time. No
+continuous 2D physics.
+
+**Events.** The world is state plus a time-ordered queue of events: unit arrives at a space, combat interval
+elapses, raider spawns or expires, intel level crosses a threshold, upkeep and production tick, recurring
+trade fires, bearer delivers, siege spawns, inactivity timer fires. Processing an event may schedule more.
+
+**Catch-up.** Before any read or write, the server settles every event with a timestamp at or before "now"
+(per game, serially). A timer also wakes the process for the next event so notifications and hold
+destruction do not wait for someone to open the app. Correctness never depends on the timer: if it is late,
+or the server was down, the next request settles the backlog in timestamp order.
+
+**Determinism.** One seeded PRNG per game; the seed and RNG state are persisted. Same state, same events and
+same seed give the same outcome. This makes bugs reproducible and a 30-day game testable in milliseconds.
+Combat rolls come from this PRNG when their event runs, in event order, never from request order.
+
+**Encounters.** Because movement is hop-based, "a raider and a bearer meet" is an event at a space's entry
+or when a battle starts there. There is no need to predict intersections on continuous paths.
+
+**Concurrency.** One writer per game, enforced with a Postgres advisory lock on the game id taken inside the settle transaction. Different games can proceed independently. A settle loads that game's rows, processes events and commits; nothing authoritative is cached between settles, so a live edit made in a database client is picked up at the next settle.
+
+**Rejected:** fixed ticks (decided against), because events are sparse and a tick loop does nothing for hours.
+Per-request-only simulation with no timer (cannot send pushes or run events at all while nobody is online).
+
+### A3. GameClock (one-way)
+
+Rules use an injected `GameClock` that converts wall time to game time. It supports pause and a speed
+multiplier. Uses: (1) end-to-end tests that run a month in minutes; (2) the admin pausing a game after an
+outage ("compensation"), with players told about the pause (MH-24); (3) fast playtests. Adding this abstraction late means finding every timestamp.
+
+Rule: all stored timestamps are UTC, and all durations are in game time. Clients receive the server's current
+game time with every response and compute offsets from it (never trust the device clock).
+
+### A4. Rules/config snapshot per game (one-way)
+
+Because numbers are tunable config, changing a number must not alter games already running. At creation, a
+game stores its full resolved config (a ruleset version plus values). Tuning produces a new version; old
+games keep theirs. Cheap now, painful to retrofit.
+
+## 4. Persistence
+
+### B1. Postgres behind a storage interface (two-way, if the interface is kept)
+
+**Recommendation.** Postgres, loaded per settle. A settle opens a transaction, takes the game's advisory lock,
+loads that game's rows (hundreds of spaces, dozens of units, a few thousand events a month: cheap), processes
+events, writes the changes and appends to the event log, then commits. There is no long-lived in-memory world.
+
+**Why this replaced the earlier SQLite recommendation (2026-10-31).** The designer needs to inspect and
+repair a live server with a normal database client such as DBeaver. A SQLite file on the server's volume
+cannot be edited safely while the server runs (single writer), and an in-memory world would ignore or
+overwrite hand edits anyway. Postgres accepts a direct client connection, and loading per settle makes
+an edit between settles take effect. Scale was never the deciding factor: 4 to 12 players per game fits
+either database.
+
+**Safe manual edits.** A hand edit can still break an invariant (for example a unit mid-hop with no arrival
+event). So: (1) a per-game `paused` flag the admin sets before editing, which makes settles skip that game;
+(2) a backup or snapshot before any hand edit; (3) admin commands for the common repairs, so hand SQL is
+the exception; (4) a read-only database role for routine inspection, and a separate write role used only
+deliberately. The database accepts connections only over TLS, restricted by IP allow-list or tunnel.
+
+**Event log.** Append every settled event with its timestamp and outcome. It is an audit trail ("why did my
+bearer die?") and the basis for a player-facing history later. It is not full event sourcing: current state is
+stored too, so a log bug cannot lose the game.
+
+**Requirements.**
+- Backups with point-in-time recovery (or at least daily snapshots plus frequent dumps) to storage off the
+  host, and a restore drill before the first real game. A lost month-long game is the worst failure here.
+- All access goes through a storage module, so changing provider or engine is a rewrite of one module.
+- Tests and CI run against a real Postgres (a service container), not an in-memory fake.
+
+**Database hosting (decided 2026-10-31, revisitable): Postgres only, one backend.**
+- **Development and the early skeleton:** Postgres in Docker on the developer's PC, used only while working.
+  **CI:** a Postgres service container. No game is ever hosted on the developer's PC, because it is not
+  always on.
+- **First deployed games and playtests:** Postgres as a second container beside the game server on the
+  always-on cloud host (Fly.io is the likely fit), with its own volume. Cost is flat and does not depend on
+  game activity. Rough estimate from unverified third-party prices (October 2026): about $13 to $14 a month
+  for a 2 GB machine running both plus a small volume; the figure is confirmed in the first deploy task.
+- **Backups:** a nightly `pg_dump` to storage outside the host, and a restore drill before any game with
+  other players.
+- **Later swap:** a managed Postgres (Neon, Supabase, Fly or similar) is a change of connection string behind
+  the storage module, for example if several games run at once or the ops burden outgrows the benefit.
+- **Why not a usage-billed managed database from the start:** its compute is billed by awake time, and this
+  game's timers wake the database around the clock, so the real cost is unknown until the game exists
+  (estimated about $19 or more a month on a usage-billed plan, with no firm ceiling). The skeleton should
+  record how often the database is touched per simulated month, so a managed plan can be priced from data.
+- **Why not SQLite and Postgres both:** it adds a permanent second test matrix and lowest-common-denominator SQL
+  for a benefit (no database server) that the local container already provides.
+- **Constraints that keep the swap cheap:** use transaction-scoped advisory locks only
+  (`pg_advisory_xact_lock`), so the code also works through a pooled endpoint; tolerate a slow first query
+  after idle; keep event cadence a tunable and note its effect on database wake-ups.
+- **Open cost-relevant design input:** how often events fire (combat interval, intel ticks, upkeep) affects
+  database load, and the design doc does not constrain it.
+
+## 5. Timed messages
+
+### C1. The bearer carries the message (one-way)
+
+**The brief's model** was a stored duration between send and arrival. That is right for the *visibility rule*
+(a message is invisible until its arrival time has passed) but not enough for this game, because a bearer's
+trip is not fixed at send: terrain and roads affect speed, roads can be damaged mid-trip, and a raider can
+destroy the bearer. Arrival is the *outcome of a simulation*, not an input.
+
+**Recommendation.**
+- A bearer is a simulated unit with a route over the graph. It carries a payload reference: a message, an
+  order, a trade offer or a trade acceptance.
+- Each hop's travel time is computed when the bearer starts that hop, using the road condition at that moment.
+  Damage that happens later affects later hops.
+- Arrival is an event. It marks the message as delivered (`delivered_at` set), applies the order or posts the
+  offer. Destruction is an event; the payload is discarded, the sender is not told, and the bearer is
+  replaced after the configured period.
+- The sender may be shown an *estimate* of arrival (computed from the current route), never a promise.
+- The message table holds sender seat, recipient seat, body, `sent_at`, `delivered_at` (null until delivered).
+  Every read API for a recipient filters `delivered_at IS NOT NULL`. The body never leaves the server before
+  delivery, so the delay cannot be bypassed by reading the network traffic.
+
+**Message content and the seat.** Messages address a *seat*, not an account, so a replacement player (MH-13)
+finds the inbox with its full history, sent and received (decided 2026-10-31).
+
+### C2. Order precedence: newest send wins (one-way)
+
+When a player sends an order to a unit, the server stamps it with a per-unit sequence number taken from the
+server clock (never from the client). The unit stores the highest sequence number it has received. When an
+order's bearer arrives:
+- if its number is higher than the unit's stored number, the order is applied: it fully replaces whatever the
+  unit is doing, and the stored number is updated;
+- otherwise it is ignored, and the bearer simply returns home.
+
+So if A is sent before B: A arriving first starts A and B then replaces it; B arriving first is applied and A is
+then ignored. Orders never wait for each other, a destroyed bearer's order is just lost, and orders to
+different units never interact. Nothing needs a queue.
+
+The comparison is against the highest number *received*, not the order currently running, so an old order
+cannot undo a newer one that has already finished (confirmed 2026-10-31). Orders are validated twice: at send
+(against the sender's own live view) and at application (the unit may have died or the order may no longer be
+possible). The sender is not told that an order was ignored; they see their own units live (decided).
+
+## 6. Identity, accounts and seats
+
+### D1. Account separate from Seat (one-way)
+
+**Account** = a person: id, display name, a device-bound secret (stored as a hash), and, from milestone 10, an email address.
+**Seat** = a realm in one game, which at any moment is held by zero or one account. Replacement changes the
+seat's account; everything the game tracks hangs off the seat. Kicks are recorded against (game, account) so
+a kicked person cannot rejoin that game.
+
+**Why recovery matters.** A lost, reset or replaced phone would lock a player out of a month-long game, and they
+would then look like an inactive player and be kicked permanently. An account must be recoverable.
+
+**Decision (2026-10-31).** Recovery codes were rejected: players are not used to them and would not save them.
+- **Until Milestone 10 there is no recovery through normal means** (accepted by the designer). An account is a device
+  secret only; lose the device and that account is gone. The way back is social: register a new profile, have allies
+  kick the old one (vote or inactivity timer, milestone 4), and take over its frozen seat with an invite code. An
+  admin command that re-issues a device secret also exists for known testers. This must be stated to any early tester.
+- **Milestone 10:** email becomes required at sign-up, and a new device signs in through a one-time link sent to
+  that address. The real email provider and sending domain are chosen then, after checking current pricing and
+  terms. Mail goes through a small mailer interface with a console implementation for development and tests.
+  Earlier accounts without an email are not recoverable and are prompted to add one.
+- **Security (when built):** one-time links expire quickly and are single use, are stored only as hashes, and are
+  rate limited per address and per IP. Sending a link never reveals whether an address has an account.
+
+**Game membership.** Games are created by a host and are public or invite only (MH-23). The host sets the maximum player count (4 to 12). A public game needs a config-defined minimum before it can start, then the host can start it or a timer does; an invite game starts at the host's choice with at least 4 players. The server generates the map from a seed at start, for the players present, and the roster is then fixed except for replacements (MH-13). The lobby timer and expiry details are open (OQ-23).
+
+## 7. Hosting
+
+### E1. One always-on container with a persistent volume (two-way)
+
+**Needs.** Always on (the simulation must run with nobody online); one instance per database; a persistent
+volume for anything the app itself stores; a reachable Postgres; HTTPS; push sending; low monthly cost; managed deploys.
+
+**Recommendation.** A managed container host with volumes (Fly.io is the obvious fit at this budget; others
+exist). Build one Docker image that is host-agnostic, and keep host files in `deploy/<host>/`. It is two-way
+because the image and the storage interface keep the host swappable.
+
+**Operational requirements.** A health endpoint; a deploy that tolerates a brief restart (restart implies
+catch-up, which the simulation is built for, and nothing is lost because state is never cached); an admin way to pause/resume a game and to read the event log;
+backups to storage off the host; an uptime alert.
+
+**When to deploy (decided 2026-10-31).** No paid hosting until it is needed: development and the early milestones run
+locally, and the first deployment is its own milestone before any outside player. HTTPS from Godot and a persistent
+volume stay on the risk list until then. To limit that risk cheaply, the server container image is built and
+smoke-tested in CI from the start.
+
+## 8. How clients get updates
+
+### F1. Filtered snapshot, foreground polling, push when closed (two-way except the view contract)
+
+**View.** `GET /games/:id/view` returns everything this seat may know right now: its realm, the units it can
+see, visible infrastructure and terrain, delivered messages, the market, plus `revision` and `serverTime`.
+The server builds it from the world and the seat's knowledge (intel levels and vision). Start with a full
+snapshot, since it is tiny at this scale; add `?since=revision` deltas only if needed.
+
+**Movement rendering.** For each visible moving unit the client receives the current edge, departure and arrival
+times, and animates locally from the synchronized server clock. For allied units inside vision (decided 2026-10-31), send the
+current edge, the next arrival and the unit's destination. Enemy units are shown by position only.
+
+**Transport.** While the app is in the foreground, poll every 15 to 30 seconds, plus on resume, with an
+in-flight guard and revision check so a late response never overwrites newer state. Events here arrive in
+minutes to hours and motion is interpolated, so streaming adds mobile-lifecycle complexity for little gain.
+A WebSocket or SSE channel can be added later without changing the view.
+
+**Push.** When the server settles an event that matters to a seat (a message delivered, a siege warrior
+seen, a bearer lost, a hold under attack, a vote started against you), it sends a push through the platform
+service (Firebase Cloud Messaging for Android). The notification text must reveal only what that seat is already allowed to know.
+
+### F2. Commands with idempotency keys (one-way)
+
+Every command (`send order`, `send message`, `offer trade`, ...) carries a client-generated UUID; the server
+remembers recent keys per account and returns the original result on a repeat. Mobile networks time out
+after the server has already acted, and a retry must never launch a second bearer.
+
+**Errors and versions.** One error shape with stable codes. The client sends its version; the server can
+refuse an out-of-date client with a clear "update required" code, because a month-long game will outlive
+several client releases.
+
+## 9. Server stack
+
+### G1. TypeScript on Node (two-way)
+
+Strict TypeScript for a simulation with many entity kinds, matching the strict-typing rule on the client.
+Fastify for HTTP, `pg` (node-postgres) with plain SQL behind the storage module, and `node --test` plus an injected clock for tests. Verify at task time how the pinned Node version runs
+TypeScript (directly or through a build step) and pin whichever is chosen. The simulation core is a pure module
+with no I/O: `(state, events, clock, rng) -> state`.
+
+## 10. Testing and QA tooling
+
+### 10.1 Automated tests that follow from this design
+
+- Simulation unit tests: pure, deterministic, a fake clock; "advance 30 days" is a normal test.
+- View-filter tests for every hidden-information rule in `docs/design.md`: for each rule, a test that the
+  secret field is absent from another seat's view.
+- HTTP tests with `inject()`; storage tests against a real Postgres, including two concurrent settles on one game.
+- Headless end-to-end scripts driving the real client against a real server; and a hand click-through per
+  milestone.
+
+### 10.2 QA tooling for a solo tester (decided 2026-10-31)
+
+A solo tester has to play several seats, control time and set up situations quickly, so QA tools are a
+first-class part of the server, not an afterthought.
+
+**One rule.** Every QA action is a command into the normal simulation, recorded in the event log as an event
+with actor `qa`. QA never edits tables behind the simulation's back. This keeps the world consistent and
+replays deterministic, and a bug found with QA tools can be reproduced.
+
+**Capabilities.**
+- **Time:** pause, set speed, advance by a duration (running the normal settle loop), jump to a timestamp. Built
+  on the `GameClock` (A3).
+- **World:** spawn or remove units; spawn a raider or a siege now; start the final battle; set stockpiles; damage
+  or repair a tile; set the RNG seed; kill or kick a seat.
+- **Knowledge:** view as any seat; a reveal-all god view; set intel directly.
+- **Orders:** apply an order instantly (no bearer), deliver a bearer now, destroy a bearer.
+- **Checkpoints:** save and restore a named snapshot of a game's state.
+- **Scenario fixtures:** a JSON file describing a world setup, loaded into a sandbox game with one command.
+  Automated tests load the same files, so a hand-built scenario is also a regression test.
+- **Seat switcher:** one client can act as any seat of a sandbox game and flip between them to see each
+  player's fog.
+
+**Safety.**
+- QA commands work only on games created with a `sandbox` flag, stored in that game's config snapshot (A4).
+  They never work on a real game; real games are only repaired by separate, narrower admin commands (pause,
+  kick, restore from backup).
+- The QA routes are not registered at all unless an environment variable enables them, and then need a token.
+  The production deployment leaves them off.
+- QA changes are security-sensitive: each gets a `/security-review` in addition to the normal code review.
+
+**Where it lives first.** A server QA API plus a command-line tool. It is cheap to build, scriptable, and used
+directly by automated tests and end-to-end scripts. A debug panel in the Godot client, built on the same API,
+comes later.
+
+**Suggested priority (inputs to the roadmap).**
+- *Must, early:* time control, view-as, instant order, spawn unit, sandbox flag, and the command-line tool.
+- *Should:* checkpoints, scenario fixtures, the reveal-all view, forced siege and raider spawns.
+- *Later:* the Godot debug panel.
+- *Stretch goal, very low priority:* scripted bots that play filler seats (train, trade, answer messages). Do
+  not build or plan around bots unless the designer says otherwise. The seat switcher is the intended way to
+  playtest alone.
+
+## 11. Riskiest unknowns (inputs to the roadmap)
+
+1. **Lazy event simulation with per-seat filtered views.** The architecture's core; it must exist, ugly, in the
+   skeleton.
+2. **A real host, HTTPS from Godot, a Postgres container on that host and a restore.** Deliberately deferred to the first
+   deployment milestone; retired then, not in the skeleton.
+3. **Push notifications from a Godot Android build.** Godot has no built-in push; it needs a plugin and
+   Firebase. Treat as a spike with its own milestone.
+4. **Godot Android export and signing from Windows.**
+5. **Time-scaled testing** (a month in minutes) of a pause/speed clock.
+6. **Map generation by slices** for 4 to 12 players with the three-ring constraints.
+7. **Touch UI for a map with fog.** Not architecture, but the slowest to iterate on.
+
+## 12. Lessons checklist (from `docs/lessons.md`, used as pitfalls, not defaults)
+
+| Lesson | Where it lands in this design |
+|--------|-------------------------------|
+| `localhost` hangs in Godot (IPv6) | Client defaults to `127.0.0.1` |
+| One class owns `HTTPRequest`, one result type, timeouts | Client API layer (F1, F2) |
+| Late responses overwrite newer state | Revision on every view; generation counter in the poller |
+| Background refresh overwrites typing | Message and order drafts keep a baseline and are not replaced while editing |
+| Never silently re-register after a 401 | Clear the saved identity and tell the player (D1); email recovery arrives in milestone 10 |
+| Count down on the server clock | Mandatory here: all travel times and ETAs use server time (A3, F1) |
+| Logic out of scene scripts | Same rule; the view is rendered by thin scene scripts |
+| Two clients on one machine; headless e2e driver | Needed for co-op testing from the skeleton on |
+| Zero-test = fail; strict typing; `.uid` files | Already in the repo tooling |
+| App factory without listening; inject clock | G1 |
+| Derive state, idempotent operations | F2, and derive ETAs and views rather than storing them |
+| SQLite single-writer rules and backup API | Superseded by B1 (Postgres); the lessons that still apply are "serialize check-then-write steps" (advisory lock) and "test races against a real database" |
+| Hash tokens; constant-time admin check; no admin route when unset | D1 and the admin tools |
+| One error shape; 404 for hidden things | F2 and the view layer. A hidden entity must look the same as a nonexistent one |
+| Env-only, validated config | Separate from per-game rules config (A4) |
+| Host needs always-on, volume, one instance, HTTPS | E1 |
+| Build tools, non-root volume, healthcheck, image CI job | E1 |
+| Review each milestone; click through by hand | Workflow rules |
+| Extras inflate milestones; deploy early; scope in the issue | Roadmap rules (Must / Should / Later) |
