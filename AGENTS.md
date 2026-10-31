@@ -2,6 +2,10 @@
 
 Godot 4.7 project (GDScript). The engine version is pinned in `.godot-version`.
 
+Design decisions live in `docs/design.md`; refer to features by ID (MH-, WL-, SG-, OQ-). Read it
+before starting feature work and update it when a decision changes. Section 7 (open questions) is
+undecided: ask the designer instead of guessing.
+
 ## Commands
 
 Run these with bash (Git Bash on Windows).
