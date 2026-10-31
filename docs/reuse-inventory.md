@@ -25,8 +25,8 @@ on zero tests, the SessionStart hook, the lint and test CI jobs with PR comments
 |---|---|---|
 | `app.js` (`buildApp` factory, `inject()` testing) | Adapt | Keep the factory-without-listening pattern. The routes are lobby/turn-specific and are replaced by the view, command, account and game-lifecycle routes. Keep `/health`. |
 | `errors.js` (one error shape, framework errors mapped) | Keep | Needed as is. Add codes for `update_required` and idempotent replays, and make a hidden entity answer exactly like a missing one (fog rule). |
-| `auth.js` (random tokens, hashed storage, bearer hook) | Adapt | Hashing and bearer parsing are right. The identity model changes: Account separate from Seat, recovery code, device rebinding (architecture D1). Look-ups become async Postgres queries. |
-| `players.js` (name validation, atomic register with cap) | Adapt | Name rules and the register cap carry over. Registration now issues a recovery code. |
+| `auth.js` (random tokens, hashed storage, bearer hook) | Adapt | Hashing and bearer parsing are right. The identity model changes: Account separate from Seat, with email-link recovery only from milestone 10 (architecture D1). Look-ups become async Postgres queries. |
+| `players.js` (name validation, atomic register with cap) | Adapt | Name rules and the register cap carry over. Email is added only in milestone 10. |
 | `config.js` (env-only, all problems in one error, strict number parsing) | Adapt | Keep the parsing helpers and the style. The settings change. Per-game rules config (architecture A4) is a separate new thing, stored per game. |
 | `limits.js` (per-IP and per-player rate limits, caps, client-IP header handling) | Keep | Public games (MH-23) make exposure to strangers real, so the same protections apply. In-memory counters are fine for one instance. |
 | `logging.js` (redaction, client IP and version in the request line) | Keep | Needed as is. |
@@ -68,7 +68,7 @@ on zero tests, the SessionStart hook, the lint and test CI jobs with PR comments
 | `api/api_result.gd` (one result type, typed failures) | Keep | Add the `update_required` kind. |
 | `api/server_config.gd` (`127.0.0.1` default, env, baked URL, project setting) | Keep | Lessons apply unchanged. |
 | `state/build_info.gd`, `state/server_check.gd` | Keep | Needed for tester reports and the `--check-server` self-check. |
-| `state/session.gd` (atomic save of identity) | Adapt | Keep the atomic write. Store account id, secret and recovery information instead. Selecting a game or seat is separate state. |
+| `state/session.gd` (atomic save of identity) | Adapt | Keep the atomic write. Store account id and secret instead. Selecting a game or seat is separate state. |
 | `state/registrar.gd` | Adapt | First-run account creation, plus the recovery flow. |
 | `state/countdown.gd` (server-clock offset taken per refresh) | Adapt | The offset logic is exactly what travel times and ETAs need (architecture A3, F1). Generalize it into a server clock, and drop the "adjudication due" retry logic. |
 | `state/time_text.gd` | Keep | ISO parsing and duration wording are needed. |

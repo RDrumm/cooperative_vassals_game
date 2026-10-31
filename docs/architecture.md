@@ -36,7 +36,7 @@ These requirements come from `docs/design.md`, not from any earlier project.
 | B1 | Persistence | Postgres only, behind a storage interface; the world is loaded per settle, not cached; local Docker for development, a container beside the app on the cloud host for real games, a managed service later (see B1) | Two-way (if the interface is kept) |
 | C1 | Timed messages | A bearer is a unit in the simulation that carries the message; delivery is an event | One-way |
 | C2 | Order precedence | Newest send time wins per target unit; a stale arriving order is ignored | One-way |
-| D1 | Identity | Account (device-bound secret + recovery code) separate from Seat (realm) | One-way |
+| D1 | Identity | Account (device-bound secret; no recovery until email sign-up in milestone 10) separate from Seat (realm) | One-way |
 | E1 | Hosting | One always-on container with a persistent volume on a managed host | Two-way |
 | F1 | Client updates | HTTPS, per-player filtered snapshot with a revision, foreground polling, push for out-of-app | Two-way, except the view contract |
 | F2 | Commands | HTTPS POST with a client-generated idempotency key | One-way |
@@ -201,17 +201,25 @@ possible). The sender is not told that an order was ignored; they see their own 
 
 ### D1. Account separate from Seat (one-way)
 
-**Account** = a person: id, display name, a device-bound secret (stored as a hash), and a recovery code.
+**Account** = a person: id, display name, a device-bound secret (stored as a hash), and, from milestone 10, an email address.
 **Seat** = a realm in one game, which at any moment is held by zero or one account. Replacement changes the
 seat's account; everything the game tracks hangs off the seat. Kicks are recorded against (game, account) so
 a kicked person cannot rejoin that game.
 
-**Why not anonymous per-device tokens only.** A lost, reset or replaced phone would lock a player out of a
-month-long game, and they would then look like an inactive player. Recovery must exist from day one.
+**Why recovery matters.** A lost, reset or replaced phone would lock a player out of a month-long game, and they
+would then look like an inactive player and be kicked permanently. An account must be recoverable.
 
-**Recommendation.** Server-issued account id plus secret on first run; a recovery code shown once at
-registration; a "move to new device" flow using that code. Email or third-party sign-in is Later: it needs
-an email service or store-compliance work and is not needed for small friend groups.
+**Decision (2026-10-31).** Recovery codes were rejected: players are not used to them and would not save them.
+- **Until Milestone 10 there is no recovery through normal means** (accepted by the designer). An account is a device
+  secret only; lose the device and that account is gone. The way back is social: register a new profile, have allies
+  kick the old one (vote or inactivity timer, milestone 4), and take over its frozen seat with an invite code. An
+  admin command that re-issues a device secret also exists for known testers. This must be stated to any early tester.
+- **Milestone 10:** email becomes required at sign-up, and a new device signs in through a one-time link sent to
+  that address. The real email provider and sending domain are chosen then, after checking current pricing and
+  terms. Mail goes through a small mailer interface with a console implementation for development and tests.
+  Earlier accounts without an email are not recoverable and are prompted to add one.
+- **Security (when built):** one-time links expire quickly and are single use, are stored only as hashes, and are
+  rate limited per address and per IP. Sending a link never reveals whether an address has an account.
 
 **Game membership.** Games are created by a host and are public or invite only (MH-23). The host sets the maximum player count (4 to 12). A public game needs a config-defined minimum before it can start, then the host can start it or a timer does; an invite game starts at the host's choice with at least 4 players. The server generates the map from a seed at start, for the players present, and the roster is then fixed except for replacements (MH-13). The lobby timer and expiry details are open (OQ-23).
 
@@ -230,8 +238,10 @@ because the image and the storage interface keep the host swappable.
 catch-up, which the simulation is built for, and nothing is lost because state is never cached); an admin way to pause/resume a game and to read the event log;
 backups to storage off the host; an uptime alert.
 
-**Deploy early.** Hosting is a walking-skeleton item, not a final-milestone one, because HTTPS from Godot and
-a persistent volume are among the riskiest unknowns.
+**When to deploy (decided 2026-10-31).** No paid hosting until it is needed: development and the early milestones run
+locally, and the first deployment is its own milestone before any outside player. HTTPS from Godot and a persistent
+volume stay on the risk list until then. To limit that risk cheaply, the server container image is built and
+smoke-tested in CI from the start.
 
 ## 8. How clients get updates
 
@@ -331,7 +341,8 @@ comes later.
 
 1. **Lazy event simulation with per-seat filtered views.** The architecture's core; it must exist, ugly, in the
    skeleton.
-2. **A real host, HTTPS from Godot, a Postgres container on that host and a restore.** Found late last time.
+2. **A real host, HTTPS from Godot, a Postgres container on that host and a restore.** Deliberately deferred to the first
+   deployment milestone; retired then, not in the skeleton.
 3. **Push notifications from a Godot Android build.** Godot has no built-in push; it needs a plugin and
    Firebase. Treat as a spike with its own milestone.
 4. **Godot Android export and signing from Windows.**
@@ -347,7 +358,7 @@ comes later.
 | One class owns `HTTPRequest`, one result type, timeouts | Client API layer (F1, F2) |
 | Late responses overwrite newer state | Revision on every view; generation counter in the poller |
 | Background refresh overwrites typing | Message and order drafts keep a baseline and are not replaced while editing |
-| Never silently re-register after a 401 | Account recovery flow (D1); clear and tell the player |
+| Never silently re-register after a 401 | Clear the saved identity and tell the player (D1); email recovery arrives in milestone 10 |
 | Count down on the server clock | Mandatory here: all travel times and ETAs use server time (A3, F1) |
 | Logic out of scene scripts | Same rule; the view is rendered by thin scene scripts |
 | Two clients on one machine; headless e2e driver | Needed for co-op testing from the skeleton on |
