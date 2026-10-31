@@ -45,4 +45,11 @@ A Claude Code SessionStart hook (`.claude/settings.json`) runs both `ensure.sh` 
 - **Never push to `main`.** Work on a feature branch, push it, and open a PR.
 - **CI must pass before a task is done.** After opening a PR, wait for CI and fix any failures.
   Do not call the task done while CI is red or pending.
+- **Every PR gets a code review before it is merged.** Use a fresh session or `/code-review`, and check
+  the PR against the issue's Must / Should / Out-of-scope lists. Fix findings in the same PR, and
+  note in the PR body that the review happened. Security-sensitive changes (accounts, admin and QA
+  routes, anything that filters hidden information) also get a `/security-review`.
+- **Do the Musts and stop.** An issue tags its items Must / Should / Later (and lists what is out of
+  scope). Finish the Musts. Do Shoulds only when the designer says so. Do not guess at open design
+  questions (`docs/design.md` section 7): ask the designer.
 - CI runs gdlint and the full GUT suite on every PR and posts the GUT test results as a PR comment.
