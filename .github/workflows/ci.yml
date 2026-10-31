@@ -16,6 +16,7 @@ jobs:
           python-version: "3.12"
       - run: bash tools/lint/ensure.sh
       - run: bash tools/lint/run.sh
+      - run: bash tools/git/guard_main_test.sh
 
   test:
     runs-on: ubuntu-latest

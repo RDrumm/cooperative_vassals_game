@@ -13,6 +13,7 @@ Run these with bash (Git Bash on Windows).
 | Run one test file (fails if it runs zero tests) | `bash tools/test/run.sh tests/unit/<file>.gd` |
 | Run the full test suite | `bash tools/test/run.sh` |
 | Lint | `bash tools/lint/run.sh` |
+| Self-test the main-branch guard hook | `bash tools/git/guard_main_test.sh` |
 
 A Claude Code SessionStart hook (`.claude/settings.json`) runs both `ensure.sh` scripts.
 `/review-pr <N>` runs an independent, read-only review of pull request N
@@ -38,7 +39,10 @@ A Claude Code SessionStart hook (`.claude/settings.json`) runs both `ensure.sh` 
 - **Every change gets tests.** Add or update GUT tests in the same PR as the code change.
 - **Track work in GitHub issues.** Open one issue per task before starting.
 - **Every PR body contains `Closes #N`** for the issue it resolves.
-- **Never push to `main`.** Work on a feature branch, push it, and open a PR.
+- **Never work on `main`.** Before the first edit of any task, create a new feature branch from an
+  up-to-date `main` (`git switch -c feature/<name>`). Do not ask first. Never edit, commit or push
+  on `main`; push the feature branch and open a PR. A PreToolUse hook (`tools/git/guard_main.sh`)
+  blocks Claude Code edits, commits and pushes while `main` is checked out.
 - **CI must pass before a task is done.** After opening a PR, wait for CI and fix any failures.
   Do not call the task done while CI is red or pending.
 - CI runs gdlint and the full GUT suite on every PR and posts the GUT test results as a PR comment.
