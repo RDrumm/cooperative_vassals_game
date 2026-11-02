@@ -73,7 +73,8 @@ export function authenticated(
       });
       scope.addHook("preHandler", async (request) => {
         const verdict = await (isRead(request) ? reads : writes)(request);
-        if (!verdict.isAllowed) {
+        // Counted requests come back with isAllowed false; only isExceeded means the budget is spent.
+        if (!verdict.isAllowed && verdict.isExceeded) {
           throw new AppError(429, "rate_limited", "Too many requests. Try again shortly.");
         }
       });
