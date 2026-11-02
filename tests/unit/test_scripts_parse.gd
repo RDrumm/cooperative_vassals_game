@@ -17,10 +17,12 @@ func _collect_scripts(dir_path: String) -> Array[String]:
 	return found
 
 
+## The scripts folder is present, so the parse check below cannot pass by finding nothing to load.
 func test_scripts_directory_exists() -> void:
 	assert_true(DirAccess.dir_exists_absolute(SCRIPTS_DIR), "%s is missing" % SCRIPTS_DIR)
 
 
+## Every `.gd` file under `scripts/` loads without a parse error, so a broken script fails here.
 func test_all_scripts_parse() -> void:
 	var paths := _collect_scripts(SCRIPTS_DIR)
 	assert_not_null(paths)
