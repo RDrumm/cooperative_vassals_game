@@ -37,6 +37,9 @@ A Claude Code SessionStart hook (`.claude/settings.json`) runs both `ensure.sh` 
 - All GDScript is fully typed (including tests). `untyped_declaration`, `unsafe_property_access`
   and `unsafe_method_access` are set to Error in `project.godot`.
 - Code must pass `bash tools/lint/run.sh` (gdlint, version pinned in `requirements-lint.txt`).
+- **Every test has a doc comment.** Each test file opens with a doc comment saying what it covers, and
+  each test function has one directly above it summarizing what it tests and the behaviour it
+  guards (GDScript `##`; TypeScript JSDoc `/** ... */`). Helpers do not need one.
 
 ## Workflow rules
 
