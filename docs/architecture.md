@@ -280,8 +280,10 @@ several client releases.
 ### G1. TypeScript on Node (two-way)
 
 Strict TypeScript for a simulation with many entity kinds, matching the strict-typing rule on the client.
-Fastify for HTTP, `pg` (node-postgres) with plain SQL behind the storage module, and `node --test` plus an injected clock for tests. Verify at task time how the pinned Node version runs
-TypeScript (directly or through a build step) and pin whichever is chosen. The simulation core is a pure module
+Fastify for HTTP, `pg` (node-postgres) with plain SQL behind the storage module, and `node --test` plus an injected clock for tests. Decided in M1-T1 (2026-11-02): Node 24 (pinned in `.node-version`) runs the `.ts` files directly by
+stripping types, so there is no build step; `tsc --noEmit` in `npm run lint` and CI does the strict type-check.
+This limits TypeScript to erasable syntax (no `enum`) and needs `.ts` extensions in imports. Revisit if the Docker
+image (T8) or a dependency needs compiled output. The simulation core is a pure module
 with no I/O: `(state, events, clock, rng) -> state`.
 
 ## 10. Testing and QA tooling

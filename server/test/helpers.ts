@@ -1,0 +1,71 @@
+/** Test helpers: a real Postgres in an isolated schema per test, plus a capturing log stream. */
+import { randomBytes } from "node:crypto";
+import { Writable } from "node:stream";
+import pg from "pg";
+import type { Config } from "../src/config.ts";
+
+export function testDatabaseUrl(): string {
+  const url = process.env["TEST_DATABASE_URL"];
+  if (url === undefined || url === "") {
+    throw new Error("TEST_DATABASE_URL must point at a Postgres the tests may create schemas in");
+  }
+  return url;
+}
+
+export interface TestDatabase {
+  pool: pg.Pool;
+  schema: string;
+  close: () => Promise<void>;
+}
+
+/** Creates a fresh schema and a pool whose search_path is that schema, so tests never share tables. */
+export async function createTestDatabase(): Promise<TestDatabase> {
+  const schema = `t_${randomBytes(6).toString("hex")}`;
+  const admin = new pg.Pool({ connectionString: testDatabaseUrl(), max: 1 });
+  await admin.query(`CREATE SCHEMA ${schema}`);
+  const pool = new pg.Pool({
+    connectionString: testDatabaseUrl(),
+    options: `-c search_path=${schema}`,
+    max: 4,
+  });
+  return {
+    pool,
+    schema,
+    close: async (): Promise<void> => {
+      await pool.end();
+      await admin.query(`DROP SCHEMA ${schema} CASCADE`);
+      await admin.end();
+    },
+  };
+}
+
+export function testConfig(overrides: Partial<Config> = {}): Config {
+  return {
+    port: 0,
+    databaseUrl: testDatabaseUrl(),
+    buildVersion: "test-1",
+    clientIpHeader: null,
+    qaEnabled: false,
+    qaToken: null,
+    rateLimitEnabled: false,
+    rateLimitMax: 120,
+    ...overrides,
+  };
+}
+
+/** A writable that keeps everything written to it, for asserting on log output. */
+export class LogCapture extends Writable {
+  text = "";
+
+  override _write(chunk: Buffer, _encoding: BufferEncoding, callback: (error?: Error | null) => void): void {
+    this.text += chunk.toString("utf8");
+    callback();
+  }
+
+  lines(): Record<string, unknown>[] {
+    return this.text
+      .split("\n")
+      .filter((line) => line !== "")
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+  }
+}
