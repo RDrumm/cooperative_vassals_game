@@ -59,18 +59,24 @@ export function authenticated(
     });
 
     if (config.rateLimitEnabled) {
+      // createRateLimit, not rateLimit(): the latter skips requests the global per-IP hook already counted.
       const accountKey = (request: FastifyRequest): string => request.account?.id ?? request.ip;
-      const reads = scope.rateLimit({
+      const reads = scope.createRateLimit({
         max: config.accountReadRateLimit,
         timeWindow: "1 minute",
         keyGenerator: (request) => `read:${accountKey(request)}`,
       });
-      const writes = scope.rateLimit({
+      const writes = scope.createRateLimit({
         max: config.accountWriteRateLimit,
         timeWindow: "1 minute",
         keyGenerator: (request) => `write:${accountKey(request)}`,
       });
-      scope.addHook("preHandler", (request, reply) => (isRead(request) ? reads : writes).call(scope, request, reply));
+      scope.addHook("preHandler", async (request) => {
+        const verdict = await (isRead(request) ? reads : writes)(request);
+        if (!verdict.isAllowed) {
+          throw new AppError(429, "rate_limited", "Too many requests. Try again shortly.");
+        }
+      });
     }
 
     await routes(scope);
