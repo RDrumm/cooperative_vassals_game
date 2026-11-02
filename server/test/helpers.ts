@@ -49,6 +49,10 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     qaToken: null,
     rateLimitEnabled: false,
     rateLimitMax: 120,
+    registrationRateLimitPerHour: 10,
+    accountsCap: 1000,
+    accountReadRateLimit: 120,
+    accountWriteRateLimit: 60,
     ...overrides,
   };
 }

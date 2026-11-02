@@ -5,6 +5,8 @@ import type { FastifyInstance } from "fastify";
 import type pg from "pg";
 import type { Writable } from "node:stream";
 import type { Config } from "./config.ts";
+import { registerAccountRoutes } from "./account-routes.ts";
+import { authenticated } from "./auth.ts";
 import { AppError, installErrorHandling } from "./errors.ts";
 import { buildLoggerOptions, clientIpOf } from "./logging.ts";
 
@@ -70,6 +72,10 @@ export async function buildApp(deps: Dependencies): Promise<FastifyInstance> {
       database: { reachable: ok, migrationsApplied },
     };
   });
+
+  registerAccountRoutes(app, config, pool);
+  // Routes that need a signed-in account go inside this scope; later tasks add theirs here.
+  await app.register(authenticated({ config, pool }, () => undefined));
 
   return app;
 }

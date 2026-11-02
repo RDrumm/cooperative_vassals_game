@@ -11,6 +11,14 @@ export interface Config {
   rateLimitEnabled: boolean;
   /** Requests allowed per client IP per minute. */
   rateLimitMax: number;
+  /** Registrations allowed per client IP per hour. */
+  registrationRateLimitPerHour: number;
+  /** Most accounts the server will hold; registration closes at this number. */
+  accountsCap: number;
+  /** Authenticated reads (GET, HEAD) allowed per account per minute. */
+  accountReadRateLimit: number;
+  /** Authenticated writes (every other method) allowed per account per minute. */
+  accountWriteRateLimit: number;
 }
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -126,6 +134,10 @@ export function parseConfig(env: Env): Config {
 
   const rateLimitEnabled = booleanSetting("RATE_LIMIT_ENABLED", true);
   const rateLimitMax = numberSetting("RATE_LIMIT_MAX", 120, 1, 1_000_000);
+  const registrationRateLimitPerHour = numberSetting("REGISTRATION_RATE_LIMIT_PER_HOUR", 10, 1, 1_000_000);
+  const accountsCap = numberSetting("ACCOUNTS_CAP", 10_000, 1, 100_000_000);
+  const accountReadRateLimit = numberSetting("ACCOUNT_READ_RATE_LIMIT", 120, 1, 1_000_000);
+  const accountWriteRateLimit = numberSetting("ACCOUNT_WRITE_RATE_LIMIT", 60, 1, 1_000_000);
 
   if (problems.length > 0) {
     throw new ConfigError(problems);
@@ -140,5 +152,9 @@ export function parseConfig(env: Env): Config {
     qaToken,
     rateLimitEnabled,
     rateLimitMax,
+    registrationRateLimitPerHour,
+    accountsCap,
+    accountReadRateLimit,
+    accountWriteRateLimit,
   };
 }
