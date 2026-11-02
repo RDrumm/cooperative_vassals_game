@@ -1,0 +1,45 @@
+/** Entry point: validates config, migrates, listens, and shuts down cleanly on SIGTERM. */
+import { buildApp } from "./app.ts";
+import { ConfigError, parseConfig } from "./config.ts";
+import { createPool } from "./db.ts";
+import { MIGRATIONS_DIR, runMigrations } from "./migrate.ts";
+import { createShutdown } from "./shutdown.ts";
+
+/** Things that run on a timer; each must stop before the pool closes. Empty until the scheduler exists. */
+const timers: { stop: () => Promise<void> | void }[] = [];
+
+try {
+  const config = parseConfig(process.env);
+  const pool = createPool(config.databaseUrl, (error) => {
+    console.error("database pool error:", error.message);
+  });
+  await runMigrations(pool, MIGRATIONS_DIR);
+  const app = await buildApp({ config, pool });
+
+  const shutdown = createShutdown({
+    stopTimers: async () => {
+      for (const timer of timers) {
+        await timer.stop();
+      }
+    },
+    closeServer: () => app.close(),
+    closePool: () => pool.end(),
+  });
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    process.once(signal, () => {
+      app.log.info({ signal }, "shutting down");
+      shutdown().then(
+        () => process.exit(0),
+        (error: unknown) => {
+          console.error("shutdown failed:", error);
+          process.exit(1);
+        },
+      );
+    });
+  }
+
+  await app.listen({ port: config.port, host: "0.0.0.0" });
+} catch (error) {
+  console.error(error instanceof ConfigError ? error.message : error);
+  process.exit(1);
+}

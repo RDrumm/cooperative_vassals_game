@@ -18,6 +18,11 @@ Run these with bash (Git Bash on Windows).
 | Run the full test suite | `bash tools/test/run.sh` |
 | Lint | `bash tools/lint/run.sh` |
 | Self-test the main-branch guard hook | `bash tools/git/guard_main_test.sh` |
+| Install server dependencies (Node from `.node-version`) | `cd server && npm ci` |
+| Run the server (needs `DATABASE_URL`; see `server/src/config.ts` for the other settings) | `cd server && npm start` |
+| Apply pending database migrations | `cd server && npm run migrate` |
+| Lint the server (`tsc --noEmit` for strict types, then ESLint) | `cd server && npm run lint` |
+| Run the server tests (needs a real Postgres in `TEST_DATABASE_URL`) | `cd server && npm test` |
 
 A Claude Code SessionStart hook (`.claude/settings.json`) runs both `ensure.sh` scripts.
 `/review-pr <N>` runs an independent, read-only review of pull request N
@@ -26,6 +31,10 @@ A Claude Code SessionStart hook (`.claude/settings.json`) runs both `ensure.sh` 
 ## Layout
 
 - `scripts/` - game GDScript. Every `.gd` here is loaded by `tests/unit/test_scripts_parse.gd`.
+- `server/` - TypeScript server (Fastify, `pg`). Node runs the `.ts` files directly (type stripping, no build
+  step); `npm run lint` does the strict type-check. Migrations are numbered `.sql` files in
+  `server/migrations/`. Tests create an isolated schema per test in the database at `TEST_DATABASE_URL`, for
+  example `postgres://postgres:postgres@127.0.0.1:5432/postgres` for a local Docker Postgres.
 - `tests/` - GUT tests. Files are named `test_*.gd`.
 - `tools/` - setup, lint and test scripts (see Commands).
 - `addons/gut/` - vendored GUT; do not edit, and it is excluded from lint.
