@@ -50,7 +50,16 @@ func write(account_id: String, token: String) -> bool:
 	return true
 
 
-## Deletes the saved identity, if any.
-func clear() -> void:
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(path)
+## Removes the saved identity. If the file cannot be deleted it is overwritten with an empty
+## object, which reads as unregistered. Returns true when no usable identity remains on disk.
+func clear() -> bool:
+	if not FileAccess.file_exists(path):
+		return true
+	if DirAccess.remove_absolute(path) == OK:
+		return true
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string("{}")
+	file.close()
+	return read().is_empty()

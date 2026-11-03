@@ -1,7 +1,9 @@
 extends Control
 ## Entry scene: shows the first-run screen until this device has an account.
 
-const SERVER_URL := "http://127.0.0.1:3000"
+## Local development server. Set the `CV_SERVER_URL` environment variable to use another one.
+const DEFAULT_SERVER_URL := "http://127.0.0.1:3000"
+const SERVER_URL_ENV := "CV_SERVER_URL"
 
 var _session: Session
 var _current: Control
@@ -9,7 +11,10 @@ var _current: Control
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_session = Session.new(HttpApiClient.new(self, SERVER_URL), SessionStore.new())
+	var server_url := OS.get_environment(SERVER_URL_ENV)
+	if server_url.is_empty():
+		server_url = DEFAULT_SERVER_URL
+	_session = Session.new(HttpApiClient.new(self, server_url), SessionStore.new())
 	_session.identity_cleared.connect(_show_first_run)
 	_session.load_saved()
 	if _session.is_registered():

@@ -132,6 +132,16 @@ func test_save_is_atomic_and_overwrites() -> void:
 	assert_eq(_store.read(), { "account_id": "b", "token": "t2" })
 
 
+## Clearing reports success both when it removes a saved identity and when there was none, and
+## afterwards nothing usable is left on disk.
+func test_clear_reports_success() -> void:
+	assert_true(_store.clear(), "nothing to clear is fine")
+	_store.write("a", "t1")
+	assert_true(_store.clear())
+	assert_true(_store.read().is_empty())
+	assert_false(FileAccess.file_exists(STORE_PATH))
+
+
 ## A 401 clears the saved identity and tells the player; it never re-registers by itself.
 func test_unauthorized_clears_identity() -> void:
 	_store.write("id-1", "tok-1")

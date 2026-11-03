@@ -85,6 +85,7 @@ func request(method: String, path: String, body: Dictionary = { }) -> ApiResult:
 
 
 func _forget() -> void:
-	_store.clear()
+	if not _store.clear():
+		push_warning("Could not remove the saved identity; it will be rejected again next launch.")
 	account_id = ""
 	token = ""
