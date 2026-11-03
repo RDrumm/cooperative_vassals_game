@@ -1,0 +1,191 @@
+/** Covers the database-free parts of the world core: GameClock (pause, speed, advance, jump), the seeded Rng, the ruleset snapshot validation, and the fixed map data. */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { FakeWallClock, GameClock } from "../src/world/clock.ts";
+import type { ClockState } from "../src/world/clock.ts";
+import { EDGES, SEAT_HOLDS, SPACES, holdForSeat } from "../src/world/map.ts";
+import { Rng } from "../src/world/rng.ts";
+import { DEFAULT_RULESET, RulesetError, parseRuleset, resolveRuleset } from "../src/world/ruleset.ts";
+
+function newClock(wall: FakeWallClock, overrides: Partial<ClockState> = {}): GameClock {
+  return new GameClock({ baseGameMs: 0, baseWallMs: wall.nowMs(), speed: 1, paused: false, ...overrides }, wall);
+}
+
+describe("GameClock", () => {
+  /** Guards that game time follows wall time one-to-one at speed 1 and never reads anything but the injected wall clock. */
+  it("follows wall time at speed 1", () => {
+    const wall = new FakeWallClock();
+    const clock = newClock(wall);
+    assert.equal(clock.now(), 0);
+    wall.advance(5_000);
+    assert.equal(clock.now(), 5_000);
+  });
+
+  /** Guards that pausing freezes game time, and resuming continues from the frozen value rather than catching up. */
+  it("freezes while paused and resumes without a jump", () => {
+    const wall = new FakeWallClock();
+    const clock = newClock(wall);
+    wall.advance(1_000);
+    clock.pause();
+    wall.advance(60_000);
+    assert.equal(clock.now(), 1_000);
+    clock.resume();
+    assert.equal(clock.now(), 1_000);
+    wall.advance(500);
+    assert.equal(clock.now(), 1_500);
+  });
+
+  /** Guards that a speed change applies from now on only: time already elapsed is not recomputed at the new speed. */
+  it("changes speed without rewriting the past", () => {
+    const wall = new FakeWallClock();
+    const clock = newClock(wall);
+    wall.advance(1_000);
+    clock.setSpeed(10);
+    assert.equal(clock.now(), 1_000);
+    wall.advance(1_000);
+    assert.equal(clock.now(), 11_000);
+  });
+
+  /** Guards the speed validation: zero, negative, non-finite and absurd multipliers are rejected and leave the clock unchanged. */
+  it("rejects invalid speeds", () => {
+    const clock = newClock(new FakeWallClock());
+    for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1e9]) {
+      assert.throws(() => {
+        clock.setSpeed(bad);
+      }, RangeError);
+    }
+    assert.equal(clock.snapshot().speed, 1);
+  });
+
+  /** Guards that advanceBy jumps game time forward, including while paused, and rejects negative or fractional durations. */
+  it("advances by a duration, paused or not", () => {
+    const wall = new FakeWallClock();
+    const clock = newClock(wall);
+    clock.advanceBy(10_000);
+    assert.equal(clock.now(), 10_000);
+    clock.pause();
+    clock.advanceBy(5_000);
+    assert.equal(clock.now(), 15_000);
+    assert.throws(() => {
+      clock.advanceBy(-1);
+    }, RangeError);
+    assert.throws(() => {
+      clock.advanceBy(1.5);
+    }, RangeError);
+  });
+
+  /** Guards the timer's wake-up maths: the wall time at which a game time is reached honours speed, and a paused clock never reaches it. */
+  it("computes the wall time a game time is reached", () => {
+    const wall = new FakeWallClock();
+    const clock = newClock(wall, { speed: 4 });
+    assert.equal(clock.wallTimeAt(4_000), wall.nowMs() + 1_000);
+    clock.pause();
+    assert.equal(clock.wallTimeAt(4_000), null);
+  });
+
+  /** Guards that a snapshot round-trips: rebuilding a clock from stored state gives the same game time. */
+  it("round-trips through its stored state", () => {
+    const wall = new FakeWallClock();
+    const clock = newClock(wall, { speed: 3 });
+    wall.advance(2_000);
+    clock.setSpeed(2);
+    wall.advance(1_000);
+    const rebuilt = new GameClock(clock.snapshot(), wall);
+    assert.equal(rebuilt.now(), clock.now());
+    assert.equal(rebuilt.now(), 8_000);
+  });
+});
+
+describe("Rng", () => {
+  /** Guards determinism: the same seed gives the same sequence, and different seeds differ. */
+  it("is deterministic per seed", () => {
+    const a = new Rng(42);
+    const b = new Rng(42);
+    const c = new Rng(43);
+    const first = Array.from({ length: 5 }, () => a.nextFloat());
+    assert.deepEqual(
+      first,
+      Array.from({ length: 5 }, () => b.nextFloat()),
+    );
+    assert.notDeepEqual(
+      first,
+      Array.from({ length: 5 }, () => c.nextFloat()),
+    );
+  });
+
+  /** Guards the documented algorithm (mulberry32) with a known first output for seed 1, so the algorithm cannot change silently and break stored games. */
+  it("matches the documented mulberry32 output", () => {
+    // Reference value from the published mulberry32 for seed 1.
+    assert.equal(new Rng(1).nextFloat(), 0.6270739405881613);
+  });
+
+  /** Guards persistence: restoring from the stored state continues the same sequence. */
+  it("resumes from a persisted state", () => {
+    const original = new Rng(7);
+    original.nextFloat();
+    original.nextFloat();
+    const resumed = new Rng(original.state);
+    assert.deepEqual(
+      [original.nextFloat(), original.nextFloat()],
+      [resumed.nextFloat(), resumed.nextFloat()],
+    );
+  });
+
+  /** Guards range handling: floats stay in [0, 1), ints stay in range, and bad arguments or states throw. */
+  it("keeps outputs in range and validates input", () => {
+    const rng = new Rng(99);
+    for (let i = 0; i < 1000; i += 1) {
+      const f = rng.nextFloat();
+      assert.ok(f >= 0 && f < 1);
+      const n = rng.nextInt(6);
+      assert.ok(Number.isInteger(n) && n >= 0 && n < 6);
+    }
+    assert.throws(() => rng.nextInt(0), RangeError);
+    assert.throws(() => new Rng(-1), RangeError);
+    assert.throws(() => new Rng(2 ** 32), RangeError);
+    assert.throws(() => new Rng(1.5), RangeError);
+  });
+});
+
+describe("ruleset", () => {
+  /** Guards that the defaults validate and that overrides replace only the named settings. */
+  it("resolves defaults with overrides", () => {
+    assert.deepEqual(resolveRuleset(), DEFAULT_RULESET);
+    assert.equal(resolveRuleset({ bearers_per_seat: 5 }).bearers_per_seat, 5);
+    assert.equal(resolveRuleset({ bearers_per_seat: 5 }).message_max_length, DEFAULT_RULESET.message_max_length);
+  });
+
+  /** Guards creation-time validation: non-integers, zero, out-of-range and unknown settings are all reported together. */
+  it("reports every problem", () => {
+    assert.throws(
+      () => resolveRuleset({ bearers_per_seat: 0, message_max_length: 1.5 }),
+      (error: unknown) => error instanceof RulesetError && error.problems.length === 2,
+    );
+    assert.throws(() => parseRuleset({ ...DEFAULT_RULESET, extra: 1 }), /unknown setting "extra"/);
+    assert.throws(() => parseRuleset(null), RulesetError);
+    assert.throws(() => parseRuleset([]), RulesetError);
+  });
+});
+
+describe("fixed map", () => {
+  /** Guards the map data against the issue: nine spaces, eight edges of length 10, and every edge joining known spaces. */
+  it("has the specified spaces and edges", () => {
+    assert.deepEqual([...SPACES], ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold", "c1", "C_hold"]);
+    assert.equal(EDGES.length, 8);
+    for (const edge of EDGES) {
+      assert.equal(edge.length, 10);
+      assert.ok(SPACES.includes(edge.from) && SPACES.includes(edge.to));
+    }
+    assert.deepEqual(
+      EDGES.map((edge) => `${edge.from}-${edge.to}`),
+      ["A_hold-a1", "a1-a2", "a2-hub", "hub-b2", "b2-b1", "b1-B_hold", "hub-c1", "c1-C_hold"],
+    );
+  });
+
+  /** Guards the seat-to-hold mapping (seat 0 A, seat 1 B, seat 2 C) and the error for a seat the map lacks. */
+  it("maps seats to holds", () => {
+    assert.deepEqual([...SEAT_HOLDS], ["A_hold", "B_hold", "C_hold"]);
+    assert.equal(holdForSeat(2), "C_hold");
+    assert.throws(() => holdForSeat(3), RangeError);
+  });
+});

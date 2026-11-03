@@ -4,8 +4,10 @@ import { ConfigError, parseConfig } from "./config.ts";
 import { createPool } from "./db.ts";
 import { MIGRATIONS_DIR, runMigrations } from "./migrate.ts";
 import { createShutdown } from "./shutdown.ts";
+import { systemWallClock } from "./world/clock.ts";
+import { SettleTimer } from "./world/timer.ts";
 
-/** Things that run on a timer; each must stop before the pool closes. Empty until the scheduler exists. */
+/** Things that run on a timer; each must stop before the pool closes. */
 const timers: { stop: () => Promise<void> | void }[] = [];
 
 try {
@@ -15,6 +17,10 @@ try {
   });
   await runMigrations(pool, MIGRATIONS_DIR);
   const app = await buildApp({ config, pool });
+
+  // No event kinds exist yet (bearers and messages come later), so the handler table is empty.
+  const settleTimer = new SettleTimer({ pool, wall: systemWallClock, handlers: {} });
+  timers.push(settleTimer);
 
   const shutdown = createShutdown({
     stopTimers: async () => {
@@ -39,6 +45,7 @@ try {
   }
 
   await app.listen({ port: config.port, host: "0.0.0.0" });
+  settleTimer.start();
 } catch (error) {
   console.error(error instanceof ConfigError ? error.message : error);
   process.exit(1);

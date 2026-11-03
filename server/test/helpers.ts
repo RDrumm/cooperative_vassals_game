@@ -3,6 +3,8 @@ import { randomBytes } from "node:crypto";
 import { Writable } from "node:stream";
 import pg from "pg";
 import type { Config } from "../src/config.ts";
+import type { Json } from "../src/world/game.ts";
+import type { EventHandlers } from "../src/world/settle.ts";
 
 export function testDatabaseUrl(): string {
   const url = process.env["TEST_DATABASE_URL"];
@@ -72,4 +74,14 @@ export class LogCapture extends Writable {
       .filter((line) => line !== "")
       .map((line) => JSON.parse(line) as Record<string, unknown>);
   }
+}
+
+/** Gives a handler table its contextual type so each handler needs no return-type annotation. */
+export function defineHandlers(table: EventHandlers): EventHandlers {
+  return table;
+}
+
+/** A payload as plain text for assertions: strings as they are, anything else as JSON. */
+export function payloadText(payload: Json): string {
+  return typeof payload === "string" ? payload : JSON.stringify(payload);
 }

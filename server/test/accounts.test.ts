@@ -168,7 +168,7 @@ describe("accounts cap", () => {
 
   /** Guards the race: many simultaneous registrations against a cap of 3 produce exactly 3 accounts. */
   it("never overshoots the cap under concurrent registrations", async () => {
-    await db.pool.query("TRUNCATE accounts");
+    await db.pool.query("TRUNCATE accounts CASCADE");
     const app = await startApp(db, { accountsCap: 3 });
     try {
       const responses = await Promise.all(Array.from({ length: 10 }, (_, i) => register(app, `P${String(i)}`)));

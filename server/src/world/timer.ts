@@ -1,0 +1,171 @@
+/**
+ * The settle timer (architecture A2): wakes for the next due event of running games so things happen while nobody is
+ * online. Correctness never depends on it; every read and write path settles first. Wall time and the scheduler are
+ * injected so tests use a fake clock and never sleep.
+ */
+import { GameClock } from "./clock.ts";
+import { GAME_COLUMNS, toGameRow } from "./game.ts";
+import { settle } from "./settle.ts";
+import type { WorldDeps } from "./settle.ts";
+
+/** The part of setTimeout/clearTimeout the timer uses. */
+export interface Scheduler {
+  setTimeout: (callback: () => void, delayMs: number) => unknown;
+  clearTimeout: (handle: unknown) => void;
+}
+
+export const systemScheduler: Scheduler = {
+  setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
+  clearTimeout: (handle) => {
+    clearTimeout(handle as NodeJS.Timeout);
+  },
+};
+
+export interface TimerOptions {
+  /** Longest sleep, so events added by other writers (or a hand edit) are noticed. Default 30 s. */
+  maxSleepMs?: number;
+  /** First retry delay after a failed run; doubles per consecutive failure up to `maxBackoffMs`. Default 1 s. */
+  initialBackoffMs?: number;
+  /** Default 60 s. */
+  maxBackoffMs?: number;
+  scheduler?: Scheduler;
+  onError?: (error: unknown, gameId: string | null) => void;
+}
+
+export class SettleTimer {
+  private readonly deps: WorldDeps;
+  private readonly scheduler: Scheduler;
+  private readonly maxSleepMs: number;
+  private readonly initialBackoffMs: number;
+  private readonly maxBackoffMs: number;
+  private readonly onError: (error: unknown, gameId: string | null) => void;
+  private handle: unknown = null;
+  private inFlight: Promise<void> | null = null;
+  private rerun = false;
+  private stopped = true;
+  private failures = 0;
+
+  constructor(deps: WorldDeps, options: TimerOptions = {}) {
+    this.deps = deps;
+    this.scheduler = options.scheduler ?? systemScheduler;
+    this.maxSleepMs = options.maxSleepMs ?? 30_000;
+    this.initialBackoffMs = options.initialBackoffMs ?? 1_000;
+    this.maxBackoffMs = options.maxBackoffMs ?? 60_000;
+    this.onError =
+      options.onError ??
+      ((error): void => {
+        console.error("settle timer:", error);
+      });
+  }
+
+  /** Begins timing. Safe to call once; the first run happens immediately. */
+  start(): void {
+    if (!this.stopped) {
+      return;
+    }
+    this.stopped = false;
+    this.trigger();
+  }
+
+  /** Stops scheduling and waits for a run in flight to finish. */
+  async stop(): Promise<void> {
+    this.stopped = true;
+    this.clear();
+    if (this.inFlight !== null) {
+      await this.inFlight;
+    }
+  }
+
+  /** Resolves when no run is in flight (for tests). */
+  async whenIdle(): Promise<void> {
+    while (this.inFlight !== null) {
+      await this.inFlight;
+    }
+  }
+
+  /** Delay the next wake-up would use right now, or null when no wake-up is scheduled (for tests). */
+  get scheduledFor(): number | null {
+    return this.handle === null ? null : this.armedDelay;
+  }
+
+  private armedDelay = 0;
+
+  private clear(): void {
+    if (this.handle !== null) {
+      this.scheduler.clearTimeout(this.handle);
+      this.handle = null;
+    }
+  }
+
+  private arm(delayMs: number): void {
+    this.clear();
+    if (this.stopped) {
+      return;
+    }
+    this.armedDelay = delayMs;
+    this.handle = this.scheduler.setTimeout(() => {
+      this.handle = null;
+      this.trigger();
+    }, delayMs);
+  }
+
+  /** Starts a run unless one is in flight, in which case one more run follows it (never two at once). */
+  private trigger(): void {
+    if (this.stopped) {
+      return;
+    }
+    if (this.inFlight !== null) {
+      this.rerun = true;
+      return;
+    }
+    this.inFlight = this.runOnce().finally(() => {
+      this.inFlight = null;
+      if (this.rerun && !this.stopped) {
+        this.rerun = false;
+        this.trigger();
+      }
+    });
+  }
+
+  private async runOnce(): Promise<void> {
+    let nextDelay = this.maxSleepMs;
+    let failed = false;
+    try {
+      const games = await this.deps.pool.query<Parameters<typeof toGameRow>[0] & { next_due: string | null }>(
+        `SELECT ${GAME_COLUMNS}, (SELECT min(due_at) FROM events WHERE game_id = games.id) AS next_due
+         FROM games WHERE status = 'running' AND NOT clock_paused`,
+      );
+      const wallNow = this.deps.wall.nowMs();
+      for (const row of games.rows) {
+        if (row.next_due === null) {
+          continue;
+        }
+        const game = toGameRow(row);
+        const wakeAt = new GameClock(game.clock, this.deps.wall).wallTimeAt(Number(row.next_due));
+        if (wakeAt === null) {
+          continue;
+        }
+        if (wakeAt <= wallNow) {
+          try {
+            await settle(this.deps, game.id);
+          } catch (error) {
+            failed = true;
+            this.onError(error, game.id);
+          }
+        } else {
+          nextDelay = Math.min(nextDelay, wakeAt - wallNow);
+        }
+      }
+    } catch (error) {
+      failed = true;
+      this.onError(error, null);
+    }
+    if (failed) {
+      this.failures += 1;
+      nextDelay = Math.min(this.maxBackoffMs, this.initialBackoffMs * 2 ** (this.failures - 1));
+    } else {
+      this.failures = 0;
+    }
+    this.arm(Math.max(0, nextDelay));
+  }
+}
