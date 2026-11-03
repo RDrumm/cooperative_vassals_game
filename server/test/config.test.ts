@@ -25,6 +25,10 @@ describe("parseConfig", () => {
     assert.equal(config.qaEnabled, false);
     assert.equal(config.qaToken, null);
     assert.equal(config.rateLimitEnabled, true);
+    assert.equal(config.registrationRateLimitPerHour, 10);
+    assert.equal(config.accountsCap, 10_000);
+    assert.equal(config.accountReadRateLimit, 120);
+    assert.equal(config.accountWriteRateLimit, 60);
   });
 
   /** Guards that every setting is read from its variable and the IP header name is lower-cased. */
@@ -38,6 +42,10 @@ describe("parseConfig", () => {
       QA_TOKEN: "secret",
       RATE_LIMIT_ENABLED: "false",
       RATE_LIMIT_MAX: "5",
+      REGISTRATION_RATE_LIMIT_PER_HOUR: "3",
+      ACCOUNTS_CAP: "50",
+      ACCOUNT_READ_RATE_LIMIT: "7",
+      ACCOUNT_WRITE_RATE_LIMIT: "4",
     });
     assert.equal(config.port, 8080);
     assert.equal(config.buildVersion, "abc123");
@@ -46,6 +54,10 @@ describe("parseConfig", () => {
     assert.equal(config.qaToken, "secret");
     assert.equal(config.rateLimitEnabled, false);
     assert.equal(config.rateLimitMax, 5);
+    assert.equal(config.registrationRateLimitPerHour, 3);
+    assert.equal(config.accountsCap, 50);
+    assert.equal(config.accountReadRateLimit, 7);
+    assert.equal(config.accountWriteRateLimit, 4);
   });
 
   /** Guards strict number parsing: partial, decimal, signed, exponent and out-of-range ports are all rejected. */
