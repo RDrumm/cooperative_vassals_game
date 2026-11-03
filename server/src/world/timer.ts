@@ -43,7 +43,10 @@ export class SettleTimer {
   private inFlight: Promise<void> | null = null;
   private rerun = false;
   private stopped = true;
-  private failures = 0;
+  /** Consecutive failed runs of the query that lists games (not of a single game). */
+  private queryFailures = 0;
+  /** Per-game back-off, so one game that keeps failing never delays the others. */
+  private readonly retries = new Map<string, { failures: number; retryAtMs: number }>();
 
   constructor(deps: WorldDeps, options: TimerOptions = {}) {
     this.deps = deps;
@@ -127,17 +130,29 @@ export class SettleTimer {
     });
   }
 
+  private backoffMs(failures: number): number {
+    return Math.min(this.maxBackoffMs, this.initialBackoffMs * 2 ** (failures - 1));
+  }
+
   private async runOnce(): Promise<void> {
     let nextDelay = this.maxSleepMs;
-    let failed = false;
+    let queryFailed = false;
     try {
       const games = await this.deps.pool.query<Parameters<typeof toGameRow>[0] & { next_due: string | null }>(
         `SELECT ${GAME_COLUMNS}, (SELECT min(due_at) FROM events WHERE game_id = games.id) AS next_due
          FROM games WHERE status = 'running' AND NOT clock_paused`,
       );
       const wallNow = this.deps.wall.nowMs();
+      const listed = new Set<string>();
       for (const row of games.rows) {
+        listed.add(row.id);
         if (row.next_due === null) {
+          this.retries.delete(row.id);
+          continue;
+        }
+        const retry = this.retries.get(row.id);
+        if (retry !== undefined && retry.retryAtMs > wallNow) {
+          nextDelay = Math.min(nextDelay, retry.retryAtMs - wallNow);
           continue;
         }
         const game = toGameRow(row);
@@ -145,26 +160,35 @@ export class SettleTimer {
         if (wakeAt === null) {
           continue;
         }
-        if (wakeAt <= wallNow) {
-          try {
-            await settle(this.deps, game.id);
-          } catch (error) {
-            failed = true;
-            this.onError(error, game.id);
-          }
-        } else {
+        if (wakeAt > wallNow) {
           nextDelay = Math.min(nextDelay, wakeAt - wallNow);
+          continue;
+        }
+        try {
+          await settle(this.deps, game.id);
+          this.retries.delete(game.id);
+        } catch (error) {
+          const failures = (retry?.failures ?? 0) + 1;
+          const delay = this.backoffMs(failures);
+          this.retries.set(game.id, { failures, retryAtMs: this.deps.wall.nowMs() + delay });
+          nextDelay = Math.min(nextDelay, delay);
+          this.onError(error, game.id);
+        }
+      }
+      for (const id of this.retries.keys()) {
+        if (!listed.has(id)) {
+          this.retries.delete(id);
         }
       }
     } catch (error) {
-      failed = true;
+      queryFailed = true;
       this.onError(error, null);
     }
-    if (failed) {
-      this.failures += 1;
-      nextDelay = Math.min(this.maxBackoffMs, this.initialBackoffMs * 2 ** (this.failures - 1));
+    if (queryFailed) {
+      this.queryFailures += 1;
+      nextDelay = this.backoffMs(this.queryFailures);
     } else {
-      this.failures = 0;
+      this.queryFailures = 0;
     }
     this.arm(Math.max(0, nextDelay));
   }

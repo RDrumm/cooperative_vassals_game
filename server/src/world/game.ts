@@ -92,6 +92,7 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
   const config = resolveRuleset(options.ruleset);
 
   const client = await pool.connect();
+  let discard = false;
   try {
     await client.query("BEGIN");
     const created = await client.query<{ id: string }>(
@@ -111,10 +112,15 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
     await client.query("COMMIT");
     return id;
   } catch (error) {
-    await client.query("ROLLBACK");
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      // The connection is broken: keep the original error and do not return this client to the pool.
+      discard = true;
+    }
     throw error;
   } finally {
-    client.release();
+    client.release(discard);
   }
 }
 

@@ -148,8 +148,8 @@ describe("SettleTimer", () => {
     await timer.stop();
   });
 
-  /** Guards error handling: a failing settle is reported, retried after the back-off delay, doubles it while it keeps failing up to the cap, and recovers when the cause is fixed. */
-  it("retries failed runs with back-off", async () => {
+  /** Guards error handling: a failing game is reported and retried only once its own back-off has elapsed, the delay doubles while it keeps failing up to the cap, and it recovers when the cause is fixed. */
+  it("retries a failed game with back-off", async () => {
     let failing = true;
     handlers = defineHandlers({
       flaky: () => {
@@ -169,21 +169,58 @@ describe("SettleTimer", () => {
     assert.equal(errors.length, 1);
     assert.equal(pendingDelay(), 1_000);
 
+    // An early wake-up inside the back-off window does not retry the game.
+    wall.advance(500);
     scheduler.fire();
     await timer.whenIdle();
-    assert.equal(pendingDelay(), 2_000);
-    scheduler.fire();
-    await timer.whenIdle();
-    assert.equal(pendingDelay(), 4_000);
-    scheduler.fire();
-    await timer.whenIdle();
-    assert.equal(pendingDelay(), 4_000, "capped");
+    assert.equal(errors.length, 1);
+    assert.equal(pendingDelay(), 500);
+
+    for (const expected of [2_000, 4_000, 4_000]) {
+      wall.advance(pendingDelay() ?? 0);
+      scheduler.fire();
+      await timer.whenIdle();
+      assert.equal(pendingDelay(), expected);
+    }
 
     failing = false;
+    wall.advance(4_000);
     scheduler.fire();
     await timer.whenIdle();
     assert.deepEqual(seen, ["ok"]);
     assert.equal(pendingDelay(), 30_000, "back to the normal idle sleep");
+    await timer.stop();
+  });
+
+  /** Guards isolation: while one game is backing off after repeated failures, another game's newly due event is settled on the next wake-up rather than waiting out the failing game's delay. */
+  it("does not let a failing game delay a healthy one", async () => {
+    handlers = defineHandlers({
+      ...handlers,
+      boom: () => {
+        throw new Error("boom");
+      },
+    });
+    const bad = await createGame(db.pool, wall, { seed: 1 });
+    const good = await createGame(db.pool, wall, { seed: 2 });
+    await scheduleEvent(db.pool, bad, "boom", 1);
+    wall.advance(10);
+    const timer = newTimer();
+    timer.start();
+    await timer.whenIdle();
+    for (let i = 0; i < 3; i += 1) {
+      wall.advance(pendingDelay() ?? 0);
+      scheduler.fire();
+      await timer.whenIdle();
+    }
+    assert.equal(pendingDelay(), 4_000, "the bad game is backing off at the cap");
+
+    // The healthy game gets an event that is due 100 ms from now (game time equals elapsed wall time at speed 1).
+    const elapsed = wall.nowMs() - Date.UTC(2026, 0, 1);
+    await scheduleEvent(db.pool, good, "note", elapsed + 100, "healthy");
+    wall.advance(100);
+    scheduler.fire();
+    await timer.whenIdle();
+    assert.deepEqual(seen, ["healthy"]);
     await timer.stop();
   });
 

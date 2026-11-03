@@ -71,24 +71,31 @@ interface Run {
 
 async function inTransaction<T>(pool: pg.Pool, body: (client: pg.PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
+  let discard = false;
   try {
     await client.query("BEGIN");
     const value = await body(client);
     await client.query("COMMIT");
     return value;
   } catch (error) {
-    await client.query("ROLLBACK");
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      // The connection is broken: keep the original error and do not return this client to the pool.
+      discard = true;
+    }
     throw error;
   } finally {
-    client.release();
+    client.release(discard);
   }
 }
 
 /** Processes every event due at or before the clock's current time. Returns the count and the updated rng. */
 async function drain(client: pg.PoolClient, game: GameRow, clock: GameClock, rng: Rng, deps: WorldDeps): Promise<number> {
   let processed = 0;
+  // Fixed for the whole drain, so the result does not depend on how long the settle takes to run.
+  const horizon = clock.now();
   for (;;) {
-    const horizon = clock.now();
     const next = await client.query<EventDbRow>(
       `DELETE FROM events WHERE id = (
          SELECT id FROM events WHERE game_id = $1 AND due_at <= $2
