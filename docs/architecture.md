@@ -176,6 +176,13 @@ destroy the bearer. Arrival is the *outcome of a simulation*, not an input.
   Every read API for a recipient filters `delivered_at IS NOT NULL`. The body never leaves the server before
   delivery, so the delay cannot be bypassed by reading the network traffic.
 
+**As built (M1-T4).** A seat's bearers are rows in `bearers` (state `at_hold|outbound|returning`, the route, the hop in
+progress and its departure and arrival times). `sendMessage` runs inside a settle's transaction: it takes the lowest-slot
+free bearer, writes the `messages` row and queues the first `bearer_arrive` event; each arrival starts the next hop, so
+the delivery time is the sum of the hop times as they were computed at each hop's start. Idempotency keys are stored on
+the message row and are unique per sender seat (the command has no account yet), and a repeat is answered before the
+bearer check. `listMessages` is the only read of bodies and filters on `delivered_at` in its query.
+
 **Message content and the seat.** Messages address a *seat*, not an account, so a replacement player (MH-13)
 finds the inbox with its full history, sent and received (decided 2026-10-31).
 

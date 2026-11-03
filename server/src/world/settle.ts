@@ -65,8 +65,25 @@ export async function lockGame(client: pg.PoolClient, gameId: string): Promise<v
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, $2))", [gameId, LOCK_SEED]);
 }
 
-interface Run {
+/** What a command sees: the settled game inside the settle's transaction, with the game lock held. */
+export interface CommandContext {
+  client: pg.PoolClient;
+  game: GameRow;
+  /** Game time now. */
+  now: number;
+  rng: Rng;
+}
+
+/** `changed` is false when the command wrote nothing (an idempotent replay), so the revision does not move. */
+export interface CommandOutcome<T> {
+  value: T;
+  changed: boolean;
+}
+
+interface Run<T> {
   mutate?: (clock: GameClock) => void;
+  /** Runs after the settle, in the same transaction. Throwing rolls everything back, including the settle. */
+  command?: (context: CommandContext) => Promise<CommandOutcome<T>>;
 }
 
 async function inTransaction<T>(pool: pg.Pool, body: (client: pg.PoolClient) => Promise<T>): Promise<T> {
@@ -145,7 +162,11 @@ async function drain(client: pg.PoolClient, game: GameRow, clock: GameClock, rng
 }
 
 /** The shared body of every state-changing call: lock, load, settle, optionally change the clock, settle, save. */
-async function run(deps: WorldDeps, gameId: string, options: Run): Promise<SettleResult> {
+async function runWithValue<T>(
+  deps: WorldDeps,
+  gameId: string,
+  options: Run<T>,
+): Promise<{ result: SettleResult; value: T | undefined }> {
   return inTransaction(deps.pool, async (client) => {
     await lockGame(client, gameId);
     const loaded = await client.query<Parameters<typeof toGameRow>[0]>(
@@ -154,7 +175,7 @@ async function run(deps: WorldDeps, gameId: string, options: Run): Promise<Settl
     );
     const row = loaded.rows[0];
     if (row === undefined) {
-      return { found: false, processed: 0, gameNow: 0, revision: 0 };
+      return { result: { found: false, processed: 0, gameNow: 0, revision: 0 }, value: undefined };
     }
     const game = toGameRow(row);
     // Wall time is read after the lock is held, so a settle that waited does not act on a stale instant.
@@ -162,6 +183,8 @@ async function run(deps: WorldDeps, gameId: string, options: Run): Promise<Settl
     const rng = new Rng(game.rngState);
     let processed = 0;
     let clockChanged = false;
+    let value: T | undefined;
+    let commandChanged = false;
 
     if (game.status === "running") {
       processed += await drain(client, game, clock, rng, deps);
@@ -171,8 +194,13 @@ async function run(deps: WorldDeps, gameId: string, options: Run): Promise<Settl
         processed += await drain(client, game, clock, rng, deps);
       }
     }
+    if (options.command !== undefined) {
+      const outcome = await options.command({ client, game, now: clock.now(), rng });
+      value = outcome.value;
+      commandChanged = outcome.changed;
+    }
 
-    const changed = processed > 0 || clockChanged;
+    const changed = processed > 0 || clockChanged || commandChanged;
     if (changed) {
       const state = clock.snapshot();
       await client.query(
@@ -184,12 +212,27 @@ async function run(deps: WorldDeps, gameId: string, options: Run): Promise<Settl
       );
     }
     return {
-      found: true,
-      processed,
-      gameNow: clock.now(),
-      revision: game.revision + (changed ? 1 : 0),
+      result: { found: true, processed, gameNow: clock.now(), revision: game.revision + (changed ? 1 : 0) },
+      value,
     };
   });
+}
+
+async function run(deps: WorldDeps, gameId: string, options: Run<never>): Promise<SettleResult> {
+  return (await runWithValue(deps, gameId, options)).result;
+}
+
+/**
+ * Settles the game, then runs a state-changing command in the same transaction under the game lock. Returns null
+ * when the game does not exist. The command sees a running or finished game and must check the status itself.
+ */
+export async function runCommand<T>(
+  deps: WorldDeps,
+  gameId: string,
+  command: (context: CommandContext) => Promise<CommandOutcome<T>>,
+): Promise<T | null> {
+  const { result, value } = await runWithValue(deps, gameId, { command });
+  return result.found ? (value as T) : null;
 }
 
 /** Settles one game up to now. Every read and write path calls this first. */

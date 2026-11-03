@@ -4,6 +4,7 @@ import { ConfigError, parseConfig } from "./config.ts";
 import { createPool } from "./db.ts";
 import { MIGRATIONS_DIR, runMigrations } from "./migrate.ts";
 import { createShutdown } from "./shutdown.ts";
+import { bearerHandlers } from "./world/bearers.ts";
 import { systemWallClock } from "./world/clock.ts";
 import { SettleTimer } from "./world/timer.ts";
 
@@ -18,8 +19,7 @@ try {
   await runMigrations(pool, MIGRATIONS_DIR);
   const app = await buildApp({ config, pool });
 
-  // No event kinds exist yet (bearers and messages come later), so the handler table is empty.
-  const settleTimer = new SettleTimer({ pool, wall: systemWallClock, handlers: {} });
+  const settleTimer = new SettleTimer({ pool, wall: systemWallClock, handlers: { ...bearerHandlers } });
   timers.push(settleTimer);
 
   const shutdown = createShutdown({
