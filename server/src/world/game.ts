@@ -108,6 +108,9 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
         index,
         holdForSeat(index),
       ]);
+      for (let slot = 0; slot < config.bearers_per_seat; slot += 1) {
+        await client.query("INSERT INTO bearers (game_id, seat, slot) VALUES ($1, $2, $3)", [id, index, slot]);
+      }
     }
     await client.query("COMMIT");
     return id;
