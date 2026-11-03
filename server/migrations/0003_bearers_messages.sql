@@ -39,3 +39,10 @@ CREATE TABLE bearers (
        AND departed_at IS NOT NULL AND arrives_at >= departed_at)
   )
 );
+
+-- Games created before this migration get their bearers now (createGame does it for new ones).
+INSERT INTO bearers (game_id, seat, slot)
+SELECT s.game_id, s.index, slot
+FROM seats s
+JOIN games g ON g.id = s.game_id
+CROSS JOIN LATERAL generate_series(0, (g.config ->> 'bearers_per_seat')::int - 1) AS slot;

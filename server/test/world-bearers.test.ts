@@ -291,9 +291,12 @@ describe("bearers and messages", () => {
       assert.deepEqual(await listMessages(deps(), id, 2), []);
     });
 
-    /** Guards that reading messages for a game that does not exist is a 404, not an empty inbox. */
-    it("refuses to read an unknown game", async () => {
+    /** Guards that reading messages for a game or a seat that does not exist is a 404, not an empty inbox. */
+    it("refuses to read an unknown game or seat", async () => {
       await rejectsWith(listMessages(deps(), randomUUID(), 0), 404, "game_not_found");
+      const id = await createGame(db.pool, wall, { seed: 1 });
+      await rejectsWith(listMessages(deps(), id, 5), 404, "seat_not_found");
+      await rejectsWith(listMessages(deps(), id, 0.5), 404, "seat_not_found");
     });
   });
 

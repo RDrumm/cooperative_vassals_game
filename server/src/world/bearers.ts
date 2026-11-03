@@ -246,6 +246,12 @@ export async function listMessages(deps: WorldDeps, gameId: string, seat: number
   if (!result.found) {
     throw new AppError(404, "game_not_found", "That game does not exist.");
   }
+  const seats = Number.isSafeInteger(seat) && seat >= 0 && seat < 32_767
+    ? await deps.pool.query("SELECT 1 FROM seats WHERE game_id = $1 AND index = $2", [gameId, seat])
+    : null;
+  if (seats === null || seats.rowCount === 0) {
+    throw new AppError(404, "seat_not_found", "That seat is not in this game.");
+  }
   const rows = await deps.pool.query<{
     id: string;
     sender_seat: number;
