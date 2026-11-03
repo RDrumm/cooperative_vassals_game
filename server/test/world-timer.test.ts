@@ -100,6 +100,41 @@ describe("SettleTimer", () => {
     await timer.stop();
   });
 
+  /** Guards re-arming after a successful settle: when settling an event queues a follow-up a little later, the timer wakes for that follow-up rather than sleeping the full maximum, so a chain of short hops advances while nobody is online. */
+  it("wakes for follow-up events queued by a settle", async () => {
+    handlers = defineHandlers({
+      chain: async (context) => {
+        const payload = context.event.payload as { count: number };
+        seen.push(`chain${String(payload.count)}`);
+        if (payload.count > 0) {
+          await context.schedule("chain", context.now + 5_000, { count: payload.count - 1 });
+        }
+        return null;
+      },
+    });
+    const id = await createGame(db.pool, wall, { seed: 1 });
+    await scheduleEvent(db.pool, id, "chain", 1_000, { count: 2 });
+    wall.advance(1_000);
+    const timer = newTimer();
+    timer.start();
+    await timer.whenIdle();
+    assert.deepEqual(seen, ["chain2"]);
+    assert.equal(pendingDelay(), 5_000, "wakes for the follow-up, not the 30 s maximum");
+
+    wall.advance(5_000);
+    scheduler.fire();
+    await timer.whenIdle();
+    assert.deepEqual(seen, ["chain2", "chain1"]);
+    assert.equal(pendingDelay(), 5_000);
+
+    wall.advance(5_000);
+    scheduler.fire();
+    await timer.whenIdle();
+    assert.deepEqual(seen, ["chain2", "chain1", "chain0"]);
+    assert.equal(pendingDelay(), 30_000, "nothing left queued, so the normal idle sleep");
+    await timer.stop();
+  });
+
   /** Guards the idle sleep: with nothing queued the timer still re-checks after the maximum sleep, so events from other writers are noticed. */
   it("re-checks after the maximum sleep when idle", async () => {
     await createGame(db.pool, wall, { seed: 1 });

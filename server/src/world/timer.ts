@@ -167,6 +167,18 @@ export class SettleTimer {
         try {
           await settle(this.deps, game.id);
           this.retries.delete(game.id);
+          // The settle may have queued follow-up events in the future; wake for the earliest of them.
+          const remaining = await this.deps.pool.query<{ next_due: string | null }>(
+            "SELECT min(due_at) AS next_due FROM events WHERE game_id = $1",
+            [game.id],
+          );
+          const following = remaining.rows[0]?.next_due ?? null;
+          if (following !== null) {
+            const followAt = new GameClock(game.clock, this.deps.wall).wallTimeAt(Number(following));
+            if (followAt !== null) {
+              nextDelay = Math.min(nextDelay, Math.max(0, followAt - this.deps.wall.nowMs()));
+            }
+          }
         } catch (error) {
           const failures = (retry?.failures ?? 0) + 1;
           const delay = this.backoffMs(failures);
