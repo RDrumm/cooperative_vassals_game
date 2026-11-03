@@ -16,9 +16,9 @@ import type { TestDatabase } from "./helpers.ts";
 
 /** One edge is 10 long and the default speed is 60 s per unit, so a hop takes 10 minutes. */
 const HOP_MS = 600_000;
-/** Seat 0 (A_hold) to seat 1 (B_hold) is six hops; seat 0 to seat 2 (C_hold) is four. */
+/** Seat 0 (A_hold) to seat 1 (B_hold) is six hops; seat 0 to seat 2 (C_hold) is five. */
 const A_TO_B_MS = 6 * HOP_MS;
-const A_TO_C_MS = 4 * HOP_MS;
+const A_TO_C_MS = 5 * HOP_MS;
 
 interface BearerRow {
   seat: number;
@@ -129,7 +129,7 @@ describe("bearers and messages", () => {
       );
     });
 
-    /** Guards the route choice and the config snapshot: a shorter trip to seat 2 takes four hops, and a game created with a faster bearer uses its own stored speed. */
+    /** Guards the route choice and the config snapshot: a shorter trip to seat 2 takes five hops, and a game created with a faster bearer uses its own stored speed. */
     it("uses the shortest route and the game's own speed", async () => {
       const slow = await createGame(db.pool, wall, { seed: 1 });
       const fast = await createGame(db.pool, wall, { seed: 1, ruleset: { bearer_seconds_per_length: 30 } });
@@ -320,7 +320,7 @@ describe("bearers and messages", () => {
       const first = await play();
       const second = await play();
       assert.deepEqual(second, first);
-      assert.equal((first[0] as unknown[]).length, 12 + 8);
+      assert.equal((first[0] as unknown[]).length, 12 + 10);
     });
   });
 });
