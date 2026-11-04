@@ -12,13 +12,21 @@ designer's manual process still works; this skill only saves them from driving e
 
 Read AGENTS.md first. Its workflow rules apply to every session you start.
 
+PROGRESS NOTES. This chat may be compacted or closed, so keep the process resumable: at each stage below, post one
+short comment on issue #$issue with `gh issue comment` (stage reached, the session ids and names, the PR link).
+Stages: started, question asked or answered, PR opened, review started, findings forwarded, ready for merge. Before
+starting anything, read the issue's existing comments: if a run is already in progress, report where it stands
+and ask the designer whether to continue it instead of starting a second one.
+
 STEP 1 - CHECK THE ISSUE IS STARTABLE
 Run `gh issue view $issue --json number,title,state,labels,body` and `gh pr list --state all --search "Closes #$issue"`.
 Refuse, and tell the designer why in one or two lines, if any of these hold:
 - the issue is closed, or has the `tracking` label;
 - the issue is a Should or Later item (only the designer may start those, so ask first);
 - a PR for it is already open or merged;
-- the tracking issue (#20 for Milestone 1) shows an earlier task this one depends on is not merged;
+- the issue has a line `Depends on #A, #B` (the convention for dependencies) and any of those issues is not closed
+  by a merged PR. If the issue has no such line, fall back to the tracking issue (#20 for Milestone 1) and ask the
+  designer whether an earlier task it relies on is unmerged, rather than guessing;
 - its body has an open design question (docs/design.md section 7) that is not answered.
 Start only one issue at a time unless the designer says the issues are independent.
 
@@ -43,12 +51,15 @@ answer a design question yourself. A purely mechanical question (a command, a pa
 that you did. Forward the designer's answer with `SendMessage` to the session id, quoting their words.
 
 STEP 4 - VERIFY, THEN REVIEW
-When the implementer reports `DONE:`, check it yourself: `gh pr view`, `gh pr checks`, and that the body has
-`Closes #$issue`. A report is not proof. If CI is red or pending, send it back to the implementer.
-Then start a review session: fresh, `use_worktree` false (read-only), name `review-$issue`. Its brief: run
-`/review-pr <pr>`, and also check the PR against issue #$issue's Must / Should / Out-of-scope lists; change nothing.
-If the issue has the `security-sensitive` label, start a second read-only session that checks out the PR branch in
-its own worktree and runs `/security-review`.
+When the implementer reports `DONE:`, check it yourself: `gh pr view` for the body (it must contain
+`Closes #$issue`), and the app's PR tools for CI: call `mcp__ccd_pr__get_status` and, if it does not report the PR,
+`mcp__ccd_pr__bind_pr`. Do not poll CI with `gh` or a timer, and do not turn on Auto-fix or auto-merge; the designer
+decides those. A report is not proof. If CI is red or pending, send it back to the implementer.
+Then start a review session: fresh, `use_worktree` true (it must check out the PR branch to run lint and tests, and
+that must never switch the branch in the master chat's folder), name `review-$issue`. Its brief: run `/review-pr <pr>`,
+and also check the PR against issue #$issue's Must / Should / Out-of-scope lists; change no code and push nothing.
+If the issue has the `security-sensitive` label, start a second session the same way that checks out the PR branch
+and runs `/security-review`.
 
 STEP 5 - FIX FINDINGS
 Read each reviewer's full report. Forward the findings to the implementer session to fix in the same PR and to note
