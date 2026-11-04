@@ -27,6 +27,8 @@ Run these with bash (Git Bash on Windows).
 A Claude Code SessionStart hook (`.claude/settings.json`) runs both `ensure.sh` scripts.
 `/review-pr <N>` runs an independent, read-only review of pull request N
 (`.claude/skills/review-pr/`).
+`/auto-implement <issue>` (master chat only) starts an implementer session for an issue, relays its questions, then starts
+independent review sessions (`.claude/skills/auto-implement/`). It never merges.
 
 ## Layout
 
