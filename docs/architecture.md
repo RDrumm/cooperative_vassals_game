@@ -183,6 +183,17 @@ the delivery time is the sum of the hop times as they were computed at each hop'
 the message row and are unique per sender seat (the command has no account yet), and a repeat is answered before the
 bearer check. `listMessages` is the only read of bodies and filters on `delivered_at` in its query.
 
+**As built (M1-T5).** `GET /games/:id/view` (authenticated) first finds the seat the caller's account holds in the game
+(`seats.account_id`); an unknown game, a malformed id and a game without a seat for the caller all return the same 404
+(`game_not_found`). That check lives in the route layer because `sendMessage` and `listMessages` trust the seat they are
+given. The server then settles the game and reads one repeatable-read snapshot, and the pure `buildView(world, seat)`
+(`server/src/world/view.ts`) filters it. `serverTime` is game time in ms; `revision` is the game's revision and moves only
+when a settle or command changes the world. *Placeholder vision rule:* a space is visible when within
+`vision_radius_hops` hops of the seat's hold or of a space one of its own bearers is on (both ends of the edge while
+travelling). Another seat's bearer is shown only while away from its hold with both ends of its edge in vision, as edge,
+times and destination, with no slot, message or state; bearers at their holds are never shown, so bearer counts stay
+hidden.
+
 **Message content and the seat.** Messages address a *seat*, not an account, so a replacement player (MH-13)
 finds the inbox with its full history, sent and received (decided 2026-10-31).
 

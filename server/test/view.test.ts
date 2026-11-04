@@ -1,0 +1,248 @@
+/** Covers the per-seat view: the pure fog rules in `buildView` (vision radius, other seats' bearers, bearer counts, undelivered message bodies), and `GET /games/:id/view` end to end (authentication, the identical 404 for unknown games and unheld seats, settling before building, revision and serverTime, and that seat A's messages to B never appear in seat C's view at any time). */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import type { FastifyInstance } from "fastify";
+import { buildApp } from "../src/app.ts";
+import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
+import { FakeWallClock } from "../src/world/clock.ts";
+import { bearerHandlers, sendMessage } from "../src/world/bearers.ts";
+import type { MessageView } from "../src/world/bearers.ts";
+import { createGame } from "../src/world/game.ts";
+import { buildView } from "../src/world/view.ts";
+import type { BearerState, SeatView, WorldSnapshot } from "../src/world/view.ts";
+import type { WorldDeps } from "../src/world/settle.ts";
+import { createTestDatabase, testConfig } from "./helpers.ts";
+import type { TestDatabase } from "./helpers.ts";
+
+/** One edge is 10 long and the default speed is 60 s per unit, so a hop takes 10 minutes. */
+const HOP_MS = 600_000;
+const SECRET = "the-secret-body";
+
+function atHold(seat: number, slot: number): BearerState {
+  return {
+    seat, slot, state: "at_hold", messageId: null, route: null,
+    fromIndex: null, toIndex: null, departedAt: null, arrivesAt: null,
+  };
+}
+
+/** A bearer outbound on route[fromIndex] to route[fromIndex + 1]. */
+function travelling(seat: number, slot: number, route: BearerState["route"], fromIndex: number): BearerState {
+  return {
+    seat, slot, state: "outbound", messageId: "00000000-0000-4000-8000-000000000001", route,
+    fromIndex, toIndex: fromIndex + 1, departedAt: 0, arrivesAt: HOP_MS,
+  };
+}
+
+function message(fromSeat: number, toSeat: number, deliveredAt: number | null): MessageView {
+  return { id: randomUUID(), fromSeat, toSeat, body: SECRET, sentAt: 0, deliveredAt };
+}
+
+function snapshot(bearers: BearerState[], messages: MessageView[] = [], radius = 2): WorldSnapshot {
+  return { serverTime: 5, revision: 3, config: { vision_radius_hops: radius }, bearers, messages };
+}
+
+describe("buildView (pure fog rules)", () => {
+  /** Guards the view contract: serverTime, revision, the caller's seat, the whole map and the caller's own bearers. */
+  it("returns the envelope, the whole map and the caller's own bearers", () => {
+    const view = buildView(snapshot([atHold(0, 0), atHold(0, 1), atHold(1, 0)]), 0);
+    assert.equal(view.serverTime, 5);
+    assert.equal(view.revision, 3);
+    assert.equal(view.seat, 0);
+    assert.equal(view.map.spaces.length, 9);
+    assert.equal(view.map.edges.length, 8);
+    assert.deepEqual(view.units.bearers.map((b) => b.slot), [0, 1]);
+    assert.equal(view.units.bearers[0]?.travel, null);
+  });
+
+  /** Guards the owner's live view: own bearers carry the edge, departure, arrival and destination for animation. */
+  it("shows own travelling bearers with edge, times and destination", () => {
+    const route = ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold"] as const;
+    const view = buildView(snapshot([travelling(0, 0, route, 1)]), 0);
+    assert.deepEqual(view.units.bearers[0]?.travel, {
+      from: "a1", to: "a2", departedAt: 0, arrivesAt: HOP_MS, destination: "B_hold",
+    });
+  });
+
+  /** Guards the bearer-count rule: other seats' bearers waiting at their holds are not in the view at all. */
+  it("never reveals another seat's bearer count", () => {
+    const view = buildView(snapshot([atHold(0, 0), atHold(1, 0), atHold(1, 1), atHold(2, 0)]), 0);
+    assert.deepEqual(view.units.others, []);
+    assert.equal(JSON.stringify(view).includes('"slot":1'), false);
+  });
+
+  /** Guards the vision rule: another seat's bearer inside the radius is shown by position and destination only. */
+  it("shows a foreign bearer inside vision with no slot, message or state", () => {
+    // Seat 1's bearer going from B_hold toward A_hold: on b1>b2 is 3 hops from A's hold... use radius 4 to include it.
+    const route = ["B_hold", "b1", "b2", "hub", "a2", "a1", "A_hold"] as const;
+    const view = buildView(snapshot([travelling(1, 0, route, 2)], [], 4), 0);
+    assert.equal(view.units.others.length, 1);
+    assert.deepEqual(view.units.others[0], {
+      seat: 1,
+      travel: { from: "b2", to: "hub", departedAt: 0, arrivesAt: HOP_MS, destination: "A_hold" },
+    });
+    const text = JSON.stringify(view.units.others);
+    assert.equal(text.includes("messageId"), false);
+    assert.equal(text.includes("slot"), false);
+  });
+
+  /** Guards the fog: a foreign bearer outside the radius is absent. */
+  it("hides a foreign bearer outside vision", () => {
+    const route = ["B_hold", "b1", "b2", "hub", "a2", "a1", "A_hold"] as const;
+    // A_hold to b1>b2 edge is 4 and 5 hops away; radius 2 cannot see it.
+    const view = buildView(snapshot([travelling(1, 0, route, 1)], [], 2), 0);
+    assert.deepEqual(view.units.others, []);
+  });
+
+  /** Guards that vision extends from the caller's own bearers, not just the hold. */
+  it("extends vision around the caller's own travelling bearer", () => {
+    const own = ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold"] as const;
+    const theirs = ["C_hold", "c1", "hub", "a2", "a1", "A_hold"] as const;
+    // Seat 2's bearer on c1>hub: 4 hops from A_hold (too far), but within 1 hop of own bearer on a2>hub.
+    const bearers = [travelling(0, 0, own, 2), travelling(2, 0, theirs, 1)];
+    assert.equal(buildView(snapshot(bearers, [], 1), 0).units.others.length, 1);
+    assert.equal(buildView(snapshot([travelling(2, 0, theirs, 1)], [], 1), 0).units.others.length, 0);
+  });
+
+  /** Guards message secrecy: an undelivered message is never in the recipient's view, and the sender sees it. */
+  it("hides undelivered messages from the recipient and shows them to the sender", () => {
+    const messages = [message(0, 1, null)];
+    assert.equal(buildView(snapshot([], messages), 1).messages.length, 0);
+    assert.equal(buildView(snapshot([], messages), 2).messages.length, 0);
+    assert.equal(buildView(snapshot([], messages), 0).messages.length, 1);
+  });
+
+  /** Guards delivery: a delivered message is visible to its sender and recipient but not to a third seat. */
+  it("shows a delivered message only to sender and recipient", () => {
+    const messages = [message(0, 1, 100)];
+    assert.equal(buildView(snapshot([], messages), 0).messages.length, 1);
+    assert.equal(buildView(snapshot([], messages), 1).messages.length, 1);
+    assert.equal(JSON.stringify(buildView(snapshot([], messages), 2)).includes(SECRET), false);
+  });
+});
+
+describe("GET /games/:id/view", () => {
+  let db: TestDatabase;
+  let wall: FakeWallClock;
+  let app: FastifyInstance;
+  let gameId: string;
+  let world: WorldDeps;
+  const tokens: string[] = [];
+
+  async function view(token: string | null, id: string = gameId): Promise<{ status: number; body: SeatView }> {
+    const response = await app.inject({
+      method: "GET",
+      url: `/games/${id}/view`,
+      headers: token === null ? {} : { authorization: `Bearer ${token}` },
+    });
+    return { status: response.statusCode, body: response.json<SeatView>() };
+  }
+
+  beforeEach(async () => {
+    db = await createTestDatabase();
+    await runMigrations(db.pool, MIGRATIONS_DIR);
+    wall = new FakeWallClock();
+    world = { pool: db.pool, wall, handlers: { ...bearerHandlers } };
+    app = await buildApp({ config: testConfig(), pool: db.pool, wall });
+    gameId = await createGame(db.pool, wall, { seed: 1 });
+    tokens.length = 0;
+    for (const [index, name] of ["Alice", "Bob", "Cy"].entries()) {
+      const response = await app.inject({ method: "POST", url: "/accounts", payload: { name } });
+      const registered = response.json<{ account_id: string; token: string }>();
+      tokens.push(registered.token);
+      await db.pool.query("UPDATE seats SET account_id = $3 WHERE game_id = $1 AND index = $2", [
+        gameId, index, registered.account_id,
+      ]);
+    }
+  });
+  afterEach(async () => {
+    await app.close();
+    await db.close();
+  });
+
+  async function send(from: number, to: number, body = SECRET): Promise<void> {
+    await sendMessage(world, { gameId, fromSeat: from, toSeat: to, body, idempotencyKey: randomUUID() });
+  }
+
+  /** Guards authentication: no token is a 401 and never a view. */
+  it("requires authentication", async () => {
+    assert.equal((await view(null)).status, 401);
+  });
+
+  /** Guards the access check: an unknown game, a malformed id and a game the caller holds no seat in give the same 404. */
+  it("returns an identical 404 for unknown games and games without a seat", async () => {
+    const stranger = await app.inject({ method: "POST", url: "/accounts", payload: { name: "Eve" } });
+    const eve = stranger.json<{ token: string }>().token;
+    const unheld = await view(eve);
+    const unknown = await view(tokens[0] as string, randomUUID());
+    const malformed = await view(tokens[0] as string, "not-a-uuid");
+    assert.equal(unheld.status, 404);
+    assert.deepEqual(unheld.body, { error: { code: "game_not_found", message: "That game does not exist." } });
+    assert.deepEqual(unknown, unheld);
+    assert.deepEqual(malformed, unheld);
+  });
+
+  /** Guards that an account sees only its own seat, whatever seat number it might try to claim. */
+  it("returns each account its own seat's view", async () => {
+    for (const seat of [0, 1, 2]) {
+      const result = await view(tokens[seat] as string);
+      assert.equal(result.status, 200);
+      assert.equal(result.body.seat, seat);
+      assert.equal(result.body.units.bearers.length, 2);
+    }
+  });
+
+  /** Guards settling: a bearer that arrived while nobody looked is delivered by the time the view is built. */
+  it("settles the game before building the view", async () => {
+    await send(0, 1);
+    wall.advance(6 * HOP_MS);
+    const bob = await view(tokens[1] as string);
+    assert.equal(bob.body.messages.length, 1);
+    assert.equal(bob.body.messages[0]?.body, SECRET);
+    assert.equal(bob.body.serverTime, 6 * HOP_MS);
+  });
+
+  /** Guards the revision: repeated views of an unchanged world keep it, and a world change raises it. */
+  it("changes the revision only when the world changes", async () => {
+    const first = await view(tokens[0] as string);
+    wall.advance(1000);
+    const second = await view(tokens[0] as string);
+    assert.equal(second.body.revision, first.body.revision);
+    assert.equal(second.body.serverTime, first.body.serverTime + 1000);
+    await send(0, 1);
+    const third = await view(tokens[0] as string);
+    assert.ok(third.body.revision > second.body.revision);
+  });
+
+  /** Guards message secrecy over HTTP: the recipient sees nothing until delivery, then the body; bearer details stay hidden. */
+  it("keeps an undelivered message out of the recipient's view until delivery", async () => {
+    await send(0, 1);
+    const sender = await view(tokens[0] as string);
+    assert.equal(sender.body.messages.length, 1);
+    wall.advance(6 * HOP_MS - 1);
+    const early = await view(tokens[1] as string);
+    assert.equal(JSON.stringify(early.body).includes(SECRET), false);
+    wall.advance(1);
+    assert.equal((await view(tokens[1] as string)).body.messages.length, 1);
+  });
+
+  /** Guards the third seat: A to B messages never appear in C's view at any time, and C never learns bearer counts. */
+  it("never shows A-to-B messages to seat C at any time", async () => {
+    await send(0, 1);
+    for (let step = 0; step <= 14; step += 1) {
+      const cy = await view(tokens[2] as string);
+      assert.equal(cy.status, 200);
+      assert.equal(JSON.stringify(cy.body).includes(SECRET), false, `step ${String(step)}`);
+      assert.deepEqual(cy.body.messages, []);
+      assert.equal(cy.body.units.bearers.length, 2);
+      assert.ok(cy.body.units.others.every((other) => other.seat !== 2));
+      wall.advance(HOP_MS / 2);
+    }
+  });
+
+  /** Guards the bearer-count rule over HTTP: with every bearer at home, a seat sees no foreign bearers at all. */
+  it("shows no foreign bearers when none are away", async () => {
+    const alice = await view(tokens[0] as string);
+    assert.deepEqual(alice.body.units.others, []);
+  });
+});

@@ -252,7 +252,16 @@ export async function listMessages(deps: WorldDeps, gameId: string, seat: number
   if (seats === null || seats.rowCount === 0) {
     throw new AppError(404, "seat_not_found", "That seat is not in this game.");
   }
-  const rows = await deps.pool.query<{
+  return queryVisibleMessages(deps.pool, gameId, seat);
+}
+
+/** The one query that reads message bodies for a seat: what it sent, and what was sent to it once delivered. */
+export async function queryVisibleMessages(
+  db: pg.Pool | pg.PoolClient,
+  gameId: string,
+  seat: number,
+): Promise<MessageView[]> {
+  const rows = await db.query<{
     id: string;
     sender_seat: number;
     recipient_seat: number;

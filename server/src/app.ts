@@ -9,12 +9,18 @@ import { registerAccountRoutes } from "./account-routes.ts";
 import { authenticated } from "./auth.ts";
 import { AppError, installErrorHandling } from "./errors.ts";
 import { buildLoggerOptions, clientIpOf } from "./logging.ts";
+import { registerGameRoutes } from "./game-routes.ts";
+import { bearerHandlers } from "./world/bearers.ts";
+import { systemWallClock } from "./world/clock.ts";
+import type { WallClock } from "./world/clock.ts";
 
 export interface Dependencies {
   config: Config;
   pool: pg.Pool;
   /** Where log lines go; defaults to stdout. Tests pass a stream to inspect the output. */
   logStream?: Writable;
+  /** The wall clock the world runs on; defaults to the system clock. Tests pass a fake one. */
+  wall?: WallClock;
 }
 
 export interface HealthBody {
@@ -75,7 +81,12 @@ export async function buildApp(deps: Dependencies): Promise<FastifyInstance> {
 
   registerAccountRoutes(app, config, pool);
   // Routes that need a signed-in account go inside this scope; later tasks add theirs here.
-  await app.register(authenticated({ config, pool }, () => undefined));
+  const world = { pool, wall: deps.wall ?? systemWallClock, handlers: { ...bearerHandlers } };
+  await app.register(
+    authenticated({ config, pool }, (scope) => {
+      registerGameRoutes(scope, world);
+    }),
+  );
 
   return app;
 }

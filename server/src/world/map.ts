@@ -84,3 +84,21 @@ export function shortestPath(start: SpaceId, goal: SpaceId): SpaceId[] | null {
   }
   return path;
 }
+
+/** The number of hops (edges) from `start` to every space it can reach, `start` itself being 0. */
+export function hopDistances(start: SpaceId): Map<SpaceId, number> {
+  const distance = new Map<SpaceId, number>([[start, 0]]);
+  const queue: SpaceId[] = [start];
+  for (let head = 0; head < queue.length; head += 1) {
+    const current = queue[head] as SpaceId;
+    const next = (distance.get(current) ?? 0) + 1;
+    for (const edge of EDGES) {
+      const neighbour = edge.from === current ? edge.to : edge.to === current ? edge.from : undefined;
+      if (neighbour !== undefined && !distance.has(neighbour)) {
+        distance.set(neighbour, next);
+        queue.push(neighbour);
+      }
+    }
+  }
+  return distance;
+}
