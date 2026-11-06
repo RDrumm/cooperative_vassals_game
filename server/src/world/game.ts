@@ -36,6 +36,10 @@ export interface CreateGameOptions {
   /** Number of seats, 1 to 3 on the fixed map. Defaults to 3. */
   seats?: number;
   sandbox?: boolean;
+  /** Account for each seat, in seat order; shorter than the seat count leaves the rest empty. */
+  accountIds?: readonly string[];
+  /** Runs inside the creation transaction once the game and seats exist; throwing rolls the game back. */
+  afterCreate?: (client: pg.PoolClient, gameId: string) => Promise<void>;
   /** Overrides applied on top of the default ruleset; the result is validated. */
   ruleset?: Partial<Ruleset>;
 }
@@ -103,15 +107,17 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
     );
     const id = (created.rows[0] as { id: string }).id;
     for (let index = 0; index < seatCount; index += 1) {
-      await client.query("INSERT INTO seats (game_id, index, hold_space) VALUES ($1, $2, $3)", [
+      await client.query("INSERT INTO seats (game_id, index, account_id, hold_space) VALUES ($1, $2, $3, $4)", [
         id,
         index,
+        options.accountIds?.[index] ?? null,
         holdForSeat(index),
       ]);
       for (let slot = 0; slot < config.bearers_per_seat; slot += 1) {
         await client.query("INSERT INTO bearers (game_id, seat, slot) VALUES ($1, $2, $3)", [id, index, slot]);
       }
     }
+    await options.afterCreate?.(client, id);
     await client.query("COMMIT");
     return id;
   } catch (error) {

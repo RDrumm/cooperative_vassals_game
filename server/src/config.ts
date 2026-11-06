@@ -8,6 +8,8 @@ export interface Config {
   clientIpHeader: string | null;
   qaEnabled: boolean;
   qaToken: string | null;
+  /** Requests allowed per client IP per minute on the QA routes. */
+  qaRateLimit: number;
   rateLimitEnabled: boolean;
   /** Requests allowed per client IP per minute. */
   rateLimitMax: number;
@@ -32,6 +34,9 @@ export class ConfigError extends Error {
     this.problems = problems;
   }
 }
+
+/** A QA token shorter than this is refused at startup, and the QA routes are not registered for one. */
+export const MIN_QA_TOKEN_LENGTH = 16;
 
 const HEADER_NAME = /^[A-Za-z0-9-]+$/;
 
@@ -130,7 +135,10 @@ export function parseConfig(env: Env): Config {
   const qaToken = get("QA_TOKEN") ?? null;
   if (qaEnabled && qaToken === null) {
     problems.push("QA_TOKEN is required when QA_ENABLED is true");
+  } else if (qaEnabled && qaToken !== null && qaToken.length < MIN_QA_TOKEN_LENGTH) {
+    problems.push(`QA_TOKEN must be at least ${String(MIN_QA_TOKEN_LENGTH)} characters`);
   }
+  const qaRateLimit = numberSetting("QA_RATE_LIMIT", 60, 1, 1_000_000);
 
   const rateLimitEnabled = booleanSetting("RATE_LIMIT_ENABLED", true);
   const rateLimitMax = numberSetting("RATE_LIMIT_MAX", 120, 1, 1_000_000);
@@ -150,6 +158,7 @@ export function parseConfig(env: Env): Config {
     clientIpHeader,
     qaEnabled,
     qaToken,
+    qaRateLimit,
     rateLimitEnabled,
     rateLimitMax,
     registrationRateLimitPerHour,

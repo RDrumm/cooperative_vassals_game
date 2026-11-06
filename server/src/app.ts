@@ -10,7 +10,9 @@ import { authenticated } from "./auth.ts";
 import { AppError, installErrorHandling } from "./errors.ts";
 import { buildLoggerOptions, clientIpOf } from "./logging.ts";
 import { registerGameRoutes } from "./game-routes.ts";
+import { registerQaRoutes } from "./qa-routes.ts";
 import { bearerHandlers } from "./world/bearers.ts";
+import { qaHandlers } from "./world/qa.ts";
 import { systemWallClock } from "./world/clock.ts";
 import type { WallClock } from "./world/clock.ts";
 
@@ -81,7 +83,8 @@ export async function buildApp(deps: Dependencies): Promise<FastifyInstance> {
 
   registerAccountRoutes(app, config, pool);
   // Routes that need a signed-in account go inside this scope; later tasks add theirs here.
-  const world = { pool, wall: deps.wall ?? systemWallClock, handlers: { ...bearerHandlers } };
+  const world = { pool, wall: deps.wall ?? systemWallClock, handlers: { ...bearerHandlers, ...qaHandlers } };
+  registerQaRoutes(app, config, world);
   await app.register(
     authenticated({ config, pool }, (scope) => {
       registerGameRoutes(scope, world);
