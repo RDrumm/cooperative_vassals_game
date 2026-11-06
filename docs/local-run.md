@@ -29,18 +29,21 @@ Local defaults set by `server.sh` (anything you set yourself in the environment 
 | `REGISTRATION_RATE_LIMIT_PER_HOUR` | `1000` | The server default (10 an hour per IP) gets in the way of repeated local runs. |
 | `PORT` | `3000` (server default) | |
 
+`server.sh` refuses to start when `QA_ENABLED=true` with this public token but `DATABASE_URL` is not the local database. Use your own `QA_TOKEN`, or only if you know why, `CV_ALLOW_QA_ON_NONLOCAL=1`.
+
 If port 5432 is already used by another Postgres on your PC, pick another one for both scripts:
 `CV_DB_PORT=5433 bash tools/local/db-up.sh` and `CV_DB_PORT=5433 bash tools/local/server.sh`.
 
 Stop the database with `bash tools/local/db-down.sh` (data is kept). Delete all local data and start clean with
-`bash tools/local/db-reset.sh` (asks you to type `reset`; refuses if `DATABASE_URL` is not the local database).
+`bash tools/local/db-reset.sh` (prints what it will delete, asks you to type `reset`, and refuses if `DATABASE_URL` is not the compose database: local host, database `cooperative_vassals`, port `CV_DB_PORT`).
 
 ## Two clients on one Windows PC
 
 Both clients would save their identity to the same `user://session.json`, so they would be the same account. Godot
 puts the user data folder under `%APPDATA%\Godot\app_userdata\Cooperative Vassals Game\` and reads `APPDATA` from the
 environment (checked with Godot 4.7: with `APPDATA=C:\x`, the folder is `C:\x\Godot\app_userdata\Cooperative Vassals Game`).
-Start each client with its own `APPDATA`:
+Start each client with its own `APPDATA`. Note: the exact folder path and Godot honouring `APPDATA` were checked only on the implementer's PC with a headless Godot run, not during a real run of this click-through. If the path differs for you, print it with `OS.get_user_data_dir()` (for example from a one-line script, or `print(OS.get_user_data_dir())` in `_ready`).
+
 
 ```bash
 GODOT=.godot-engine/4.7-stable/Godot_v4.7-stable_win64.exe     # from the repository root; the version is in .godot-version

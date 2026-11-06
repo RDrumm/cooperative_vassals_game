@@ -47,6 +47,31 @@ expect "reset cancels on a wrong answer" 1 $?
 out="$(bash tools/local/db-reset.sh < /dev/null 2>&1)"
 expect "reset cancels on closed input" 1 $?
 
+# The compose-database check also needs the compose port; another local Postgres on a different port is refused.
+is_compose_database_url "postgres://postgres:postgres@127.0.0.1:${CV_DB_PORT}/cooperative_vassals"
+expect "compose url accepted" 0 $?
+is_compose_database_url "postgres://postgres:postgres@127.0.0.1:6543/cooperative_vassals"
+expect "other-port local url refused as compose database" 1 $?
+out="$(DATABASE_URL="postgres://postgres:postgres@127.0.0.1:6543/cooperative_vassals" bash tools/local/db-reset.sh --yes 2>&1)"
+expect "reset refuses a local database on another port" 1 $?
+[[ "$out" == *"Refusing to reset"* ]] || { echo "FAIL: port-mismatch refusal message missing"; fail=1; }
+
+# server.sh refuses QA with the public token on a non-local database, unless explicitly overridden.
+remote="postgres://u:p@db.example.com/cooperative_vassals"
+check_qa_safety "$remote" true "$CV_LOCAL_QA_TOKEN" 2>/dev/null
+expect "QA with public token on remote database refused" 1 $?
+CV_ALLOW_QA_ON_NONLOCAL=1 check_qa_safety "$remote" true "$CV_LOCAL_QA_TOKEN"
+expect "override allows it" 0 $?
+check_qa_safety "$CV_LOCAL_DATABASE_URL" true "$CV_LOCAL_QA_TOKEN"
+expect "QA on local database allowed" 0 $?
+check_qa_safety "$remote" false "$CV_LOCAL_QA_TOKEN"
+expect "QA disabled allowed" 0 $?
+check_qa_safety "$remote" true "my-own-long-qa-token"
+expect "custom token allowed" 0 $?
+out="$(DATABASE_URL="$remote" bash tools/local/server.sh 2>&1)"
+expect "server.sh refuses to start" 1 $?
+[[ "$out" == *"Refusing to start"* ]] || { echo "FAIL: server refusal message missing"; fail=1; }
+
 # The compose file pins a major Postgres version, binds to loopback only and keeps data in a named volume.
 grep -Eq '^[[:space:]]+image: postgres:[0-9]+$' docker-compose.yml || { echo "FAIL: postgres image is not pinned to a major version"; fail=1; }
 grep -q '"127.0.0.1:' docker-compose.yml || { echo "FAIL: database port is not bound to 127.0.0.1"; fail=1; }
