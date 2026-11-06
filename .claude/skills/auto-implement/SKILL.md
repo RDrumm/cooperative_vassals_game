@@ -34,8 +34,8 @@ STEP 1 - CHECK THE ISSUE IS STARTABLE
 Run `gh issue view $issue --json number,title,state,labels,body` and `gh pr list --state all --search "Closes #$issue"`.
 Refuse, and tell the designer why in one or two lines, if any of these hold:
 - the issue is closed, or has the `tracking` label;
-- the issue is an `-S` (Should) or Later item, or has the `should` label (only the designer may start those, so
-  ask first);
+- the issue is an `-S` (Should), `-RI` (review item) or Later item, or has the `should` or `review-item` label (only
+  the designer may start those, so ask first);
 - a PR for it is already open or merged;
 - the issue has a line `Depends on #A, #B` (the convention for dependencies) and any of those issues is not closed
   by a merged PR. If the issue has no such line, fall back to the tracking issue (#20 for Milestone 1) and ask the
@@ -73,14 +73,19 @@ decides those. A report is not proof. If CI is red or pending, send it back to t
 Then start a review session: fresh, `use_worktree` true (it must check out the PR branch to run lint and tests, and
 that must never switch the branch in the master chat's folder), name `review-$issue`. Its brief: run `/review-pr <pr>`,
 and also check the PR against issue #$issue's Must / Should / Out-of-scope lists, and that the PR does only that issue's
-items (extras belong in the task's `-S` issue); change no code and push nothing.
+items (extras belong in the task's `-S` issue); change no code and push nothing. Label every finding "fix in this PR" or
+"candidate review item".
 If the issue has the `security-sensitive` label, start a second session the same way that checks out the PR branch
 and runs `/security-review`.
 
 STEP 5 - FIX FINDINGS
-Read each reviewer's full report. Forward the findings to the implementer session to fix in the same PR and to note
-in the PR body that the review happened (AGENTS.md rule). Anything you disagree with or that needs a design
-decision goes to the designer instead. After the fixes, verify CI again.
+Read each reviewer's full report. Sort every finding into: fix in this PR; or candidate review item (out of scope for
+the PR, needs a design decision, or low value to fix now). Forward the "fix" findings to the implementer session to
+fix in the same PR and to note in the PR body that the review happened (AGENTS.md rule). Put the candidate review
+items and anything you disagree with to the designer, one line each, and ask which to fix, which to defer and which
+to drop. For each one the designer defers, create the `M1-Tn-RI<k>` issue as AGENTS.md describes ("Review findings
+that are not fixed become review items") and have the implementer link it in the PR body. After the fixes, verify CI
+again.
 
 STEP 6 - STOP
 Never merge and never enable auto-merge. End by telling the designer: the PR link, CI status, the review findings
