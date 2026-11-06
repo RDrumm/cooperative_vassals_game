@@ -2,19 +2,28 @@ class_name HttpApiClient
 extends ApiClient
 ## The only class that owns `HTTPRequest`. Each call gets its own request node, so calls can
 ## overlap. The bearer token is the permanent device secret, so it is only ever sent over https
-## (plain http is allowed only to this machine, for development).
+## (plain http is allowed only to this machine, for development). Tests subclass this and override
+## `_transport`, so the request building and the answer handling still run for real.
 
 const TIMEOUT_SECONDS := 15.0
 const LOOPBACK_HOSTS: Array[String] = ["127.0.0.1", "localhost", "[::1]"]
+const VERSION_HEADER := "X-Client-Version"
 
 var base_url: String
+var client_version: String
 var _host: Node
 
 
 ## `p_host` is a node in the scene tree that will parent the request nodes.
-func _init(p_host: Node, p_base_url: String) -> void:
+func _init(p_host: Node, p_base_url: String, p_client_version: String = "") -> void:
 	_host = p_host
 	base_url = p_base_url.trim_suffix("/")
+	client_version = p_client_version if not p_client_version.is_empty() else default_version()
+
+
+## The version in the project settings (`application/config/version`).
+static func default_version() -> String:
+	return str(ProjectSettings.get_setting("application/config/version", "0.0.0"))
 
 
 ## True for any https URL, and for http only when the host is this machine.
@@ -24,11 +33,20 @@ static func is_allowed_url(url: String) -> bool:
 	if not url.begins_with("http://"):
 		return false
 	var authority := url.trim_prefix("http://").get_slice("/", 0)
+	# Userinfo ("name@host"), backslashes and blanks make the real host ambiguous: refuse them.
+	for bad: String in ["@", "\\", " ", "\t", "?", "#"]:
+		if authority.contains(bad):
+			return false
 	var host := authority
+	var port := ""
 	if authority.begins_with("["):
 		host = authority.get_slice("]", 0) + "]"
+		port = authority.trim_prefix(host)
 	else:
 		host = authority.get_slice(":", 0)
+		port = authority.trim_prefix(host)
+	if not port.is_empty() and not (port.begins_with(":") and port.substr(1).is_valid_int()):
+		return false
 	return LOOPBACK_HOSTS.has(host)
 
 
@@ -48,6 +66,20 @@ static func method_for(method: String) -> int:
 	return -1
 
 
+## The request headers: JSON, the client version, and the bearer token when there is one.
+func build_headers(token: String) -> PackedStringArray:
+	var headers := PackedStringArray(
+		[
+			"Content-Type: application/json",
+			"Accept: application/json",
+			"%s: %s" % [VERSION_HEADER, client_version],
+		],
+	)
+	if token != "":
+		headers.append("Authorization: Bearer %s" % token)
+	return headers
+
+
 func send(
 		method: String,
 		path: String,
@@ -59,28 +91,58 @@ func send(
 	var http_method := method_for(method)
 	if http_method == -1:
 		return ApiResult.failure(0, "bad_method", "Unsupported request method: %s." % method)
-	var request := HTTPRequest.new()
-	request.timeout = TIMEOUT_SECONDS
-	_host.add_child(request)
-	var headers := PackedStringArray(["Content-Type: application/json", "Accept: application/json"])
-	if token != "":
-		headers.append("Authorization: Bearer %s" % token)
 	var payload := ""
 	if method != "GET" and method != "DELETE":
 		payload = JSON.stringify(body)
-	var error := request.request(base_url + path, headers, http_method as HTTPClient.Method, payload)
+	var response := await _transport(http_method, base_url + path, build_headers(token), payload)
+	return interpret(response)
+
+
+## Turns a transport answer into an `ApiResult`. The answer is `{"result": HTTPRequest.Result,
+## "status": int, "body": PackedByteArray}`.
+static func interpret(response: Dictionary) -> ApiResult:
+	var transport_result: int = response.get("result", HTTPRequest.RESULT_CANT_CONNECT)
+	if transport_result == HTTPRequest.RESULT_TIMEOUT:
+		return ApiResult.timeout_failure()
+	if transport_result != HTTPRequest.RESULT_SUCCESS:
+		return ApiResult.network_failure()
+	var status: int = response.get("status", 0)
+	var raw: PackedByteArray = response.get("body", PackedByteArray())
+	if status >= 300 and status < 400:
+		return ApiResult.failure(status, "redirect_refused", "The server tried to redirect the request.")
+	var json := JSON.new()
+	if json.parse(raw.get_string_from_utf8()) == OK and json.data is Dictionary:
+		var parsed_body: Dictionary = json.data
+		return ApiResult.from_response(status, parsed_body)
+	if status >= 200 and status < 300:
+		return ApiResult.bad_json_failure(status)
+	return ApiResult.from_response(status, { })
+
+
+## A request node that never follows redirects, so the bearer token cannot be forwarded elsewhere.
+func _new_request() -> HTTPRequest:
+	var request := HTTPRequest.new()
+	request.timeout = TIMEOUT_SECONDS
+	request.max_redirects = 0
+	return request
+
+
+## The one place a request touches the network. Override in tests.
+func _transport(
+		http_method: int,
+		url: String,
+		headers: PackedStringArray,
+		payload: String,
+) -> Dictionary:
+	var request := _new_request()
+	_host.add_child(request)
+	var error := request.request(url, headers, http_method as HTTPClient.Method, payload)
 	if error != OK:
 		request.queue_free()
-		return ApiResult.failure(0, "network_error", "Could not reach the server.")
+		return { "result": HTTPRequest.RESULT_CANT_CONNECT, "status": 0, "body": PackedByteArray() }
 	var completed: Array = await request.request_completed
 	request.queue_free()
 	var transport_result: int = completed[0]
 	var status: int = completed[1]
 	var raw: PackedByteArray = completed[3]
-	if transport_result != HTTPRequest.RESULT_SUCCESS:
-		return ApiResult.failure(0, "network_error", "Could not reach the server.")
-	var parsed: Variant = JSON.parse_string(raw.get_string_from_utf8())
-	var parsed_body: Dictionary = { }
-	if parsed is Dictionary:
-		parsed_body = parsed
-	return ApiResult.from_response(status, parsed_body)
+	return { "result": transport_result, "status": status, "body": raw }

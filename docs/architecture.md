@@ -296,6 +296,17 @@ after the server has already acted, and a retry must never launch a second beare
 refuse an out-of-date client with a clear "update required" code, because a month-long game will outlive
 several client releases.
 
+**As built (M1-T7).** The client shell is `scripts/net/` (`ApiClient`, `ApiResult` with a `kind` for network, timeout,
+unauthorized, client error, server error and bad JSON, `HttpApiClient` with one overridable `_transport` and the
+`X-Client-Version` header, `ServerConfig`), `scripts/game/` (logic in `RefCounted` classes: `ServerClock`, `ViewPoller`,
+`GameService`, `MessageDraft`, `Inbox`, `MapLayout`, `GameView`) and thin screens in `scripts/ui/`. The server URL is
+the `CV_SERVER_URL` environment variable, then the project setting `cooperative_vassals/server_url`, then
+`http://127.0.0.1:3000`. The poller refreshes every `REFRESH_INTERVAL_SEC` (5 s for now; the 15 to 30 s above is the
+mobile target). Two authenticated routes were added: `GET /games` (the caller's seats as `{gameId, seat, seatCount}`; the
+client offers every other seat index as a recipient, labelled "Seat N") and `POST /games/:id/messages` (body `{toSeat,
+body, idempotencyKey}`; the sender seat comes from the account's seat, never the request, and a non-member gets the same
+`game_not_found` 404 as an unknown game). A command retry after a timeout reuses its idempotency key.
+
 ## 9. Server stack
 
 ### G1. TypeScript on Node (two-way)

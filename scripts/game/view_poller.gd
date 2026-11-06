@@ -1,0 +1,93 @@
+class_name ViewPoller
+extends RefCounted
+## Keeps one game's view fresh while its screen is open. At most one request is in flight; a
+## generation counter drops answers that arrive after `stop`; and a view with a lower revision than
+## the one already held is dropped, so an older answer never replaces a newer one. Every accepted
+## answer also re-syncs the server clock.
+
+signal view_changed(view: GameView)
+signal refresh_failed(result: ApiResult)
+## Every accepted answer, changed or not.
+signal refresh_accepted
+
+var view: GameView = null
+var clock: ServerClock
+
+var _service: GameService
+var _game_id: String
+var _device_now: Callable
+var _generation: int = 0
+var _in_flight: bool = false
+var _active: bool = false
+var _elapsed: float = 0.0
+var _interval: float
+
+
+func _init(
+		p_service: GameService,
+		p_game_id: String,
+		p_clock: ServerClock,
+		p_device_now: Callable = Callable(ServerClock, "device_now_ms"),
+		p_interval: float = ClientConfig.REFRESH_INTERVAL_SEC,
+) -> void:
+	_service = p_service
+	_game_id = p_game_id
+	clock = p_clock
+	_device_now = p_device_now
+	_interval = p_interval
+
+
+## Starts polling; the first `tick` refreshes at once.
+func start() -> void:
+	_generation += 1
+	_active = true
+	_elapsed = _interval
+
+
+## Stops polling. An answer still on its way is dropped.
+func stop() -> void:
+	_generation += 1
+	_active = false
+
+
+func is_active() -> bool:
+	return _active
+
+
+func is_in_flight() -> bool:
+	return _in_flight
+
+
+## Called every frame with the frame time; refreshes when the interval has passed.
+func tick(delta: float) -> void:
+	if not _active:
+		return
+	_elapsed += delta
+	if _elapsed >= _interval:
+		refresh()
+
+
+## Asks for the view now, unless a request is already in flight.
+func refresh() -> void:
+	if _in_flight:
+		return
+	_elapsed = 0.0
+	_in_flight = true
+	var generation := _generation
+	var answer := await _service.fetch_view(_game_id)
+	_in_flight = false
+	if generation != _generation:
+		return
+	var result: ApiResult = answer["result"]
+	var fetched: GameView = answer["view"]
+	if fetched == null:
+		refresh_failed.emit(result)
+		return
+	if view != null and fetched.revision < view.revision:
+		return
+	var changed := view == null or fetched.revision > view.revision
+	view = fetched
+	clock.observe(fetched.server_time, int(_device_now.call()))
+	refresh_accepted.emit()
+	if changed:
+		view_changed.emit(fetched)
