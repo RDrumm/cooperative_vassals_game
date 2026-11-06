@@ -70,4 +70,16 @@ independent review sessions (`.claude/skills/auto-implement/`). It never merges.
 - **Do the Musts and stop.** An issue tags its items Must / Should / Later (and lists what is out of
   scope). Finish the Musts. Do Shoulds only when the designer says so. Do not guess at open design
   questions (`docs/design.md` section 7): ask the designer.
+- **Musts and Shoulds are separate issues.** A task `M1-T5` is cut into `M1-T5-M` (Musts, label `must`) and,
+  if it has Shoulds, `M1-T5-S` (label `should`, `Depends on` and `Sibling of` the `-M` issue). A PR implements one
+  issue only. If you notice a worthwhile extra while working, do not add it to the PR: open a new `-S` issue (or
+  add it to the task's existing one) so it is not lost when the `-M` issue closes. Do an `-S` issue only when the
+  designer says so.
+- **Review findings that are not fixed become review items.** Findings from a code review or security review are
+  fixed in the same PR by default. A finding that is out of scope for the PR, needs a design decision, or that the
+  designer chooses to defer gets its own issue `M1-T3-RI1: <finding in a few words>` (task id, `-RI`, then a
+  number), labelled `review-item` and the milestone label (plus `security-sensitive` for a security finding). The
+  body has `Sibling of #<source issue>`, the PR reviewed, the severity, which review found it, why it was not
+  fixed, the consequence of leaving it, and a suggested fix. The PR body links it. Do a review item only when the
+  designer says so.
 - CI runs gdlint and the full GUT suite on every PR and posts the GUT test results as a PR comment.
