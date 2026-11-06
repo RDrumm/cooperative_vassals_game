@@ -1,0 +1,211 @@
+/**
+ * The per-seat view (architecture F1): everything one seat may know right now. `buildView` is pure, so the fog rules
+ * are testable without HTTP or a database; `loadView` settles the game and reads one consistent snapshot for it.
+ *
+ * Vision rule (placeholder until the designer sets it, design MH-03): a space is in a seat's vision when it is within
+ * `vision_radius_hops` hops (the ruleset number) of the seat's own hold or of a space one of its own bearers is on. A
+ * bearer travelling an edge is on both ends of that edge; one waiting at its hold is on the hold. Another seat's
+ * bearer is shown only while it is away from its hold and every space it is on (both ends of its edge) is in vision;
+ * it is shown by edge, timing and destination only, never by slot, message or state, and bearers at their holds are
+ * not shown at all, so no seat learns another's bearer count. Message bodies come only from `queryVisibleMessages`,
+ * and `buildView` filters them again.
+ */
+import { GameClock } from "./clock.ts";
+import { queryVisibleMessages } from "./bearers.ts";
+import type { MessageView } from "./bearers.ts";
+import { loadGame } from "./game.ts";
+import { EDGES, SPACES, holdForSeat, hopDistances } from "./map.ts";
+import type { Edge, SpaceId } from "./map.ts";
+import type { Ruleset } from "./ruleset.ts";
+import { settle } from "./settle.ts";
+import type { WorldDeps } from "./settle.ts";
+
+export interface BearerState {
+  seat: number;
+  slot: number;
+  state: "at_hold" | "outbound" | "returning";
+  messageId: string | null;
+  route: readonly SpaceId[] | null;
+  fromIndex: number | null;
+  toIndex: number | null;
+  departedAt: number | null;
+  arrivesAt: number | null;
+}
+
+/** Everything `buildView` needs; it may hold other seats' secrets, which is why the function filters. */
+export interface WorldSnapshot {
+  serverTime: number;
+  revision: number;
+  config: Pick<Ruleset, "vision_radius_hops">;
+  bearers: readonly BearerState[];
+  messages: readonly MessageView[];
+}
+
+/** A bearer's travel on its current edge. */
+export interface Travel {
+  from: SpaceId;
+  to: SpaceId;
+  departedAt: number;
+  arrivesAt: number;
+  destination: SpaceId;
+}
+
+export interface OwnBearerView {
+  slot: number;
+  state: BearerState["state"];
+  messageId: string | null;
+  /** Null while the bearer waits at the hold. */
+  travel: Travel | null;
+}
+
+export interface OtherBearerView {
+  seat: number;
+  travel: Travel;
+}
+
+export interface SeatView {
+  serverTime: number;
+  revision: number;
+  seat: number;
+  map: { spaces: readonly SpaceId[]; edges: readonly Edge[] };
+  units: { bearers: OwnBearerView[]; others: OtherBearerView[] };
+  messages: MessageView[];
+}
+
+function travelOf(bearer: BearerState): Travel | null {
+  const { route, fromIndex, toIndex, departedAt, arrivesAt } = bearer;
+  if (route === null || fromIndex === null || toIndex === null || departedAt === null || arrivesAt === null) {
+    return null;
+  }
+  const from = route[fromIndex];
+  const to = route[toIndex];
+  const destination = bearer.state === "returning" ? route[0] : route[route.length - 1];
+  if (from === undefined || to === undefined || destination === undefined) {
+    return null;
+  }
+  return { from, to, departedAt, arrivesAt, destination };
+}
+
+/** The spaces a bearer is on: its hold while waiting, both ends of its edge while travelling. */
+function spacesOf(bearer: BearerState, travel: Travel | null): SpaceId[] {
+  return travel === null ? [holdForSeat(bearer.seat)] : [travel.from, travel.to];
+}
+
+/** The spaces within the vision radius of the seat's hold and of its own bearers. */
+export function visionOf(snapshot: WorldSnapshot, seat: number): Set<SpaceId> {
+  const centres = new Set<SpaceId>([holdForSeat(seat)]);
+  for (const bearer of snapshot.bearers) {
+    if (bearer.seat === seat) {
+      for (const space of spacesOf(bearer, travelOf(bearer))) {
+        centres.add(space);
+      }
+    }
+  }
+  const visible = new Set<SpaceId>();
+  for (const centre of centres) {
+    for (const [space, hops] of hopDistances(centre)) {
+      if (hops <= snapshot.config.vision_radius_hops) {
+        visible.add(space);
+      }
+    }
+  }
+  return visible;
+}
+
+/** Builds what `seat` may know. Pure: no I/O. */
+export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
+  const vision = visionOf(snapshot, seat);
+  const bearers: OwnBearerView[] = [];
+  const others: OtherBearerView[] = [];
+  for (const bearer of snapshot.bearers) {
+    const travel = travelOf(bearer);
+    if (bearer.seat === seat) {
+      bearers.push({ slot: bearer.slot, state: bearer.state, messageId: bearer.messageId, travel });
+    } else if (travel !== null && spacesOf(bearer, travel).every((space) => vision.has(space))) {
+      others.push({ seat: bearer.seat, travel });
+    }
+  }
+  return {
+    serverTime: snapshot.serverTime,
+    revision: snapshot.revision,
+    seat,
+    map: { spaces: SPACES, edges: EDGES },
+    units: { bearers, others },
+    messages: snapshot.messages.filter(
+      (message) => message.fromSeat === seat || (message.toSeat === seat && message.deliveredAt !== null),
+    ),
+  };
+}
+
+interface BearerDbRow {
+  seat: number;
+  slot: number;
+  state: BearerState["state"];
+  message_id: string | null;
+  route: SpaceId[] | null;
+  from_index: number | null;
+  to_index: number | null;
+  departed_at: string | null;
+  arrives_at: string | null;
+}
+
+const toNumber = (value: string | null): number | null => (value === null ? null : Number(value));
+
+/**
+ * Settles the game, then reads one consistent snapshot (a single repeatable-read transaction, so the revision matches
+ * the data) and builds the view for `seat`. The caller must already have checked that the account holds the seat.
+ * Returns null when the game does not exist. Events that fall due between the settle and the read show up in the
+ * next view; the revision is the one the data belongs to.
+ */
+export async function loadView(deps: WorldDeps, gameId: string, seat: number): Promise<SeatView | null> {
+  const settled = await settle(deps, gameId);
+  if (!settled.found) {
+    return null;
+  }
+  const client = await deps.pool.connect();
+  let discard = false;
+  try {
+    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const game = await loadGame(client, gameId);
+    if (game === null) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+    const bearerRows = await client.query<BearerDbRow>(
+      `SELECT seat, slot, state, message_id, route, from_index, to_index, departed_at, arrives_at
+       FROM bearers WHERE game_id = $1 ORDER BY seat, slot`,
+      [gameId],
+    );
+    const messages = await queryVisibleMessages(client, gameId, seat);
+    await client.query("COMMIT");
+    return buildView(
+      {
+        serverTime: new GameClock(game.clock, deps.wall).now(),
+        revision: game.revision,
+        config: game.config,
+        bearers: bearerRows.rows.map((row) => ({
+          seat: row.seat,
+          slot: row.slot,
+          state: row.state,
+          messageId: row.message_id,
+          route: row.route,
+          fromIndex: row.from_index,
+          toIndex: row.to_index,
+          departedAt: toNumber(row.departed_at),
+          arrivesAt: toNumber(row.arrives_at),
+        })),
+        messages,
+      },
+      seat,
+    );
+  } catch (error) {
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      discard = true;
+    }
+    throw error;
+  } finally {
+    client.release(discard);
+  }
+}
