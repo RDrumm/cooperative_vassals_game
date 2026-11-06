@@ -192,7 +192,10 @@ when a settle or command changes the world. *Placeholder vision rule:* a space i
 `vision_radius_hops` hops of the seat's hold or of a space one of its own bearers is on (both ends of the edge while
 travelling). Another seat's bearer is shown only while away from its hold with both ends of its edge in vision, as edge,
 times and destination, with no slot, message or state; bearers at their holds are never shown, so bearer counts stay
-hidden.
+hidden. The edge, `seat`, `departedAt` and `arrivesAt` shown for those bearers go beyond "position and destination
+only" and were accepted by the designer. The database enforces one seat per account per game (partial unique index on
+`seats (game_id, account_id)` where the account is set, migration 0004; decided by the designer), so `seatHeldBy` finds
+at most one seat; seats with no account yet are unconstrained.
 
 **Message content and the seat.** Messages address a *seat*, not an account, so a replacement player (MH-13)
 finds the inbox with its full history, sent and received (decided 2026-10-31).

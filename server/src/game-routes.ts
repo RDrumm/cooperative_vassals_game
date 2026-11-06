@@ -15,8 +15,7 @@ function gameNotFound(): AppError {
 
 /**
  * The seat the account holds in the game, or null. This is the seat-to-account check the world calls rely on.
- * Assumption, not an enforced rule: an account holds at most one seat per game. Nothing in the database prevents
- * more, and if it happens this returns the lowest-index seat. Whether to enforce it is a design question.
+ * The database enforces one seat per account per game (a unique index, migration 0004), so there is at most one.
  */
 export async function seatHeldBy(pool: pg.Pool, gameId: string, accountId: string): Promise<number | null> {
   const result = await pool.query<{ index: number }>(
