@@ -20,6 +20,15 @@ func test_is_allowed_url() -> void:
 	assert_false(HttpApiClient.is_allowed_url("https://"))
 	assert_false(HttpApiClient.is_allowed_url("127.0.0.1:3000"))
 	assert_false(HttpApiClient.is_allowed_url(""))
+	# Userinfo makes the real host differ from the one a naive parse sees.
+	assert_false(HttpApiClient.is_allowed_url("http://127.0.0.1:80@evil.example/"))
+	assert_false(HttpApiClient.is_allowed_url("http://localhost@evil.example"))
+	assert_false(HttpApiClient.is_allowed_url("http://user:pw@127.0.0.1:3000"))
+	assert_false(HttpApiClient.is_allowed_url("http://127.0.0.1\\@evil.example"))
+	assert_false(HttpApiClient.is_allowed_url("http://127.0.0.1:abc"))
+	assert_false(HttpApiClient.is_allowed_url("http://127.0.0.1 .evil.example"))
+	assert_false(HttpApiClient.is_allowed_url("http://127.0.0.1?@evil.example"))
+	assert_false(HttpApiClient.is_allowed_url("http://[::1]x"))
 
 
 ## Every supported method maps to its own HTTP method, and an unknown one is reported rather than
@@ -49,3 +58,21 @@ func test_send_refuses_bad_requests_locally() -> void:
 	var bad_method := await local.send("TRACE", "/x")
 	assert_eq(bad_method.error_code, "bad_method")
 	assert_eq(host.get_child_count(), 0, "nothing was sent")
+
+
+## Request nodes never follow redirects, so the bearer token cannot be forwarded to another host.
+func test_request_nodes_do_not_follow_redirects() -> void:
+	var client := HttpApiClient.new(null, "http://127.0.0.1:3000")
+	var request := client._new_request()
+	autofree(request)
+	assert_eq(request.max_redirects, 0)
+
+
+## A 3xx answer is a clear failure, not a success and not an empty body.
+func test_redirect_answer_is_a_failure() -> void:
+	var result := HttpApiClient.interpret(
+		{ "result": HTTPRequest.RESULT_SUCCESS, "status": 302, "body": PackedByteArray() },
+	)
+	assert_false(result.ok)
+	assert_eq(result.error_code, "redirect_refused")
+	assert_eq(result.status, 302)

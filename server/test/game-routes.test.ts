@@ -149,6 +149,7 @@ describe("game routes", () => {
       [{ toSeat: 1, body: "x" }, 400, "bad_request"],
       [valid(1, { idempotencyKey: "nope" }), 400, "bad_request"],
       [valid(1, { body: "   " }), 400, "message_empty"],
+      [valid(1, { body: "a b" }), 400, "bad_request"],
       [valid(0), 400, "message_to_self"],
       [valid(9), 404, "seat_not_found"],
       [valid(1, { body: "x".repeat(5000) }), 400, "message_too_long"],

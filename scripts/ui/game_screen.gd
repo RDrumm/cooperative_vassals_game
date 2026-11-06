@@ -14,6 +14,7 @@ var _draft := MessageDraft.new()
 var _map: MapView
 var _time_label: Label
 var _status_label: Label
+var _poll_error_shown: bool = false
 var _recipient_button: OptionButton
 var _text_edit: LineEdit
 var _send_button: Button
@@ -27,6 +28,7 @@ func _ready() -> void:
 	_poller = ViewPoller.new(service, entry.game_id, clock)
 	_poller.view_changed.connect(_on_view_changed)
 	_poller.refresh_failed.connect(_on_refresh_failed)
+	_poller.refresh_accepted.connect(_on_refresh_accepted)
 	_build()
 	_map.clock = clock
 	_draft.offer_recipients(entry.recipient_seats())
@@ -161,7 +163,15 @@ func _on_view_changed(view: GameView) -> void:
 
 
 func _on_refresh_failed(result: ApiResult) -> void:
+	_poll_error_shown = true
 	_status_label.text = result.error_message
+
+
+## A poll was accepted: drop the poll error text, but leave a send message alone.
+func _on_refresh_accepted() -> void:
+	if _poll_error_shown:
+		_poll_error_shown = false
+		_status_label.text = ""
 
 
 func _rebuild_list(

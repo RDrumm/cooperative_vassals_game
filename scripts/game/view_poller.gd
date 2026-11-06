@@ -7,6 +7,8 @@ extends RefCounted
 
 signal view_changed(view: GameView)
 signal refresh_failed(result: ApiResult)
+## Every accepted answer, changed or not.
+signal refresh_accepted
 
 var view: GameView = null
 var clock: ServerClock
@@ -86,5 +88,6 @@ func refresh() -> void:
 	var changed := view == null or fetched.revision > view.revision
 	view = fetched
 	clock.observe(fetched.server_time, int(_device_now.call()))
+	refresh_accepted.emit()
 	if changed:
 		view_changed.emit(fetched)

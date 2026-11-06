@@ -33,11 +33,20 @@ static func is_allowed_url(url: String) -> bool:
 	if not url.begins_with("http://"):
 		return false
 	var authority := url.trim_prefix("http://").get_slice("/", 0)
+	# Userinfo ("name@host"), backslashes and blanks make the real host ambiguous: refuse them.
+	for bad: String in ["@", "\\", " ", "\t", "?", "#"]:
+		if authority.contains(bad):
+			return false
 	var host := authority
+	var port := ""
 	if authority.begins_with("["):
 		host = authority.get_slice("]", 0) + "]"
+		port = authority.trim_prefix(host)
 	else:
 		host = authority.get_slice(":", 0)
+		port = authority.trim_prefix(host)
+	if not port.is_empty() and not (port.begins_with(":") and port.substr(1).is_valid_int()):
+		return false
 	return LOOPBACK_HOSTS.has(host)
 
 
@@ -99,6 +108,8 @@ static func interpret(response: Dictionary) -> ApiResult:
 		return ApiResult.network_failure()
 	var status: int = response.get("status", 0)
 	var raw: PackedByteArray = response.get("body", PackedByteArray())
+	if status >= 300 and status < 400:
+		return ApiResult.failure(status, "redirect_refused", "The server tried to redirect the request.")
 	var json := JSON.new()
 	if json.parse(raw.get_string_from_utf8()) == OK and json.data is Dictionary:
 		var parsed_body: Dictionary = json.data
@@ -108,6 +119,14 @@ static func interpret(response: Dictionary) -> ApiResult:
 	return ApiResult.from_response(status, { })
 
 
+## A request node that never follows redirects, so the bearer token cannot be forwarded elsewhere.
+func _new_request() -> HTTPRequest:
+	var request := HTTPRequest.new()
+	request.timeout = TIMEOUT_SECONDS
+	request.max_redirects = 0
+	return request
+
+
 ## The one place a request touches the network. Override in tests.
 func _transport(
 		http_method: int,
@@ -115,8 +134,7 @@ func _transport(
 		headers: PackedStringArray,
 		payload: String,
 ) -> Dictionary:
-	var request := HTTPRequest.new()
-	request.timeout = TIMEOUT_SECONDS
+	var request := _new_request()
 	_host.add_child(request)
 	var error := request.request(url, headers, http_method as HTTPClient.Method, payload)
 	if error != OK:
