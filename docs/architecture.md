@@ -348,6 +348,23 @@ replays deterministic, and a bug found with QA tools can be reproduced.
   The production deployment leaves them off.
 - QA changes are security-sensitive: each gets a `/security-review` in addition to the normal code review.
 
+**As built (M1-T6).** `QA_ENABLED=true` with a `QA_TOKEN` of at least 16 characters registers `/qa/*` (otherwise the
+routes do not exist and answer 404; a shorter token fails config validation). The `X-QA-Token` header is compared
+by SHA-256 digest with `timingSafeEqual`; a missing and a wrong token get the same 401, and QA routes are limited
+per client IP (`QA_RATE_LIMIT`, default 60 a minute) before the token is checked. Routes: `POST /qa/games` (3
+account ids, optional seed), `GET /qa/games` (sandbox games only), `POST /qa/games/:id/{pause,resume,speed,advance,
+deliver}`, `GET /qa/games/:id/view/:seat`. Clock changes run through the settle path and write an `event_log` row
+with actor `qa`; game creation and deliver-now are `qa` events (`qa_create_game`, `qa_deliver_now`) that the
+settle loop processes. Deliver-now cancels the bearer's pending arrival and delivers at the current game time.
+Migration 0005 makes `games.sandbox` immutable. The CLI is `npm run qa -- --help` (`QA_URL`, `QA_TOKEN`).
+
+Notes on the QA API. (a) The QA rate-limit key is the client IP, which is only trustworthy when `CLIENT_IP_HEADER` is
+set solely behind a proxy that overwrites that header; otherwise a caller can spoof it. The QA limiter runs even
+when `RATE_LIMIT_ENABLED=false`. (b) Deliver-now skips the remaining hops with no side effects (the cancelled arrival
+and skipped spaces are recorded in the event log outcome), so the bearer appears to teleport in the view; once
+events happen along a route (ambushes, tolls) this needs rethinking. (c) The sandbox-immutable trigger protects
+against accidents by the app's database role, not against someone with database owner rights.
+
 **Where it lives first.** A server QA API plus a command-line tool. It is cheap to build, scriptable, and used
 directly by automated tests and end-to-end scripts. A debug panel in the Godot client, built on the same API,
 comes later.

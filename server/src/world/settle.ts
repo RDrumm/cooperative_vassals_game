@@ -82,6 +82,10 @@ export interface CommandOutcome<T> {
 
 interface Run<T> {
   mutate?: (clock: GameClock) => void;
+  /** Runs after the first settle and any clock change; events it queues that are already due run in this settle. */
+  enqueue?: (context: CommandContext) => Promise<void>;
+  /** Writes an `event_log` row with actor `qa` for a clock change, which has no event of its own. */
+  record?: { kind: string; payload: Json };
   /** Runs after the settle, in the same transaction. Throwing rolls everything back, including the settle. */
   command?: (context: CommandContext) => Promise<CommandOutcome<T>>;
 }
@@ -161,6 +165,21 @@ async function drain(client: pg.PoolClient, game: GameRow, clock: GameClock, rng
   }
 }
 
+/** Appends a QA action to the event log. Its sequence comes from the events table's own counter, so it sorts with events. */
+async function logQaAction(
+  client: pg.PoolClient,
+  gameId: string,
+  record: { kind: string; payload: Json },
+  dueAt: number,
+  outcome: Json,
+): Promise<void> {
+  await client.query(
+    `INSERT INTO event_log (game_id, sequence, due_at, kind, payload, outcome, actor)
+     VALUES ($1, nextval(pg_get_serial_sequence('events', 'sequence')), $2, $3, $4, $5, 'qa')`,
+    [gameId, dueAt, record.kind, JSON.stringify(record.payload), JSON.stringify(outcome)],
+  );
+}
+
 /** The shared body of every state-changing call: lock, load, settle, optionally change the clock, settle, save. */
 async function runWithValue<T>(
   deps: WorldDeps,
@@ -188,10 +207,21 @@ async function runWithValue<T>(
 
     if (game.status === "running") {
       processed += await drain(client, game, clock, rng, deps);
+      const before = clock.now();
       if (options.mutate !== undefined) {
         options.mutate(clock);
         clockChanged = true;
-        processed += await drain(client, game, clock, rng, deps);
+      }
+      if (options.enqueue !== undefined) {
+        await options.enqueue({ client, game, now: clock.now(), rng });
+      }
+      if (options.mutate !== undefined || options.enqueue !== undefined) {
+        const settledAfter = await drain(client, game, clock, rng, deps);
+        processed += settledAfter;
+        if (options.record !== undefined) {
+          const outcome = { gameNow: clock.now(), settledEvents: settledAfter };
+          await logQaAction(client, game.id, options.record, before, outcome);
+        }
       }
     }
     if (options.command !== undefined) {
@@ -258,4 +288,18 @@ export function setGameSpeed(deps: WorldDeps, gameId: string, speed: number): Pr
 /** Settles, jumps game time forward by `durationMs`, then settles everything that became due, in order. */
 export function advanceBy(deps: WorldDeps, gameId: string, durationMs: number): Promise<SettleResult> {
   return run(deps, gameId, { mutate: (clock) => { clock.advanceBy(durationMs); } });
+}
+
+/**
+ * A QA action (architecture 10.2): settles, optionally changes the clock and queues events, settles again, and logs
+ * a clock change with actor `qa`. Callers must have checked that the game is a sandbox game (`requireSandbox`). That
+ * check happens outside the lock on purpose: the flag is immutable, and a game that finished meanwhile is skipped by
+ * the `game.status === "running"` guard in `runWithValue`.
+ */
+export function runQaAction(
+  deps: WorldDeps,
+  gameId: string,
+  options: Pick<Run<never>, "mutate" | "enqueue" | "record">,
+): Promise<SettleResult> {
+  return run(deps, gameId, options);
 }

@@ -49,6 +49,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     clientIpHeader: null,
     qaEnabled: false,
     qaToken: null,
+    qaRateLimit: 60,
     rateLimitEnabled: false,
     rateLimitMax: 120,
     registrationRateLimitPerHour: 10,

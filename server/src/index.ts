@@ -5,6 +5,7 @@ import { createPool } from "./db.ts";
 import { MIGRATIONS_DIR, runMigrations } from "./migrate.ts";
 import { createShutdown } from "./shutdown.ts";
 import { bearerHandlers } from "./world/bearers.ts";
+import { qaHandlers } from "./world/qa.ts";
 import { systemWallClock } from "./world/clock.ts";
 import { SettleTimer } from "./world/timer.ts";
 
@@ -19,7 +20,7 @@ try {
   await runMigrations(pool, MIGRATIONS_DIR);
   const app = await buildApp({ config, pool });
 
-  const settleTimer = new SettleTimer({ pool, wall: systemWallClock, handlers: { ...bearerHandlers } });
+  const settleTimer = new SettleTimer({ pool, wall: systemWallClock, handlers: { ...bearerHandlers, ...qaHandlers } });
   timers.push(settleTimer);
 
   const shutdown = createShutdown({

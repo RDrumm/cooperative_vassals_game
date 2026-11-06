@@ -39,7 +39,7 @@ describe("parseConfig", () => {
       BUILD_VERSION: "abc123",
       CLIENT_IP_HEADER: "Fly-Client-IP",
       QA_ENABLED: "true",
-      QA_TOKEN: "secret",
+      QA_TOKEN: "0123456789abcdef",
       RATE_LIMIT_ENABLED: "false",
       RATE_LIMIT_MAX: "5",
       REGISTRATION_RATE_LIMIT_PER_HOUR: "3",
@@ -51,7 +51,7 @@ describe("parseConfig", () => {
     assert.equal(config.buildVersion, "abc123");
     assert.equal(config.clientIpHeader, "fly-client-ip");
     assert.equal(config.qaEnabled, true);
-    assert.equal(config.qaToken, "secret");
+    assert.equal(config.qaToken, "0123456789abcdef");
     assert.equal(config.rateLimitEnabled, false);
     assert.equal(config.rateLimitMax, 5);
     assert.equal(config.registrationRateLimitPerHour, 3);
@@ -84,6 +84,29 @@ describe("parseConfig", () => {
       assert.match(problemsFor({ ...GOOD, QA_ENABLED: bad })[0] ?? "", /^QA_ENABLED must be/, bad);
       assert.match(problemsFor({ ...GOOD, RATE_LIMIT_ENABLED: bad })[0] ?? "", /^RATE_LIMIT_ENABLED must be/, bad);
     }
+  });
+
+  /** Guards that a QA token under 16 characters is refused at startup, while a short one is harmless when QA is off. */
+  it("requires a QA_TOKEN of at least 16 characters", () => {
+    assert.deepEqual(problemsFor({ ...GOOD, QA_ENABLED: "true", QA_TOKEN: "123456789012345" }), [
+      "QA_TOKEN must be at least 16 characters",
+    ]);
+    assert.equal(parseConfig({ ...GOOD, QA_ENABLED: "false", QA_TOKEN: "short" }).qaEnabled, false);
+    assert.equal(parseConfig({ ...GOOD, QA_ENABLED: "true", QA_TOKEN: "1234567890123456" }).qaEnabled, true);
+  });
+
+  /** Guards that QA_TOKEN is trimmed, and that an empty, whitespace-only or whitespace-containing token is refused when QA is on. */
+  it("trims QA_TOKEN and refuses blank or spaced tokens", () => {
+    assert.equal(parseConfig({ ...GOOD, QA_ENABLED: "true", QA_TOKEN: "  1234567890123456	 " }).qaToken, "1234567890123456");
+    assert.deepEqual(problemsFor({ ...GOOD, QA_ENABLED: "true", QA_TOKEN: "     " }), [
+      "QA_TOKEN is required when QA_ENABLED is true",
+    ]);
+    assert.deepEqual(problemsFor({ ...GOOD, QA_ENABLED: "true", QA_TOKEN: "1234567890 1234567890" }), [
+      "QA_TOKEN must not contain whitespace",
+    ]);
+    assert.deepEqual(problemsFor({ ...GOOD, QA_ENABLED: "true", QA_TOKEN: "  short  " }), [
+      "QA_TOKEN must be at least 16 characters",
+    ]);
   });
 
   /** Guards that QA cannot be switched on without a token. */

@@ -7,6 +7,7 @@ import type pg from "pg";
 import { AppError } from "../errors.ts";
 import { edgeBetween, holdForSeat, shortestPath } from "./map.ts";
 import type { SpaceId } from "./map.ts";
+import type { Json } from "./game.ts";
 import { runCommand, settle } from "./settle.ts";
 import type { EventContext, EventHandlers, WorldDeps } from "./settle.ts";
 
@@ -180,20 +181,47 @@ interface BearerDbRow {
   to_index: number | null;
 }
 
-/** A bearer reached the end of a hop: start the next one, deliver and turn around, or arrive home. */
-async function onArrive(context: EventContext): Promise<{ seat: number; slot: number; at: string; result: string }> {
-  const { seat, slot } = context.event.payload as { seat: number; slot: number };
+interface BearerLookup {
+  seat: number;
+  slot: number;
+  bearer: BearerDbRow;
+}
+
+async function lockBearer(context: EventContext, seat: number, slot: number): Promise<BearerLookup | null> {
   const found = await context.client.query<BearerDbRow>(
     `SELECT state, message_id, route, to_index FROM bearers
      WHERE game_id = $1 AND seat = $2 AND slot = $3 FOR UPDATE`,
     [context.gameId, seat, slot],
   );
   const bearer = found.rows[0];
-  if (bearer === undefined || bearer.state === "at_hold" || bearer.route === null || bearer.to_index === null) {
+  return bearer === undefined ? null : { seat, slot, bearer };
+}
+
+type ArrivalOutcome = {
+  seat: number;
+  slot: number;
+  at: string;
+  result: string;
+};
+
+/** A bearer reached the end of a hop: start the next one, deliver and turn around, or arrive home. */
+async function onArrive(context: EventContext): Promise<ArrivalOutcome> {
+  const { seat, slot } = context.event.payload as { seat: number; slot: number };
+  const found = await lockBearer(context, seat, slot);
+  if (
+    found === null ||
+    found.bearer.state === "at_hold" ||
+    found.bearer.route === null ||
+    found.bearer.to_index === null
+  ) {
     throw new Error(`Bearer ${String(seat)}/${String(slot)} arrived but is not travelling (game ${context.gameId})`);
   }
-  const route = bearer.route;
-  const at = bearer.to_index;
+  return arriveAt(context, found, found.bearer.to_index);
+}
+
+/** Handles a bearer being at route index `at`: the shared body of a normal arrival and a QA delivery. */
+async function arriveAt(context: EventContext, { seat, slot, bearer }: BearerLookup, at: number): Promise<ArrivalOutcome> {
+  const route = bearer.route as SpaceId[];
   const space = route[at] as string;
   const hop = (state: Direction, toIndex: number): Promise<void> =>
     startHop(
@@ -232,9 +260,42 @@ async function onArrive(context: EventContext): Promise<{ seat: number; slot: nu
   return { seat, slot, at: space, result: "home" };
 }
 
+/** QA only (architecture 10.2): the event a sandbox QA call queues to deliver a bearer's message right now. */
+export const QA_DELIVER_NOW = "qa_deliver_now";
+
+/**
+ * Jumps an outbound bearer to the end of its route: its pending arrival is cancelled, the message is delivered at
+ * this event's time and the bearer starts home. Only the QA API queues this event.
+ */
+async function onQaDeliverNow(context: EventContext): Promise<Json> {
+  const { seat, slot } = context.event.payload as { seat: number; slot: number };
+  const found = await lockBearer(context, seat, slot);
+  if (found === null) {
+    throw new AppError(404, "bearer_not_found", "That bearer is not in this game.");
+  }
+  const { bearer } = found;
+  if (bearer.state !== "outbound" || bearer.route === null || bearer.message_id === null) {
+    throw new AppError(409, "nothing_to_deliver", "That bearer is not carrying a message out.");
+  }
+  const cancelled = await context.client.query<{ due_at: string }>(
+    `DELETE FROM events WHERE game_id = $1 AND kind = $2 AND (payload->>'seat')::int = $3 AND (payload->>'slot')::int = $4
+     RETURNING due_at`,
+    [context.gameId, BEARER_ARRIVE, seat, slot],
+  );
+  const last = bearer.route.length - 1;
+  const outcome = await arriveAt(context, found, last);
+  // Record what was skipped: the pending arrival that was cancelled and the spaces the bearer never passed.
+  return {
+    ...outcome,
+    cancelledArrivalDueAt: cancelled.rows.map((row) => Number(row.due_at)),
+    skippedSpaces: bearer.route.slice(bearer.to_index ?? last, last),
+  };
+}
+
 /** The event handlers bearers need; the server merges them into the table it gives the world. */
 export const bearerHandlers: EventHandlers = {
   [BEARER_ARRIVE]: onArrive,
+  [QA_DELIVER_NOW]: onQaDeliverNow,
 };
 
 /**
