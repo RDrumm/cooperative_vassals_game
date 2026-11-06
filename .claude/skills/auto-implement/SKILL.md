@@ -18,6 +18,18 @@ Stages: started, question asked or answered, PR opened, review started, findings
 starting anything, read the issue's existing comments: if a run is already in progress, report where it stands
 and ask the designer whether to continue it instead of starting a second one.
 
+NAMING SESSIONS. Several runs may be in flight at once, so every session you start for this issue carries the
+issue and the PR in its title, in one fixed format, so the designer can tell at a glance what belongs together:
+`#$issue | PR <n> | <role> | <short issue title>`, where role is `implement`, `review` or `security review`
+(for example `#13 | PR 32 | review | Per-seat view`). Before the PR exists write `PR -`. Rules:
+- Pass this as the `title` of every `start_session` (keep the `name` handles `impl-$issue`, `review-$issue`,
+  `secreview-$issue`). The review sessions start after the PR exists, so their titles have the PR number from the start.
+- As soon as the implementer's PR exists, rename the implement session with `mcp__ccd_session_mgmt__set_session_title`
+  so its title shows the PR number too (load that tool with ToolSearch if needed).
+- Use the same short issue title in every session of the run.
+- Do not create sidebar groups; the title alone carries the grouping, and sorting by title keeps a run together.
+Renaming is for tidiness and must never block the work: if it fails, say so and carry on.
+
 STEP 1 - CHECK THE ISSUE IS STARTABLE
 Run `gh issue view $issue --json number,title,state,labels,body` and `gh pr list --state all --search "Closes #$issue"`.
 Refuse, and tell the designer why in one or two lines, if any of these hold:
