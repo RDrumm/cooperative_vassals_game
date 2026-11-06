@@ -70,9 +70,9 @@ independent review sessions (`.claude/skills/auto-implement/`). It never merges.
 - **Do the Musts and stop.** An issue tags its items Must / Should / Later (and lists what is out of
   scope). Finish the Musts. Do Shoulds only when the designer says so. Do not guess at open design
   questions (`docs/design.md` section 7): ask the designer.
-- **Record skipped Shoulds.** Merging closes the issue, so a Should you did not do would be lost. If your
-  PR leaves any Should item of its issue undone, open one issue titled `Deferred from #N: <original title>`,
-  labelled `should` and the milestone label (for example `milestone-1`). It links the source issue and lists
-  each skipped Should with the consequence of leaving it out. The PR body links it, or says "no Shoulds
-  skipped". Later items are not copied: the roadmap already holds them.
+- **Musts and Shoulds are separate issues.** A task `M1-T5` is cut into `M1-T5-M` (Musts, label `must`) and,
+  if it has Shoulds, `M1-T5-S` (label `should`, `Depends on` and `Sibling of` the `-M` issue). A PR implements one
+  issue only. If you notice a worthwhile extra while working, do not add it to the PR: open a new `-S` issue (or
+  add it to the task's existing one) so it is not lost when the `-M` issue closes. Do an `-S` issue only when the
+  designer says so.
 - CI runs gdlint and the full GUT suite on every PR and posts the GUT test results as a PR comment.
