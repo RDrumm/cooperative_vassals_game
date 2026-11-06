@@ -18,6 +18,19 @@ Stages: started, question asked or answered, PR opened, review started, findings
 starting anything, read the issue's existing comments: if a run is already in progress, report where it stands
 and ask the designer whether to continue it instead of starting a second one.
 
+ORGANISING SESSIONS. Several runs may be in flight at once, so every session you start for this issue goes into one
+sidebar group and has a predictable name:
+- Group: `#$issue <issue title>`. Look for it with `mcp__ccd_sidebar__list_groups` and reuse it (also reuse the group
+  id from an earlier progress comment); create it with `mcp__ccd_sidebar__create_group` only if it does not exist.
+  Once the PR exists, rename the group to `#$issue <issue title> (PR <n>)` with `mcp__ccd_sidebar__rename_group`.
+- Session names/titles: `#$issue implement`, `#$issue review`, `#$issue security review`. Pass these as the `title`
+  of `start_session` (keep the `name` handles `impl-$issue`, `review-$issue`, `secreview-$issue`).
+- Right after each `start_session`, file the new session into the group with `mcp__ccd_sidebar__move_sessions`
+  (the app may ask the designer to approve the move; that is expected).
+- Put the group id in the "started" progress comment, so a resumed run reuses it.
+Load the sidebar tools with ToolSearch if they are not available. If grouping fails, say so and carry on: it is for
+tidiness and must never block the work.
+
 STEP 1 - CHECK THE ISSUE IS STARTABLE
 Run `gh issue view $issue --json number,title,state,labels,body` and `gh pr list --state all --search "Closes #$issue"`.
 Refuse, and tell the designer why in one or two lines, if any of these hold:
