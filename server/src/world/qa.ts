@@ -60,7 +60,9 @@ export function parseGameId(raw: string): string {
 
 /**
  * Refuses anything but a running sandbox game: 404 for an unknown game, 403 for a real one, 409 for a finished one.
- * The flag cannot change once set (migration 0005), so checking before the action is safe.
+ * This check runs outside the game lock, which is harmless: `sandbox` cannot change once set (migration 0005), and
+ * if the game finishes in between, `runWithValue` only mutates and logs while `game.status === "running"`, so the
+ * action then does nothing.
  */
 export async function requireSandbox(pool: pg.Pool, gameId: string): Promise<void> {
   const game = await loadGame(pool, gameId);

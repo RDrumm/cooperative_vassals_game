@@ -292,7 +292,9 @@ export function advanceBy(deps: WorldDeps, gameId: string, durationMs: number): 
 
 /**
  * A QA action (architecture 10.2): settles, optionally changes the clock and queues events, settles again, and logs
- * a clock change with actor `qa`. Callers must have checked that the game is a running sandbox game.
+ * a clock change with actor `qa`. Callers must have checked that the game is a sandbox game (`requireSandbox`). That
+ * check happens outside the lock on purpose: the flag is immutable, and a game that finished meanwhile is skipped by
+ * the `game.status === "running"` guard in `runWithValue`.
  */
 export function runQaAction(
   deps: WorldDeps,

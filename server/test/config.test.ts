@@ -95,6 +95,20 @@ describe("parseConfig", () => {
     assert.equal(parseConfig({ ...GOOD, QA_ENABLED: "true", QA_TOKEN: "1234567890123456" }).qaEnabled, true);
   });
 
+  /** Guards that QA_TOKEN is trimmed, and that an empty, whitespace-only or whitespace-containing token is refused when QA is on. */
+  it("trims QA_TOKEN and refuses blank or spaced tokens", () => {
+    assert.equal(parseConfig({ ...GOOD, QA_ENABLED: "true", QA_TOKEN: "  1234567890123456	 " }).qaToken, "1234567890123456");
+    assert.deepEqual(problemsFor({ ...GOOD, QA_ENABLED: "true", QA_TOKEN: "     " }), [
+      "QA_TOKEN is required when QA_ENABLED is true",
+    ]);
+    assert.deepEqual(problemsFor({ ...GOOD, QA_ENABLED: "true", QA_TOKEN: "1234567890 1234567890" }), [
+      "QA_TOKEN must not contain whitespace",
+    ]);
+    assert.deepEqual(problemsFor({ ...GOOD, QA_ENABLED: "true", QA_TOKEN: "  short  " }), [
+      "QA_TOKEN must be at least 16 characters",
+    ]);
+  });
+
   /** Guards that QA cannot be switched on without a token. */
   it("requires QA_TOKEN when QA_ENABLED is true", () => {
     assert.deepEqual(problemsFor({ ...GOOD, QA_ENABLED: "true" }), ["QA_TOKEN is required when QA_ENABLED is true"]);

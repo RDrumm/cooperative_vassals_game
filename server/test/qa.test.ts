@@ -162,6 +162,19 @@ describe("QA API", () => {
     assert.deepEqual(statuses, [401, 401, 401, 429, 429]);
   });
 
+  /** Guards that the QA limiter works even when the general rate limiter is switched off. */
+  it("rate limits the QA routes when RATE_LIMIT_ENABLED is false", async () => {
+    await start({ rateLimitEnabled: false, qaRateLimit: 3 });
+    const statuses: number[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      statuses.push((await qa("GET", "/qa/games")).statusCode);
+    }
+    assert.deepEqual(statuses, [200, 200, 200, 429, 429]);
+    const limited = await qa("GET", "/qa/games", undefined, "wrong-token-value");
+    assert.equal(limited.statusCode, 429);
+    assert.ok(!limited.body.includes(TOKEN));
+  });
+
   /** Guards that creating a sandbox game seats the three accounts, is logged as a qa event, and rejects bad input. */
   it("creates a sandbox game with three seats", async () => {
     const response = await qa("POST", "/qa/games", { accountIds, seed: 42 });
@@ -396,6 +409,47 @@ describe("QA API", () => {
     assert.equal((await run(["list"], {})).code, 2);
     assert.equal((await run(["bogus"])).code, 2);
     assert.equal((await run(["advance", game.id, "soon"])).code, 2);
+  });
+});
+
+describe("QA CLI redirects", () => {
+  const env = { QA_URL: "http://qa.test", QA_TOKEN: TOKEN };
+
+  async function run(fetchImpl: FetchLike): Promise<{ code: number; out: string; err: string }> {
+    let out = "";
+    let err = "";
+    const code = await runCli(["list"], {
+      env,
+      fetch: fetchImpl,
+      out: (t) => {
+        out += t;
+      },
+      err: (t) => {
+        err += t;
+      },
+    });
+    return { code, out, err };
+  }
+
+  /** Guards that the CLI asks fetch to refuse redirects, so the token header cannot follow one to another origin. */
+  it("sends every request with redirect: error", async () => {
+    let seen: string | undefined;
+    await run((_url, init) => {
+      seen = init.redirect;
+      return Promise.resolve({ status: 200, text: () => Promise.resolve("{}") });
+    });
+    assert.equal(seen, "error");
+  });
+
+  /** Guards that a redirect answer, or fetch refusing one, fails with a clear message and never prints the token. */
+  it("fails clearly on a redirect", async () => {
+    const answered = await run(() => Promise.resolve({ status: 302, text: () => Promise.resolve("") }));
+    assert.equal(answered.code, 1);
+    assert.equal((JSON.parse(answered.err) as { error: { code: string } }).error.code, "redirect_refused");
+    const refused = await run(() => Promise.reject(new TypeError("fetch failed", { cause: new Error("unexpected redirect") })));
+    assert.equal(refused.code, 1);
+    assert.equal((JSON.parse(refused.err) as { error: { code: string } }).error.code, "redirect_refused");
+    assert.ok(!answered.err.includes(TOKEN) && !refused.err.includes(TOKEN));
   });
 });
 

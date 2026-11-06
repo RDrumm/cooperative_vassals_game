@@ -358,6 +358,13 @@ with actor `qa`; game creation and deliver-now are `qa` events (`qa_create_game`
 settle loop processes. Deliver-now cancels the bearer's pending arrival and delivers at the current game time.
 Migration 0005 makes `games.sandbox` immutable. The CLI is `npm run qa -- --help` (`QA_URL`, `QA_TOKEN`).
 
+Notes on the QA API. (a) The QA rate-limit key is the client IP, which is only trustworthy when `CLIENT_IP_HEADER` is
+set solely behind a proxy that overwrites that header; otherwise a caller can spoof it. The QA limiter runs even
+when `RATE_LIMIT_ENABLED=false`. (b) Deliver-now skips the remaining hops with no side effects (the cancelled arrival
+and skipped spaces are recorded in the event log outcome), so the bearer appears to teleport in the view; once
+events happen along a route (ambushes, tolls) this needs rethinking. (c) The sandbox-immutable trigger protects
+against accidents by the app's database role, not against someone with database owner rights.
+
 **Where it lives first.** A server QA API plus a command-line tool. It is cheap to build, scriptable, and used
 directly by automated tests and end-to-end scripts. A debug panel in the Godot client, built on the same API,
 comes later.

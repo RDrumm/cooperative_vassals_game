@@ -7,6 +7,7 @@ import type pg from "pg";
 import { AppError } from "../errors.ts";
 import { edgeBetween, holdForSeat, shortestPath } from "./map.ts";
 import type { SpaceId } from "./map.ts";
+import type { Json } from "./game.ts";
 import { runCommand, settle } from "./settle.ts";
 import type { EventContext, EventHandlers, WorldDeps } from "./settle.ts";
 
@@ -266,7 +267,7 @@ export const QA_DELIVER_NOW = "qa_deliver_now";
  * Jumps an outbound bearer to the end of its route: its pending arrival is cancelled, the message is delivered at
  * this event's time and the bearer starts home. Only the QA API queues this event.
  */
-async function onQaDeliverNow(context: EventContext): Promise<ArrivalOutcome> {
+async function onQaDeliverNow(context: EventContext): Promise<Json> {
   const { seat, slot } = context.event.payload as { seat: number; slot: number };
   const found = await lockBearer(context, seat, slot);
   if (found === null) {
@@ -276,11 +277,19 @@ async function onQaDeliverNow(context: EventContext): Promise<ArrivalOutcome> {
   if (bearer.state !== "outbound" || bearer.route === null || bearer.message_id === null) {
     throw new AppError(409, "nothing_to_deliver", "That bearer is not carrying a message out.");
   }
-  await context.client.query(
-    `DELETE FROM events WHERE game_id = $1 AND kind = $2 AND (payload->>'seat')::int = $3 AND (payload->>'slot')::int = $4`,
+  const cancelled = await context.client.query<{ due_at: string }>(
+    `DELETE FROM events WHERE game_id = $1 AND kind = $2 AND (payload->>'seat')::int = $3 AND (payload->>'slot')::int = $4
+     RETURNING due_at`,
     [context.gameId, BEARER_ARRIVE, seat, slot],
   );
-  return arriveAt(context, found, bearer.route.length - 1);
+  const last = bearer.route.length - 1;
+  const outcome = await arriveAt(context, found, last);
+  // Record what was skipped: the pending arrival that was cancelled and the spaces the bearer never passed.
+  return {
+    ...outcome,
+    cancelledArrivalDueAt: cancelled.rows.map((row) => Number(row.due_at)),
+    skippedSpaces: bearer.route.slice(bearer.to_index ?? last, last),
+  };
 }
 
 /** The event handlers bearers need; the server merges them into the table it gives the world. */

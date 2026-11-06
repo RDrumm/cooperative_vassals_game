@@ -24,7 +24,15 @@ Commands:
 Output is JSON. A failed call prints the error as JSON on stderr and exits with status 1.
 `;
 
-export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{
+export interface FetchInit {
+  method: string;
+  headers: Record<string, string>;
+  body?: string;
+  /** Always "error": a redirect must never carry the token to another address. */
+  redirect: "error";
+}
+
+export type FetchLike = (url: string, init: FetchInit) => Promise<{
   status: number;
   text: () => Promise<string>;
 }>;
@@ -37,6 +45,10 @@ export interface CliIo {
 }
 
 class UsageError extends Error {}
+
+class RedirectError extends Error {}
+
+const REDIRECT_MESSAGE = "The server answered with a redirect. The tool does not follow redirects, so the token is never sent anywhere else. Check QA_URL.";
 
 const UNITS: Readonly<Record<string, number>> = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
 
@@ -135,7 +147,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       throw new UsageError("QA_URL and QA_TOKEN must be set.");
     }
     const headers: Record<string, string> = { "x-qa-token": token };
-    const init: { method: string; headers: Record<string, string>; body?: string } = { method: call.method, headers };
+    const init: FetchInit = { method: call.method, headers, redirect: "error" };
     if (call.body !== undefined) {
       headers["content-type"] = "application/json";
       init.body = JSON.stringify(call.body);
@@ -148,6 +160,9 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
     } catch {
       parsed = { error: { code: "bad_response", message: `The server answered ${String(response.status)} without JSON.` } };
     }
+    if (response.status >= 300 && response.status < 400) {
+      throw new RedirectError();
+    }
     if (response.status >= 200 && response.status < 300) {
       io.out(`${JSON.stringify(parsed, null, 2)}\n`);
       return 0;
@@ -155,6 +170,11 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
     io.err(`${JSON.stringify(parsed, null, 2)}\n`);
     return 1;
   } catch (error) {
+    if (error instanceof RedirectError || (error instanceof Error && /redirect/i.test(`${error.message} ${String(error.cause)}`))) {
+      io.err(`${JSON.stringify({ error: { code: "redirect_refused", message: REDIRECT_MESSAGE } })}
+`);
+      return 1;
+    }
     const message = error instanceof UsageError ? error.message : `Request failed: ${error instanceof Error ? error.message : "unknown error"}`;
     io.err(`${JSON.stringify({ error: { code: error instanceof UsageError ? "usage" : "request_failed", message } })}\n`);
     return error instanceof UsageError ? 2 : 1;

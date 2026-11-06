@@ -132,11 +132,16 @@ export function parseConfig(env: Env): Config {
   }
 
   const qaEnabled = booleanSetting("QA_ENABLED", false);
-  const qaToken = get("QA_TOKEN") ?? null;
-  if (qaEnabled && qaToken === null) {
-    problems.push("QA_TOKEN is required when QA_ENABLED is true");
-  } else if (qaEnabled && qaToken !== null && qaToken.length < MIN_QA_TOKEN_LENGTH) {
-    problems.push(`QA_TOKEN must be at least ${String(MIN_QA_TOKEN_LENGTH)} characters`);
+  const trimmedToken = get("QA_TOKEN")?.trim();
+  const qaToken = trimmedToken === undefined || trimmedToken === "" ? null : trimmedToken;
+  if (qaEnabled) {
+    if (qaToken === null) {
+      problems.push("QA_TOKEN is required when QA_ENABLED is true");
+    } else if (/\s/.test(qaToken)) {
+      problems.push("QA_TOKEN must not contain whitespace");
+    } else if (qaToken.length < MIN_QA_TOKEN_LENGTH) {
+      problems.push(`QA_TOKEN must be at least ${String(MIN_QA_TOKEN_LENGTH)} characters`);
+    }
   }
   const qaRateLimit = numberSetting("QA_RATE_LIMIT", 60, 1, 1_000_000);
 

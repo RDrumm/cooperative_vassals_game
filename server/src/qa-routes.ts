@@ -26,6 +26,38 @@ import type { WorldDeps } from "./world/settle.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const QA_RATE_WINDOW_MS = 60_000;
+
+/** A small in-memory fixed-window counter per key. It does not depend on the rate limit plugin being registered. */
+export class FixedWindowLimiter {
+  private readonly windows = new Map<string, { count: number; resetAt: number }>();
+  private readonly max: number;
+  private readonly windowMs: number;
+
+  constructor(max: number, windowMs: number) {
+    this.max = max;
+    this.windowMs = windowMs;
+  }
+
+  /** Counts one request; false when the key has used up its budget for the current window. */
+  hit(key: string, now = Date.now()): boolean {
+    if (this.windows.size > 10_000) {
+      for (const [name, window] of this.windows) {
+        if (window.resetAt <= now) {
+          this.windows.delete(name);
+        }
+      }
+    }
+    const current = this.windows.get(key);
+    if (current === undefined || current.resetAt <= now) {
+      this.windows.set(key, { count: 1, resetAt: now + this.windowMs });
+      return true;
+    }
+    current.count += 1;
+    return current.count <= this.max;
+  }
+}
+
 /** Whether the QA routes should exist for this configuration. */
 export function qaRoutesEnabled(config: Config): boolean {
   return config.qaEnabled && config.qaToken !== null && config.qaToken.length >= MIN_QA_TOKEN_LENGTH;
@@ -74,20 +106,17 @@ export function registerQaRoutes(app: FastifyInstance, config: Config, world: Wo
     return;
   }
   void app.register((scope, _options, done) => {
-    if (config.rateLimitEnabled) {
-      // Before the token check, so wrong guesses are counted too.
-      const limit = scope.createRateLimit({
-        max: config.qaRateLimit,
-        timeWindow: "1 minute",
-        keyGenerator: (request) => `qa:${clientIpOf(request, config.clientIpHeader)}`,
-      });
-      scope.addHook("onRequest", async (request) => {
-        const verdict = await limit(request);
-        if (!verdict.isAllowed && verdict.isExceeded) {
-          throw new AppError(429, "rate_limited", "Too many requests. Try again shortly.");
-        }
-      });
-    }
+    // Always on, even when the general limiter is off (RATE_LIMIT_ENABLED=false). It runs before the token check,
+    // so wrong guesses count. Keyed by client IP; see clientIpOf for what that trusts.
+    const limiter = new FixedWindowLimiter(config.qaRateLimit, QA_RATE_WINDOW_MS);
+    scope.addHook("onRequest", (request, reply, hookDone) => {
+      if (!limiter.hit(clientIpOf(request, config.clientIpHeader))) {
+        void reply.header("cache-control", "no-store");
+        hookDone(new AppError(429, "rate_limited", "Too many requests. Try again shortly."));
+        return;
+      }
+      hookDone();
+    });
     scope.addHook("onRequest", async (request, reply) => {
       void reply.header("cache-control", "no-store");
       const header = request.headers["x-qa-token"];
