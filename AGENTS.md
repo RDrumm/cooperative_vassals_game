@@ -56,6 +56,9 @@ independent review sessions (`.claude/skills/auto-implement/`). It never merges.
 
 - **Every change gets tests.** Add or update GUT tests in the same PR as the code change.
 - **Track work in GitHub issues.** Open one issue per task before starting.
+- **Use GitHub Milestones, not labels, for roadmap milestones.** Every issue gets the GitHub milestone of its
+  roadmap milestone (for example "Milestone 1 – Walking skeleton"); there are no `milestone-N` labels. An issue
+  you open as a follow-up (`-S`, `-RI`) gets the same milestone as its source issue.
 - **Every PR body contains `Closes #N`** for the issue it resolves.
 - **Never work on `main`.** Before the first edit of any task, create a new feature branch from an
   up-to-date `main` (`git switch -c feature/<name>`). Do not ask first. Never edit, commit or push
@@ -78,7 +81,8 @@ independent review sessions (`.claude/skills/auto-implement/`). It never merges.
 - **Review findings that are not fixed become review items.** Findings from a code review or security review are
   fixed in the same PR by default. A finding that is out of scope for the PR, needs a design decision, or that the
   designer chooses to defer gets its own issue `M1-T3-RI1: <finding in a few words>` (task id, `-RI`, then a
-  number), labelled `review-item` and the milestone label (plus `security-sensitive` for a security finding). The
+  number), labelled `review-item` (plus `security-sensitive` for a security finding), with the same GitHub
+  milestone as its source issue. The
   body has `Sibling of #<source issue>`, the PR reviewed, the severity, which review found it, why it was not
   fixed, the consequence of leaving it, and a suggested fix. The PR body links it. Do a review item only when the
   designer says so.
