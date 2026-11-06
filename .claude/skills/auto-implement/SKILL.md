@@ -51,6 +51,9 @@ and one sentence. The brief must say:
   design questions.
 - Branch from an up-to-date `main`, add tests with the change, run lint and the tests, open a PR whose body
   contains `Closes #$issue`, then wait for CI and fix failures.
+- If any Should item of the issue is left undone, open a `Deferred from #$issue: <title>` issue as AGENTS.md
+  describes ("Record skipped Shoulds") and link it in the PR body; if none were skipped, say "no Shoulds skipped"
+  in the PR body.
 - Do not merge, do not enable auto-merge, and do not review your own PR; an independent review is started separately.
 - If you are blocked or need a decision, end your turn with a message that begins `QUESTION:` followed by the
   question and the options you see, and do nothing else until answered.
@@ -64,12 +67,14 @@ that you did. Forward the designer's answer with `SendMessage` to the session id
 
 STEP 4 - VERIFY, THEN REVIEW
 When the implementer reports `DONE:`, check it yourself: `gh pr view` for the body (it must contain
-`Closes #$issue`), and the app's PR tools for CI: call `mcp__ccd_pr__get_status` and, if it does not report the PR,
+`Closes #$issue`, and a link to a `Deferred from #$issue` issue or the words "no Shoulds skipped"; check that any
+linked deferred issue exists and lists the skipped Shoulds), and the app's PR tools for CI: call `mcp__ccd_pr__get_status` and, if it does not report the PR,
 `mcp__ccd_pr__bind_pr`. Do not poll CI with `gh` or a timer, and do not turn on Auto-fix or auto-merge; the designer
 decides those. A report is not proof. If CI is red or pending, send it back to the implementer.
 Then start a review session: fresh, `use_worktree` true (it must check out the PR branch to run lint and tests, and
 that must never switch the branch in the master chat's folder), name `review-$issue`. Its brief: run `/review-pr <pr>`,
-and also check the PR against issue #$issue's Must / Should / Out-of-scope lists; change no code and push nothing.
+and also check the PR against issue #$issue's Must / Should / Out-of-scope lists, including that every skipped
+Should has a `Deferred from #$issue` issue; change no code and push nothing.
 If the issue has the `security-sensitive` label, start a second session the same way that checks out the PR branch
 and runs `/security-review`.
 
