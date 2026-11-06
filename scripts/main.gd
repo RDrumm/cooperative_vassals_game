@@ -1,24 +1,20 @@
 extends Control
-## Entry scene: shows the first-run screen until this device has an account.
-
-## Local development server. Set the `CV_SERVER_URL` environment variable to use another one.
-const DEFAULT_SERVER_URL := "http://127.0.0.1:3000"
-const SERVER_URL_ENV := "CV_SERVER_URL"
+## Entry scene: first-run screen until this device has an account, then the game picker and the
+## game screen. The server address comes from `ServerConfig`.
 
 var _session: Session
+var _service: GameService
 var _current: Control
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var server_url := OS.get_environment(SERVER_URL_ENV)
-	if server_url.is_empty():
-		server_url = DEFAULT_SERVER_URL
-	_session = Session.new(HttpApiClient.new(self, server_url), SessionStore.new())
+	_session = Session.new(HttpApiClient.new(self, ServerConfig.resolve()), SessionStore.new())
+	_service = GameService.new(_session)
 	_session.identity_cleared.connect(_show_first_run)
 	_session.load_saved()
 	if _session.is_registered():
-		_show_home()
+		_show_picker()
 	else:
 		_show_first_run("")
 
@@ -27,15 +23,23 @@ func _show_first_run(notice: String) -> void:
 	var screen := FirstRunScreen.new()
 	screen.session = _session
 	screen.notice = notice
-	screen.registered.connect(_show_home)
+	screen.registered.connect(_show_picker)
 	_swap_to(screen)
 
 
-func _show_home() -> void:
-	var label := Label.new()
-	label.text = "Signed in."
-	label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_swap_to(label)
+func _show_picker() -> void:
+	var screen := GamePickerScreen.new()
+	screen.service = _service
+	screen.game_selected.connect(_show_game)
+	_swap_to(screen)
+
+
+func _show_game(entry: GameEntry) -> void:
+	var screen := GameScreen.new()
+	screen.service = _service
+	screen.entry = entry
+	screen.back_requested.connect(_show_picker)
+	_swap_to(screen)
 
 
 func _swap_to(next: Control) -> void:

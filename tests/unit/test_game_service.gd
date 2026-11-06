@@ -1,0 +1,202 @@
+extends GutTest
+## Covers GameService and ViewPoller against the fake API clients: the list and view calls, a fresh
+## idempotency key per command with reuse on retry, one request in flight, dropping late answers
+## after stop, never replacing a newer revision with an older one, and re-syncing the server clock.
+
+const STORE_PATH := "user://test_game_service.json"
+
+var _store: SessionStore
+
+
+func before_each() -> void:
+	_store = SessionStore.new(STORE_PATH)
+	_store.write("acc-1", "tok-1")
+
+
+func after_each() -> void:
+	_store.clear()
+	DirAccess.remove_absolute(STORE_PATH + ".tmp")
+
+
+func _session(api: ApiClient) -> Session:
+	var session := Session.new(api, _store)
+	session.load_saved()
+	return session
+
+
+func _poller(api: ApiClient, clock: ServerClock, device_ms: int = 0) -> ViewPoller:
+	var service := GameService.new(_session(api))
+	return ViewPoller.new(service, "g1", clock, func() -> int: return device_ms, 5.0)
+
+
+func _view_result(revision: int, server_time: int = 1000) -> ApiResult:
+	return ApiResult.success(
+		200,
+		{
+			"serverTime": server_time,
+			"revision": revision,
+			"seat": 0,
+			"map": { "spaces": ["A_hold"], "edges": [] },
+			"units": { "bearers": [], "others": [] },
+			"messages": [],
+		},
+	)
+
+
+func _timeout() -> ApiResult:
+	return ApiResult.timeout_failure()
+
+
+## The game list calls GET /games with the token and parses the entries.
+func test_list_games() -> void:
+	var api := FakeApiClient.new()
+	api.queue(ApiResult.success(200, { "games": [{ "gameId": "g1", "seat": 0, "seatCount": 3 }] }))
+	var answer := await GameService.new(_session(api)).list_games()
+	var games: Array[GameEntry] = []
+	games.assign(answer["games"])
+	assert_eq(games.size(), 1)
+	assert_eq(api.calls[0]["path"], "/games")
+	assert_eq(api.calls[0]["token"], "tok-1")
+
+
+## A view body that does not parse is reported as a bad-JSON failure with no view.
+func test_fetch_view_rejects_unusable_body() -> void:
+	var api := FakeApiClient.new()
+	api.queue(ApiResult.success(200, { "oops": true }))
+	var answer := await GameService.new(_session(api)).fetch_view("g1")
+	assert_null(answer["view"])
+	var result: ApiResult = answer["result"]
+	assert_eq(result.kind, ApiResult.KIND_BAD_JSON)
+	assert_eq(api.calls[0]["path"], "/games/g1/view")
+
+
+## Each new message gets its own key; a retry after a timeout of the same message reuses the key
+## and a different message does not; a delivered message releases its key.
+func test_send_message_keys() -> void:
+	var api := FakeApiClient.new()
+	var service := GameService.new(_session(api))
+	api.queue(_timeout())
+	api.queue(ApiResult.success(200, { "messageId": "m", "sentAt": 1 }))
+	api.queue(ApiResult.success(200, { "messageId": "m", "sentAt": 1 }))
+	api.queue(ApiResult.success(200, { "messageId": "n", "sentAt": 2 }))
+	var first := await service.send_message("g1", 1, "hello")
+	assert_eq(first.kind, ApiResult.KIND_TIMEOUT)
+	assert_true(service.has_pending_key("g1", 1, "hello"))
+	var retry := await service.send_message("g1", 1, "hello")
+	assert_true(retry.ok)
+	assert_false(service.has_pending_key("g1", 1, "hello"))
+	var again := await service.send_message("g1", 1, "hello")
+	assert_true(again.ok)
+	var body_first: Dictionary = api.calls[0]["body"]
+	var body_retry: Dictionary = api.calls[1]["body"]
+	var body_again: Dictionary = api.calls[2]["body"]
+	assert_eq(api.calls[0]["method"], "POST")
+	assert_eq(api.calls[0]["path"], "/games/g1/messages")
+	assert_eq(body_first["toSeat"], 1)
+	assert_eq(body_first["body"], "hello")
+	assert_eq(body_retry["idempotencyKey"], body_first["idempotencyKey"], "retry reuses the key")
+	assert_ne(body_again["idempotencyKey"], body_first["idempotencyKey"], "fresh key")
+
+
+## A rejection by the server (4xx) means nothing was done, so the key is dropped.
+func test_send_message_rejection_drops_key() -> void:
+	var api := FakeApiClient.new()
+	var service := GameService.new(_session(api))
+	api.queue(ApiResult.failure(409, "no_bearer_available", "Every bearer is away."))
+	var result := await service.send_message("g1", 2, "x")
+	assert_eq(result.error_code, "no_bearer_available")
+	assert_false(service.has_pending_key("g1", 2, "x"))
+
+
+## Only one request is in flight: a refresh while one is pending does not send a second.
+func test_poller_one_request_in_flight() -> void:
+	var api := DeferredApiClient.new()
+	var poller := _poller(api, ServerClock.new())
+	poller.start()
+	poller.refresh()
+	poller.refresh()
+	poller.tick(100.0)
+	assert_eq(api.calls.size(), 1)
+	assert_true(poller.is_in_flight())
+	api.answer(0, _view_result(1))
+	assert_false(poller.is_in_flight())
+	assert_eq(poller.view.revision, 1)
+
+
+## The first tick after start refreshes at once, then ticks wait for the interval.
+func test_poller_interval() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view_result(1))
+	api.queue(_view_result(2))
+	var poller := _poller(api, ServerClock.new())
+	poller.start()
+	poller.tick(0.1)
+	assert_eq(api.calls.size(), 1)
+	poller.tick(4.0)
+	assert_eq(api.calls.size(), 1, "not due yet")
+	poller.tick(1.0)
+	assert_eq(api.calls.size(), 2)
+	poller.stop()
+	poller.tick(100.0)
+	assert_eq(api.calls.size(), 2, "stopped pollers stay quiet")
+
+
+## An answer that arrives after stop is dropped: no view, no clock change, no signal.
+func test_poller_drops_late_answer_after_stop() -> void:
+	var api := DeferredApiClient.new()
+	var clock := ServerClock.new()
+	var poller := ViewPoller.new(GameService.new(_session(api)), "g1", clock, func() -> int: return 0)
+	watch_signals(poller)
+	poller.start()
+	poller.refresh()
+	poller.stop()
+	api.answer(0, _view_result(5))
+	assert_null(poller.view)
+	assert_false(clock.synced)
+	assert_signal_not_emitted(poller, "view_changed")
+
+
+## A view with a lower revision never replaces a newer one, and does not move the clock.
+func test_poller_keeps_newer_revision() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view_result(5, 10_000))
+	api.queue(_view_result(4, 99_000))
+	var clock := ServerClock.new()
+	var poller := _poller(api, clock, 2_000)
+	await poller.refresh()
+	assert_eq(poller.view.revision, 5)
+	assert_eq(clock.now_ms(2_000), 10_000)
+	await poller.refresh()
+	assert_eq(poller.view.revision, 5)
+	assert_eq(clock.now_ms(2_000), 10_000, "the older answer did not touch the clock")
+
+
+## An equal revision refreshes the clock without announcing a change; a higher one announces it.
+func test_poller_clock_resync_and_signal() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view_result(2, 10_000))
+	api.queue(_view_result(2, 20_000))
+	api.queue(_view_result(3, 30_000))
+	var clock := ServerClock.new()
+	var poller := ViewPoller.new(GameService.new(_session(api)), "g1", clock, func() -> int: return 0)
+	watch_signals(poller)
+	await poller.refresh()
+	await poller.refresh()
+	assert_signal_emit_count(poller, "view_changed", 1)
+	assert_eq(clock.now_ms(0), 20_000)
+	await poller.refresh()
+	assert_signal_emit_count(poller, "view_changed", 2)
+	assert_eq(poller.view.revision, 3)
+
+
+## A failed refresh reports the failure and keeps the view already held.
+func test_poller_failure_keeps_view() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view_result(2))
+	api.queue(_timeout())
+	var poller := _poller(api, ServerClock.new())
+	watch_signals(poller)
+	await poller.refresh()
+	await poller.refresh()
+	assert_signal_emitted(poller, "refresh_failed")
+	assert_eq(poller.view.revision, 2)
