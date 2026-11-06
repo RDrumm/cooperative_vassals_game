@@ -43,6 +43,15 @@ Refuse, and tell the designer why in one or two lines, if any of these hold:
 - its body has an open design question (docs/design.md section 7) that is not answered.
 Start only one issue at a time unless the designer says the issues are independent.
 
+STEP 1B - CONFIRM WITH THE DESIGNER
+A mistyped issue number would start a whole implementation of the wrong task, so never start from the number alone.
+If step 1 refused the issue, say why and stop: do not ask. Otherwise, before starting any session or posting any
+comment, show the designer: the issue number and title, its labels, its GitHub milestone, a one-line summary of the
+Musts, whether it is `security-sensitive` (a security review session will also run), and what you are about to
+start (one implementer session, then review sessions). Ask for confirmation with `AskUserQuestion`, with the options
+"Yes, start #$issue" and "No, cancel". Only a clear yes continues. Anything else (no, a different number, no
+answer) cancels: say that nothing was started and stop.
+
 STEP 2 - START THE IMPLEMENTER
 Call `mcp__ccd_session__start_session` (load it with ToolSearch first if needed): initiation `user_asked`, context
 `fresh`, `use_worktree` true, name `impl-$issue`, `wake_when_done` true. Before the call write a bold title line
