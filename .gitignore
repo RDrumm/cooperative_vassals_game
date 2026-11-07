@@ -6,3 +6,6 @@
 .godot-engine/
 test-results/
 .venv/
+
+# Local run state (server pid and log)
+.local-run/
