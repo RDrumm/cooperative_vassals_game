@@ -29,7 +29,7 @@ export const QA_EVENT_CREATE_GAME = "qa_create_game";
 export const qaHandlers: EventHandlers = {
   [QA_EVENT_CREATE_GAME]: (context) => {
     const accountIds = (context.event.payload as { accountIds: string[] }).accountIds;
-    return { seats: (context.event.payload as { seats: number }).seats, accountIds };
+    return { seats: (context.event.payload as { seats?: number }).seats ?? QA_SEATS, accountIds };
   },
 };
 

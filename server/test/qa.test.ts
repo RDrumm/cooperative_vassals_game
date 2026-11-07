@@ -448,6 +448,7 @@ describe("QA API", () => {
     assert.equal(two.code, 0);
     assert.deepEqual((JSON.parse(two.out) as { seats: { accountId: string | null }[] }).seats.map((s) => s.accountId), [accountIds[0], null]);
     assert.equal((await run(["create", accountIds[0] ?? "", "--seats"])).code, 2);
+    assert.equal((await run(["create", accountIds[0] ?? "", "--bogus"])).code, 2);
     assert.equal((await run(["create", accountIds[0] ?? "", "--seats", "1", "--seats", "2"])).code, 2);
     assert.equal((await run(["create", accountIds[0] ?? "", accountIds[1] ?? "", "--seats", "1"])).code, 1);
     assert.equal((await run(["create"])).code, 2);

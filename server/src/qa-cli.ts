@@ -99,6 +99,8 @@ function callFor(command: string, args: readonly string[]): Call {
           }
           body[name] = whole(args[i + 1], name);
           i++;
+        } else if (arg.startsWith("--")) {
+          throw new UsageError(usage);
         } else {
           accounts.push(arg);
         }
