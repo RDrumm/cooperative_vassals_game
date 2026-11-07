@@ -126,7 +126,7 @@ enemies only at full intel.
 usable touch UI on a fogged map.
 
 **Design questions first.** The vision range (placeholder config until decided). Whether bearers are visible to
-enemies' fog (currently decided: allies in vision only).
+enemies' fog (currently decided: allies in vision only). OQ-24 (whether the sender sees that a message was delivered when its bearer is out of sight).
 
 **Tasks (outline).**
 1. *Must* – Unit model and movement over the graph with per-hop timing from terrain and road condition.

@@ -60,6 +60,17 @@ func test_server_clock_offset() -> void:
 	assert_eq(ServerClock.format_game_time(-5), "0:00:00")
 
 
+## A view with no own bearers (all out of vision, M1-T5-FIX1) still parses, with an empty list.
+func test_view_parse_without_own_bearers() -> void:
+	var body := _view_body()
+	var units: Dictionary = body["units"]
+	units["bearers"] = []
+	var view := GameView.parse(body)
+	assert_not_null(view)
+	assert_eq(view.own_bearers.size(), 0)
+	assert_eq(view.others.size(), 1)
+
+
 ## A well-formed view parses into typed data: envelope, map, own and other bearers, messages.
 func test_view_parse() -> void:
 	var view := GameView.parse(_view_body())
