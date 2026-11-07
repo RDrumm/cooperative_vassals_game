@@ -193,7 +193,7 @@ describe("QA API", () => {
     const bad: object[] = [
       {},
       { accountIds: [] },
-      { accountIds: [first, second, first, second] },
+      { accountIds: [...accountIds, "33333333-3333-4333-8333-333333333333"] },
       { accountIds: [first, "x"] },
       { accountIds: first },
       { accountIds: [first, first, second] },
