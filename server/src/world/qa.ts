@@ -29,7 +29,7 @@ export const QA_EVENT_CREATE_GAME = "qa_create_game";
 export const qaHandlers: EventHandlers = {
   [QA_EVENT_CREATE_GAME]: (context) => {
     const accountIds = (context.event.payload as { accountIds: string[] }).accountIds;
-    return { seats: accountIds.length, accountIds };
+    return { seats: (context.event.payload as { seats: number }).seats, accountIds };
   },
 };
 
@@ -100,10 +100,11 @@ async function loadSummary(pool: pg.Pool, gameId: string): Promise<QaGameSummary
   };
 }
 
-/** Creates a sandbox game with one seat per account (1 to `QA_SEATS`), and logs the creation with actor `qa`. */
+/** Creates a sandbox game with `seats` seats (1 to `QA_SEATS`), account i filling seat i and the rest left unfilled, and logs the creation with actor `qa`. */
 export async function createSandboxGame(
   deps: WorldDeps,
   accountIds: readonly string[],
+  seats: number,
   seed: number | undefined,
 ): Promise<QaGameSummary> {
   const known = await deps.pool.query<{ id: string }>("SELECT id FROM accounts WHERE id = ANY($1::uuid[])", [
@@ -114,11 +115,11 @@ export async function createSandboxGame(
   }
   const gameId = await createGame(deps.pool, deps.wall, {
     seed: seed ?? randomInt(0, 2 ** 32),
-    seats: accountIds.length,
+    seats,
     sandbox: true,
     accountIds,
     afterCreate: async (client, id) => {
-      await scheduleEvent(client, id, QA_EVENT_CREATE_GAME, 0, { accountIds: [...accountIds] }, "qa");
+      await scheduleEvent(client, id, QA_EVENT_CREATE_GAME, 0, { accountIds: [...accountIds], seats }, "qa");
     },
   });
   await settle(deps, gameId);

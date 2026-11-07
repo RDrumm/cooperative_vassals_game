@@ -127,21 +127,22 @@ export function registerQaRoutes(app: FastifyInstance, config: Config, world: Wo
 
     scope.post("/qa/games", async (request, reply) => {
       const body = bodyObject(request);
+      const seats = body["seats"] === undefined ? QA_SEATS : wholeNumber(body["seats"], "seats", 1, QA_SEATS);
       const accountIds: unknown = body["accountIds"];
       if (
         !Array.isArray(accountIds) ||
         accountIds.length < 1 ||
-        accountIds.length > QA_SEATS ||
+        accountIds.length > seats ||
         !accountIds.every((id): id is string => typeof id === "string" && UUID.test(id))
       ) {
-        throw badRequest(`accountIds must be a list of 1 to ${String(QA_SEATS)} account ids.`);
+        throw badRequest(`accountIds must be a list of 1 to ${String(seats)} account ids (at most one per seat).`);
       }
       const normalized = accountIds.map((id) => id.toLowerCase());
       if (new Set(normalized).size !== normalized.length) {
         throw badRequest("An account may hold only one seat in a game.");
       }
       const seed = body["seed"] === undefined ? undefined : wholeNumber(body["seed"], "seed", 0, 2 ** 32 - 1);
-      const game = await createSandboxGame(world, normalized, seed);
+      const game = await createSandboxGame(world, normalized, seats, seed);
       void reply.code(201);
       return game;
     });

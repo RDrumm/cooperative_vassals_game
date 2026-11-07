@@ -10,8 +10,9 @@ Environment: QA_URL (server base URL, for example http://localhost:3000) and QA_
 
 Commands:
   list                                  List sandbox games.
-  create <account1> [<account2> [<account3>]] [--seed <n>]
-                                        Create a sandbox game with 1 to 3 seats, one per account id.
+  create <account1> [<account2> [<account3>]] [--seats <n>] [--seed <n>]
+                                        Create a sandbox game with n seats (1 to 3, default 3); account i fills seat i,
+                                        the rest stay unfilled.
   pause <game>                          Pause the game clock.
   resume <game>                         Resume the game clock.
   speed <game> <multiplier>             Set the clock speed (greater than 0).
@@ -86,13 +87,26 @@ function callFor(command: string, args: readonly string[]): Call {
       need(args, 0, "list");
       return { method: "GET", path: "/qa/games" };
     case "create": {
-      const seedAt = args.indexOf("--seed");
-      const accounts = seedAt === -1 ? args : args.slice(0, seedAt);
-      const seed = seedAt === -1 ? undefined : whole(args[seedAt + 1], "seed");
-      if (accounts.length < 1 || accounts.length > 3 || (seedAt !== -1 && args.length !== seedAt + 2)) {
-        throw new UsageError("Usage: create <account1> [<account2> [<account3>]] [--seed <n>]");
+      const usage = "Usage: create <account1> [<account2> [<account3>]] [--seats <n>] [--seed <n>]";
+      const accounts: string[] = [];
+      const body: Record<string, unknown> = { accountIds: accounts };
+      for (let i = 0; i < args.length; i++) {
+        const arg = args[i] ?? "";
+        if (arg === "--seed" || arg === "--seats") {
+          const name = arg.slice(2);
+          if (name in body) {
+            throw new UsageError(usage);
+          }
+          body[name] = whole(args[i + 1], name);
+          i++;
+        } else {
+          accounts.push(arg);
+        }
       }
-      return { method: "POST", path: "/qa/games", body: seed === undefined ? { accountIds: accounts } : { accountIds: accounts, seed } };
+      if (accounts.length < 1 || accounts.length > 3) {
+        throw new UsageError(usage);
+      }
+      return { method: "POST", path: "/qa/games", body };
     }
     case "pause":
     case "resume": {
