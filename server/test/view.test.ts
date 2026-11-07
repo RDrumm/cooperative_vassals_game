@@ -9,6 +9,8 @@ import { FakeWallClock } from "../src/world/clock.ts";
 import { bearerHandlers, sendMessage } from "../src/world/bearers.ts";
 import type { MessageView } from "../src/world/bearers.ts";
 import { createGame } from "../src/world/game.ts";
+import { EDGES, SEAT_HOLDS, hopDistances } from "../src/world/map.ts";
+import type { SpaceId } from "../src/world/map.ts";
 import { buildView } from "../src/world/view.ts";
 import type { BearerState, SeatView, WorldSnapshot } from "../src/world/view.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
@@ -215,6 +217,45 @@ describe("buildView (a bearer is shown when the space it is in is in vision)", (
     const hidden = buildView(snapshot([travelling(1, 0, inbound, 3), travelling(0, 0, out, 3)], [], 2), 0);
     const plain = buildView(snapshot([], [], 2), 0);
     assert.deepEqual(hidden, plain);
+  });
+
+  /** Guards the ally-inbound direction against the old "both ends of the road" rule: seat 1's returning bearer is in a2 (inside the radius-2 vision of seat 0) heading for hub (outside), so it must be shown, with its full travel. The old rule hid it. */
+  it("shows an ally's bearer in a2 even though its far end hub is outside vision", () => {
+    const home: BearerState = { ...travelling(1, 0, inbound, 4), state: "returning", fromIndex: 4, toIndex: 3 };
+    const others = buildView(snapshot([home], [], 2), 0).units.others;
+    assert.deepEqual(others, [{
+      seat: 1, travel: { from: "a2", to: "hub", departedAt: 0, arrivesAt: HOP_MS, destination: "B_hold" },
+    }]);
+  });
+
+  /** Guards the rule exhaustively: for vision radius 0 to 3, every observer seat, every bearer seat, every road in both directions, outbound and returning, plus waiting at the hold, a bearer is in the view exactly when the space it is in (the space it left, or its hold while waiting) is within the radius of the observer's hold. Other seats' waiting bearers are never in the view. */
+  it("shows a bearer exactly when the space it is in is within the observer's radius", () => {
+    for (let radius = 0; radius <= 3; radius += 1) {
+      for (let observer = 0; observer < SEAT_HOLDS.length; observer += 1) {
+        const hops = hopDistances(SEAT_HOLDS[observer] as SpaceId);
+        const inVision = (space: SpaceId): boolean => (hops.get(space) ?? Infinity) <= radius;
+        for (let owner = 0; owner < SEAT_HOLDS.length; owner += 1) {
+          const cases: { label: string; bearer: BearerState; space: SpaceId; expected: boolean }[] = [{
+            label: "waiting", bearer: atHold(owner, 0), space: SEAT_HOLDS[owner] as SpaceId,
+            expected: owner === observer,
+          }];
+          for (const edge of EDGES) {
+            for (const [from, to] of [[edge.from, edge.to], [edge.to, edge.from]] as const) {
+              const out = travelling(owner, 0, [from, to], 0);
+              const back: BearerState = { ...travelling(owner, 0, [to, from], 1), state: "returning", toIndex: 0 };
+              cases.push({ label: `outbound ${from}>${to}`, bearer: out, space: from, expected: inVision(from) });
+              cases.push({ label: `returning ${from}>${to}`, bearer: back, space: from, expected: inVision(from) });
+            }
+          }
+          for (const { label, bearer, space, expected } of cases) {
+            const units = buildView(snapshot([bearer], [], radius), observer).units;
+            const shown = units.bearers.length + units.others.length;
+            const where = `radius ${String(radius)}, observer ${String(observer)}, owner ${String(owner)}, ${label} in ${space}`;
+            assert.equal(shown, expected ? 1 : 0, where);
+          }
+        }
+      }
+    }
   });
 });
 
