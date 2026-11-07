@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the local-run scripts without Docker: the local-database check, the reset refusal and cancel paths,
+# Checks the local-run scripts without Docker: the local-database check, dev.sh's argument and database refusals,
 # and the pinned Postgres version and named volume in docker-compose.yml. Exits 1 on any mismatch.
 set -uo pipefail
 
@@ -35,28 +35,13 @@ for url in \
 	expect "non-local url refused: $url" 1 $?
 done
 
-# db-reset.sh refuses a non-local DATABASE_URL before it asks anything or touches Docker.
-out="$(DATABASE_URL="postgres://u:p@db.example.com/cooperative_vassals" bash tools/local/db-reset.sh --yes 2>&1)"
-expect "reset refuses a remote database" 1 $?
-[[ "$out" == *"Refusing to reset"* ]] || { echo "FAIL: reset refusal message missing"; fail=1; }
-
-# Anything other than typing 'reset' cancels, again before Docker is touched.
-out="$(printf 'no\n' | bash tools/local/db-reset.sh 2>&1)"
-expect "reset cancels on a wrong answer" 1 $?
-[[ "$out" == *"Cancelled."* ]] || { echo "FAIL: cancel message missing"; fail=1; }
-out="$(bash tools/local/db-reset.sh < /dev/null 2>&1)"
-expect "reset cancels on closed input" 1 $?
-
 # The compose-database check also needs the compose port; another local Postgres on a different port is refused.
 is_compose_database_url "postgres://postgres:postgres@127.0.0.1:${CV_DB_PORT}/cooperative_vassals"
 expect "compose url accepted" 0 $?
 is_compose_database_url "postgres://postgres:postgres@127.0.0.1:6543/cooperative_vassals"
 expect "other-port local url refused as compose database" 1 $?
-out="$(DATABASE_URL="postgres://postgres:postgres@127.0.0.1:6543/cooperative_vassals" bash tools/local/db-reset.sh --yes 2>&1)"
-expect "reset refuses a local database on another port" 1 $?
-[[ "$out" == *"Refusing to reset"* ]] || { echo "FAIL: port-mismatch refusal message missing"; fail=1; }
 
-# server.sh refuses QA with the public token on a non-local database, unless explicitly overridden.
+# The server start refuses QA with the public token on a non-local database, unless explicitly overridden.
 remote="postgres://u:p@db.example.com/cooperative_vassals"
 check_qa_safety "$remote" true "$CV_LOCAL_QA_TOKEN" 2>/dev/null
 expect "QA with public token on remote database refused" 1 $?
@@ -68,9 +53,6 @@ check_qa_safety "$remote" false "$CV_LOCAL_QA_TOKEN"
 expect "QA disabled allowed" 0 $?
 check_qa_safety "$remote" true "my-own-long-qa-token"
 expect "custom token allowed" 0 $?
-out="$(DATABASE_URL="$remote" bash tools/local/server.sh 2>&1)"
-expect "server.sh refuses to start" 1 $?
-[[ "$out" == *"Refusing to start"* ]] || { echo "FAIL: server refusal message missing"; fail=1; }
 
 # json_get reads a dotted path and fails on a missing one.
 out="$(echo '{"a":{"b":[{"c":"x"}]},"n":null}' | json_get a.b.0.c)"
@@ -90,27 +72,57 @@ for bad in 0 21 -1 abc "" 1.5; do
 	expect "count '$bad' refused" 1 $?
 done
 
-# The new scripts check their arguments and the server before touching anything. Port 59999 has no server.
-out="$(PORT=59999 bash tools/local/seed.sh abc 2>&1)"
-expect "seed refuses an unknown argument" 2 $?
-[[ "$out" == *"Usage"* ]] || { echo "FAIL: seed usage message missing"; fail=1; }
-out="$(PORT=59999 bash tools/local/seed.sh --sessions 2>&1)"
-expect "seed refuses when no server answers" 1 $?
-[[ "$out" == *"fresh.sh"* ]] || { echo "FAIL: seed no-server hint missing"; fail=1; }
-out="$(bash tools/local/fresh.sh --nope 2>&1)"
-expect "fresh refuses an unknown option" 2 $?
-out="$(PORT=59999 DATABASE_URL="postgres://u:p@db.example.com/cooperative_vassals" bash tools/local/fresh.sh --yes 2>&1)"
-expect "fresh refuses a remote database" 1 $?
-[[ "$out" == *"Refusing to reset"* ]] || { echo "FAIL: fresh refusal message missing"; fail=1; }
-out="$(bash tools/local/cleanup.sh --nope 2>&1)"
-expect "cleanup refuses an unknown option" 2 $?
+# dev.sh checks its arguments and the database before touching Docker, the server or any file. Port 59999 has no server,
+# and CV_RUN_DIR points at an empty temporary folder so a live .local-run is never read.
+none="$(mktemp -d)"
+dev() { PORT=59999 CV_RUN_DIR="$none/run" bash tools/local/dev.sh "$@" 2>&1; }
+out="$(dev)"
+expect "dev.sh without a command prints usage" 2 $?
+[[ "$out" == *"dev.sh up"* ]] || { echo "FAIL: dev.sh usage message missing"; fail=1; }
+out="$(dev nope)"
+expect "dev.sh refuses an unknown command" 2 $?
+for bad in 0 4 abc ""; do
+	out="$(dev up --players "$bad")"
+	expect "up refuses --players '$bad'" 2 $?
+done
+out="$(dev up --players)"
+expect "up refuses --players without a value" 2 $?
+out="$(dev up --nope)"
+expect "up refuses an unknown option" 2 $?
+out="$(dev down --nope)"
+expect "down refuses an unknown option" 2 $?
+out="$(DATABASE_URL="postgres://u:p@db.example.com/cooperative_vassals" dev up)"
+expect "up refuses a remote database" 1 $?
+[[ "$out" == *"Refusing to reset"* ]] || { echo "FAIL: up refusal message missing"; fail=1; }
+out="$(DATABASE_URL="postgres://postgres:postgres@127.0.0.1:6543/cooperative_vassals" dev up)"
+expect "up refuses a local database on another port" 1 $?
+[[ "$out" == *"Refusing to reset"* ]] || { echo "FAIL: port-mismatch refusal message missing"; fail=1; }
+out="$(dev qa pause)"
+expect "qa refuses a game command without a current game" 1 $?
+[[ "$out" == *"dev.sh up"* ]] || { echo "FAIL: qa no-game hint missing"; fail=1; }
+out="$(dev logs)"
+expect "logs refuses without a log" 1 $?
+rm -rf "$none"
 
-# The next checks must not touch a live .local-run (pid file, log, sessions list), so they use a temporary one.
+# Only the QA commands that take a game id get one filled in.
+for cmd in pause resume speed advance view deliver; do
+	qa_command_needs_game "$cmd"
+	expect "qa $cmd takes the current game" 0 $?
+done
+for cmd in list create --help ""; do
+	qa_command_needs_game "$cmd"
+	expect "qa '$cmd' does not take the current game" 1 $?
+done
+
+# The next checks must not touch a live .local-run (pid file, log, game id, sessions list), so they use a temporary one.
 tmp="$(mktemp -d)"
 real_run_dir="$CV_RUN_DIR"
 CV_RUN_DIR="$tmp/run"
 CV_PID_FILE="$CV_RUN_DIR/server.pid"
+CV_LOG_FILE="$CV_RUN_DIR/server.log"
 CV_SESSIONS_FILE="$CV_RUN_DIR/sessions-written"
+CV_CLIENTS_PID_FILE="$CV_RUN_DIR/clients.pids"
+CV_GAME_FILE="$CV_RUN_DIR/game"
 mkdir -p "$CV_RUN_DIR"
 
 # remove_recorded_sessions deletes only the recorded session files (and only paths ending in the session sub-path),
@@ -126,6 +138,15 @@ remove_recorded_sessions >/dev/null
 [[ -e "$other" ]] || { echo "FAIL: cleanup deleted a file that is not a session file"; fail=1; }
 [[ -d "$tmp/cv-client-a" ]] || { echo "FAIL: cleanup deleted a client folder"; fail=1; }
 [[ ! -e "$CV_RUN_DIR" ]] || { echo "FAIL: cleanup left .local-run"; fail=1; }
+
+# A run directory holding anything dev.sh did not write keeps that file and itself: no recursive delete.
+mkdir -p "$CV_RUN_DIR"
+echo keep >"$CV_RUN_DIR/precious.txt"
+echo 1 >"$CV_GAME_FILE"
+remove_recorded_sessions >/dev/null
+[[ -e "$CV_RUN_DIR/precious.txt" ]] || { echo "FAIL: cleanup deleted a file dev.sh did not write"; fail=1; }
+[[ ! -e "$CV_GAME_FILE" ]] || { echo "FAIL: cleanup left the game file"; fail=1; }
+rm -rf "$CV_RUN_DIR"
 
 # A malformed or stale pid file is deleted without killing anything.
 mkdir -p "$CV_RUN_DIR"
@@ -165,9 +186,25 @@ fi
 pid_is_local_server abc
 expect "a non-numeric pid is refused" 1 $?
 
+# Only Godot processes are recognised as client windows, and a clients file naming anything else is left alone.
+pid_is_godot_client abc
+expect "a non-numeric client pid is refused" 1 $?
+sleep 30 &
+unrelated=$!
+pid_is_godot_client "$unrelated"
+expect "an unrelated process is not a client window" 1 $?
+echo "$unrelated" >"$CV_CLIENTS_PID_FILE"
+stop_local_clients
+kill -0 "$unrelated" 2>/dev/null || { echo "FAIL: stop_local_clients killed an unrelated process"; fail=1; }
+[[ ! -e "$CV_CLIENTS_PID_FILE" ]] || { echo "FAIL: stop_local_clients kept the clients file"; fail=1; }
+kill "$unrelated" 2>/dev/null
+
 CV_RUN_DIR="$real_run_dir"
 CV_PID_FILE="$CV_RUN_DIR/server.pid"
+CV_LOG_FILE="$CV_RUN_DIR/server.log"
 CV_SESSIONS_FILE="$CV_RUN_DIR/sessions-written"
+CV_CLIENTS_PID_FILE="$CV_RUN_DIR/clients.pids"
+CV_GAME_FILE="$CV_RUN_DIR/game"
 rm -rf "$tmp"
 
 # The client session sub-path matches the project name (Godot puts user data under app_userdata/<config/name>/).
