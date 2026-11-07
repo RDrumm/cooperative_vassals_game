@@ -104,6 +104,27 @@ out="$(dev logs)"
 expect "logs refuses without a log" 1 $?
 rm -rf "$none"
 
+# tile_geometry puts the windows side by side, offset by where the primary monitor starts in the desktop's coordinates.
+# Monitor info is "X Y WIDTH HEIGHT": here the primary monitor starts 1920 pixels right of the desktop's left edge.
+expect_tile() {
+	local got
+	got="$(tile_geometry "$1" "$2" "$3")"
+	[[ "$got" == "$4" ]] || { echo "FAIL: tile_geometry $1 $2 '$3' gave '$got', expected '$4'"; fail=1; }
+}
+expect_tile 1 3 "1920 0 2560 1440" "1930 60 620 720"
+expect_tile 2 3 "1920 0 2560 1440" "2560 60 620 720"
+expect_tile 3 3 "1920 0 2560 1440" "3190 60 620 720"
+# Two windows use the same width and gap, starting at the same place.
+expect_tile 1 2 "1920 0 2560 1440" "1930 60 620 720"
+# A primary monitor that starts 366 pixels below the top of the desktop (another monitor is above it) moves the row down.
+expect_tile 1 1 "0 366 1920 1080" "10 426 620 720"
+# A narrow monitor shrinks the windows so all three fit: (1366 - 4 * 10) / 3 = 442.
+expect_tile 1 3 "0 0 1366 768" "10 60 442 618"
+expect_tile 3 3 "0 0 1366 768" "914 60 442 618"
+# Never smaller than the minimum size, even on a tiny monitor.
+expect_tile 1 3 "0 0 800 600" "10 60 400 450"
+expect_tile 1 3 "0 0 800 400" "10 60 400 400"
+
 # Only the QA commands that take a game id get one filled in.
 for cmd in pause resume speed advance view deliver; do
 	qa_command_needs_game "$cmd"

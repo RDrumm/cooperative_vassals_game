@@ -161,3 +161,56 @@ qa_command_needs_game() {
 	*) return 1 ;;
 	esac
 }
+
+# Window layout for the client windows dev.sh opens (pixels).
+CV_WINDOW_WIDTH=620
+CV_WINDOW_HEIGHT=720
+CV_WINDOW_MIN_SIZE=400
+CV_WINDOW_GAP=10
+# Distance from the top of the monitor to the window: leaves room for the title bar so it can be grabbed.
+CV_WINDOW_TOP=60
+# Space kept free below the window for the taskbar.
+CV_WINDOW_BOTTOM_MARGIN=90
+
+# Prints "X Y WIDTH HEIGHT" for the primary monitor, in the pixels Godot's --position uses. Godot's origin is the
+# top-left of the whole multi-monitor desktop, not of the primary monitor, so with a monitor to the left of (or above) the
+# primary one, X and Y are where the primary monitor starts, and a plain --position 10,60 would land on the other
+# monitor, with its title bar possibly above the screen. The process is made per-monitor DPI aware so the numbers are
+# real pixels, like Godot's, even when monitors use different scaling. Windows only (PowerShell). If it cannot tell, it
+# warns on stderr and prints "0 0 1920 1080".
+primary_monitor_info() {
+	local script out
+	script='Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class M {
+	[DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr c);
+	[DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
+}
+"@
+[void][M]::SetProcessDpiAwarenessContext([IntPtr](-4))
+(-[M]::GetSystemMetrics(76)).ToString() + " " + (-[M]::GetSystemMetrics(77)).ToString() + " " + [M]::GetSystemMetrics(0).ToString() + " " + [M]::GetSystemMetrics(1).ToString()'
+	out="$(powershell -NoProfile -Command "$script" 2>/dev/null | tr -d '\r' || true)"
+	if [[ "$out" =~ ^-?[0-9]+\ -?[0-9]+\ [0-9]+\ [0-9]+$ ]]; then
+		echo "$out"
+	else
+		echo "Could not read the monitor layout from PowerShell; opening the windows at the top-left of the desktop, which may be on another monitor." >&2
+		echo "0 0 1920 1080"
+	fi
+}
+
+# tile_geometry <window number> <window count> <monitor info>: prints "X Y WIDTH HEIGHT" for that window, where the
+# monitor info is the output of primary_monitor_info. The windows sit side by side in one row, as wide as
+# CV_WINDOW_WIDTH, or narrower (down to CV_WINDOW_MIN_SIZE) so that all of them fit across the monitor; the height is
+# CV_WINDOW_HEIGHT, or less on a short monitor.
+tile_geometry() {
+	local number="$1" count="$2" origin_x origin_y monitor_w monitor_h
+	read -r origin_x origin_y monitor_w monitor_h <<<"$3"
+	local width=$(((monitor_w - (count + 1) * CV_WINDOW_GAP) / count))
+	((width > CV_WINDOW_WIDTH)) && width=$CV_WINDOW_WIDTH
+	((width < CV_WINDOW_MIN_SIZE)) && width=$CV_WINDOW_MIN_SIZE
+	local height=$((monitor_h - CV_WINDOW_TOP - CV_WINDOW_BOTTOM_MARGIN))
+	((height > CV_WINDOW_HEIGHT)) && height=$CV_WINDOW_HEIGHT
+	((height < CV_WINDOW_MIN_SIZE)) && height=$CV_WINDOW_MIN_SIZE
+	echo "$((origin_x + CV_WINDOW_GAP + (number - 1) * (width + CV_WINDOW_GAP))) $((origin_y + CV_WINDOW_TOP)) $width $height"
+}

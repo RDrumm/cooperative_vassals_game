@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # The one entry point for running the game locally (database, server, players). See docs/local-run.md.
+# Windows only (Git Bash): the Godot windows are opened and closed with Windows tools.
 #
 #   tools/local/dev.sh up [--players N]   Clean database, server, N signed-in Godot windows (N is 1 to 3, default 2).
 #                                         Running it again starts over.
@@ -71,15 +72,15 @@ start_server() {
 	return 1
 }
 
-# launch_client <number> <dir>: opens one Godot window whose user-data folder is <dir>, so it keeps its own sign-in.
+# launch_client <number> <count> <dir> <monitor info>: opens window <number> of <count>, one Godot window whose user-data
+# folder is <dir>, so it keeps its own sign-in. The monitor info is the output of primary_monitor_info.
 launch_client() {
-	local number="$1" dir="$2" version exe
+	local number="$1" count="$2" dir="$3" version exe x y width height
 	version="$(tr -d '[:space:]' <"$REPO_ROOT/.godot-version")"
 	exe="$REPO_ROOT/.godot-engine/$version/Godot_v${version}_win64.exe"
-	# Windows 11 style tiling of up to three windows side by side on a 1920 pixel wide screen.
-	local x=$((10 + (number - 1) * 630))
+	read -r x y width height <<<"$(tile_geometry "$number" "$count" "$4")"
 	APPDATA="$(cygpath -w "$dir")" CV_SERVER_URL="$CV_SERVER_URL" \
-		"$exe" --path "$(cygpath -w "$REPO_ROOT")" --resolution 620x720 --position "$x,60" >/dev/null 2>&1 &
+		"$exe" --path "$(cygpath -w "$REPO_ROOT")" --resolution "${width}x${height}" --position "$x,$y" >/dev/null 2>&1 &
 	echo $! >>"$CV_CLIENTS_PID_FILE"
 	disown
 }
@@ -129,6 +130,13 @@ cmd_up() {
 	fi
 	require_docker
 
+	# Reading the monitor layout takes a moment (PowerShell), and nothing below needs it until the windows open, so it
+	# runs alongside the database and server start.
+	local monitor_file monitor_pid
+	monitor_file="$(mktemp)"
+	primary_monitor_info >"$monitor_file" &
+	monitor_pid=$!
+
 	teardown
 	echo "Resetting the local database (all local data is deleted) ..."
 	compose down --volumes
@@ -155,8 +163,12 @@ cmd_up() {
 	game_id="$(json_get id <<<"$game")"
 	echo "$game_id" >"$CV_GAME_FILE"
 
+	wait "$monitor_pid" || true
+	local monitor
+	monitor="$(cat "$monitor_file")"
+	rm -f "$monitor_file"
 	for n in $(seq 1 "$players"); do
-		launch_client "$n" "$CV_CLIENTS_DIR/cv-client-$n"
+		launch_client "$n" "$players" "$CV_CLIENTS_DIR/cv-client-$n" "$monitor"
 	done
 
 	echo
