@@ -4,9 +4,10 @@
  *
  * Vision rule (placeholder until the designer sets it, design MH-03; bearers have no vision, decided 2026-11-08): a
  * space is in a seat's vision when it is within `vision_radius_hops` hops (the ruleset number) of the seat's own hold,
- * and nowhere else. Every bearer, the seat's own included, is shown only while every space it is on is in vision; a
- * bearer travelling an edge is on both ends of that edge, one waiting at its hold is on the hold. A hidden bearer is
- * absent from the view entirely. A bearer waiting at the seat's own hold is always shown to its owner (the hold is in
+ * and nowhere else. Every bearer, the seat's own included, is shown only while the one space it is in is in vision: the
+ * space it left until it arrives (`travel.from`), or its hold while it waits there. The far end of its road does not
+ * matter, so a bearer is seen at the same distance going out and coming in. A hidden bearer is absent from the view
+ * entirely. A bearer waiting at the seat's own hold is always shown to its owner (the hold is in
  * its vision). Another seat's bearer is also shown only while it is away from its hold, by edge, timing and
  * destination, never by slot, message or state, and bearers at their holds are not shown, so no seat learns another's
  * bearer count. Message bodies come only from `queryVisibleMessages`, and `buildView` filters them again.
@@ -87,9 +88,9 @@ function travelOf(bearer: BearerState): Travel | null {
   return { from, to, departedAt, arrivesAt, destination };
 }
 
-/** The spaces a bearer is on: its hold while waiting, both ends of its edge while travelling. */
-function spacesOf(bearer: BearerState, travel: Travel | null): SpaceId[] {
-  return travel === null ? [holdForSeat(bearer.seat)] : [travel.from, travel.to];
+/** The one space a bearer is in: its hold while waiting, the space it left until it arrives while travelling. */
+function spaceOf(bearer: BearerState, travel: Travel | null): SpaceId {
+  return travel === null ? holdForSeat(bearer.seat) : travel.from;
 }
 
 /** The spaces within the vision radius of the seat's hold. Bearers add no vision. */
@@ -110,7 +111,7 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
   const others: OtherBearerView[] = [];
   for (const bearer of snapshot.bearers) {
     const travel = travelOf(bearer);
-    if (!spacesOf(bearer, travel).every((space) => vision.has(space))) {
+    if (!vision.has(spaceOf(bearer, travel))) {
       continue;
     }
     if (bearer.seat === seat) {
