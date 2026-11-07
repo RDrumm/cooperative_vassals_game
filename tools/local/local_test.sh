@@ -92,9 +92,9 @@ done
 
 # The new scripts check their arguments and the server before touching anything. Port 59999 has no server.
 out="$(PORT=59999 bash tools/local/seed.sh abc 2>&1)"
-expect "seed refuses a bad count" 2 $?
+expect "seed refuses an unknown argument" 2 $?
 [[ "$out" == *"Usage"* ]] || { echo "FAIL: seed usage message missing"; fail=1; }
-out="$(PORT=59999 bash tools/local/seed.sh 2 2>&1)"
+out="$(PORT=59999 bash tools/local/seed.sh --sessions 2>&1)"
 expect "seed refuses when no server answers" 1 $?
 [[ "$out" == *"fresh.sh"* ]] || { echo "FAIL: seed no-server hint missing"; fail=1; }
 out="$(bash tools/local/fresh.sh --nope 2>&1)"

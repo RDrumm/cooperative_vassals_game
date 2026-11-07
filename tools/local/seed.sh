@@ -1,25 +1,20 @@
 #!/usr/bin/env bash
-# Registers 3 new accounts per game and creates N sandbox games with them (default 1, at most 20). Needs the server
-# running (tools/local/fresh.sh or server.sh). Prints one block per game with the game id and each seat's account id.
-# With --sessions, game 1's seats 1 and 2 are also written as saved sessions into the two client data folders
+# Registers 3 new accounts and creates ONE sandbox game with them. Needs the server running (tools/local/fresh.sh or
+# server.sh). Prints the game id and each seat's account id; seat 3 is the observer. Run it again for another game.
+# With --sessions, seats 1 and 2 are also written as saved sessions into the two client data folders
 # ($CV_CLIENTS_DIR/cv-client-a and cv-client-b, default $HOME), so clients started with that APPDATA open already
 # signed in. This overwrites any session already saved there.
-# Usage: tools/local/seed.sh [N] [--sessions]
+# Usage: tools/local/seed.sh [--sessions]
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
-games=1
 sessions=0
 for arg in "$@"; do
 	case "$arg" in
 	--sessions) sessions=1 ;;
 	*)
-		if is_count_in_range "$arg" 20; then
-			games="$((10#$arg))"
-		else
-			echo "Usage: tools/local/seed.sh [N, 1 to 20] [--sessions]" >&2
-			exit 2
-		fi
+		echo "Usage: tools/local/seed.sh [--sessions]" >&2
+		exit 2
 		;;
 	esac
 done
@@ -51,27 +46,24 @@ if [[ $sessions -eq 1 ]]; then
 	: >"$CV_SESSIONS_FILE"
 fi
 
-for g in $(seq 1 "$games"); do
-	ids=()
-	tokens=()
-	for seat in 1 2 3; do
-		registered="$(register "G${g}-Seat${seat}")"
-		read -r id token <<<"$registered"
-		if [[ -z "$id" || -z "$token" ]]; then
-			echo "Registering an account failed." >&2
-			exit 1
-		fi
-		ids+=("$id")
-		tokens+=("$token")
-	done
-	game="$(bash "$(dirname "${BASH_SOURCE[0]}")/qa.sh" create "${ids[@]}")"
-	echo "Game $g: $(json_get id <<<"$game")"
-	for i in 0 1 2; do
-		echo "  seat $((i + 1)): account ${ids[$i]}"
-	done
-	if [[ $sessions -eq 1 && $g -eq 1 ]]; then
-		write_session cv-client-a "${ids[0]}" "${tokens[0]}"
-		write_session cv-client-b "${ids[1]}" "${tokens[1]}"
+ids=()
+tokens=()
+for seat in 1 2 3; do
+	registered="$(register "Seat${seat}-$(date +%H%M%S)")"
+	read -r id token <<<"$registered"
+	if [[ -z "$id" || -z "$token" ]]; then
+		echo "Registering an account failed." >&2
+		exit 1
 	fi
+	ids+=("$id")
+	tokens+=("$token")
 done
-echo "Seeded $games game(s). The observer in each game is seat 3."
+game="$(bash "$(dirname "${BASH_SOURCE[0]}")/qa.sh" create "${ids[@]}")"
+echo "Game: $(json_get id <<<"$game")"
+for i in 0 1 2; do
+	echo "  seat $((i + 1)): account ${ids[$i]}"
+done
+if [[ $sessions -eq 1 ]]; then
+	write_session cv-client-a "${ids[0]}" "${tokens[0]}"
+	write_session cv-client-b "${ids[1]}" "${tokens[1]}"
+fi

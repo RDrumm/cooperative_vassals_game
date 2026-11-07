@@ -64,7 +64,7 @@ Three scripts replace the manual setup below. Run them from the repository root 
 
 ```bash
 bash tools/local/fresh.sh              # reset the database (asks you to type 'reset'), start a new server in the background
-bash tools/local/seed.sh 3 --sessions  # register 3 accounts per game, create 3 sandbox games, sign the two clients in
+bash tools/local/seed.sh --sessions    # register 3 accounts, create one sandbox game, sign the two clients in
 bash tools/local/cleanup.sh            # stop the server, delete the seeded sessions, stop the database (data kept)
 bash tools/local/cleanup.sh --wipe     # the same, and also delete the database volume (asks first)
 ```
@@ -72,8 +72,8 @@ bash tools/local/cleanup.sh --wipe     # the same, and also delete the database 
 - `fresh.sh` deletes ALL local data. It starts the server with the same settings as `server.sh`, keeps its pid and log
   in `.local-run/` (git-ignored) and waits for `/health`. It stops only a server it started itself; if something else
   already answers on the port it refuses. `--yes` skips the prompt.
-- `seed.sh [N]` (1 to 20, default 1) prints each game's id and the account id of every seat; seat 3 is the observer.
-  With `--sessions`, game 1's seat 1 and seat 2 accounts are saved as the sessions of the clients that use
+- `seed.sh` creates one game per run (run it again for another) and prints its id and the account id of every seat;
+  seat 3 is the observer. With `--sessions`, the seat 1 and seat 2 accounts are saved as the sessions of the clients that use
   `$HOME/cv-client-a` and `$HOME/cv-client-b` as `APPDATA` (set `CV_CLIENTS_DIR` to use another parent folder), so they
   start signed in and skip the "Choose your name" screen. It overwrites any session saved there. Then launch the
   clients as in the previous section and press Reload.
