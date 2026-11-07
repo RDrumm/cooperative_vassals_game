@@ -72,7 +72,9 @@ independent review sessions (`.claude/skills/auto-implement/`). It never merges.
 - **Never work on `main`.** Before the first edit of any task, create a new feature branch from an
   up-to-date `main` (`git switch -c feature/<name>`). Do not ask first. Never edit, commit or push
   on `main`; push the feature branch and open a PR. A PreToolUse hook (`tools/git/guard_main.sh`)
-  blocks Claude Code edits, commits and pushes while `main` is checked out.
+  blocks Claude Code edits in the main checkout while it is on `main`, and `git commit` / `git push` run in
+  any folder that is on `main` (the folder is the Bash call's working directory, `git -C` or `cd`; quoted text
+  and heredoc bodies that only mention the words do not count).
 - **CI must pass before a task is done.** After opening a PR, wait for CI and fix any failures.
   Do not call the task done while CI is red or pending.
 - **Every PR gets a code review before it is merged.** Use a fresh session or `/code-review`, and check

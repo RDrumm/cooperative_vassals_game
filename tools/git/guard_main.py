@@ -1,7 +1,20 @@
 """Claude Code PreToolUse hook: refuse repo edits, commits and pushes while main is checked out.
 
 Reads the hook event JSON on stdin. Exit 2 blocks the tool call; any other exit lets it run.
-GUARD_BRANCH overrides the detected branch (used by guard_main_test.sh).
+
+- Edit, Write and NotebookEdit are blocked for files inside the project checkout
+  (CLAUDE_PROJECT_DIR) while that checkout is on main.
+- A Bash command is blocked only if it contains a real `git commit` or `git push` that acts on a
+  folder whose checked-out branch is main. That folder is the event's `cwd`, overridden by a
+  `git -C <path>` or a preceding `cd <path>` in the same command. CLAUDE_PROJECT_DIR is only the
+  fallback when no folder can be determined. So a worktree on a feature branch is never blocked
+  because the main checkout is on main.
+- Only real git invocations count: a `git` word in command position, outside quoted strings and
+  heredoc bodies. Text that merely mentions the words (an issue body, `echo`) is allowed. When
+  unsure (an unreadable folder, `cd` into a variable), the command is treated as acting on the
+  project checkout.
+
+GUARD_BRANCH overrides the detected branch for every folder (used by guard_main_test.sh).
 """
 
 import json
@@ -10,45 +23,251 @@ import re
 import subprocess
 import sys
 
-GIT_WRITE = re.compile(r"\bgit\s+(-\S+\s+\S+\s+)*(commit|push)\b")
 EDIT_TOOLS = ("Edit", "Write", "NotebookEdit")
+PROTECTED = "main"
+BLOCKED_SUBCOMMANDS = ("commit", "push")
+# Words that run another command given as their arguments.
+WRAPPERS = ("command", "exec", "time", "nohup", "env", "sudo", "builtin")
+SHELLS = ("bash", "sh", "zsh", "dash")
+# git global options that take a separate value argument.
+GIT_VALUE_OPTIONS = ("-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--super-prefix")
+HEREDOC = re.compile(r"<<(-?)\s*(?:'([^']*)'|\"([^\"]*)\"|\\?([A-Za-z0-9_]+))")
+ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 
 
-def current_branch(root: str) -> str:
+def current_branch(folder: str) -> str:
     override = os.environ.get("GUARD_BRANCH")
     if override is not None:
         return override
-    result = subprocess.run(
-        ["git", "branch", "--show-current"], cwd=root, capture_output=True, text=True
-    )
+    try:
+        result = subprocess.run(
+            ["git", "branch", "--show-current"], cwd=folder, capture_output=True, text=True
+        )
+    except OSError:
+        return ""
     return result.stdout.strip()
+
+
+def normalize(path: str) -> str:
+    return os.path.normcase(os.path.realpath(path))
+
+
+def resolve(base: str | None, path: str) -> str | None:
+    """Resolves path against base; None when it cannot be determined (variables, `cd -`)."""
+    if not path or path == "-" or "$" in path or "`" in path:
+        return None
+    path = os.path.expanduser(path)
+    if os.name == "nt":
+        match = re.match(r"^/([A-Za-z])(/|$)", path)
+        if match:  # Git Bash style /c/Users/...
+            path = match.group(1) + ":" + path[2:]
+    if not os.path.isabs(path):
+        if base is None:
+            return None
+        path = os.path.join(base, path)
+    return path
+
+
+def split_commands(text: str) -> tuple[list[list[str]], list[str]]:
+    """Splits shell text into commands (lists of unquoted words).
+
+    Returns (commands, nested). `nested` holds command text found inside double-quoted $(...) or
+    backticks, which the shell would run. Heredoc bodies are dropped. This is a small scanner,
+    not a full shell parser.
+    """
+    commands: list[list[str]] = []
+    nested: list[str] = []
+    words: list[str] = []
+    word = ""
+    in_word = False
+    pending: list[tuple[str, bool]] = []  # heredoc delimiters waiting for their body
+    i = 0
+    n = len(text)
+
+    def end_word() -> None:
+        nonlocal word, in_word
+        if in_word:
+            words.append(word)
+        word = ""
+        in_word = False
+
+    def end_command() -> None:
+        nonlocal words
+        end_word()
+        if words:
+            commands.append(words)
+        words = []
+
+    while i < n:
+        c = text[i]
+        if c == "\\" and i + 1 < n:
+            if text[i + 1] != "\n":
+                word += text[i + 1]
+                in_word = True
+            i += 2
+        elif c == "'":
+            end = text.find("'", i + 1)
+            end = n if end < 0 else end
+            word += text[i + 1 : end]
+            in_word = True
+            i = end + 1
+        elif c == '"':
+            i += 1
+            in_word = True
+            while i < n and text[i] != '"':
+                if text[i] == "\\" and i + 1 < n:
+                    word += text[i + 1]
+                    i += 2
+                elif text.startswith("$(", i):
+                    depth, j = 1, i + 2
+                    while j < n and depth:
+                        depth += {"(": 1, ")": -1}.get(text[j], 0)
+                        j += 1
+                    nested.append(text[i + 2 : j - 1])
+                    word += text[i:j]
+                    i = j
+                elif text[i] == "`":
+                    end = text.find("`", i + 1)
+                    end = n if end < 0 else end
+                    nested.append(text[i + 1 : end])
+                    word += text[i : end + 1]
+                    i = end + 1
+                else:
+                    word += text[i]
+                    i += 1
+            i += 1
+        elif c == "\n":
+            end_command()
+            i += 1
+            while pending and i <= n:
+                delimiter, strip_tabs = pending.pop(0)
+                while i < n:
+                    end = text.find("\n", i)
+                    end = n if end < 0 else end
+                    line = text[i:end]
+                    i = end + 1
+                    if (line.lstrip("\t") if strip_tabs else line) == delimiter:
+                        break
+        elif c == "<" and text.startswith("<<", i) and not text.startswith("<<<", i):
+            match = HEREDOC.match(text, i)
+            if match:
+                delimiter = match.group(2) or match.group(3) or match.group(4)
+                pending.append((delimiter, match.group(1) == "-"))
+                i = match.end()
+            else:
+                i += 2
+        elif c in ";|&()`" or c == "{" or c == "}":
+            if c in "{}" and in_word:
+                word += c
+            else:
+                end_command()
+            i += 1
+        elif c in " \t\r":
+            end_word()
+            i += 1
+        else:
+            word += c
+            in_word = True
+            i += 1
+    end_command()
+    return commands, nested
+
+
+def git_target(words: list[str]) -> tuple[str, list[str]] | None:
+    """For a git command returns (subcommand, -C paths in order); None if it is not git."""
+    index = 0
+    while index < len(words) and (ASSIGNMENT.match(words[index]) or words[index] in WRAPPERS):
+        index += 1
+    if index >= len(words) or os.path.basename(words[index]) not in ("git", "git.exe"):
+        return None
+    index += 1
+    paths: list[str] = []
+    while index < len(words):
+        word = words[index]
+        if word == "-C" and index + 1 < len(words):
+            paths.append(words[index + 1])
+            index += 2
+        elif word in GIT_VALUE_OPTIONS:
+            index += 2
+        elif word.startswith("-"):
+            index += 1
+        else:
+            return word, paths
+    return "", paths
+
+
+def command_actions(text: str, start: str | None, depth: int = 0) -> list[str | None]:
+    """Returns, for every real git commit or push in text, the folder it acts on (None = unknown)."""
+    folders: list[str | None] = []
+    if depth > 4:
+        return folders
+    commands, nested = split_commands(text)
+    folder = start
+    for words in commands:
+        index = 0
+        while index < len(words) and (ASSIGNMENT.match(words[index]) or words[index] in WRAPPERS):
+            index += 1
+        rest = words[index:]
+        if rest and rest[0] in ("cd", "pushd"):
+            folder = resolve(folder, rest[1]) if len(rest) > 1 else None
+        elif rest and os.path.basename(rest[0]) in SHELLS and "-c" in rest[1:-1]:
+            script = rest[rest.index("-c") + 1]
+            folders.extend(command_actions(script, folder, depth + 1))
+        elif rest and rest[0] == "eval":
+            folders.extend(command_actions(" ".join(rest[1:]), folder, depth + 1))
+        target = git_target(words)
+        if target is not None and target[0] in BLOCKED_SUBCOMMANDS:
+            where = folder
+            for path in target[1]:
+                where = resolve(where, path)
+            folders.append(where)
+    for inner in nested:
+        folders.extend(command_actions(inner, folder, depth + 1))
+    return folders
+
+
+def bash_blocked(event: dict, root: str) -> bool:
+    cwd = event.get("cwd")
+    start = resolve(root, cwd) if isinstance(cwd, str) and cwd else root
+    command = (event.get("tool_input") or {}).get("command", "")
+    for folder in command_actions(command, start):
+        if folder is None or not os.path.isdir(folder):
+            folder = root
+        if current_branch(folder) == PROTECTED:
+            return True
+    return False
+
+
+def edit_blocked(event: dict, root: str) -> bool:
+    args = event.get("tool_input") or {}
+    path = args.get("file_path") or args.get("notebook_path") or ""
+    if not path:
+        return False
+    target = normalize(path)
+    inside = target == root or target.startswith(root + os.sep)
+    return inside and current_branch(root) == PROTECTED
 
 
 def is_blocked(event: dict, root: str) -> bool:
     tool = event.get("tool_name", "")
-    args = event.get("tool_input") or {}
     if tool in EDIT_TOOLS:
-        path = args.get("file_path") or args.get("notebook_path") or ""
-        if not path:
-            return False
-        target = os.path.normcase(os.path.realpath(path))
-        return target == root or target.startswith(root + os.sep)
+        return edit_blocked(event, root)
     if tool == "Bash":
-        return GIT_WRITE.search(args.get("command", "")) is not None
+        return bash_blocked(event, root)
     return False
 
 
 def main() -> int:
-    root = os.path.normcase(os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()))
-    if current_branch(root) != "main":
-        return 0
+    root = normalize(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     try:
         event = json.load(sys.stdin)
     except ValueError:
         return 0
+    if not isinstance(event, dict):
+        return 0
     if is_blocked(event, root):
         print(
-            "main is checked out. Create a new feature branch first "
+            "main is checked out here. Create a new feature branch first "
             "(git switch -c feature/<name>); never edit, commit or push on main. See AGENTS.md.",
             file=sys.stderr,
         )

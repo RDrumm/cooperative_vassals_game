@@ -39,6 +39,79 @@ check 0 feature/x "$edit_in"
 check 0 feature/x "$(bash_cmd 'git push -u origin feature/x')"
 check 0 "" "$edit_in"
 
+# --- Real repositories: the folder the command acts on decides, not the main checkout. ---
+source tools/lint/python.sh || exit 1
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+winpath() { cygpath -m "$1" 2>/dev/null || printf '%s' "$1"; }
+tmp="$(winpath "$tmp")"
+GIT=(git -c user.name=t -c user.email=t@example.com)
+"${GIT[@]}" init -q -b main "$tmp/repo"
+"${GIT[@]}" -C "$tmp/repo" commit -q --allow-empty -m init
+"${GIT[@]}" -C "$tmp/repo" worktree add -q -b feature/wt "$tmp/wt"
+mkdir "$tmp/repo/sub"
+MAIN="$tmp/repo"
+WT="$tmp/wt"
+
+# check_real <expected exit> <cwd> <command>: no GUARD_BRANCH, real branch detection;
+# CLAUDE_PROJECT_DIR is the main checkout (on main), like a worktree session.
+check_real() {
+	local event
+	event="$("${PYTHON[@]}" -c 'import json,sys; print(json.dumps({"tool_name":"Bash","cwd":sys.argv[1],"tool_input":{"command":sys.argv[2]}}))' "$2" "$3")"
+	printf '%s' "$event" | CLAUDE_PROJECT_DIR="$MAIN" bash tools/git/guard_main.sh >/dev/null 2>&1
+	local got=$?
+	if [[ $got -ne $1 ]]; then
+		echo "FAIL: expected exit $1, got $got (cwd '$2'): $3"
+		fail=1
+	fi
+}
+
+# Worktree on a feature branch while the main checkout is on main: allowed.
+check_real 0 "$WT" 'git commit -m x'
+check_real 0 "$WT" 'git push -u origin feature/wt'
+check_real 0 "$WT" "cd $WT && git commit -m x"
+check_real 0 "$MAIN" "git -C $WT commit -m x"
+check_real 0 "$MAIN" "cd $WT && git push"
+# A folder on main is still blocked, however it is reached.
+check_real 2 "$MAIN" 'git commit -m x'
+check_real 2 "$MAIN/sub" 'git push origin main'
+check_real 2 "$WT" "git -C $MAIN commit -m x"
+check_real 2 "$WT" "cd $MAIN && git push"
+check_real 2 "$WT" "cd $MAIN; git commit -m x"
+check_real 2 "$WT" "cd $MAIN"$'\n'"git push"
+check_real 2 "$WT" "cd $WT && cd $MAIN && git commit -m x"
+check_real 2 "$MAIN" 'git add . && git commit -m "a b"'
+check_real 2 "$MAIN" 'GIT_AUTHOR_NAME=x git commit -m x'
+check_real 2 "$MAIN" 'git -c core.x=1 push'
+check_real 2 "$MAIN" 'echo hi | git push'
+check_real 2 "$MAIN" 'bash -c "git commit -m x"'
+check_real 2 "$MAIN" 'echo "$(git commit -m x)"'
+# Unknown folder: treated as the main checkout, so blocked here.
+check_real 2 "$WT" 'cd "$SOMEWHERE" && git commit -m x'
+# Quoted text and heredoc bodies that only mention the words are allowed even on main.
+check_real 0 "$MAIN" 'echo "run git commit then git push"'
+check_real 0 "$MAIN" "echo 'git commit -m x'"
+check_real 0 "$MAIN" 'gh issue create --title t --body "do not git push on main"'
+check_real 0 "$MAIN" $'gh issue create --body-file - <<\'EOF\'\ngit commit -m x\ngit push\nEOF'
+check_real 0 "$MAIN" $'cat <<EOF\ngit push\nEOF'
+check_real 0 "$MAIN" 'git status && echo git commit'
+# A command after a heredoc is still checked.
+check_real 2 "$MAIN" $'cat <<EOF\nhello\nEOF\ngit commit -m x'
+
+# Edits inside the main checkout while it is on main are still blocked; elsewhere allowed.
+check_edit() {
+	local event="{\"tool_name\":\"$2\",\"tool_input\":{\"file_path\":\"$3\"}}"
+	printf '%s' "$event" | CLAUDE_PROJECT_DIR="$MAIN" bash tools/git/guard_main.sh >/dev/null 2>&1
+	local got=$?
+	if [[ $got -ne $1 ]]; then
+		echo "FAIL: expected exit $1, got $got: $event"
+		fail=1
+	fi
+}
+check_edit 2 Edit "$MAIN/x.md"
+check_edit 2 Write "$MAIN/sub/y.md"
+check_edit 0 Write "$tmp/outside.md"
+
 if [[ $fail -eq 0 ]]; then
 	echo "guard_main: all checks passed."
 fi
