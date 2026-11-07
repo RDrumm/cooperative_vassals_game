@@ -129,7 +129,7 @@ func test_space_of_across_a_multi_hop_route() -> void:
 		_travel("a2", "hub", 2000, 3000),
 	]
 	var expected: Array[String] = ["A_hold", "a1", "a2", "hub"]
-	for time in [0, 500, 1000, 1500, 2000, 2500, 3000, 4000]:
+	for time: int in [0, 500, 1000, 1500, 2000, 2500, 3000, 4000]:
 		var hop: GameView.Travel = hops[mini(time / 1000, 2)]
 		var want: String = expected[mini(time / 1000, 2) + (1 if time >= 3000 else 0)]
 		assert_eq(MapLayout.space_of(hop, time), want, "at %d" % time)
