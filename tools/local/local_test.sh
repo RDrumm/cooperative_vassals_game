@@ -105,28 +105,74 @@ expect "fresh refuses a remote database" 1 $?
 out="$(bash tools/local/cleanup.sh --nope 2>&1)"
 expect "cleanup refuses an unknown option" 2 $?
 
-# cleanup deletes only the session files seed.sh recorded (and only paths ending in the session sub-path), plus .local-run.
+# The next checks must not touch a live .local-run (pid file, log, sessions list), so they use a temporary one.
 tmp="$(mktemp -d)"
+real_run_dir="$CV_RUN_DIR"
+CV_RUN_DIR="$tmp/run"
+CV_PID_FILE="$CV_RUN_DIR/server.pid"
+CV_SESSIONS_FILE="$CV_RUN_DIR/sessions-written"
+mkdir -p "$CV_RUN_DIR"
+
+# remove_recorded_sessions deletes only the recorded session files (and only paths ending in the session sub-path),
+# then .local-run.
 mkdir -p "$tmp/cv-client-a/$(dirname "$CV_CLIENT_SESSION_SUBPATH")"
 session="$tmp/cv-client-a/$CV_CLIENT_SESSION_SUBPATH"
 other="$tmp/other.txt"
 echo '{}' >"$session"
 echo keep >"$other"
-mkdir -p "$CV_RUN_DIR"
 printf '%s\n%s\n' "$session" "$other" >"$CV_SESSIONS_FILE"
 remove_recorded_sessions >/dev/null
 [[ ! -e "$session" ]] || { echo "FAIL: cleanup left the recorded session file"; fail=1; }
 [[ -e "$other" ]] || { echo "FAIL: cleanup deleted a file that is not a session file"; fail=1; }
 [[ -d "$tmp/cv-client-a" ]] || { echo "FAIL: cleanup deleted a client folder"; fail=1; }
 [[ ! -e "$CV_RUN_DIR" ]] || { echo "FAIL: cleanup left .local-run"; fail=1; }
-rm -rf "$tmp"
 
-# stop_local_server ignores a stale or malformed pid file and removes it.
+# A malformed or stale pid file is deleted without killing anything.
 mkdir -p "$CV_RUN_DIR"
 echo "not-a-pid" >"$CV_PID_FILE"
 stop_local_server
 [[ ! -e "$CV_PID_FILE" ]] || { echo "FAIL: stop_local_server left a malformed pid file"; fail=1; }
-rm -rf "$CV_RUN_DIR"
+
+# A pid reused by an unrelated live process is never killed: the pid file names this shell's own sleep, not the server.
+sleep 30 &
+unrelated=$!
+echo "$unrelated" >"$CV_PID_FILE"
+pid_is_local_server "$unrelated"
+expect "an unrelated process is not the server" 1 $?
+recorded_server_pid >/dev/null
+expect "an unrelated pid is not a recorded server" 1 $?
+stop_local_server
+kill -0 "$unrelated" 2>/dev/null || { echo "FAIL: stop_local_server killed an unrelated process"; fail=1; }
+[[ ! -e "$CV_PID_FILE" ]] || { echo "FAIL: stop_local_server kept the stale pid file"; fail=1; }
+kill "$unrelated" 2>/dev/null
+
+# A process running `node src/index.ts` is recognised, and stop_local_server stops it.
+mkdir -p "$tmp/fake/src"
+echo 'setTimeout(() => {}, 60000);' >"$tmp/fake/src/index.ts"
+(cd "$tmp/fake" && exec node src/index.ts) &
+fake=$!
+sleep 1
+pid_is_local_server "$fake"
+expect "a node src/index.ts process is recognised" 0 $?
+echo "$fake" >"$CV_PID_FILE"
+stop_local_server
+sleep 0.5
+if kill -0 "$fake" 2>/dev/null; then
+	echo "FAIL: stop_local_server did not stop the server process"
+	kill -9 "$fake" 2>/dev/null
+	fail=1
+fi
+pid_is_local_server abc
+expect "a non-numeric pid is refused" 1 $?
+
+CV_RUN_DIR="$real_run_dir"
+CV_PID_FILE="$CV_RUN_DIR/server.pid"
+CV_SESSIONS_FILE="$CV_RUN_DIR/sessions-written"
+rm -rf "$tmp"
+
+# The client session sub-path matches the project name (Godot puts user data under app_userdata/<config/name>/).
+project_name="$(sed -n 's/^config\/name="\(.*\)"$/\1/p' project.godot)"
+[[ "$CV_CLIENT_SESSION_SUBPATH" == "Godot/app_userdata/$project_name/session.json" ]] || { echo "FAIL: client session sub-path does not match config/name '$project_name'"; fail=1; }
 
 # The compose file pins a major Postgres version, binds to loopback only and keeps data in a named volume.
 grep -Eq '^[[:space:]]+image: postgres:[0-9]+$' docker-compose.yml || { echo "FAIL: postgres image is not pinned to a major version"; fail=1; }

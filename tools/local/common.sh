@@ -61,21 +61,43 @@ server_is_up() {
 	curl -fsS -m 2 "$CV_SERVER_URL/health" >/dev/null 2>&1
 }
 
-# Stops the server fresh.sh started (pid file), if it is still running. Never touches any other process.
-stop_local_server() {
-	[[ -f "$CV_PID_FILE" ]] || return 0
+# True when the process is a node process running the server (`node src/index.ts`, as server.sh starts it). Reads the
+# command line, so a pid that was reused by an unrelated process is not mistaken for the server.
+pid_is_local_server() {
+	[[ "$1" =~ ^[0-9]+$ ]] || return 1
+	local cmd=""
+	if [[ -r "/proc/$1/cmdline" ]]; then
+		cmd="$(xargs -0 echo <"/proc/$1/cmdline" 2>/dev/null || true)"
+	else
+		cmd="$(ps -p "$1" -o command= 2>/dev/null || true)"
+	fi
+	[[ "$cmd" == *node* && "$cmd" == *src/index.ts* ]]
+}
+
+# Prints the recorded server pid and returns 0 only when the pid file names a live process that is the server.
+recorded_server_pid() {
+	[[ -f "$CV_PID_FILE" ]] || return 1
 	local pid
 	pid="$(cat "$CV_PID_FILE")"
-	if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
+	pid_is_local_server "$pid" || return 1
+	echo "$pid"
+}
+
+# Stops the server fresh.sh started, if the pid file still names it. A stale pid file (the process is gone or the pid
+# now belongs to something else) is only deleted; no other process is ever touched.
+stop_local_server() {
+	local pid
+	if pid="$(recorded_server_pid)"; then
 		kill "$pid" 2>/dev/null || true
 		local _
 		for _ in 1 2 3 4 5 6 7 8 9 10; do
 			kill -0 "$pid" 2>/dev/null || break
 			sleep 0.5
 		done
-		kill -9 "$pid" 2>/dev/null || true
+		pid_is_local_server "$pid" && kill -9 "$pid" 2>/dev/null
 	fi
 	rm -f "$CV_PID_FILE"
+	return 0
 }
 
 # Reads JSON on stdin and prints the value at a dotted path (for example seats.0.accountId). Exit 1 when absent.

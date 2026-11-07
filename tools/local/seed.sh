@@ -43,7 +43,7 @@ write_session() {
 
 if [[ $sessions -eq 1 ]]; then
 	mkdir -p "$CV_RUN_DIR"
-	: >"$CV_SESSIONS_FILE"
+	touch "$CV_SESSIONS_FILE"
 fi
 
 ids=()
