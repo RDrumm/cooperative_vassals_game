@@ -188,11 +188,13 @@ bearer check. `listMessages` is the only read of bodies and filters on `delivere
 (`game_not_found`). That check lives in the route layer because `sendMessage` and `listMessages` trust the seat they are
 given. The server then settles the game and reads one repeatable-read snapshot, and the pure `buildView(world, seat)`
 (`server/src/world/view.ts`) filters it. `serverTime` is game time in ms; `revision` is the game's revision and moves only
-when a settle or command changes the world. *Placeholder vision rule:* a space is visible when within
-`vision_radius_hops` hops of the seat's hold or of a space one of its own bearers is on (both ends of the edge while
-travelling). Another seat's bearer is shown only while away from its hold with both ends of its edge in vision, as edge,
-times and destination, with no slot, message or state; bearers at their holds are never shown, so bearer counts stay
-hidden. The edge, `seat`, `departedAt` and `arrivesAt` shown for those bearers go beyond "position and destination
+when a settle or command changes the world. *Placeholder vision rule (bearers have no vision, decided 2026-11-08):* a space is visible when within
+`vision_radius_hops` hops of the seat's hold, and only that. Every bearer, the seat's own included, is shown only while
+every space it is on is visible (both ends of the edge while travelling, the hold while waiting); a hidden bearer is
+absent from the view with no slot, message id, state or travel. A bearer waiting at the seat's own hold is always shown to
+its owner. Another seat's bearer is shown only while away from its hold, as edge, times and destination, with no slot,
+message or state; bearers at other seats' holds are never shown, so bearer counts stay hidden. The sender's message list
+still includes `deliveredAt` for its own messages (OQ-24 is open). The edge, `seat`, `departedAt` and `arrivesAt` shown for those bearers go beyond "position and destination
 only" and were accepted by the designer. The database enforces one seat per account per game (partial unique index on
 `seats (game_id, account_id)` where the account is set, migration 0004; decided by the designer), so `seatHeldBy` finds
 at most one seat; seats with no account yet are unconstrained.

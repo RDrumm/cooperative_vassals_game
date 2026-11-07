@@ -94,14 +94,56 @@ describe("buildView (pure fog rules)", () => {
     assert.deepEqual(view.units.others, []);
   });
 
-  /** Guards that vision extends from the caller's own bearers, not just the hold. */
-  it("extends vision around the caller's own travelling bearer", () => {
+  /** Guards MH-03 (2026-11-08): bearers have no vision, so another seat's bearer next to the caller's own travelling bearer, but outside the hold's vision, stays hidden. */
+  it("does not extend vision around the caller's own travelling bearer", () => {
     const own = ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold"] as const;
     const theirs = ["C_hold", "c1", "hub", "a2", "a1", "A_hold"] as const;
-    // Seat 2's bearer on c1>hub: 4 hops from A_hold (too far), but within 1 hop of own bearer on a2>hub.
-    const bearers = [travelling(0, 0, own, 2), travelling(2, 0, theirs, 1)];
-    assert.equal(buildView(snapshot(bearers, [], 1), 0).units.others.length, 1);
-    assert.equal(buildView(snapshot([travelling(2, 0, theirs, 1)], [], 1), 0).units.others.length, 0);
+    // Seat 2's bearer on c1>hub is 3 and 4 hops from A_hold (outside radius 1), but one hop from own bearer on a1>a2.
+    const bearers = [travelling(0, 0, own, 1), travelling(2, 0, theirs, 1)];
+    assert.deepEqual(buildView(snapshot(bearers, [], 1), 0).units.others, []);
+    // With a radius that covers it from the hold, it is shown.
+    assert.equal(buildView(snapshot([travelling(2, 0, theirs, 1)], [], 4), 0).units.others.length, 1);
+  });
+
+  /** Guards that an own bearer leaves the view once it is beyond the hold's vision, with nothing about it left, and returns when back. */
+  it("hides an own bearer outside vision and shows it again when it returns", () => {
+    const route = ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold"] as const;
+    const out = buildView(snapshot([travelling(0, 0, route, 1)], [], 2), 0);
+    assert.equal(out.units.bearers.length, 1);
+    // a2>hub: hub is 3 hops from A_hold, outside radius 2.
+    const gone = buildView(snapshot([travelling(0, 0, route, 2)], [], 2), 0);
+    assert.deepEqual(gone.units.bearers, []);
+    const text = JSON.stringify(gone.units);
+    assert.equal(text.includes("00000000-0000-4000-8000-000000000001"), false);
+    assert.equal(text.includes("outbound"), false);
+    assert.equal(text.includes("hub"), false);
+    const returning: BearerState = {
+      ...travelling(0, 0, route, 2), state: "returning", fromIndex: 3, toIndex: 2,
+    };
+    assert.equal(buildView(snapshot([returning], [], 2), 0).units.bearers.length, 0);
+    const back: BearerState = { ...returning, fromIndex: 2, toIndex: 1 };
+    const seen = buildView(snapshot([back], [], 2), 0);
+    assert.equal(seen.units.bearers[0]?.state, "returning");
+    assert.equal(seen.units.bearers[0].travel?.destination, "A_hold");
+  });
+
+  /** Guards that a hidden own bearer is only dropped from the bearer list; a bearer at the hold stays visible even at radius 0, and other bearers are unaffected. */
+  it("keeps own bearers at the hold visible while a travelling one is hidden", () => {
+    const route = ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold"] as const;
+    const view = buildView(snapshot([atHold(0, 0), travelling(0, 1, route, 2)], [], 2), 0);
+    assert.deepEqual(view.units.bearers.map((b) => b.slot), [0]);
+    assert.deepEqual(buildView(snapshot([atHold(0, 0)], [], 0), 0).units.bearers.map((b) => b.slot), [0]);
+  });
+
+  /** Guards that the other seat's view is unchanged: a bearer hidden from its owner is still shown to a seat whose hold sees it. */
+  it("leaves the other seat's view unchanged", () => {
+    const route = ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold"] as const;
+    const bearers = [travelling(0, 0, route, 3)];
+    // Seat 0 bearer on hub>b2: 3 and 4 hops from A_hold, hidden from its owner; 3 and 2 hops from B_hold, shown to seat 1.
+    assert.deepEqual(buildView(snapshot(bearers, [], 3), 0).units.bearers, []);
+    const seenByB = buildView(snapshot(bearers, [], 3), 1).units.others;
+    assert.equal(seenByB.length, 1);
+    assert.equal(seenByB[0]?.seat, 0);
   });
 
   /** Guards message secrecy: an undelivered message is never in the recipient's view, and the sender sees it. */

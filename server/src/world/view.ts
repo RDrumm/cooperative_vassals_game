@@ -2,13 +2,14 @@
  * The per-seat view (architecture F1): everything one seat may know right now. `buildView` is pure, so the fog rules
  * are testable without HTTP or a database; `loadView` settles the game and reads one consistent snapshot for it.
  *
- * Vision rule (placeholder until the designer sets it, design MH-03): a space is in a seat's vision when it is within
- * `vision_radius_hops` hops (the ruleset number) of the seat's own hold or of a space one of its own bearers is on. A
- * bearer travelling an edge is on both ends of that edge; one waiting at its hold is on the hold. Another seat's
- * bearer is shown only while it is away from its hold and every space it is on (both ends of its edge) is in vision;
- * it is shown by edge, timing and destination only, never by slot, message or state, and bearers at their holds are
- * not shown at all, so no seat learns another's bearer count. Message bodies come only from `queryVisibleMessages`,
- * and `buildView` filters them again.
+ * Vision rule (placeholder until the designer sets it, design MH-03; bearers have no vision, decided 2026-11-08): a
+ * space is in a seat's vision when it is within `vision_radius_hops` hops (the ruleset number) of the seat's own hold,
+ * and nowhere else. Every bearer, the seat's own included, is shown only while every space it is on is in vision; a
+ * bearer travelling an edge is on both ends of that edge, one waiting at its hold is on the hold. A hidden bearer is
+ * absent from the view entirely. A bearer waiting at the seat's own hold is always shown to its owner (the hold is in
+ * its vision). Another seat's bearer is also shown only while it is away from its hold, by edge, timing and
+ * destination, never by slot, message or state, and bearers at their holds are not shown, so no seat learns another's
+ * bearer count. Message bodies come only from `queryVisibleMessages`, and `buildView` filters them again.
  */
 import { GameClock } from "./clock.ts";
 import { queryVisibleMessages } from "./bearers.ts";
@@ -91,22 +92,12 @@ function spacesOf(bearer: BearerState, travel: Travel | null): SpaceId[] {
   return travel === null ? [holdForSeat(bearer.seat)] : [travel.from, travel.to];
 }
 
-/** The spaces within the vision radius of the seat's hold and of its own bearers. */
+/** The spaces within the vision radius of the seat's hold. Bearers add no vision. */
 export function visionOf(snapshot: WorldSnapshot, seat: number): Set<SpaceId> {
-  const centres = new Set<SpaceId>([holdForSeat(seat)]);
-  for (const bearer of snapshot.bearers) {
-    if (bearer.seat === seat) {
-      for (const space of spacesOf(bearer, travelOf(bearer))) {
-        centres.add(space);
-      }
-    }
-  }
   const visible = new Set<SpaceId>();
-  for (const centre of centres) {
-    for (const [space, hops] of hopDistances(centre)) {
-      if (hops <= snapshot.config.vision_radius_hops) {
-        visible.add(space);
-      }
+  for (const [space, hops] of hopDistances(holdForSeat(seat))) {
+    if (hops <= snapshot.config.vision_radius_hops) {
+      visible.add(space);
     }
   }
   return visible;
@@ -119,9 +110,12 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
   const others: OtherBearerView[] = [];
   for (const bearer of snapshot.bearers) {
     const travel = travelOf(bearer);
+    if (!spacesOf(bearer, travel).every((space) => vision.has(space))) {
+      continue;
+    }
     if (bearer.seat === seat) {
       bearers.push({ slot: bearer.slot, state: bearer.state, messageId: bearer.messageId, travel });
-    } else if (travel !== null && spacesOf(bearer, travel).every((space) => vision.has(space))) {
+    } else if (travel !== null) {
       others.push({ seat: bearer.seat, travel });
     }
   }
