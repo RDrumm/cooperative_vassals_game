@@ -114,13 +114,15 @@ for cmd in list create --help ""; do
 	expect "qa '$cmd' does not take the current game" 1 $?
 done
 
-# The next checks must not touch a live .local-run (pid file, log, sessions list), so they use a temporary one.
+# The next checks must not touch a live .local-run (pid file, log, game id, sessions list), so they use a temporary one.
 tmp="$(mktemp -d)"
 real_run_dir="$CV_RUN_DIR"
 CV_RUN_DIR="$tmp/run"
 CV_PID_FILE="$CV_RUN_DIR/server.pid"
+CV_LOG_FILE="$CV_RUN_DIR/server.log"
 CV_SESSIONS_FILE="$CV_RUN_DIR/sessions-written"
 CV_CLIENTS_PID_FILE="$CV_RUN_DIR/clients.pids"
+CV_GAME_FILE="$CV_RUN_DIR/game"
 mkdir -p "$CV_RUN_DIR"
 
 # remove_recorded_sessions deletes only the recorded session files (and only paths ending in the session sub-path),
@@ -136,6 +138,15 @@ remove_recorded_sessions >/dev/null
 [[ -e "$other" ]] || { echo "FAIL: cleanup deleted a file that is not a session file"; fail=1; }
 [[ -d "$tmp/cv-client-a" ]] || { echo "FAIL: cleanup deleted a client folder"; fail=1; }
 [[ ! -e "$CV_RUN_DIR" ]] || { echo "FAIL: cleanup left .local-run"; fail=1; }
+
+# A run directory holding anything dev.sh did not write keeps that file and itself: no recursive delete.
+mkdir -p "$CV_RUN_DIR"
+echo keep >"$CV_RUN_DIR/precious.txt"
+echo 1 >"$CV_GAME_FILE"
+remove_recorded_sessions >/dev/null
+[[ -e "$CV_RUN_DIR/precious.txt" ]] || { echo "FAIL: cleanup deleted a file dev.sh did not write"; fail=1; }
+[[ ! -e "$CV_GAME_FILE" ]] || { echo "FAIL: cleanup left the game file"; fail=1; }
+rm -rf "$CV_RUN_DIR"
 
 # A malformed or stale pid file is deleted without killing anything.
 mkdir -p "$CV_RUN_DIR"
@@ -190,8 +201,10 @@ kill "$unrelated" 2>/dev/null
 
 CV_RUN_DIR="$real_run_dir"
 CV_PID_FILE="$CV_RUN_DIR/server.pid"
+CV_LOG_FILE="$CV_RUN_DIR/server.log"
 CV_SESSIONS_FILE="$CV_RUN_DIR/sessions-written"
 CV_CLIENTS_PID_FILE="$CV_RUN_DIR/clients.pids"
+CV_GAME_FILE="$CV_RUN_DIR/game"
 rm -rf "$tmp"
 
 # The client session sub-path matches the project name (Godot puts user data under app_userdata/<config/name>/).

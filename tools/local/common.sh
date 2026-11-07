@@ -113,8 +113,9 @@ is_count_in_range() {
 	[[ "$1" =~ ^[0-9]+$ ]] && ((10#$1 >= 1 && 10#$1 <= $2))
 }
 
-# Deletes the session files seed.sh recorded (only paths ending in the client session sub-path, never folders) and
-# then .local-run itself.
+# Deletes the session files dev.sh recorded (only paths ending in the client session sub-path, never folders), then the
+# run files dev.sh keeps in the run directory by name and the directory itself if that leaves it empty. It never deletes
+# anything else there, so a wrong CV_RUN_DIR cannot cost you a folder.
 remove_recorded_sessions() {
 	if [[ -f "$CV_SESSIONS_FILE" ]]; then
 		local file
@@ -125,7 +126,8 @@ remove_recorded_sessions() {
 			fi
 		done <"$CV_SESSIONS_FILE"
 	fi
-	rm -rf "$CV_RUN_DIR"
+	rm -f "$CV_PID_FILE" "$CV_LOG_FILE" "$CV_SESSIONS_FILE" "$CV_CLIENTS_PID_FILE" "$CV_GAME_FILE"
+	rmdir "$CV_RUN_DIR" 2>/dev/null || true
 }
 
 # True when the process is a Godot client window. Reads the command line, so a reused pid is not mistaken for one.

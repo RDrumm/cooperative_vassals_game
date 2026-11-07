@@ -1,5 +1,5 @@
 # Local development database only (no hosting). Start it with `bash tools/local/dev.sh up`.
-# The server runs on the host with `tools/local/dev.sh`; see docs/local-run.md.
+# `dev.sh up` also starts the server, on the host; see docs/local-run.md.
 services:
   postgres:
     # Same major version as the CI service container in .github/workflows/ci.yml.
