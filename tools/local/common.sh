@@ -12,6 +12,16 @@ CV_LOCAL_QA_TOKEN="local-dev-qa-token"
 
 export CV_DB_PORT
 
+# Where fresh.sh keeps the background server's pid and log, and seed.sh records what it wrote (git-ignored).
+CV_RUN_DIR="$REPO_ROOT/.local-run"
+CV_PID_FILE="$CV_RUN_DIR/server.pid"
+CV_LOG_FILE="$CV_RUN_DIR/server.log"
+CV_SESSIONS_FILE="$CV_RUN_DIR/sessions-written"
+CV_SERVER_URL="http://127.0.0.1:${PORT:-3000}"
+# The two client data folders (see docs/local-run.md); the seed can write signed-in sessions into them.
+CV_CLIENTS_DIR="${CV_CLIENTS_DIR:-$HOME}"
+CV_CLIENT_SESSION_SUBPATH="Godot/app_userdata/Cooperative Vassals Game/session.json"
+
 # True when the URL names a host on this machine and the database this setup creates.
 is_local_database_url() {
 	[[ "$1" =~ ^postgres(ql)?://[^@/]*@(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?/cooperative_vassals([?].*)?$ ]]
@@ -44,4 +54,73 @@ require_docker() {
 
 compose() {
 	docker compose -f "$COMPOSE_FILE" "$@"
+}
+
+# True when the server answers /health.
+server_is_up() {
+	curl -fsS -m 2 "$CV_SERVER_URL/health" >/dev/null 2>&1
+}
+
+# True when the process is a node process running the server (`node src/index.ts`, as server.sh starts it). Reads the
+# command line, so a pid that was reused by an unrelated process is not mistaken for the server.
+pid_is_local_server() {
+	[[ "$1" =~ ^[0-9]+$ ]] || return 1
+	local cmd=""
+	if [[ -r "/proc/$1/cmdline" ]]; then
+		cmd="$(xargs -0 echo <"/proc/$1/cmdline" 2>/dev/null || true)"
+	else
+		cmd="$(ps -p "$1" -o command= 2>/dev/null || true)"
+	fi
+	[[ "$cmd" == *node* && "$cmd" == *src/index.ts* ]]
+}
+
+# Prints the recorded server pid and returns 0 only when the pid file names a live process that is the server.
+recorded_server_pid() {
+	[[ -f "$CV_PID_FILE" ]] || return 1
+	local pid
+	pid="$(cat "$CV_PID_FILE")"
+	pid_is_local_server "$pid" || return 1
+	echo "$pid"
+}
+
+# Stops the server fresh.sh started, if the pid file still names it. A stale pid file (the process is gone or the pid
+# now belongs to something else) is only deleted; no other process is ever touched.
+stop_local_server() {
+	local pid
+	if pid="$(recorded_server_pid)"; then
+		kill "$pid" 2>/dev/null || true
+		local _
+		for _ in 1 2 3 4 5 6 7 8 9 10; do
+			kill -0 "$pid" 2>/dev/null || break
+			sleep 0.5
+		done
+		pid_is_local_server "$pid" && kill -9 "$pid" 2>/dev/null
+	fi
+	rm -f "$CV_PID_FILE"
+	return 0
+}
+
+# Reads JSON on stdin and prints the value at a dotted path (for example seats.0.accountId). Exit 1 when absent.
+json_get() {
+	node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let v=JSON.parse(s);for(const k of process.argv[1].split("."))v=v==null?v:v[k];if(v==null)process.exit(1);console.log(String(v))})' "$1"
+}
+
+# True when the argument is a whole number from 1 to the second argument.
+is_count_in_range() {
+	[[ "$1" =~ ^[0-9]+$ ]] && ((10#$1 >= 1 && 10#$1 <= $2))
+}
+
+# Deletes the session files seed.sh recorded (only paths ending in the client session sub-path, never folders) and
+# then .local-run itself.
+remove_recorded_sessions() {
+	if [[ -f "$CV_SESSIONS_FILE" ]]; then
+		local file
+		while IFS= read -r file; do
+			if [[ "$file" == */"$CV_CLIENT_SESSION_SUBPATH" && -f "$file" ]]; then
+				rm -f "$file"
+				echo "Deleted saved session: $file"
+			fi
+		done <"$CV_SESSIONS_FILE"
+	fi
+	rm -rf "$CV_RUN_DIR"
 }

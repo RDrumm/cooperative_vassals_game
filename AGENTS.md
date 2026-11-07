@@ -21,6 +21,9 @@ Run these with bash (Git Bash on Windows).
 | Start / stop the local Postgres (Docker, see `docs/local-run.md`) | `bash tools/local/db-up.sh` / `bash tools/local/db-down.sh` |
 | Apply migrations to the local database | `bash tools/local/migrate.sh` |
 | Start the server locally (local `DATABASE_URL`, QA API on with a local-only dev token) | `bash tools/local/server.sh` |
+| Start over: reset the local database and start a fresh server in the background (asks first) | `bash tools/local/fresh.sh` |
+| Register 3 accounts and create one sandbox game (`--sessions` also signs the two clients in) | `bash tools/local/seed.sh [--sessions]` |
+| Stop the server, delete seeded sessions and stop the database (`--wipe` also deletes its data) | `bash tools/local/cleanup.sh [--wipe]` |
 | Run the QA CLI against the local server | `bash tools/local/qa.sh <command>` (`--help` lists them) |
 | Delete all local data and start a fresh database (asks first, refuses non-local URLs) | `bash tools/local/db-reset.sh` |
 | Self-test the local-run scripts (no Docker needed) | `bash tools/local/local_test.sh` |

@@ -17,4 +17,5 @@ if [[ ! -d node_modules ]]; then
 	echo "Server dependencies are missing; run: cd server && npm ci" >&2
 	exit 1
 fi
-exec npm start
+# Runs node directly (what `npm start` does) so the pid fresh.sh records is the server itself, not an npm wrapper.
+exec node src/index.ts

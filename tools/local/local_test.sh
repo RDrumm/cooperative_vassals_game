@@ -72,6 +72,108 @@ out="$(DATABASE_URL="$remote" bash tools/local/server.sh 2>&1)"
 expect "server.sh refuses to start" 1 $?
 [[ "$out" == *"Refusing to start"* ]] || { echo "FAIL: server refusal message missing"; fail=1; }
 
+# json_get reads a dotted path and fails on a missing one.
+out="$(echo '{"a":{"b":[{"c":"x"}]},"n":null}' | json_get a.b.0.c)"
+[[ "$out" == "x" ]] || { echo "FAIL: json_get did not read a nested value"; fail=1; }
+echo '{"n":null}' | json_get n >/dev/null 2>&1
+expect "json_get fails on null" 1 $?
+echo '{}' | json_get missing.deeper >/dev/null 2>&1
+expect "json_get fails on a missing path" 1 $?
+
+# is_count_in_range accepts 1..max only.
+is_count_in_range 3 20
+expect "count 3 accepted" 0 $?
+is_count_in_range 20 20
+expect "count at the maximum accepted" 0 $?
+for bad in 0 21 -1 abc "" 1.5; do
+	is_count_in_range "$bad" 20
+	expect "count '$bad' refused" 1 $?
+done
+
+# The new scripts check their arguments and the server before touching anything. Port 59999 has no server.
+out="$(PORT=59999 bash tools/local/seed.sh abc 2>&1)"
+expect "seed refuses an unknown argument" 2 $?
+[[ "$out" == *"Usage"* ]] || { echo "FAIL: seed usage message missing"; fail=1; }
+out="$(PORT=59999 bash tools/local/seed.sh --sessions 2>&1)"
+expect "seed refuses when no server answers" 1 $?
+[[ "$out" == *"fresh.sh"* ]] || { echo "FAIL: seed no-server hint missing"; fail=1; }
+out="$(bash tools/local/fresh.sh --nope 2>&1)"
+expect "fresh refuses an unknown option" 2 $?
+out="$(PORT=59999 DATABASE_URL="postgres://u:p@db.example.com/cooperative_vassals" bash tools/local/fresh.sh --yes 2>&1)"
+expect "fresh refuses a remote database" 1 $?
+[[ "$out" == *"Refusing to reset"* ]] || { echo "FAIL: fresh refusal message missing"; fail=1; }
+out="$(bash tools/local/cleanup.sh --nope 2>&1)"
+expect "cleanup refuses an unknown option" 2 $?
+
+# The next checks must not touch a live .local-run (pid file, log, sessions list), so they use a temporary one.
+tmp="$(mktemp -d)"
+real_run_dir="$CV_RUN_DIR"
+CV_RUN_DIR="$tmp/run"
+CV_PID_FILE="$CV_RUN_DIR/server.pid"
+CV_SESSIONS_FILE="$CV_RUN_DIR/sessions-written"
+mkdir -p "$CV_RUN_DIR"
+
+# remove_recorded_sessions deletes only the recorded session files (and only paths ending in the session sub-path),
+# then .local-run.
+mkdir -p "$tmp/cv-client-a/$(dirname "$CV_CLIENT_SESSION_SUBPATH")"
+session="$tmp/cv-client-a/$CV_CLIENT_SESSION_SUBPATH"
+other="$tmp/other.txt"
+echo '{}' >"$session"
+echo keep >"$other"
+printf '%s\n%s\n' "$session" "$other" >"$CV_SESSIONS_FILE"
+remove_recorded_sessions >/dev/null
+[[ ! -e "$session" ]] || { echo "FAIL: cleanup left the recorded session file"; fail=1; }
+[[ -e "$other" ]] || { echo "FAIL: cleanup deleted a file that is not a session file"; fail=1; }
+[[ -d "$tmp/cv-client-a" ]] || { echo "FAIL: cleanup deleted a client folder"; fail=1; }
+[[ ! -e "$CV_RUN_DIR" ]] || { echo "FAIL: cleanup left .local-run"; fail=1; }
+
+# A malformed or stale pid file is deleted without killing anything.
+mkdir -p "$CV_RUN_DIR"
+echo "not-a-pid" >"$CV_PID_FILE"
+stop_local_server
+[[ ! -e "$CV_PID_FILE" ]] || { echo "FAIL: stop_local_server left a malformed pid file"; fail=1; }
+
+# A pid reused by an unrelated live process is never killed: the pid file names this shell's own sleep, not the server.
+sleep 30 &
+unrelated=$!
+echo "$unrelated" >"$CV_PID_FILE"
+pid_is_local_server "$unrelated"
+expect "an unrelated process is not the server" 1 $?
+recorded_server_pid >/dev/null
+expect "an unrelated pid is not a recorded server" 1 $?
+stop_local_server
+kill -0 "$unrelated" 2>/dev/null || { echo "FAIL: stop_local_server killed an unrelated process"; fail=1; }
+[[ ! -e "$CV_PID_FILE" ]] || { echo "FAIL: stop_local_server kept the stale pid file"; fail=1; }
+kill "$unrelated" 2>/dev/null
+
+# A process running `node src/index.ts` is recognised, and stop_local_server stops it.
+mkdir -p "$tmp/fake/src"
+echo 'setTimeout(() => {}, 60000);' >"$tmp/fake/src/index.ts"
+(cd "$tmp/fake" && exec node src/index.ts) &
+fake=$!
+sleep 1
+pid_is_local_server "$fake"
+expect "a node src/index.ts process is recognised" 0 $?
+echo "$fake" >"$CV_PID_FILE"
+stop_local_server
+sleep 0.5
+if kill -0 "$fake" 2>/dev/null; then
+	echo "FAIL: stop_local_server did not stop the server process"
+	kill -9 "$fake" 2>/dev/null
+	fail=1
+fi
+pid_is_local_server abc
+expect "a non-numeric pid is refused" 1 $?
+
+CV_RUN_DIR="$real_run_dir"
+CV_PID_FILE="$CV_RUN_DIR/server.pid"
+CV_SESSIONS_FILE="$CV_RUN_DIR/sessions-written"
+rm -rf "$tmp"
+
+# The client session sub-path matches the project name (Godot puts user data under app_userdata/<config/name>/).
+project_name="$(sed -n 's/^config\/name="\(.*\)"$/\1/p' project.godot)"
+[[ "$CV_CLIENT_SESSION_SUBPATH" == "Godot/app_userdata/$project_name/session.json" ]] || { echo "FAIL: client session sub-path does not match config/name '$project_name'"; fail=1; }
+
 # The compose file pins a major Postgres version, binds to loopback only and keeps data in a named volume.
 grep -Eq '^[[:space:]]+image: postgres:[0-9]+$' docker-compose.yml || { echo "FAIL: postgres image is not pinned to a major version"; fail=1; }
 grep -q '"127.0.0.1:' docker-compose.yml || { echo "FAIL: database port is not bound to 127.0.0.1"; fail=1; }

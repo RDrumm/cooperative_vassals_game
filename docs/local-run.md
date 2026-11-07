@@ -58,6 +58,34 @@ in the editor for one of the two. The client talks to `http://127.0.0.1:3000` un
 variable is set (for example `CV_SERVER_URL=http://127.0.0.1:3001` in front of the command, when you changed `PORT`).
 The third account (below) needs no window.
 
+## Scripted setup and cleanup
+
+Three scripts replace the manual setup below. Run them from the repository root in Git Bash.
+
+```bash
+bash tools/local/fresh.sh              # reset the database (asks you to type 'reset'), start a new server in the background
+bash tools/local/seed.sh --sessions    # register 3 accounts, create one sandbox game, sign the two clients in
+bash tools/local/cleanup.sh            # stop the server, delete the seeded sessions, stop the database (data kept)
+bash tools/local/cleanup.sh --wipe     # the same, and also delete the database volume (asks first)
+```
+
+- `fresh.sh` deletes ALL local data. It starts the server with the same settings as `server.sh`, keeps its pid and log
+  in `.local-run/` (git-ignored) and waits for `/health`. It stops only a server it started itself; if something else
+  already answers on the port it refuses. `--yes` skips the prompt.
+- `seed.sh` creates one game per run (run it again for another) and prints its id and the account id of every seat;
+  seat 3 is the observer. With `--sessions`, the seat 1 and seat 2 accounts are saved as the sessions of the clients that use
+  `$HOME/cv-client-a` and `$HOME/cv-client-b` as `APPDATA` (set `CV_CLIENTS_DIR` to use another parent folder), so they
+  start signed in and skip the "Choose your name" screen. It overwrites any session saved there. Then launch the
+  clients as in the previous section and press Reload.
+- `cleanup.sh` deletes only the session files `seed.sh --sessions` wrote (not the folders), `.local-run/`, and stops the
+  database container.
+- Watching the server log (the server runs in the background, so it prints nothing in your terminal):
+  `tail -f .local-run/server.log` follows it live; Ctrl+C stops only the `tail`, not the server. Add `&` to keep your
+  prompt (`tail -f .local-run/server.log &`), and stop it later with `kill %1` (`jobs` lists the job numbers).
+  `tail -n 20 .local-run/server.log` shows the last 20 lines once.
+
+Registering through the client (step 1 below) is not covered by `seed.sh --sessions`; do it by hand to test that screen.
+
 ## The Milestone 1 click-through
 
 1. **Register two accounts.** In each client window the first screen is "Choose your name". Type a name and press
