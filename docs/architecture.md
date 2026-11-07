@@ -190,7 +190,8 @@ given. The server then settles the game and reads one repeatable-read snapshot, 
 (`server/src/world/view.ts`) filters it. `serverTime` is game time in ms; `revision` is the game's revision and moves only
 when a settle or command changes the world. *Placeholder vision rule (bearers have no vision, decided 2026-11-08):* a space is visible when within
 `vision_radius_hops` hops of the seat's hold, and only that. Every bearer, the seat's own included, is shown only while
-every space it is on is visible (both ends of the edge while travelling, the hold while waiting); a hidden bearer is
+the space it is in is visible (the space it left until it arrives, the hold while waiting; decided 2026-11-08, so a
+bearer is seen at the same distance going out and coming in); a hidden bearer is
 absent from the view with no slot, message id, state or travel. A bearer waiting at the seat's own hold is always shown to
 its owner. Another seat's bearer is shown only while away from its hold, as edge, times and destination, with no slot,
 message or state; bearers at other seats' holds are never shown, so bearer counts stay hidden. The sender's message list
