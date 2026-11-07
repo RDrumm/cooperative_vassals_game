@@ -94,15 +94,14 @@ describe("buildView (pure fog rules)", () => {
     assert.deepEqual(view.units.others, []);
   });
 
-  /** Guards MH-03 (2026-11-08): bearers have no vision, so another seat's bearer next to the caller's own travelling bearer, but outside the hold's vision, stays hidden. */
+  /** Guards MH-03 (2026-11-08): bearers have no vision. With radius 1, hub is in vision only if the own bearer on a1>a2 extends it (the old rule), so a foreign bearer on hub>a2 must stay hidden. */
   it("does not extend vision around the caller's own travelling bearer", () => {
     const own = ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold"] as const;
     const theirs = ["C_hold", "c1", "hub", "a2", "a1", "A_hold"] as const;
-    // Seat 2's bearer on c1>hub is 3 and 4 hops from A_hold (outside radius 1), but one hop from own bearer on a1>a2.
-    const bearers = [travelling(0, 0, own, 1), travelling(2, 0, theirs, 1)];
+    const bearers = [travelling(0, 0, own, 1), travelling(2, 0, theirs, 2)];
     assert.deepEqual(buildView(snapshot(bearers, [], 1), 0).units.others, []);
-    // With a radius that covers it from the hold, it is shown.
-    assert.equal(buildView(snapshot([travelling(2, 0, theirs, 1)], [], 4), 0).units.others.length, 1);
+    // Control: with a radius that covers hub from the hold itself, the same foreign bearer is shown.
+    assert.equal(buildView(snapshot(bearers, [], 3), 0).units.others.length, 1);
   });
 
   /** Guards that an own bearer leaves the view once it is beyond the hold's vision, with nothing about it left, and returns when back. */
@@ -144,6 +143,16 @@ describe("buildView (pure fog rules)", () => {
     const seenByB = buildView(snapshot(bearers, [], 3), 1).units.others;
     assert.equal(seenByB.length, 1);
     assert.equal(seenByB[0]?.seat, 0);
+  });
+
+  /** Guards that a bearer hidden from its owner and from seat 1 changes nothing in seat 1's view. */
+  it("gives the other seat an identical view with and without a hidden bearer", () => {
+    const route = ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold"] as const;
+    const hidden = travelling(0, 0, route, 2);
+    const withBearer = buildView(snapshot([atHold(1, 0), hidden], [], 2), 1);
+    const without = buildView(snapshot([atHold(1, 0)], [], 2), 1);
+    assert.deepEqual(withBearer.units.bearers, without.units.bearers);
+    assert.deepEqual(withBearer.units.others, without.units.others);
   });
 
   /** Guards message secrecy: an undelivered message is never in the recipient's view, and the sender sees it. */
@@ -286,5 +295,24 @@ describe("GET /games/:id/view", () => {
   it("shows no foreign bearers when none are away", async () => {
     const alice = await view(tokens[0] as string);
     assert.deepEqual(alice.body.units.others, []);
+  });
+
+  /** Guards the fog over HTTP: once a seat's own bearer is beyond its hold's vision it is missing from the view entirely (no slot, message id, state, route or travel), and the other bearer stays. */
+  it("omits a hidden own bearer from the view", async () => {
+    await send(0, 1);
+    const before = await view(tokens[0] as string);
+    const messageId = before.body.messages[0]?.id as string;
+    const flying = before.body.units.bearers.find((bearer) => bearer.messageId === messageId);
+    assert.ok(flying);
+    // After two hops it is on a2>hub, and hub is 3 hops from A_hold (radius 2).
+    wall.advance(2 * HOP_MS + 1000);
+    const after = await view(tokens[0] as string);
+    assert.equal(after.status, 200);
+    assert.deepEqual(after.body.units.bearers.map((bearer) => bearer.slot), [flying.slot === 0 ? 1 : 0]);
+    assert.equal(after.body.units.bearers[0]?.state, "at_hold");
+    const units = JSON.stringify(after.body.units);
+    for (const hidden of [messageId, "outbound", "hub", `"slot":${String(flying.slot)}`]) {
+      assert.equal(units.includes(hidden), false, hidden);
+    }
   });
 });
