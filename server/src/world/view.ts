@@ -2,7 +2,7 @@
  * The per-seat view (architecture F1): everything one seat may know right now. `buildView` is pure, so the fog rules
  * are testable without HTTP or a database; `loadView` settles the game and reads one consistent snapshot for it.
  *
- * Vision rule (placeholder until the designer sets it, design MH-03; bearers have no vision, decided 2026-11-08): a
+ * Vision rule (placeholder until the designer sets it, design MH-03; bearers have no vision, decided 2026-11-07): a
  * space is in a seat's vision when it is within `vision_radius_hops` hops (the ruleset number) of the seat's own hold,
  * and nowhere else. Every bearer, the seat's own included, is shown only while the one space it is in is in vision: the
  * space it left until it arrives (`travel.from`), or its hold while it waits there. The far end of its road does not

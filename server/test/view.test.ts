@@ -96,7 +96,7 @@ describe("buildView (pure fog rules)", () => {
     assert.deepEqual(view.units.others, []);
   });
 
-  /** Guards MH-03 (2026-11-08): bearers have no vision. With radius 1, hub is in vision only if the own bearer on a1>a2 extends it (the old rule), so a foreign bearer on hub>a2 must stay hidden. */
+  /** Guards MH-03 (2026-11-07): bearers have no vision. With radius 1, hub is in vision only if the own bearer on a1>a2 extends it (the old rule), so a foreign bearer on hub>a2 must stay hidden. */
   it("does not extend vision around the caller's own travelling bearer", () => {
     const own = ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold"] as const;
     const theirs = ["C_hold", "c1", "hub", "a2", "a1", "A_hold"] as const;
