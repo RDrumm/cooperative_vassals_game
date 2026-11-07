@@ -1,7 +1,7 @@
 class_name MapLayout
 extends RefCounted
 ## Where the fixed map's spaces are drawn, as fractions of the map area (0 to 1 each way), and where
-## a travelling bearer is on its edge at a given server time.
+## the space a bearer is in and its progress along its edge at a given server time.
 
 const POSITIONS: Dictionary = {
 	"A_hold": Vector2(0.07, 0.4),
@@ -32,7 +32,21 @@ static func hold_for_seat(seat: int) -> String:
 	return ""
 
 
-## Where a bearer is along its edge at `server_ms`, as a fraction position.
+## The space a travelling bearer is in at `server_ms`: the space it left until it arrives, then the
+## space it arrives at. A unit is never between spaces.
+static func space_of(travel: GameView.Travel, server_ms: int) -> String:
+	if server_ms >= travel.arrives_at:
+		return travel.to_space
+	return travel.from_space
+
+
+## Where a bearer is drawn: the centre of the space it is in.
+static func bearer_space_position(travel: GameView.Travel, server_ms: int) -> Vector2:
+	return position_of(space_of(travel, server_ms))
+
+
+## Where a bearer is along its edge at `server_ms`, as a fraction position. Only for the progress
+## marker (a testing aid); the bearer itself is drawn in its space.
 static func bearer_position(travel: GameView.Travel, server_ms: int) -> Vector2:
 	var start := position_of(travel.from_space)
 	var end := position_of(travel.to_space)

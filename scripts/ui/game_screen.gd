@@ -66,6 +66,11 @@ func _build() -> void:
 	header.add_child(_time_label)
 	_status_label = Label.new()
 	header.add_child(_status_label)
+	var progress_toggle := CheckBox.new()
+	progress_toggle.text = "Progress markers"
+	progress_toggle.button_pressed = true
+	progress_toggle.toggled.connect(_on_progress_toggled)
+	header.add_child(progress_toggle)
 
 	_map = MapView.new()
 	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -94,6 +99,10 @@ func _build() -> void:
 	root.add_child(lists)
 	_received_box = _add_list(lists, "Received")
 	_sent_box = _add_list(lists, "Sent")
+
+
+func _on_progress_toggled(pressed: bool) -> void:
+	_map.show_progress = pressed
 
 
 func _add_list(parent: Control, heading: String) -> VBoxContainer:

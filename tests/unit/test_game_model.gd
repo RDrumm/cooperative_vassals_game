@@ -106,6 +106,46 @@ func test_bearer_position_follows_server_time() -> void:
 	assert_eq(MapLayout.to_pixels(Vector2(0.5, 0.5), Rect2(10, 20, 100, 200)), Vector2(60, 120))
 
 
+## A bearer is in the space it left until it arrives, then in the space it arrives at: before and
+## just after departure, mid-hop, at and after arrival. It is never drawn between spaces.
+func test_space_of_is_departure_space_until_arrival() -> void:
+	var travel := _travel("A_hold", "a1", 1000, 3000)
+	assert_eq(MapLayout.space_of(travel, 0), "A_hold", "before departure")
+	assert_eq(MapLayout.space_of(travel, 1001), "A_hold", "just after departure")
+	assert_eq(MapLayout.space_of(travel, 2000), "A_hold", "mid-hop")
+	assert_eq(MapLayout.space_of(travel, 2999), "A_hold", "just before arrival")
+	assert_eq(MapLayout.space_of(travel, 3000), "a1", "at arrival")
+	assert_eq(MapLayout.space_of(travel, 9999), "a1", "after arrival")
+	assert_eq(MapLayout.bearer_space_position(travel, 2000), MapLayout.position_of("A_hold"))
+	assert_eq(MapLayout.bearer_space_position(travel, 3000), MapLayout.position_of("a1"))
+
+
+## On a multi-hop route each hop is its own travel; the bearer steps from space to space and the
+## space is always a node, never a point on a road.
+func test_space_of_across_a_multi_hop_route() -> void:
+	var hops: Array[GameView.Travel] = [
+		_travel("A_hold", "a1", 0, 1000),
+		_travel("a1", "a2", 1000, 2000),
+		_travel("a2", "hub", 2000, 3000),
+	]
+	var expected: Array[String] = ["A_hold", "a1", "a2", "hub"]
+	for time: int in [0, 500, 1000, 1500, 2000, 2500, 3000, 4000]:
+		var hop: GameView.Travel = hops[mini(time / 1000, 2)]
+		var want: String = expected[mini(time / 1000, 2) + (1 if time >= 3000 else 0)]
+		assert_eq(MapLayout.space_of(hop, time), want, "at %d" % time)
+		var point := MapLayout.bearer_space_position(hop, time)
+		assert_true(MapLayout.POSITIONS.values().has(point), "on a space at %d" % time)
+
+
+func _travel(from_space: String, to_space: String, departed: int, arrives: int) -> GameView.Travel:
+	var travel := GameView.Travel.new()
+	travel.from_space = from_space
+	travel.to_space = to_space
+	travel.departed_at = departed
+	travel.arrives_at = arrives
+	return travel
+
+
 ## Seats map to their holds on the fixed map; every space of the map has a position.
 func test_map_layout_holds_and_spaces() -> void:
 	assert_eq(MapLayout.hold_for_seat(0), "A_hold")
