@@ -18,6 +18,12 @@ Run these with bash (Git Bash on Windows).
 | Run the full test suite | `bash tools/test/run.sh` |
 | Lint | `bash tools/lint/run.sh` |
 | Self-test the main-branch guard hook | `bash tools/git/guard_main_test.sh` |
+| Start / stop the local Postgres (Docker, see `docs/local-run.md`) | `bash tools/local/db-up.sh` / `bash tools/local/db-down.sh` |
+| Apply migrations to the local database | `bash tools/local/migrate.sh` |
+| Start the server locally (local `DATABASE_URL`, QA API on with a local-only dev token) | `bash tools/local/server.sh` |
+| Run the QA CLI against the local server | `bash tools/local/qa.sh <command>` (`--help` lists them) |
+| Delete all local data and start a fresh database (asks first, refuses non-local URLs) | `bash tools/local/db-reset.sh` |
+| Self-test the local-run scripts (no Docker needed) | `bash tools/local/local_test.sh` |
 | Install server dependencies (Node from `.node-version`) | `cd server && npm ci` |
 | Run the server (needs `DATABASE_URL`; see `server/src/config.ts` for the other settings) | `cd server && npm start` |
 | Apply pending database migrations | `cd server && npm run migrate` |
@@ -38,7 +44,7 @@ independent review sessions (`.claude/skills/auto-implement/`). It never merges.
   `server/migrations/`. Tests create an isolated schema per test in the database at `TEST_DATABASE_URL`, for
   example `postgres://postgres:postgres@127.0.0.1:5432/postgres` for a local Docker Postgres.
 - `tests/` - GUT tests. Files are named `test_*.gd`.
-- `tools/` - setup, lint and test scripts (see Commands).
+- `tools/` - setup, lint, test and local-run scripts (see Commands). `docker-compose.yml` is the local Postgres.
 - `addons/gut/` - vendored GUT; do not edit, and it is excluded from lint.
 - After adding a `class_name` script, run `bash tools/godot/ensure.sh` to refresh the class cache
   before running tests.
