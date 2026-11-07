@@ -188,7 +188,7 @@ bearer check. `listMessages` is the only read of bodies and filters on `delivere
 (`game_not_found`). That check lives in the route layer because `sendMessage` and `listMessages` trust the seat they are
 given. The server then settles the game and reads one repeatable-read snapshot, and the pure `buildView(world, seat)`
 (`server/src/world/view.ts`) filters it. `serverTime` is game time in ms; `revision` is the game's revision and moves only
-when a settle or command changes the world. *Placeholder vision rule (bearers have no vision, decided 2026-11-07):* a space is visible when within
+when a settle or command changes the world (it is global, so a seat can tell that something happened but not what; accepted 2026-11-07, see the decisions table in `docs/design.md`). *Placeholder vision rule (bearers have no vision, decided 2026-11-07):* a space is visible when within
 `vision_radius_hops` hops of the seat's hold, and only that. Every bearer, the seat's own included, is shown only while
 the space it is in is visible (the space it left until it arrives, the hold while waiting; decided 2026-11-07, so a
 bearer is seen at the same distance going out and coming in); a hidden bearer is
