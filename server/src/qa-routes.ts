@@ -130,10 +130,11 @@ export function registerQaRoutes(app: FastifyInstance, config: Config, world: Wo
       const accountIds: unknown = body["accountIds"];
       if (
         !Array.isArray(accountIds) ||
-        accountIds.length !== QA_SEATS ||
+        accountIds.length < 1 ||
+        accountIds.length > QA_SEATS ||
         !accountIds.every((id): id is string => typeof id === "string" && UUID.test(id))
       ) {
-        throw badRequest(`accountIds must be a list of ${String(QA_SEATS)} account ids.`);
+        throw badRequest(`accountIds must be a list of 1 to ${String(QA_SEATS)} account ids.`);
       }
       const normalized = accountIds.map((id) => id.toLowerCase());
       if (new Set(normalized).size !== normalized.length) {

@@ -10,8 +10,8 @@ Environment: QA_URL (server base URL, for example http://localhost:3000) and QA_
 
 Commands:
   list                                  List sandbox games.
-  create <account1> <account2> <account3> [--seed <n>]
-                                        Create a sandbox game with 3 seats, one per account id.
+  create <account1> [<account2> [<account3>]] [--seed <n>]
+                                        Create a sandbox game with 1 to 3 seats, one per account id.
   pause <game>                          Pause the game clock.
   resume <game>                         Resume the game clock.
   speed <game> <multiplier>             Set the clock speed (greater than 0).
@@ -89,8 +89,8 @@ function callFor(command: string, args: readonly string[]): Call {
       const seedAt = args.indexOf("--seed");
       const accounts = seedAt === -1 ? args : args.slice(0, seedAt);
       const seed = seedAt === -1 ? undefined : whole(args[seedAt + 1], "seed");
-      if (accounts.length !== 3 || (seedAt !== -1 && args.length !== seedAt + 2)) {
-        throw new UsageError("Usage: create <account1> <account2> <account3> [--seed <n>]");
+      if (accounts.length < 1 || accounts.length > 3 || (seedAt !== -1 && args.length !== seedAt + 2)) {
+        throw new UsageError("Usage: create <account1> [<account2> [<account3>]] [--seed <n>]");
       }
       return { method: "POST", path: "/qa/games", body: seed === undefined ? { accountIds: accounts } : { accountIds: accounts, seed } };
     }

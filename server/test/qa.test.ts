@@ -192,7 +192,10 @@ describe("QA API", () => {
     const [first, second] = accountIds;
     const bad: object[] = [
       {},
-      { accountIds: [first, second] },
+      { accountIds: [] },
+      { accountIds: [first, second, first, second] },
+      { accountIds: [first, "x"] },
+      { accountIds: first },
       { accountIds: [first, first, second] },
       { accountIds: [first, second, "not-a-uuid"] },
       { accountIds: [first, second, "22222222-2222-4222-8222-222222222222"] },
@@ -203,6 +206,27 @@ describe("QA API", () => {
       assert.equal(rejected.statusCode, 400, JSON.stringify(payload));
     }
     assert.equal((await db.pool.query("SELECT 1 FROM games")).rowCount, 1);
+  });
+
+  /** Guards that a game can have 1 or 2 seats: the seats, event log, and per-seat views match, a missing seat's view is 404, and a duplicate account is still refused. */
+  it("creates games with fewer than three seats", async () => {
+    const [first, second] = accountIds;
+    for (const chosen of [[first], [first, second]]) {
+      const response = await qa("POST", "/qa/games", { accountIds: chosen, seed: 3 });
+      assert.equal(response.statusCode, 201, JSON.stringify(chosen));
+      const game = response.json<{ id: string; seats: { index: number; accountId: string }[] }>();
+      assert.deepEqual(game.seats, chosen.map((accountId, index) => ({ index, accountId })));
+      const seatRows = await db.pool.query("SELECT 1 FROM seats WHERE game_id = $1", [game.id]);
+      assert.equal(seatRows.rowCount, chosen.length);
+      assert.equal((await qaLog(game.id)).length, 1);
+      for (let seat = 0; seat < chosen.length; seat++) {
+        const view = await qa("GET", `/qa/games/${game.id}/view/${String(seat)}`);
+        assert.equal(view.statusCode, 200);
+        assert.equal(view.json<{ seat: number }>().seat, seat);
+      }
+      assert.equal((await qa("GET", `/qa/games/${game.id}/view/${String(chosen.length)}`)).statusCode, 404);
+    }
+    assert.equal((await qa("POST", "/qa/games", { accountIds: [first, first] })).statusCode, 400);
   });
 
   /** Guards that every command refuses a real (non-sandbox) game without changing it, and that list leaves it out. */
@@ -391,7 +415,12 @@ describe("QA API", () => {
     assert.equal(created.code, 0);
     const game = JSON.parse(created.out) as { id: string; sandbox: boolean };
     assert.equal(game.sandbox, true);
-    assert.equal((JSON.parse((await run(["list"])).out) as { games: unknown[] }).games.length, 1);
+    const small = await run(["create", accountIds[0] ?? "", "--seed", "5"]);
+    assert.equal(small.code, 0);
+    assert.equal((JSON.parse(small.out) as { seats: unknown[] }).seats.length, 1);
+    assert.equal((await run(["create"])).code, 2);
+    assert.equal((await run(["create", ...accountIds, accountIds[0] ?? ""])).code, 2);
+    assert.equal((JSON.parse((await run(["list"])).out) as { games: unknown[] }).games.length, 2);
     assert.equal((JSON.parse((await run(["pause", game.id])).out) as { gameNow: number }).gameNow, 0);
     assert.equal((JSON.parse((await run(["speed", game.id, "2"])).out) as { gameId: string }).gameId, game.id);
     await run(["resume", game.id]);
