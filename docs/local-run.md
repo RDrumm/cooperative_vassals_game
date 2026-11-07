@@ -79,6 +79,10 @@ bash tools/local/cleanup.sh --wipe     # the same, and also delete the database 
   clients as in the previous section and press Reload.
 - `cleanup.sh` deletes only the session files `seed.sh --sessions` wrote (not the folders), `.local-run/`, and stops the
   database container.
+- Watching the server log (the server runs in the background, so it prints nothing in your terminal):
+  `tail -f .local-run/server.log` follows it live; Ctrl+C stops only the `tail`, not the server. Add `&` to keep your
+  prompt (`tail -f .local-run/server.log &`), and stop it later with `kill %1` (`jobs` lists the job numbers).
+  `tail -n 20 .local-run/server.log` shows the last 20 lines once.
 
 Registering through the client (step 1 below) is not covered by `seed.sh --sessions`; do it by hand to test that screen.
 
