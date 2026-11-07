@@ -18,14 +18,10 @@ Run these with bash (Git Bash on Windows).
 | Run the full test suite | `bash tools/test/run.sh` |
 | Lint | `bash tools/lint/run.sh` |
 | Self-test the main-branch guard hook | `bash tools/git/guard_main_test.sh` |
-| Start / stop the local Postgres (Docker, see `docs/local-run.md`) | `bash tools/local/db-up.sh` / `bash tools/local/db-down.sh` |
-| Apply migrations to the local database | `bash tools/local/migrate.sh` |
-| Start the server locally (local `DATABASE_URL`, QA API on with a local-only dev token) | `bash tools/local/server.sh` |
-| Start over: reset the local database and start a fresh server in the background (asks first) | `bash tools/local/fresh.sh` |
-| Register 3 accounts and create one sandbox game (`--sessions` also signs the two clients in) | `bash tools/local/seed.sh [--sessions]` |
-| Stop the server, delete seeded sessions and stop the database (`--wipe` also deletes its data) | `bash tools/local/cleanup.sh [--wipe]` |
-| Run the QA CLI against the local server | `bash tools/local/qa.sh <command>` (`--help` lists them) |
-| Delete all local data and start a fresh database (asks first, refuses non-local URLs) | `bash tools/local/db-reset.sh` |
+| Start everything locally: clean database, server, N signed-in Godot windows (`--players` 1 to 3, default 2) | `bash tools/local/dev.sh up [--players N]` |
+| Stop the windows, server and database | `bash tools/local/dev.sh down` |
+| QA CLI against the local server (current game id filled in) | `bash tools/local/dev.sh qa <command>` (`qa --help` lists them) |
+| Follow the local server log | `bash tools/local/dev.sh logs` |
 | Self-test the local-run scripts (no Docker needed) | `bash tools/local/local_test.sh` |
 | Install server dependencies (Node from `.node-version`) | `cd server && npm ci` |
 | Run the server (needs `DATABASE_URL`; see `server/src/config.ts` for the other settings) | `cd server && npm start` |

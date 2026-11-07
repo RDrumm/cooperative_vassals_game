@@ -12,11 +12,14 @@ CV_LOCAL_QA_TOKEN="local-dev-qa-token"
 
 export CV_DB_PORT
 
-# Where fresh.sh keeps the background server's pid and log, and seed.sh records what it wrote (git-ignored).
-CV_RUN_DIR="$REPO_ROOT/.local-run"
+# Where dev.sh keeps the background server's pid and log, the client pids, the current game id and the session files it
+# wrote (git-ignored).
+CV_RUN_DIR="${CV_RUN_DIR:-$REPO_ROOT/.local-run}"
 CV_PID_FILE="$CV_RUN_DIR/server.pid"
 CV_LOG_FILE="$CV_RUN_DIR/server.log"
 CV_SESSIONS_FILE="$CV_RUN_DIR/sessions-written"
+CV_CLIENTS_PID_FILE="$CV_RUN_DIR/clients.pids"
+CV_GAME_FILE="$CV_RUN_DIR/game"
 CV_SERVER_URL="http://127.0.0.1:${PORT:-3000}"
 # The two client data folders (see docs/local-run.md); the seed can write signed-in sessions into them.
 CV_CLIENTS_DIR="${CV_CLIENTS_DIR:-$HOME}"
@@ -61,7 +64,7 @@ server_is_up() {
 	curl -fsS -m 2 "$CV_SERVER_URL/health" >/dev/null 2>&1
 }
 
-# True when the process is a node process running the server (`node src/index.ts`, as server.sh starts it). Reads the
+# True when the process is a node process running the server (`node src/index.ts`, as dev.sh starts it). Reads the
 # command line, so a pid that was reused by an unrelated process is not mistaken for the server.
 pid_is_local_server() {
 	[[ "$1" =~ ^[0-9]+$ ]] || return 1
@@ -83,7 +86,7 @@ recorded_server_pid() {
 	echo "$pid"
 }
 
-# Stops the server fresh.sh started, if the pid file still names it. A stale pid file (the process is gone or the pid
+# Stops the server dev.sh started, if the pid file still names it. A stale pid file (the process is gone or the pid
 # now belongs to something else) is only deleted; no other process is ever touched.
 stop_local_server() {
 	local pid
@@ -123,4 +126,36 @@ remove_recorded_sessions() {
 		done <"$CV_SESSIONS_FILE"
 	fi
 	rm -rf "$CV_RUN_DIR"
+}
+
+# True when the process is a Godot client window. Reads the command line, so a reused pid is not mistaken for one.
+pid_is_godot_client() {
+	[[ "$1" =~ ^[0-9]+$ ]] || return 1
+	local cmd=""
+	if [[ -r "/proc/$1/cmdline" ]]; then
+		cmd="$(xargs -0 echo <"/proc/$1/cmdline" 2>/dev/null || true)"
+	fi
+	[[ "$cmd" == *Godot_v* ]]
+}
+
+# Closes the Godot windows dev.sh opened (the pids in the clients file that are still Godot), then deletes the file.
+stop_local_clients() {
+	if [[ -f "$CV_CLIENTS_PID_FILE" ]]; then
+		local pid winpid
+		while IFS= read -r pid; do
+			pid_is_godot_client "$pid" || continue
+			winpid="$(cat "/proc/$pid/winpid" 2>/dev/null || echo "$pid")"
+			taskkill //F //PID "$winpid" >/dev/null 2>&1 || kill "$pid" 2>/dev/null || true
+		done <"$CV_CLIENTS_PID_FILE"
+	fi
+	rm -f "$CV_CLIENTS_PID_FILE"
+	return 0
+}
+
+# True for the QA commands whose first argument is a game id, which dev.sh qa fills in.
+qa_command_needs_game() {
+	case "$1" in
+	pause | resume | speed | advance | view | deliver) return 0 ;;
+	*) return 1 ;;
+	esac
 }

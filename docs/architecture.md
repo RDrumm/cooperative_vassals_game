@@ -372,7 +372,7 @@ with actor `qa`; game creation and deliver-now are `qa` events (`qa_create_game`
 settle loop processes. Deliver-now cancels the bearer's pending arrival and delivers at the current game time.
 Migration 0005 makes `games.sandbox` immutable. The CLI is `npm run qa -- --help` (`QA_URL`, `QA_TOKEN`).
 
-**As built (M1-T8).** Local run: `docker-compose.yml` (Postgres 16, named volume `cv-pgdata`, port bound to 127.0.0.1) and `tools/local/*.sh` (`db-up`, `db-down`, `migrate`, `server`, `qa`, `db-reset`); the server runs on the host. The steps are in `docs/local-run.md`.
+**As built (M1-T8).** Local run: `docker-compose.yml` (Postgres 16, named volume `cv-pgdata`, port bound to 127.0.0.1) and `tools/local/dev.sh` (`up`, `down`, `qa`, `logs`); the server runs on the host. The steps are in `docs/local-run.md`.
 
 Notes on the QA API. (a) The QA rate-limit key is the client IP, which is only trustworthy when `CLIENT_IP_HEADER` is
 set solely behind a proxy that overwrites that header; otherwise a caller can spoof it. The QA limiter runs even
