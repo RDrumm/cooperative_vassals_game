@@ -192,7 +192,10 @@ describe("QA API", () => {
     const [first, second] = accountIds;
     const bad: object[] = [
       {},
-      { accountIds: [first, second] },
+      { accountIds: [] },
+      { accountIds: [...accountIds, "33333333-3333-4333-8333-333333333333"] },
+      { accountIds: [first, "x"] },
+      { accountIds: first },
       { accountIds: [first, first, second] },
       { accountIds: [first, second, "not-a-uuid"] },
       { accountIds: [first, second, "22222222-2222-4222-8222-222222222222"] },
@@ -203,6 +206,53 @@ describe("QA API", () => {
       assert.equal(rejected.statusCode, 400, JSON.stringify(payload));
     }
     assert.equal((await db.pool.query("SELECT 1 FROM games")).rowCount, 1);
+  });
+
+  /** Guards `seats` independent of players: fewer seats than three, unfilled seats keep their hold and are viewable, and bad seat/account counts are refused. */
+  it("creates games with a chosen seat count and fewer players than seats", async () => {
+    const [first = "", second = ""] = accountIds;
+    const cases: { seats: number | undefined; players: string[]; expectSeats: number }[] = [
+      { seats: 1, players: [first], expectSeats: 1 },
+      { seats: 2, players: [first, second], expectSeats: 2 },
+      { seats: 2, players: [first], expectSeats: 2 },
+      { seats: 3, players: [first], expectSeats: 3 },
+      { seats: undefined, players: [first, second], expectSeats: 3 },
+    ];
+    for (const { seats, players, expectSeats } of cases) {
+      const label = JSON.stringify({ seats, players });
+      const response = await qa("POST", "/qa/games", { accountIds: players, seats, seed: 3 });
+      assert.equal(response.statusCode, 201, label);
+      const game = response.json<{ id: string; seats: { index: number; accountId: string | null }[] }>();
+      assert.deepEqual(
+        game.seats,
+        Array.from({ length: expectSeats }, (_, index) => ({ index, accountId: players[index] ?? null })),
+        label,
+      );
+      const holds = await db.pool.query<{ hold_space: string }>("SELECT hold_space FROM seats WHERE game_id = $1", [game.id]);
+      assert.equal(holds.rowCount, expectSeats);
+      assert.ok(holds.rows.every((row) => row.hold_space.length > 0), label);
+      assert.equal((await qaLog(game.id)).length, 1);
+      for (let seat = 0; seat < expectSeats; seat++) {
+        const view = await qa("GET", `/qa/games/${game.id}/view/${String(seat)}`);
+        assert.equal(view.statusCode, 200, label);
+        assert.equal(view.json<{ seat: number }>().seat, seat);
+      }
+      assert.equal((await qa("GET", `/qa/games/${game.id}/view/${String(expectSeats)}`)).statusCode, 404);
+    }
+    const before = (await db.pool.query("SELECT 1 FROM games")).rowCount;
+    const bad: object[] = [
+      { accountIds: [first, second], seats: 1 },
+      { accountIds: [first], seats: 0 },
+      { accountIds: [first], seats: 4 },
+      { accountIds: [first], seats: 1.5 },
+      { accountIds: [first], seats: "2" },
+      { accountIds: [], seats: 2 },
+      { accountIds: [first, first], seats: 3 },
+    ];
+    for (const payload of bad) {
+      assert.equal((await qa("POST", "/qa/games", payload)).statusCode, 400, JSON.stringify(payload));
+    }
+    assert.equal((await db.pool.query("SELECT 1 FROM games")).rowCount, before);
   });
 
   /** Guards that every command refuses a real (non-sandbox) game without changing it, and that list leaves it out. */
@@ -391,7 +441,19 @@ describe("QA API", () => {
     assert.equal(created.code, 0);
     const game = JSON.parse(created.out) as { id: string; sandbox: boolean };
     assert.equal(game.sandbox, true);
-    assert.equal((JSON.parse((await run(["list"])).out) as { games: unknown[] }).games.length, 1);
+    const small = await run(["create", accountIds[0] ?? "", "--seed", "5"]);
+    assert.equal(small.code, 0);
+    assert.equal((JSON.parse(small.out) as { seats: unknown[] }).seats.length, 3);
+    const two = await run(["create", accountIds[0] ?? "", "--seats", "2"]);
+    assert.equal(two.code, 0);
+    assert.deepEqual((JSON.parse(two.out) as { seats: { accountId: string | null }[] }).seats.map((s) => s.accountId), [accountIds[0], null]);
+    assert.equal((await run(["create", accountIds[0] ?? "", "--seats"])).code, 2);
+    assert.equal((await run(["create", accountIds[0] ?? "", "--bogus"])).code, 2);
+    assert.equal((await run(["create", accountIds[0] ?? "", "--seats", "1", "--seats", "2"])).code, 2);
+    assert.equal((await run(["create", accountIds[0] ?? "", accountIds[1] ?? "", "--seats", "1"])).code, 1);
+    assert.equal((await run(["create"])).code, 2);
+    assert.equal((await run(["create", ...accountIds, accountIds[0] ?? ""])).code, 2);
+    assert.equal((JSON.parse((await run(["list"])).out) as { games: unknown[] }).games.length, 3);
     assert.equal((JSON.parse((await run(["pause", game.id])).out) as { gameNow: number }).gameNow, 0);
     assert.equal((JSON.parse((await run(["speed", game.id, "2"])).out) as { gameId: string }).gameId, game.id);
     await run(["resume", game.id]);

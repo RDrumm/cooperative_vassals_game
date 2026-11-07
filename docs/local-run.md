@@ -69,7 +69,7 @@ The third account (below) needs no window.
    cat "$HOME/cv-client-a/Godot/app_userdata/Cooperative Vassals Game/session.json"   # {"account_id": "...", "token": "..."}
    cat "$HOME/cv-client-b/Godot/app_userdata/Cooperative Vassals Game/session.json"
    ```
-   The third seat needs a third account that is not one of your two. Register one without a client:
+   A game has 1 to 3 seats (`--seats <n>`, default 3) and 1 to that many accounts, account i filling seat i; unfilled seats keep their hold. This walkthrough uses three accounts. The third seat needs a third account that is not one of your two. Register one without a client:
    ```bash
    curl -s -X POST http://127.0.0.1:3000/accounts -H 'content-type: application/json' -d '{"name":"Observer"}'
    ```
