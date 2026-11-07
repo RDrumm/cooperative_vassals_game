@@ -86,6 +86,17 @@ check_real 2 "$MAIN" 'git -c core.x=1 push'
 check_real 2 "$MAIN" 'echo hi | git push'
 check_real 2 "$MAIN" 'bash -c "git commit -m x"'
 check_real 2 "$MAIN" 'echo "$(git commit -m x)"'
+# Glued -C and shell keywords before git are still real invocations.
+check_real 2 "$WT" "git -C$MAIN commit -m x"
+check_real 2 "$WT" "git -C\"$MAIN\" commit -m x"
+check_real 2 "$WT" "git -C'$MAIN' push"
+check_real 0 "$MAIN" "git -C$WT commit -m x"
+check_real 2 "$MAIN" 'if true; then git commit -m x; fi'
+check_real 2 "$MAIN" 'for i in 1; do git push; done'
+check_real 2 "$MAIN" 'if false; then true; else git commit -m x; fi'
+check_real 2 "$MAIN" 'if false; then true; elif git commit -m x; then true; fi'
+check_real 2 "$MAIN" '! git commit -m x'
+check_real 0 "$WT" 'if true; then git commit -m x; fi'
 # Unknown folder: treated as the main checkout, so blocked here.
 check_real 2 "$WT" 'cd "$SOMEWHERE" && git commit -m x'
 # Quoted text and heredoc bodies that only mention the words are allowed even on main.

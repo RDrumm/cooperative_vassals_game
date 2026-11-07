@@ -28,6 +28,8 @@ PROTECTED = "main"
 BLOCKED_SUBCOMMANDS = ("commit", "push")
 # Words that run another command given as their arguments.
 WRAPPERS = ("command", "exec", "time", "nohup", "env", "sudo", "builtin")
+# Shell keywords after which the next word is the command.
+KEYWORDS = ("then", "do", "else", "elif", "!")
 SHELLS = ("bash", "sh", "zsh", "dash")
 # git global options that take a separate value argument.
 GIT_VALUE_OPTIONS = ("-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--super-prefix")
@@ -176,7 +178,7 @@ def split_commands(text: str) -> tuple[list[list[str]], list[str]]:
 def git_target(words: list[str]) -> tuple[str, list[str]] | None:
     """For a git command returns (subcommand, -C paths in order); None if it is not git."""
     index = 0
-    while index < len(words) and (ASSIGNMENT.match(words[index]) or words[index] in WRAPPERS):
+    while index < len(words) and (ASSIGNMENT.match(words[index]) or words[index] in WRAPPERS or words[index] in KEYWORDS):
         index += 1
     if index >= len(words) or os.path.basename(words[index]) not in ("git", "git.exe"):
         return None
@@ -187,6 +189,9 @@ def git_target(words: list[str]) -> tuple[str, list[str]] | None:
         if word == "-C" and index + 1 < len(words):
             paths.append(words[index + 1])
             index += 2
+        elif word.startswith("-C") and len(word) > 2:  # glued: -Cpath or -C"path"
+            paths.append(word[2:])
+            index += 1
         elif word in GIT_VALUE_OPTIONS:
             index += 2
         elif word.startswith("-"):
@@ -205,7 +210,7 @@ def command_actions(text: str, start: str | None, depth: int = 0) -> list[str | 
     folder = start
     for words in commands:
         index = 0
-        while index < len(words) and (ASSIGNMENT.match(words[index]) or words[index] in WRAPPERS):
+        while index < len(words) and (ASSIGNMENT.match(words[index]) or words[index] in WRAPPERS or words[index] in KEYWORDS):
             index += 1
         rest = words[index:]
         if rest and rest[0] in ("cd", "pushd"):
