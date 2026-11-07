@@ -76,10 +76,13 @@ launch_client() {
 	local number="$1" dir="$2" version exe
 	version="$(tr -d '[:space:]' <"$REPO_ROOT/.godot-version")"
 	exe="$REPO_ROOT/.godot-engine/$version/Godot_v${version}_win64.exe"
-	# Windows 11 style tiling of up to three windows side by side on a 1920 pixel wide screen.
-	local x=$((10 + (number - 1) * 630))
+	# Tile up to three windows side by side on the primary monitor (1920 pixels wide or more). --position counts from the
+	# top-left of the whole desktop, so add where the primary monitor starts (see primary_monitor_origin).
+	local origin_x origin_y
+	read -r origin_x origin_y <<<"$PRIMARY_ORIGIN"
+	local x=$((origin_x + 10 + (number - 1) * 630)) y=$((origin_y + 60))
 	APPDATA="$(cygpath -w "$dir")" CV_SERVER_URL="$CV_SERVER_URL" \
-		"$exe" --path "$(cygpath -w "$REPO_ROOT")" --resolution 620x720 --position "$x,60" >/dev/null 2>&1 &
+		"$exe" --path "$(cygpath -w "$REPO_ROOT")" --resolution 620x720 --position "$x,$y" >/dev/null 2>&1 &
 	echo $! >>"$CV_CLIENTS_PID_FILE"
 	disown
 }
@@ -155,6 +158,7 @@ cmd_up() {
 	game_id="$(json_get id <<<"$game")"
 	echo "$game_id" >"$CV_GAME_FILE"
 
+	PRIMARY_ORIGIN="$(primary_monitor_origin)"
 	for n in $(seq 1 "$players"); do
 		launch_client "$n" "$CV_CLIENTS_DIR/cv-client-$n"
 	done

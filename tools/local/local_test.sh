@@ -104,6 +104,9 @@ out="$(dev logs)"
 expect "logs refuses without a log" 1 $?
 rm -rf "$none"
 
+# primary_monitor_origin always prints two whole numbers (falling back to "0 0" off Windows or without PowerShell).
+[[ "$(primary_monitor_origin)" =~ ^-?[0-9]+\ -?[0-9]+$ ]] || { echo "FAIL: primary_monitor_origin did not print two numbers"; fail=1; }
+
 # Only the QA commands that take a game id get one filled in.
 for cmd in pause resume speed advance view deliver; do
 	qa_command_needs_game "$cmd"

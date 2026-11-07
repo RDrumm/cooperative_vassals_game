@@ -161,3 +161,26 @@ qa_command_needs_game() {
 	*) return 1 ;;
 	esac
 }
+
+# Prints "X Y": where the primary monitor's top-left corner is in the coordinates Godot's --position uses. Godot's
+# origin is the top-left of the whole multi-monitor desktop, not of the primary monitor, so with a monitor to the left of
+# (or above) the primary one, a plain --position 10,60 lands on that other monitor, possibly with its title bar off the
+# screen. Prints "0 0" when it cannot tell (one monitor, or no PowerShell).
+primary_monitor_origin() {
+	local script out
+	script='Add-Type -TypeDefinition @"
+using System.Runtime.InteropServices;
+public class M {
+	[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+	[DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
+}
+"@
+[void][M]::SetProcessDPIAware()
+(-[M]::GetSystemMetrics(76)).ToString() + " " + (-[M]::GetSystemMetrics(77)).ToString()'
+	out="$(powershell -NoProfile -Command "$script" 2>/dev/null | tr -d '\r')"
+	if [[ "$out" =~ ^(-?[0-9]+)\ (-?[0-9]+)$ ]]; then
+		echo "${BASH_REMATCH[1]} ${BASH_REMATCH[2]}"
+	else
+		echo "0 0"
+	fi
+}
