@@ -10,6 +10,24 @@ import type { WorldDeps } from "./world/settle.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** The reply to `?since=<n>` when `<n>` is the game's current revision: it carries nothing the revision does not. */
+export interface UnchangedReply {
+  unchanged: true;
+  revision: number;
+  serverTime: number;
+}
+
+/** A `since` query value is a non-negative whole number written in digits only; anything else is a 400. */
+function parseSince(raw: unknown): number | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (typeof raw !== "string" || !/^[0-9]{1,15}$/.test(raw)) {
+    throw new AppError(400, "bad_request", "since must be a non-negative whole number.");
+  }
+  return Number(raw);
+}
+
 /** One response for an unknown game and for a game the caller holds no seat in, so existence is not revealed. */
 function gameNotFound(): AppError {
   return new AppError(404, "game_not_found", "That game does not exist.");
@@ -83,7 +101,7 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
     return sendMessage(world, { gameId, fromSeat, toSeat, body, idempotencyKey });
   });
 
-  scope.get<{ Params: { id: string } }>("/games/:id/view", async (request, reply): Promise<SeatView> => {
+  scope.get<{ Params: { id: string }; Querystring: { since?: unknown } }>("/games/:id/view", async (request, reply): Promise<SeatView | UnchangedReply> => {
     const account = request.account;
     const gameId = request.params.id;
     if (account === undefined || !UUID.test(gameId)) {
@@ -93,11 +111,17 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
     if (seat === null) {
       throw gameNotFound();
     }
+    // Checked after the seat, so a non-member learns nothing, not even whether `since` is well formed.
+    const since = parseSince(request.query.since);
     const view = await loadView(world, gameId, seat);
     if (view === null) {
       throw gameNotFound();
     }
     void reply.header("cache-control", "no-store");
+    if (since === view.revision) {
+      // The revision is already in every full view, so this reveals nothing more.
+      return { unchanged: true, revision: view.revision, serverTime: view.serverTime };
+    }
     return view;
   });
 }

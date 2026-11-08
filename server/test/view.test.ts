@@ -267,10 +267,14 @@ describe("GET /games/:id/view", () => {
   let world: WorldDeps;
   const tokens: string[] = [];
 
-  async function view(token: string | null, id: string = gameId): Promise<{ status: number; body: SeatView }> {
+  async function view(
+    token: string | null,
+    id: string = gameId,
+    query = "",
+  ): Promise<{ status: number; body: SeatView }> {
     const response = await app.inject({
       method: "GET",
-      url: `/games/${id}/view`,
+      url: `/games/${id}/view${query}`,
       headers: token === null ? {} : { authorization: `Bearer ${token}` },
     });
     return { status: response.statusCode, body: response.json<SeatView>() };
@@ -401,5 +405,65 @@ describe("GET /games/:id/view", () => {
     for (const hidden of [messageId, "outbound", "hub", `"slot":${String(flying.slot)}`]) {
       assert.equal(units.includes(hidden), false, hidden);
     }
+  });
+
+  /** Guards the unchanged reply: `since` equal to the current revision answers exactly revision, serverTime and unchanged, with no view data. */
+  it("answers unchanged with exactly three fields when since is the current revision", async () => {
+    await send(0, 1);
+    const full = await view(tokens[0] as string);
+    wall.advance(1000);
+    const reply = await view(tokens[0] as string, gameId, `?since=${String(full.body.revision)}`);
+    assert.equal(reply.status, 200);
+    assert.deepEqual(reply.body, {
+      unchanged: true,
+      revision: full.body.revision,
+      serverTime: full.body.serverTime + 1000,
+    });
+    assert.equal(JSON.stringify(reply.body).includes(SECRET), false);
+  });
+
+  /** Guards the full-view fallback: an older, a newer or a missing `since` sends the whole view. */
+  it("sends the full view when since differs or is missing", async () => {
+    await send(0, 1);
+    const full = await view(tokens[0] as string);
+    for (const query of ["", `?since=${String(full.body.revision - 1)}`, `?since=${String(full.body.revision + 1)}`, "?since=0000"]) {
+      const result = await view(tokens[0] as string, gameId, query);
+      assert.equal(result.status, 200, query);
+      assert.deepEqual(result.body, full.body, query);
+    }
+  });
+
+  /** Guards input checking: a `since` that is not a non-negative whole number gets the usual 400 error shape. */
+  it("rejects an invalid since with a 400", async () => {
+    for (const query of ["?since=", "?since=-1", "?since=1.5", "?since=abc", "?since=1e3", "?since=1&since=2", "?since=%201", "?since=99999999999999999999"]) {
+      const result = await view(tokens[0] as string, gameId, query);
+      assert.equal(result.status, 400, query);
+      assert.deepEqual(result.body, {
+        error: { code: "bad_request", message: "since must be a non-negative whole number." },
+      });
+    }
+  });
+
+  /** Guards that a non-member learns nothing from `since`: the same 404 as without it, for a matching, a wrong and an invalid value. */
+  it("gives a non-member the same 404 whatever since says", async () => {
+    const stranger = await app.inject({ method: "POST", url: "/accounts", payload: { name: "Eve" } });
+    const eve = stranger.json<{ token: string }>().token;
+    const current = (await view(tokens[0] as string)).body.revision;
+    const plain = await view(eve);
+    assert.equal(plain.status, 404);
+    for (const query of [`?since=${String(current)}`, "?since=999", "?since=nonsense"]) {
+      assert.deepEqual(await view(eve, gameId, query), plain, query);
+    }
+  });
+
+  /** Guards that reading with `since` never moves the revision. */
+  it("does not change the revision by reading with since", async () => {
+    const before = await view(tokens[0] as string);
+    const since = `?since=${String(before.body.revision)}`;
+    await view(tokens[0] as string, gameId, since);
+    await view(tokens[1] as string, gameId, since);
+    const stored = await db.pool.query<{ revision: string }>("SELECT revision FROM games WHERE id = $1", [gameId]);
+    assert.equal(Number(stored.rows[0]?.revision), before.body.revision);
+    assert.equal((await view(tokens[0] as string)).body.revision, before.body.revision);
   });
 });

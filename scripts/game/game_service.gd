@@ -23,16 +23,38 @@ func list_games() -> Dictionary:
 	return { "result": result, "games": entries }
 
 
-## Fetches the view: `{"result": ApiResult, "view": GameView}`. The view is null when the request
-## failed or the body was unusable (then `result` is a bad-JSON failure).
-func fetch_view(game_id: String) -> Dictionary:
-	var result := await _session.request("GET", "/games/%s/view" % game_id)
+## Fetches the view:
+## `{"result": ApiResult, "view": GameView, "unchanged": bool, "server_time": int}`.
+## With `since` >= 0 the server may answer that the view is still at that revision; then
+## `unchanged` is true, `view` is null and `server_time` is the server's clock. The view is null
+## (and `unchanged` false) when the request failed or the body was unusable (then `result` is a
+## bad-JSON failure).
+func fetch_view(game_id: String, since: int = -1) -> Dictionary:
+	var path := "/games/%s/view" % game_id
+	if since >= 0:
+		path += "?since=%d" % since
+	var result := await _session.request("GET", path)
 	if not result.ok:
-		return { "result": result, "view": null }
+		return _view_answer(result, null, false, 0)
+	if since >= 0 and result.body.get("unchanged") == true:
+		var revision: Variant = result.body.get("revision")
+		var server_time: Variant = result.body.get("serverTime")
+		if GameView.is_num(revision) and GameView.is_num(server_time) and int(revision) == since:
+			return _view_answer(result, null, true, int(server_time))
+		return _view_answer(ApiResult.bad_json_failure(result.status), null, false, 0)
 	var view := GameView.parse(result.body)
 	if view == null:
-		return { "result": ApiResult.bad_json_failure(result.status), "view": null }
-	return { "result": result, "view": view }
+		return _view_answer(ApiResult.bad_json_failure(result.status), null, false, 0)
+	return _view_answer(result, view, false, view.server_time)
+
+
+func _view_answer(
+		result: ApiResult,
+		view: GameView,
+		unchanged: bool,
+		server_time: int,
+) -> Dictionary:
+	return { "result": result, "view": view, "unchanged": unchanged, "server_time": server_time }
 
 
 ## Sends a message. Only one send runs at a time.

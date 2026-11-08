@@ -29,6 +29,11 @@ func _poller(api: ApiClient, clock: ServerClock, device_ms: int = 0) -> ViewPoll
 	return ViewPoller.new(service, "g1", clock, func() -> int: return device_ms, 5.0)
 
 
+func _unchanged_result(revision: int, server_time: int = 1000) -> ApiResult:
+	var body := { "unchanged": true, "revision": revision, "serverTime": server_time }
+	return ApiResult.success(200, body)
+
+
 func _view_result(revision: int, server_time: int = 1000) -> ApiResult:
 	return ApiResult.success(
 		200,
@@ -200,3 +205,68 @@ func test_poller_failure_keeps_view() -> void:
 	await poller.refresh()
 	assert_signal_emitted(poller, "refresh_failed")
 	assert_eq(poller.view.revision, 2)
+
+
+## The first request has no `since`; once a view is held the next one carries its revision.
+func test_poller_sends_since_after_first_view() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view_result(4))
+	api.queue(_view_result(5))
+	var poller := _poller(api, ServerClock.new())
+	await poller.refresh()
+	await poller.refresh()
+	assert_eq(api.calls[0]["path"], "/games/g1/view")
+	assert_eq(api.calls[1]["path"], "/games/g1/view?since=4")
+
+
+## An "unchanged" answer keeps the held view and re-syncs the clock, accepted with no change.
+func test_poller_handles_unchanged_answer() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view_result(4, 10_000))
+	api.queue(_unchanged_result(4, 20_000))
+	var clock := ServerClock.new()
+	var poller := _poller(api, clock, 0)
+	watch_signals(poller)
+	await poller.refresh()
+	var held := poller.view
+	await poller.refresh()
+	assert_same(poller.view, held)
+	assert_eq(clock.now_ms(0), 20_000)
+	assert_signal_emit_count(poller, "refresh_accepted", 2)
+	assert_signal_emit_count(poller, "view_changed", 1)
+	assert_signal_not_emitted(poller, "refresh_failed")
+
+
+## An "unchanged" answer naming another revision than asked fails and keeps the view.
+func test_poller_rejects_unchanged_for_wrong_revision() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view_result(4))
+	api.queue(_unchanged_result(9))
+	var poller := _poller(api, ServerClock.new())
+	watch_signals(poller)
+	await poller.refresh()
+	await poller.refresh()
+	assert_signal_emitted(poller, "refresh_failed")
+	assert_eq(poller.view.revision, 4)
+
+
+## An "unchanged" answer that arrives after stop is dropped: the clock is not touched.
+func test_poller_drops_late_unchanged_answer() -> void:
+	var api := DeferredApiClient.new()
+	var clock := ServerClock.new()
+	var poller := ViewPoller.new(GameService.new(_session(api)), "g1", clock, func() -> int: return 0)
+	poller.refresh()
+	api.answer(0, _view_result(2, 5_000))
+	poller.refresh()
+	poller.stop()
+	api.answer(1, _unchanged_result(2, 99_000))
+	assert_eq(clock.now_ms(0), 5_000)
+
+
+## Without `since` the service ignores an "unchanged" body as a view and reports it unusable.
+func test_fetch_view_unchanged_body_without_since_is_unusable() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_unchanged_result(1))
+	var answer := await GameService.new(_session(api)).fetch_view("g1")
+	assert_null(answer["view"])
+	assert_false(answer["unchanged"])
