@@ -91,6 +91,8 @@ items (extras belong in the task's `-S` issue); change no code and push nothing.
 section, replace "not yet reviewed" if present) saying who reviewed, what was checked, and each finding with its
 label. It edits nothing else in the description, changes no code and pushes nothing. `/review-pr` itself stays
 read-only and does not post this; the review session does, after `/review-pr` reports.
+Each reviewer re-reads the PR body immediately before `gh pr edit` and adds or edits only its own paragraph,
+keeping the other reviewer's text, because the two sessions may run at the same time.
 When a review session finishes, read the PR body's review line yourself (`gh pr view <pr> --json body`; do not just
 search for the word "review") and check it matches the report; if it still says "not yet reviewed", send it back.
 If the issue has the `security-sensitive` label, start a second session the same way that checks out the PR branch
