@@ -2,8 +2,11 @@
 
 Reads the hook event JSON on stdin. Exit 2 blocks the tool call; any other exit lets it run.
 
-- Edit, Write and NotebookEdit are blocked for files inside the project checkout
-  (CLAUDE_PROJECT_DIR) while that checkout is on main.
+- Edit, Write and NotebookEdit are judged by the git checkout that contains the target file (the
+  nearest existing parent folder's work tree), so a session worktree on a feature branch is never
+  blocked because the main checkout is on main. The edit is blocked only if that checkout is on
+  main. If the checkout cannot be determined, the old rule applies: blocked for files inside the
+  project checkout (CLAUDE_PROJECT_DIR) while that checkout is on main.
 - A Bash command is blocked only if it contains a real `git commit` or `git push` that acts on a
   folder whose checked-out branch is main. That folder is the event's `cwd`, overridden by a
   `git -C <path>` or a preceding `cd <path>` in the same command. CLAUDE_PROJECT_DIR is only the
@@ -243,12 +246,35 @@ def bash_blocked(event: dict, root: str) -> bool:
     return False
 
 
+def checkout_of(path: str) -> str | None:
+    """The git work tree containing path (which may not exist yet); None if unknown."""
+    folder = os.path.dirname(path)
+    while folder and not os.path.isdir(folder):
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            return None
+        folder = parent
+    if not folder:
+        return None
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"], cwd=folder, capture_output=True, text=True
+        )
+    except OSError:
+        return None
+    top = result.stdout.strip()
+    return top if result.returncode == 0 and top else None
+
+
 def edit_blocked(event: dict, root: str) -> bool:
     args = event.get("tool_input") or {}
     path = args.get("file_path") or args.get("notebook_path") or ""
     if not path:
         return False
     target = normalize(path)
+    top = checkout_of(target)
+    if top is not None:
+        return current_branch(top) == PROTECTED
     inside = target == root or target.startswith(root + os.sep)
     return inside and current_branch(root) == PROTECTED
 

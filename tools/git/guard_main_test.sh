@@ -122,6 +122,21 @@ check_edit() {
 check_edit 2 Edit "$MAIN/x.md"
 check_edit 2 Write "$MAIN/sub/y.md"
 check_edit 0 Write "$tmp/outside.md"
+# An edit is judged by the checkout containing the file, including worktrees nested in the main one.
+mkdir -p "$MAIN/.claude/worktrees"
+"${GIT[@]}" -C "$MAIN" worktree add -q -b feature/nested "$MAIN/.claude/worktrees/nested"
+NEST="$MAIN/.claude/worktrees/nested"
+check_edit 0 Edit "$NEST/x.md"
+check_edit 0 Write "$NEST/new/deeper/y.md"
+check_edit 0 Write "$WT/new/deeper/y.md"
+check_edit 2 Write "$MAIN/new/deeper/y.md"
+# A worktree whose own branch is main is blocked (main is checked out in the primary one, so
+# swap: put the main checkout on a feature branch and the worktree on main).
+"${GIT[@]}" -C "$MAIN" switch -q -c feature/swap
+"${GIT[@]}" -C "$WT" switch -q --detach
+"${GIT[@]}" -C "$WT" switch -q main
+check_edit 2 Write "$WT/new/z.md"
+check_edit 0 Write "$MAIN/sub/z.md"
 
 if [[ $fail -eq 0 ]]; then
 	echo "guard_main: all checks passed."
