@@ -18,6 +18,39 @@ Design: `docs/design.md`. Architecture: `docs/architecture.md`. Reuse: `docs/reu
 - **Open design questions are not guessed.** Each milestone names the questions that must be answered before
   its tasks are cut. Numbers are tunable config with placeholder values (decision 2026-10-31).
 
+## Milestone close-out
+
+Run this when a milestone's last task is merged, before the click-through hand-off. Aim for about 30 minutes.
+It is a standing step for every milestone (decision 2026-11-07, from the Milestone 1 test audit #101, which found
+tests that pass without the rule they name). Its job is to keep the tests honest.
+
+1. **Run everything.** `bash tools/test/run.sh`, `bash tools/test/run_test.sh`, `bash tools/git/guard_main_test.sh`,
+   `bash tools/local/local_test.sh` and `cd server && npm test`. Confirm the test counts match the file list with
+   nothing skipped, and read any "Risky" or "pending" lines. *Why:* a suite that quietly runs less than it should
+   looks green.
+2. **Server coverage.** Run the server tests with Node's built-in coverage (`node --test --experimental-test-coverage`)
+   against a throwaway Postgres, and compare with the last milestone. *Why:* a drop shows code that shipped without
+   a test.
+3. **Mutation list.** Run the saved mutation list on the modules changed this milestone (hand-picked fog, auth, QA
+   gating, validation, settle, parser and poller points). Add a test for every survivor that is not equivalent.
+   *Why:* shows which rules no test would notice breaking. *Depends on the mutation script (separate follow-up);
+   until it exists, do a few of these by hand or skip the step and say so in the tracking issue.*
+4. **Do the new tests bite?** For each test added this milestone, change the code it guards and confirm it fails.
+   Look in the PR diffs for assertions that are already true before the action. *Why:* catches tests that pass
+   without the behaviour.
+5. **Doc comments.** Check every new test has a doc comment that names the behaviour (and the negative case).
+   *Why:* a reader can tell what a failure means.
+6. **Guard-hook probes.** Re-run the guard-hook probe list for new bypasses; each is blocked or recorded as a known
+   limit. *Why:* the main-branch guard is only as good as the cases it has been tried against.
+7. **Contract drift.** Diff the golden contract fixtures against the server output and the duplicated constants
+   (refresh range, space ids, name rules). *Why:* client and server keep copies that can drift apart. *Depends on
+   the golden fixtures (separate follow-up); until they exist, compare by hand or skip the step and say so in the
+   tracking issue.*
+
+Then the close-out steps we already practise: triage leftover Should and review-item issues (do, move to a later
+milestone, or drop, keeping their names), tick the tracking issue, and close the tracking issue and the GitHub
+milestone together.
+
 ## Order and why
 
 | # | Milestone | Main risk it retires |
