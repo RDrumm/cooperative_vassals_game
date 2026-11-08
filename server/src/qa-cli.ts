@@ -16,6 +16,7 @@ Commands:
   pause <game>                          Pause the game clock.
   resume <game>                         Resume the game clock.
   speed <game> <multiplier>             Set the clock speed (greater than 0).
+  refresh <game> <seconds|default>      Set how often clients refresh the view, 0.5 to 60 seconds; default clears it.
   advance <game> <duration>             Advance game time and settle everything that became due.
                                         Duration is milliseconds, or a number with s, m, h or d (90s, 10m, 2h, 1d).
   view <game> <seat>                    Show a seat's view of the game (view-as).
@@ -122,6 +123,18 @@ function callFor(command: string, args: readonly string[]): Call {
         throw new UsageError("multiplier must be a number.");
       }
       return { method: "POST", path: `/qa/games/${encodeURIComponent(args[0] ?? "")}/speed`, body: { speed } };
+    }
+    case "refresh": {
+      need(args, 2, "refresh <game> <seconds|default>");
+      const raw = args[1] ?? "";
+      let seconds: number | null = null;
+      if (raw !== "default") {
+        seconds = /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : Number.NaN;
+        if (!Number.isFinite(seconds)) {
+          throw new UsageError("seconds must be a number from 0.5 to 60, or default.");
+        }
+      }
+      return { method: "POST", path: `/qa/games/${encodeURIComponent(args[0] ?? "")}/refresh`, body: { seconds } };
     }
     case "advance": {
       need(args, 2, "advance <game> <duration>");

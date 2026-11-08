@@ -12,7 +12,8 @@ import { sendMessage } from "../src/world/bearers.ts";
 import { bearerHandlers } from "../src/world/bearers.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
-import { qaHandlers } from "../src/world/qa.ts";
+import { AppError } from "../src/errors.ts";
+import { qaHandlers, qaSetRefresh } from "../src/world/qa.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import { createTestDatabase, LogCapture, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
@@ -263,6 +264,7 @@ describe("QA API", () => {
       ["POST", `/qa/games/${real}/pause`],
       ["POST", `/qa/games/${real}/resume`],
       ["POST", `/qa/games/${real}/speed`, { speed: 2 }],
+      ["POST", `/qa/games/${real}/refresh`, { seconds: 2 }],
       ["POST", `/qa/games/${real}/advance`, { durationMs: 1000 }],
       ["POST", `/qa/games/${real}/deliver`, { seat: 0, slot: 0 }],
       ["GET", `/qa/games/${real}/view/0`],
@@ -304,6 +306,97 @@ describe("QA API", () => {
     }
     assert.equal((await qa("GET", `/qa/games/${id}/view/9`)).statusCode, 404);
     assert.equal((await qa("GET", `/qa/games/${id}/view/x`)).statusCode, 400);
+  });
+
+  /** Guards the refresh route's validation: only numbers from 0.5 to 60 seconds, or null to clear, are accepted; everything else is a 400 and changes nothing. */
+  it("accepts only a refresh interval from 0.5 to 60 seconds", async () => {
+    const id = await makeGame();
+    const bad: unknown[] = [{}, { seconds: 0.4 }, { seconds: 0 }, { seconds: -1 }, { seconds: 61 }, { seconds: 1e9 }, { seconds: "5" }, { seconds: true }, { seconds: [] }, { seconds: {} }];
+    for (const payload of bad) {
+      const response = await qa("POST", `/qa/games/${id}/refresh`, payload as object);
+      assert.equal(response.statusCode, 400, JSON.stringify(payload));
+      assert.equal(response.json<{ error: { code: string } }>().error.code, "bad_request");
+    }
+    // JSON cannot carry NaN or Infinity, so a raw body with them is not a valid object at all.
+    for (const raw of ['{"seconds":NaN}', '{"seconds":Infinity}', '[1]', "null"]) {
+      const response = await app?.inject({
+        method: "POST",
+        url: `/qa/games/${id}/refresh`,
+        headers: { "x-qa-token": TOKEN, "content-type": "application/json" },
+        payload: raw,
+      });
+      assert.equal(response?.statusCode, 400, raw);
+    }
+    const stored = await db.pool.query<{ refresh_interval_ms: number | null }>("SELECT refresh_interval_ms FROM games WHERE id = $1", [id]);
+    assert.equal(stored.rows[0]?.refresh_interval_ms, null);
+    assert.equal((await qa("POST", `/qa/games/${id}/refresh`, { seconds: 0.5 })).statusCode, 200);
+    assert.equal((await qa("POST", `/qa/games/${id}/refresh`, { seconds: 60 })).statusCode, 200);
+  });
+
+  /** Guards the refresh override end to end: it needs the token and a sandbox game, shows in the seat view, bumps the revision, is logged with actor qa, and null clears it. */
+  it("sets and clears the refresh interval, shown in the view and logged", async () => {
+    const id = await makeGame();
+    assert.equal((await qa("POST", `/qa/games/${id}/refresh`, { seconds: 2 }, null)).statusCode, 401);
+    assert.equal((await qa("POST", "/qa/games/not-a-uuid/refresh", { seconds: 2 })).statusCode, 404);
+    assert.equal((await qa("POST", "/qa/games/33333333-3333-4333-8333-333333333333/refresh", { seconds: 2 })).statusCode, 404);
+    const before = (await qa("GET", `/qa/games/${id}/view/0`)).json<{ revision: number; refreshIntervalMs: number | null }>();
+    assert.equal(before.refreshIntervalMs, null);
+    const set = (await qa("POST", `/qa/games/${id}/refresh`, { seconds: 1.25 })).json<{ refreshIntervalMs: number; revision: number }>();
+    assert.equal(set.refreshIntervalMs, 1250);
+    assert.equal(set.revision, before.revision + 1);
+    const after = (await qa("GET", `/qa/games/${id}/view/1`)).json<{ revision: number; refreshIntervalMs: number | null }>();
+    assert.deepEqual([after.revision, after.refreshIntervalMs], [set.revision, 1250]);
+    const cleared = (await qa("POST", `/qa/games/${id}/refresh`, { seconds: null })).json<{ refreshIntervalMs: number | null }>();
+    assert.equal(cleared.refreshIntervalMs, null);
+    assert.equal((await qa("GET", `/qa/games/${id}/view/0`)).json<{ refreshIntervalMs: number | null }>().refreshIntervalMs, null);
+    const rows = (await qaLog(id)).filter((row) => row.kind === "qa_set_refresh");
+    assert.deepEqual(rows.map((row) => [row.actor, row.payload]), [
+      ["qa", { refreshIntervalMs: 1250 }],
+      ["qa", { refreshIntervalMs: null }],
+    ]);
+  });
+
+  /** Guards the finished-game race: if the game finishes after the sandbox check but before the lock, qaSetRefresh throws 409 game_finished, saves nothing and logs nothing. */
+  it("refuses to save a refresh interval on a game that finished mid-call", async () => {
+    const id = await makeGame();
+    const racing = new Proxy(db.pool, {
+      get(target, property): unknown {
+        if (property === "query") {
+          return async (...args: Parameters<typeof target.query>): Promise<unknown> => {
+            const answer = await (target.query as (...a: unknown[]) => Promise<unknown>)(...args);
+            await target.query("UPDATE games SET status = 'finished' WHERE id = $1", [id]);
+            return answer;
+          };
+        }
+        const value: unknown = Reflect.get(target, property);
+        return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    await assert.rejects(
+      qaSetRefresh({ ...world(), pool: racing }, id, 2),
+      (error: unknown) => error instanceof AppError && error.statusCode === 409 && error.code === "game_finished",
+    );
+    const stored = await db.pool.query<{ refresh_interval_ms: number | null }>("SELECT refresh_interval_ms FROM games WHERE id = $1", [id]);
+    assert.equal(stored.rows[0]?.refresh_interval_ms, null);
+    assert.equal((await qaLog(id)).filter((row) => row.kind === "qa_set_refresh").length, 0);
+  });
+
+  /** Guards the refresh route on a game that is already over: 409 game_finished. */
+  it("answers 409 game_finished for refresh on a finished game", async () => {
+    const id = await makeGame();
+    await db.pool.query("UPDATE games SET status = 'finished' WHERE id = $1", [id]);
+    const response = await qa("POST", `/qa/games/${id}/refresh`, { seconds: 2 });
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json<{ error: { code: string } }>().error.code, "game_finished");
+  });
+
+  /** Guards the database tie: a non-sandbox game row cannot carry a refresh interval, and the range check holds. */
+  it("rejects a refresh interval on a non-sandbox game or out of range, in SQL", async () => {
+    const real = await createGame(db.pool, wall, { seed: 1, sandbox: false });
+    const sandbox = await createGame(db.pool, wall, { seed: 2, sandbox: true });
+    await assert.rejects(db.pool.query("UPDATE games SET refresh_interval_ms = 1000 WHERE id = $1", [real]), /games_refresh_interval_sandbox_only/);
+    await assert.rejects(db.pool.query("UPDATE games SET refresh_interval_ms = 100 WHERE id = $1", [sandbox]), /check/);
+    await db.pool.query("UPDATE games SET refresh_interval_ms = 1000 WHERE id = $1", [sandbox]);
   });
 
   /** Guards pause, resume and set-speed: the clock changes through the settle path and each is logged with actor qa. */
@@ -432,7 +525,7 @@ describe("QA API", () => {
 
     const help = await run(["--help"], {});
     assert.equal(help.code, 0);
-    for (const command of ["list", "create", "pause", "resume", "speed", "advance", "view", "deliver"]) {
+    for (const command of ["list", "create", "pause", "resume", "speed", "refresh", "advance", "view", "deliver"]) {
       assert.ok(help.out.includes(`  ${command} `) || help.out.includes(`  ${command}\n`), command);
     }
     assert.equal(help.out, HELP);
@@ -456,11 +549,26 @@ describe("QA API", () => {
     assert.equal((JSON.parse((await run(["list"])).out) as { games: unknown[] }).games.length, 3);
     assert.equal((JSON.parse((await run(["pause", game.id])).out) as { gameNow: number }).gameNow, 0);
     assert.equal((JSON.parse((await run(["speed", game.id, "2"])).out) as { gameId: string }).gameId, game.id);
+    const refreshed = JSON.parse((await run(["refresh", game.id, "1.5"])).out) as { refreshIntervalMs: number | null };
+    assert.equal(refreshed.refreshIntervalMs, 1500);
+    assert.equal((JSON.parse((await run(["view", game.id, "0"])).out) as { refreshIntervalMs: number | null }).refreshIntervalMs, 1500);
+    const cleared = JSON.parse((await run(["refresh", game.id, "default"])).out) as { refreshIntervalMs: number | null };
+    assert.equal(cleared.refreshIntervalMs, null);
+    for (const bad of ["abc", "-1", "NaN", "1e9", "", "0x10"]) {
+      assert.equal((await run(["refresh", game.id, bad])).code, 2, bad);
+    }
+    assert.equal((await run(["refresh", game.id, "61"])).code, 1);
+    assert.equal((await run(["refresh", game.id])).code, 2);
     await run(["resume", game.id]);
     assert.equal((JSON.parse((await run(["advance", game.id, "90s"])).out) as { gameNow: number }).gameNow >= 90_000, true);
     assert.equal((JSON.parse((await run(["view", game.id, "2"])).out) as { seat: number }).seat, 2);
     await sendMessage(world(), { gameId: game.id, fromSeat: 0, toSeat: 2, body: "hi", idempotencyKey: IDEMPOTENCY_KEY });
     assert.equal((JSON.parse((await run(["deliver", game.id, "0", "0"])).out) as { gameId: string }).gameId, game.id);
+
+    await db.pool.query("UPDATE games SET status = 'finished' WHERE id = $1", [game.id]);
+    const finished = await run(["refresh", game.id, "2"]);
+    assert.equal(finished.code, 1);
+    assert.equal((JSON.parse(finished.err) as { error: { code: string } }).error.code, "game_finished");
 
     const failed = await run(["pause", "not-a-uuid"]);
     assert.equal(failed.code, 1);

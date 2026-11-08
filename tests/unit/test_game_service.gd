@@ -146,6 +146,47 @@ func test_poller_interval() -> void:
 	assert_eq(api.calls.size(), 2, "stopped pollers stay quiet")
 
 
+## A server `refreshIntervalMs` replaces the client default as soon as the view holding it
+## arrives, and going back to null returns to the default, all without a restart.
+func test_poller_follows_server_refresh_interval() -> void:
+	var api := FakeApiClient.new()
+	var fast := _view_result(1)
+	var fast_body: Dictionary = fast.body
+	fast_body["refreshIntervalMs"] = 1000
+	var cleared := _view_result(2)
+	var cleared_body: Dictionary = cleared.body
+	cleared_body["refreshIntervalMs"] = null
+	api.queue(fast)
+	api.queue(_unchanged_result(1))
+	api.queue(cleared)
+	api.queue(_unchanged_result(2))
+	var poller := _poller(api, ServerClock.new())
+	assert_eq(poller.current_interval(), 5.0, "the default before any view")
+	poller.start()
+	poller.tick(0.1)
+	assert_eq(api.calls.size(), 1)
+	assert_eq(poller.current_interval(), 1.0, "the server value wins")
+	poller.tick(1.0)
+	assert_eq(api.calls.size(), 2, "due after one second")
+	poller.refresh()
+	assert_eq(poller.current_interval(), 5.0, "back to the default when the server value is null")
+	poller.tick(4.0)
+	assert_eq(api.calls.size(), 3, "not due after four seconds")
+	poller.stop()
+
+
+## ClientConfig reads CV_REFRESH_SEC strictly: a plain number from 0.5 to 60 is used, anything
+## else is 5.
+func test_client_config_parses_refresh_sec() -> void:
+	assert_eq(ClientConfig.REFRESH_ENV_NAME, "CV_REFRESH_SEC")
+	assert_eq(ClientConfig.parse_refresh_sec("2.5"), 2.5)
+	assert_eq(ClientConfig.parse_refresh_sec(" 0.5 "), 0.5)
+	assert_eq(ClientConfig.parse_refresh_sec("60"), 60.0)
+	for bad: String in ["", "abc", "0.4", "0", "-1", "60.1", "1e9", "nan", "inf", "-inf", "5s", "1,5"]:
+		var parsed := ClientConfig.parse_refresh_sec(bad)
+		assert_eq(parsed, ClientConfig.REFRESH_INTERVAL_SEC, "'%s' falls back" % bad)
+
+
 ## An answer that arrives after stop is dropped: no view, no clock change, no signal.
 func test_poller_drops_late_answer_after_stop() -> void:
 	var api := DeferredApiClient.new()

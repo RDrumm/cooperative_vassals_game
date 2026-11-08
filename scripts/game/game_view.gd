@@ -59,6 +59,8 @@ class Edge:
 var server_time: int = 0
 var revision: int = 0
 var seat: int = 0
+## The server's refresh interval for this game in milliseconds, or -1 when it sets none.
+var refresh_interval_ms: int = -1
 var spaces: Array[String] = []
 var edges: Array[Edge] = []
 var own_bearers: Array[OwnBearer] = []
@@ -79,6 +81,16 @@ static func parse(body: Dictionary) -> GameView:
 	view.server_time = int(body["serverTime"])
 	view.revision = int(body["revision"])
 	view.seat = int(body["seat"])
+	var refresh: Variant = body.get("refreshIntervalMs")
+	if refresh != null:
+		if not is_num(refresh):
+			return null
+		var refresh_ms := int(refresh)
+		var min_ms := int(ClientConfig.MIN_REFRESH_SEC * 1000.0)
+		var max_ms := int(ClientConfig.MAX_REFRESH_SEC * 1000.0)
+		# An out-of-range number is ignored, as if the server had set none.
+		if refresh_ms >= min_ms and refresh_ms <= max_ms:
+			view.refresh_interval_ms = refresh_ms
 	var map_value: Variant = body.get("map")
 	var units_value: Variant = body.get("units")
 	var messages_value: Variant = body.get("messages")

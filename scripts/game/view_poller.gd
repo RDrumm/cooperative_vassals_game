@@ -5,7 +5,9 @@ extends RefCounted
 ## the one already held is dropped, so an older answer never replaces a newer one. Every accepted
 ## answer also re-syncs the server clock. Once a view is held, requests carry
 ## `since=<its revision>`; an "unchanged" answer keeps the view, re-syncs the clock and counts as
-## accepted.
+## accepted. The interval is the server's `refreshIntervalMs` for the game when the held view has
+## one, else the client's own default; it is re-read on every tick, so a change applies without a
+## restart.
 
 signal view_changed(view: GameView)
 signal refresh_failed(result: ApiResult)
@@ -22,7 +24,7 @@ var _generation: int = 0
 var _in_flight: bool = false
 var _active: bool = false
 var _elapsed: float = 0.0
-var _interval: float
+var _default_interval: float
 
 
 func _init(
@@ -30,20 +32,20 @@ func _init(
 		p_game_id: String,
 		p_clock: ServerClock,
 		p_device_now: Callable = Callable(ServerClock, "device_now_ms"),
-		p_interval: float = ClientConfig.REFRESH_INTERVAL_SEC,
+		p_interval: float = ClientConfig.refresh_interval_sec(),
 ) -> void:
 	_service = p_service
 	_game_id = p_game_id
 	clock = p_clock
 	_device_now = p_device_now
-	_interval = p_interval
+	_default_interval = p_interval
 
 
 ## Starts polling; the first `tick` refreshes at once.
 func start() -> void:
 	_generation += 1
 	_active = true
-	_elapsed = _interval
+	_elapsed = current_interval()
 
 
 ## Stops polling. An answer still on its way is dropped.
@@ -60,12 +62,19 @@ func is_in_flight() -> bool:
 	return _in_flight
 
 
+## Seconds between refreshes right now.
+func current_interval() -> float:
+	if view != null and view.refresh_interval_ms > 0:
+		return float(view.refresh_interval_ms) / 1000.0
+	return _default_interval
+
+
 ## Called every frame with the frame time; refreshes when the interval has passed.
 func tick(delta: float) -> void:
 	if not _active:
 		return
 	_elapsed += delta
-	if _elapsed >= _interval:
+	if _elapsed >= current_interval():
 		refresh()
 
 

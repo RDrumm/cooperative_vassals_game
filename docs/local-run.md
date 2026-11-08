@@ -45,11 +45,17 @@ commands that need one, so you never paste it:
 bash tools/local/dev.sh qa pause
 bash tools/local/dev.sh qa resume
 bash tools/local/dev.sh qa speed 60            # clock multiplier; 1 is real time
+bash tools/local/dev.sh qa refresh 1          # how often the windows refresh the view, 0.5 to 60 seconds
+bash tools/local/dev.sh qa refresh default    # back to the client's own setting
 bash tools/local/dev.sh qa advance 10m         # milliseconds, or 90s, 10m, 2h, 1d
 bash tools/local/dev.sh qa deliver <seat> <slot>   # deliver that seat's bearer now
 bash tools/local/dev.sh qa view <seat>         # what that seat can see, as JSON
 bash tools/local/dev.sh qa list                # all sandbox games (create, list and --help take no game id)
 ```
+
+`qa refresh` is saved on the game and the open windows pick it up at their next refresh, no restart. A window's own
+default is the `CV_REFRESH_SEC` environment variable (0.5 to 60 seconds, default 5; an invalid value means 5); a
+game's `qa refresh` setting wins over it.
 
 `qa --help` lists every command. `list` and `create` are passed through unchanged, so you can make a second game by
 hand if you want one.

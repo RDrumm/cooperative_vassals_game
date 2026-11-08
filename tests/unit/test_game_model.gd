@@ -45,6 +45,24 @@ func _view_body() -> Dictionary:
 	}
 
 
+## The view's refreshIntervalMs is read when it is a number in range (500 to 60000); null,
+## missing or out of range means unset (-1); any other type makes the whole body invalid.
+func test_view_refresh_interval() -> void:
+	var body := _view_body()
+	assert_eq(GameView.parse(body).refresh_interval_ms, -1, "missing")
+	body["refreshIntervalMs"] = null
+	assert_eq(GameView.parse(body).refresh_interval_ms, -1, "null")
+	body["refreshIntervalMs"] = 1500
+	assert_eq(GameView.parse(body).refresh_interval_ms, 1500)
+	body["refreshIntervalMs"] = 1500.0
+	assert_eq(GameView.parse(body).refresh_interval_ms, 1500, "JSON floats count")
+	for out_of_range: int in [0, 499, 60001, -5]:
+		body["refreshIntervalMs"] = out_of_range
+		assert_eq(GameView.parse(body).refresh_interval_ms, -1, "%d ignored" % out_of_range)
+	body["refreshIntervalMs"] = "1500"
+	assert_null(GameView.parse(body))
+
+
 func _view_with_states(states: Array[String]) -> GameView:
 	var body := _view_body()
 	var bearers: Array = []
