@@ -13,7 +13,8 @@
 #      is "[Pending]" and is not flagged.
 #  (c) a function that looks like a mistyped test fails: a name starting `tets_`, `tset_`, `tes_`,
 #      `tst_`, or `test` followed directly by a letter (for example `testfoo`). Helpers named
-#      `_x`, `helper_x` or `test_x` are fine.
+#      `_x`, `helper_x` or `test_x` are fine. `test[A-Za-z]` also flags helpers such as `tests_dir()`
+#      or `tester()`: rename them. A leading `static` is allowed in the pattern.
 # These source checks cover the file being run, or every test_*.gd under the test directory.
 # Usage: tools/test/run.sh <res://tests/... or tests/... file>
 # With no argument, runs every test under tests/ (used by CI).
@@ -108,7 +109,7 @@ for f in "${src_files[@]}"; do
 	while IFS= read -r line; do
 		src_problems+="  $rel: mistyped test name: ${line%%(*}"$'
 '
-	done < <(tr -d '' < "$f" | grep -E '^[[:space:]]*func[[:space:]]+(tets_|tset_|tes_|tst_|test[A-Za-z])' | sed -E 's/^[[:space:]]*func[[:space:]]+//' || true)
+	done < <(tr -d '\r' < "$f" | grep -E '^[[:space:]]*(static[[:space:]]+)?func[[:space:]]+(tets_|tset_|tes_|tst_|test[A-Za-z])' | sed -E 's/^[[:space:]]*(static[[:space:]]+)?func[[:space:]]+//' || true)
 done
 if [[ -n "$src_problems" ]]; then
 	echo "FAIL: test file problems GUT does not report:" >&2

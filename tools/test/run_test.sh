@@ -61,7 +61,6 @@ mkdir -p "$tmp/single"
 printf '## No extends.\nfunc test_bad() -> void:\n\tassert_true(true)\n' > "$tmp/single/test_noext.gd"
 check "single broken file fails" fail "$tmp/single" "$tmp/single/test_noext.gd"
 
-
 # Each case adds the good file next to one bad one, so a failure can only come from the bad one.
 bad_case() { # <dir name> <file name> <content> <label>
 	mkdir -p "$tmp/$1"
@@ -92,6 +91,17 @@ func $typo() -> void:
 	assert_true(true)
 " "mistyped test name $typo fails"
 done
+bad_case static_typo test_typo.gd "## Typo.
+extends GutTest
+
+## Static mistyped, never runs.
+static func tets_x() -> void:
+	pass
+
+## Real test so only the typo can fail the run.
+func test_real() -> void:
+	assert_true(true)
+" "static mistyped test name fails"
 
 mkdir -p "$tmp/helpers"
 printf '## Helpers are fine.
