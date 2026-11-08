@@ -11,7 +11,7 @@ import type { MessageView } from "../src/world/bearers.ts";
 import { createGame } from "../src/world/game.ts";
 import { EDGES, SEAT_HOLDS, hopDistances } from "../src/world/map.ts";
 import type { SpaceId } from "../src/world/map.ts";
-import { buildView } from "../src/world/view.ts";
+import { buildView, visionOf } from "../src/world/view.ts";
 import type { BearerState, SeatView, WorldSnapshot } from "../src/world/view.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
@@ -81,6 +81,19 @@ describe("buildView (pure fog rules)", () => {
     const view = buildView(snapshot([atHold(0, 0), atHold(1, 0), atHold(1, 1), atHold(2, 0)]), 0);
     assert.deepEqual(view.units.others, []);
     assert.equal(JSON.stringify(view).includes('"slot":1'), false);
+  });
+
+  /** Guards the bearer-count rule where it can actually fail: seat 1's hold is INSIDE seat 0's vision, so its waiting bearers (two of them) must still not appear in `others`, and nothing about them (seat, slot, count) leaks. Fails if bearers waiting at a hold are listed once their hold is visible. */
+  it("hides another seat's waiting bearers even when that seat's hold is in vision", () => {
+    const radius = 10;
+    assert.ok(visionOf(snapshot([], [], radius), 0).has("B_hold"), "control: seat 1's hold must be in vision");
+    const view = buildView(snapshot([atHold(0, 0), atHold(1, 0), atHold(1, 1), atHold(2, 0)], [], radius), 0);
+    assert.deepEqual(view.units.others, []);
+    assert.deepEqual(view.units.bearers.map((b) => b.slot), [0]);
+    const text = JSON.stringify(view.units);
+    assert.equal(text.includes('"slot":1'), false);
+    assert.equal(text.includes('"seat":1'), false);
+    assert.equal(text.includes('"seat":2'), false);
   });
 
   /** Guards the vision rule: another seat's bearer inside the radius is shown by position and destination only. */
