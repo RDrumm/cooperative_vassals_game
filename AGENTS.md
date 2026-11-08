@@ -14,9 +14,10 @@ Run these with bash (Git Bash on Windows).
 | --- | --- |
 | Install pinned Godot and build the import cache (idempotent) | `bash tools/godot/ensure.sh` |
 | Install pinned gdlint (idempotent) | `bash tools/lint/ensure.sh` |
-| Run one test file (fails if it runs zero tests) | `bash tools/test/run.sh tests/unit/<file>.gd` |
-| Run the full test suite (also fails on a test script GUT skipped for a parse error, and if it ran fewer scripts than there are `test_*.gd` files; `GUT_TEST_DIR` overrides the test directory, for the self-test only) | `bash tools/test/run.sh` |
-| Self-test the test runner (breaks a temp test file and expects `run.sh` to fail) | `bash tools/test/run_test.sh` |
+| Run one test file (fails if it runs zero tests, has no `test_` function, or has a mistyped test name or a Risky no-assertion test) | `bash tools/test/run.sh tests/unit/<file>.gd` |
+| Run the full test suite (also fails on a test script GUT skipped for a parse error, if it ran fewer scripts than there are `test_*.gd` files, and for any `GutTest` script with no `test_` function, mistyped test name (`tets_`, `tset_`, `tes_`, `tst_`, `test` + letter) or Risky test; `GUT_TEST_DIR` overrides the test directory, for the self-test only) | `bash tools/test/run.sh` |
+| Self-test the test runner (breaks temp test files and expects `run.sh` to fail) | `bash tools/test/run_test.sh` |
+| Self-test the server test wrapper (zero-test files; needs Node only) | `bash tools/test/server_test_check_test.sh` |
 | Lint | `bash tools/lint/run.sh` |
 | Self-test the main-branch guard hook | `bash tools/git/guard_main_test.sh` |
 | Start everything locally: clean database, server, N signed-in Godot windows (`--players` 1 to 3, default 2) | `bash tools/local/dev.sh up [--players N]` |
@@ -28,7 +29,7 @@ Run these with bash (Git Bash on Windows).
 | Run the server (needs `DATABASE_URL`; see `server/src/config.ts` for the other settings) | `cd server && npm start` |
 | Apply pending database migrations | `cd server && npm run migrate` |
 | Lint the server (`tsc --noEmit` for strict types, then ESLint) | `cd server && npm run lint` |
-| Run the server tests (needs a real Postgres in `TEST_DATABASE_URL`) | `cd server && npm test` |
+| Run the server tests (needs a real Postgres in `TEST_DATABASE_URL`; fails if a `server/test/*.test.ts` file runs zero tests) | `cd server && npm test` |
 
 A Claude Code SessionStart hook (`.claude/settings.json`) runs both `ensure.sh` scripts.
 `/review-pr <N>` runs an independent, read-only review of pull request N
