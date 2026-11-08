@@ -103,8 +103,8 @@ the PR, needs a design decision, or low value to fix now). Forward the "fix" fin
 fix in the same PR. The reviewer has already recorded the review in the PR body; ask the implementer to adjust that
 review line only if fixes were made after the review (what was fixed, what was dropped or deferred). Put the
 candidate review items and anything you disagree with to the designer, one line each, and ask which to fix, which to
-defer and which to drop. For each one the designer defers, create the `M1-Tn-RI<k>` issue as AGENTS.md describes ("Review findings that are not fixed become review
-items"), give it the source issue's GitHub milestone (`gh issue edit <n> --milestone "<title>"`), and have the
+defer and which to drop. For each one the designer defers, create the `M1-Tn-RI<k>` issue as AGENTS.md
+describes ("Review findings that are not fixed become review items"), give it the source issue's GitHub milestone (`gh issue edit <n> --milestone "<title>"`), and have the
 implementer link it in the PR body. After the fixes, verify CI again.
 
 STEP 6 - STOP
