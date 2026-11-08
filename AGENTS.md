@@ -74,7 +74,10 @@ independent review sessions (`.claude/skills/auto-implement/`). It never merges.
   blocks Claude Code edits to files whose own git checkout is on `main` (a session worktree counts separately
   from the main checkout), and `git commit` / `git push` run in
   any folder that is on `main` (the folder is the Bash call's working directory, `git -C` or `cd`; quoted text
-  and heredoc bodies that only mention the words do not count).
+  and heredoc bodies that only mention the words do not count). A `git push` whose target is remote `main`
+  (`HEAD:main`, `feature:main`, `:main`, `refs/heads/main`, `origin main`, with any options) is blocked from
+  any folder, including a feature worktree; the hook also sees through `bash -lc` and `env -i`. Its documented
+  limits are in the header of `tools/git/guard_main.py`.
 - **CI must pass before a task is done.** After opening a PR, wait for CI and fix any failures.
   Do not call the task done while CI is red or pending.
 - **Every PR gets a code review before it is merged.** Use a fresh session or `/code-review`, and check

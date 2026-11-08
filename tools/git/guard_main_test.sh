@@ -109,6 +109,82 @@ check_real 0 "$MAIN" 'git status && echo git commit'
 # A command after a heredoc is still checked.
 check_real 2 "$MAIN" $'cat <<EOF\nhello\nEOF\ngit commit -m x'
 
+# --- A push whose target is remote main is blocked from ANY folder, even a feature worktree. ---
+for spec in 'HEAD:main' 'feature/wt:main' ':main' '+HEAD:main' 'refs/heads/main' 'HEAD:refs/heads/main' \
+	'+feature/wt:refs/heads/main' 'main' 'main:main' 'HEAD:main HEAD:feature/x' 'v1 HEAD:main'; do
+	check_real 2 "$WT" "git push origin $spec"
+done
+check_real 2 "$WT" 'git push https://example.com/o/r.git HEAD:main'
+check_real 2 "$WT" 'git push --force origin HEAD:main'
+check_real 2 "$WT" 'git push -f origin HEAD:main'
+check_real 2 "$WT" 'git push --force-with-lease origin HEAD:main'
+check_real 2 "$WT" 'git push --force-with-lease=main:abc123 origin HEAD:main'
+check_real 2 "$WT" 'git push origin --force HEAD:main'
+check_real 2 "$WT" 'git push origin HEAD:main --force'
+check_real 2 "$WT" 'git push -u --no-verify origin HEAD:main'
+check_real 2 "$WT" 'git push -o ci.skip origin HEAD:main'
+check_real 2 "$WT" 'git push --repo origin main'
+check_real 2 "$WT" 'git push --delete origin main'
+check_real 2 "$WT" 'git push -- origin HEAD:main'
+check_real 2 "$WT" "git -C $WT push origin HEAD:main"
+check_real 2 "$MAIN" "git -C $WT push origin HEAD:main"
+check_real 2 "$WT" "cd $WT && git push origin HEAD:main"
+check_real 2 "$WT" "cd $WT; git push --force origin :main"
+check_real 2 "$WT" 'echo hi | git push origin HEAD:main'
+check_real 2 "$WT" 'if true; then git push origin HEAD:main; fi'
+check_real 2 "$WT" 'GIT_TERMINAL_PROMPT=0 git push origin HEAD:main'
+check_real 2 "$WT" 'bash -c "git push origin HEAD:main"'
+check_real 2 "$WT" 'echo "$(git push origin HEAD:main)"'
+# Pushing a feature branch, a tag, or a branch merely named like main is allowed.
+check_real 0 "$WT" 'git push -u origin feature/wt'
+check_real 0 "$WT" 'git push origin HEAD'
+check_real 0 "$WT" 'git push origin feature/wt:feature/wt'
+check_real 0 "$WT" 'git push origin HEAD:feature/x'
+check_real 0 "$WT" 'git push origin v1'
+check_real 0 "$WT" 'git push origin refs/tags/v1'
+check_real 0 "$WT" 'git push --tags origin'
+check_real 0 "$WT" 'git push --force-with-lease origin HEAD:feature/x'
+check_real 0 "$WT" 'git push origin main-fix'
+check_real 0 "$WT" 'git push origin HEAD:main-fix'
+check_real 0 "$WT" 'git push origin feature/main-menu'
+check_real 0 "$WT" 'git push origin HEAD:feature/main-menu'
+check_real 0 "$WT" 'git push origin domain'
+check_real 0 "$WT" 'git push origin HEAD:refs/heads/main-fix'
+check_real 0 "$WT" 'git push origin main:feature/x'
+check_real 0 "$WT" 'git push main feature/wt'
+check_real 0 "$WT" 'git push'
+check_real 0 "$WT" 'git push origin'
+check_real 0 "$WT" 'echo "git push origin HEAD:main"'
+check_real 0 "$WT" 'gh pr create --body "never git push origin HEAD:main"'
+# A bare push (no refspec) is still judged by the folder's own branch.
+check_real 2 "$MAIN" 'git push'
+check_real 2 "$MAIN" 'git push origin'
+
+# --- bash -lc / sh -lc / env -i are seen through. ---
+check_real 2 "$MAIN" "bash -lc 'git commit -m x'"
+check_real 2 "$MAIN" "bash -l -c 'git commit -m x'"
+check_real 2 "$MAIN" "sh -lc 'git push'"
+check_real 2 "$MAIN" "bash -ec 'git commit -m x'"
+check_real 2 "$MAIN" "bash -o pipefail -c 'git commit -m x'"
+check_real 2 "$WT" "bash -lc 'git push origin HEAD:main'"
+check_real 2 "$WT" "bash -l -c 'git push origin HEAD:main'"
+check_real 2 "$WT" "sh -lc 'git push --force origin :main'"
+check_real 2 "$WT" "bash -lc 'cd $MAIN && git commit -m x'"
+check_real 0 "$WT" "bash -lc 'git commit -m x'"
+check_real 0 "$WT" "bash -lc 'git push origin HEAD:feature/x'"
+check_real 0 "$MAIN" "bash -lc 'echo git push origin HEAD:main'"
+check_real 0 "$MAIN" 'bash ./script.sh'
+check_real 2 "$MAIN" 'env -i git commit -m x'
+check_real 2 "$MAIN" 'env -i PATH=/usr/bin git commit -m x'
+check_real 2 "$MAIN" 'env -u FOO git commit -m x'
+check_real 2 "$MAIN" 'env FOO=1 git commit -m x'
+check_real 2 "$WT" 'env -i git push origin HEAD:main'
+check_real 2 "$WT" 'env -i FOO=x git push --force origin HEAD:main'
+check_real 2 "$WT" "env -i bash -lc 'git push origin HEAD:main'"
+check_real 0 "$WT" 'env -i git commit -m x'
+check_real 0 "$WT" 'env -i git push origin HEAD:feature/x'
+check_real 0 "$MAIN" 'env -i echo git commit'
+
 # Edits inside the main checkout while it is on main are still blocked; elsewhere allowed.
 check_edit() {
 	local event="{\"tool_name\":\"$2\",\"tool_input\":{\"file_path\":\"$3\"}}"
