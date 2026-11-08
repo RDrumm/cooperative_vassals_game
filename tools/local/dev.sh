@@ -6,7 +6,7 @@
 #                                         Running it again starts over.
 #   tools/local/dev.sh down               Close the windows, stop the server and the database, delete the seeded sessions.
 #   tools/local/dev.sh qa <command> ...   The QA CLI against the local server; the game id is filled in for
-#                                         pause, resume, speed, advance, view and deliver. `qa --help` lists the commands.
+#                                         pause, resume, speed, refresh, advance, view and deliver. `qa --help` lists the commands.
 #   tools/local/dev.sh logs               Follow the server log.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
@@ -176,7 +176,7 @@ cmd_up() {
 	for n in $(seq 1 "$players"); do
 		echo "  seat $n: Player$n (account ${ids[$((n - 1))]}, data in $CV_CLIENTS_DIR/cv-client-$n)"
 	done
-	echo "Control time with: bash tools/local/dev.sh qa advance 10m   (pause, resume, speed, deliver, view, list)"
+	echo "Control time with: bash tools/local/dev.sh qa advance 10m   (pause, resume, speed, refresh, deliver, view, list)"
 	echo "Stop everything with: bash tools/local/dev.sh down"
 }
 

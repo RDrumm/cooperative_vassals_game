@@ -277,7 +277,8 @@ The server builds it from the world and the seat's knowledge (intel levels and v
 snapshot, since it is tiny at this scale. `GET /games/:id/view?since=<n>` answers `{ unchanged: true, revision,
 serverTime }` and nothing else when `<n>` is the game's current revision, and the full view for any other `<n>`;
 the revision is global (decided 2026-11-07), so this reveals only what every view already does. The client sends
-`since` once it holds a view. Deltas are added only if needed.
+`since` once it holds a view. Deltas are added only if needed. The view also carries `refreshIntervalMs`, the QA override of the client's refresh interval for a
+sandbox game (null when unset; the QA route bumps the revision, so a polling client sees it).
 
 **Movement rendering.** For each visible moving unit the client receives the current edge, departure and arrival
 times, and animates locally from the synchronized server clock. For allied units inside vision (decided 2026-10-31), send the
@@ -307,8 +308,8 @@ unauthorized, client error, server error and bad JSON, `HttpApiClient` with one 
 `X-Client-Version` header, `ServerConfig`), `scripts/game/` (logic in `RefCounted` classes: `ServerClock`, `ViewPoller`,
 `GameService`, `MessageDraft`, `Inbox`, `MapLayout`, `GameView`) and thin screens in `scripts/ui/`. The server URL is
 the `CV_SERVER_URL` environment variable, then the project setting `cooperative_vassals/server_url`, then
-`http://127.0.0.1:3000`. The poller refreshes every `REFRESH_INTERVAL_SEC` (5 s for now; the 15 to 30 s above is the
-mobile target). Two authenticated routes were added: `GET /games` (the caller's seats as `{gameId, seat, seatCount}`; the
+`http://127.0.0.1:3000`. The poller refreshes every `CV_REFRESH_SEC` seconds (0.5 to 60, default 5 for now; the 15 to 30 s above is the
+mobile target), or the sandbox game's `refreshIntervalMs` when the view carries one (set by the QA `refresh` command). Two authenticated routes were added: `GET /games` (the caller's seats as `{gameId, seat, seatCount}`; the
 client offers every other seat index as a recipient, labelled "Seat N") and `POST /games/:id/messages` (body `{toSeat,
 body, idempotencyKey}`; the sender seat comes from the account's seat, never the request, and a non-member gets the same
 `game_not_found` 404 as an unknown game). A command retry after a timeout reuses its idempotency key.

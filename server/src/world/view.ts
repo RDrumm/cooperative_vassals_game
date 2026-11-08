@@ -38,6 +38,8 @@ export interface BearerState {
 export interface WorldSnapshot {
   serverTime: number;
   revision: number;
+  /** The QA refresh interval for this game in milliseconds, or null when unset. */
+  refreshIntervalMs: number | null;
   config: Pick<Ruleset, "vision_radius_hops">;
   bearers: readonly BearerState[];
   messages: readonly MessageView[];
@@ -68,6 +70,8 @@ export interface OtherBearerView {
 export interface SeatView {
   serverTime: number;
   revision: number;
+  /** How often the client should refresh, in milliseconds; null when the client uses its own default. */
+  refreshIntervalMs: number | null;
   seat: number;
   map: { spaces: readonly SpaceId[]; edges: readonly Edge[] };
   units: { bearers: OwnBearerView[]; others: OtherBearerView[] };
@@ -123,6 +127,7 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
   return {
     serverTime: snapshot.serverTime,
     revision: snapshot.revision,
+    refreshIntervalMs: snapshot.refreshIntervalMs,
     seat,
     map: { spaces: SPACES, edges: EDGES },
     units: { bearers, others },
@@ -177,6 +182,7 @@ export async function loadView(deps: WorldDeps, gameId: string, seat: number): P
       {
         serverTime: new GameClock(game.clock, deps.wall).now(),
         revision: game.revision,
+        refreshIntervalMs: game.refreshIntervalMs,
         config: game.config,
         bearers: bearerRows.rows.map((row) => ({
           seat: row.seat,

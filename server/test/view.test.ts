@@ -41,7 +41,7 @@ function message(fromSeat: number, toSeat: number, deliveredAt: number | null): 
 }
 
 function snapshot(bearers: BearerState[], messages: MessageView[] = [], radius = 2): WorldSnapshot {
-  return { serverTime: 5, revision: 3, config: { vision_radius_hops: radius }, bearers, messages };
+  return { serverTime: 5, revision: 3, refreshIntervalMs: null, config: { vision_radius_hops: radius }, bearers, messages };
 }
 
 describe("buildView (pure fog rules)", () => {
@@ -55,6 +55,16 @@ describe("buildView (pure fog rules)", () => {
     assert.equal(view.map.edges.length, 8);
     assert.deepEqual(view.units.bearers.map((b) => b.slot), [0, 1]);
     assert.equal(view.units.bearers[0]?.travel, null);
+  });
+
+  /** Guards the refresh field: the snapshot's interval (a number or null) is copied into the view, the same for every seat, and is the only new thing in it. */
+  it("passes the refresh interval through unchanged for every seat", () => {
+    for (const interval of [null, 500, 60_000]) {
+      for (const seat of [0, 1, 2]) {
+        const view = buildView({ ...snapshot([atHold(0, 0)]), refreshIntervalMs: interval }, seat);
+        assert.equal(view.refreshIntervalMs, interval);
+      }
+    }
   });
 
   /** Guards the owner's live view: own bearers carry the edge, departure, arrival and destination for animation. */

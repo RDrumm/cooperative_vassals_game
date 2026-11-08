@@ -166,7 +166,7 @@ async function drain(client: pg.PoolClient, game: GameRow, clock: GameClock, rng
 }
 
 /** Appends a QA action to the event log. Its sequence comes from the events table's own counter, so it sorts with events. */
-async function logQaAction(
+export async function logQaAction(
   client: pg.PoolClient,
   gameId: string,
   record: { kind: string; payload: Json },

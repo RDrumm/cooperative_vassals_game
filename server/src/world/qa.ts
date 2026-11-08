@@ -10,7 +10,7 @@ import { QA_DELIVER_NOW } from "./bearers.ts";
 import { createGame, loadGame, loadSeats, scheduleEvent } from "./game.ts";
 import type { GameStatus } from "./game.ts";
 import { SEAT_HOLDS } from "./map.ts";
-import { runQaAction, settle } from "./settle.ts";
+import { logQaAction, runCommand, runQaAction, settle } from "./settle.ts";
 import type { EventHandlers, SettleResult, WorldDeps } from "./settle.ts";
 import { loadView } from "./view.ts";
 import type { SeatView } from "./view.ts";
@@ -22,6 +22,10 @@ export const MAX_ADVANCE_MS = 30 * 24 * 60 * 60 * 1000;
 export const LIST_LIMIT = 100;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The QA refresh interval range, in seconds. */
+export const MIN_REFRESH_SEC = 0.5;
+export const MAX_REFRESH_SEC = 60;
 
 export const QA_EVENT_CREATE_GAME = "qa_create_game";
 
@@ -204,6 +208,31 @@ export async function qaDeliverNow(
     },
   });
   return clockResult(gameId, result);
+}
+
+/**
+ * Sets (or, with null, clears) the refresh interval clients should use for a sandbox game. It is a command, so it
+ * runs under the game lock, bumps the revision (a client polling with `since` then sees the change) and is logged.
+ */
+export async function qaSetRefresh(
+  deps: WorldDeps,
+  gameId: string,
+  seconds: number | null,
+): Promise<{ gameId: string; refreshIntervalMs: number | null; revision: number }> {
+  await requireSandbox(deps.pool, gameId);
+  const refreshIntervalMs = seconds === null ? null : Math.round(seconds * 1000);
+  const outcome = await runCommand(deps, gameId, async ({ client, game, now }) => {
+    if (game.status !== "running") {
+      return { value: { revision: game.revision }, changed: false };
+    }
+    await client.query("UPDATE games SET refresh_interval_ms = $2 WHERE id = $1", [gameId, refreshIntervalMs]);
+    await logQaAction(client, gameId, { kind: "qa_set_refresh", payload: { refreshIntervalMs } }, now, { gameNow: now });
+    return { value: { revision: game.revision + 1 }, changed: true };
+  });
+  if (outcome === null) {
+    throw gameNotFound();
+  }
+  return { gameId, refreshIntervalMs, revision: outcome.revision };
 }
 
 /** The view one seat of a sandbox game would get (the same `loadView` a player's request uses). */

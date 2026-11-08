@@ -11,6 +11,8 @@ import { clientIpOf } from "./logging.ts";
 import { MAX_SPEED } from "./world/clock.ts";
 import {
   MAX_ADVANCE_MS,
+  MAX_REFRESH_SEC,
+  MIN_REFRESH_SEC,
   QA_SEATS,
   createSandboxGame,
   listSandboxGames,
@@ -19,6 +21,7 @@ import {
   qaDeliverNow,
   qaPause,
   qaResume,
+  qaSetRefresh,
   qaSetSpeed,
   qaViewAs,
 } from "./world/qa.ts";
@@ -161,6 +164,18 @@ export function registerQaRoutes(app: FastifyInstance, config: Config, world: Wo
         throw badRequest(`speed must be greater than 0 and at most ${String(MAX_SPEED)}.`);
       }
       return qaSetSpeed(world, parseGameId(request.params.id), speed);
+    });
+    scope.post<{ Params: { id: string } }>("/qa/games/:id/refresh", (request) => {
+      const seconds = bodyObject(request)["seconds"];
+      if (
+        seconds !== null &&
+        (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < MIN_REFRESH_SEC || seconds > MAX_REFRESH_SEC)
+      ) {
+        throw badRequest(
+          `seconds must be a number from ${String(MIN_REFRESH_SEC)} to ${String(MAX_REFRESH_SEC)}, or null for the default.`,
+        );
+      }
+      return qaSetRefresh(world, parseGameId(request.params.id), seconds);
     });
     scope.post<{ Params: { id: string } }>("/qa/games/:id/advance", (request) => {
       const durationMs = wholeNumber(bodyObject(request)["durationMs"], "durationMs", 1, MAX_ADVANCE_MS);

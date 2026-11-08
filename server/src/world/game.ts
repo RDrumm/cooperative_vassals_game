@@ -20,6 +20,8 @@ export interface GameRow {
   revision: number;
   sandbox: boolean;
   createdAt: Date;
+  /** QA override of the client's view refresh interval, in milliseconds; null when unset. */
+  refreshIntervalMs: number | null;
   config: Ruleset;
   clock: ClockState;
 }
@@ -52,6 +54,7 @@ interface GameDbRow {
   revision: string;
   sandbox: boolean;
   created_at: Date;
+  refresh_interval_ms: number | null;
   config: unknown;
   clock_base_game_ms: string;
   clock_base_wall_ms: string;
@@ -59,7 +62,7 @@ interface GameDbRow {
   clock_paused: boolean;
 }
 
-export const GAME_COLUMNS = `id, status, seed, rng_state, revision, sandbox, created_at, config,
+export const GAME_COLUMNS = `id, status, seed, rng_state, revision, sandbox, created_at, refresh_interval_ms, config,
   clock_base_game_ms,
   round(extract(epoch FROM clock_base_wall_at) * 1000)::bigint AS clock_base_wall_ms,
   clock_speed, clock_paused`;
@@ -74,6 +77,7 @@ export function toGameRow(row: GameDbRow): GameRow {
     revision: Number(row.revision),
     sandbox: row.sandbox,
     createdAt: row.created_at,
+    refreshIntervalMs: row.refresh_interval_ms,
     config: parseRuleset(row.config),
     clock: {
       baseGameMs: Number(row.clock_base_game_ms),
