@@ -223,7 +223,8 @@ export async function qaSetRefresh(
   const refreshIntervalMs = seconds === null ? null : Math.round(seconds * 1000);
   const outcome = await runCommand(deps, gameId, async ({ client, game, now }) => {
     if (game.status !== "running") {
-      return { value: { revision: game.revision }, changed: false };
+      // The game finished after the sandbox check; nothing was written, so do not report it as saved.
+      throw new AppError(409, "game_finished", "The game is over.");
     }
     await client.query("UPDATE games SET refresh_interval_ms = $2 WHERE id = $1", [gameId, refreshIntervalMs]);
     await logQaAction(client, gameId, { kind: "qa_set_refresh", payload: { refreshIntervalMs } }, now, { gameNow: now });

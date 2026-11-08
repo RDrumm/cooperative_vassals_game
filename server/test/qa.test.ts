@@ -12,7 +12,8 @@ import { sendMessage } from "../src/world/bearers.ts";
 import { bearerHandlers } from "../src/world/bearers.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
-import { qaHandlers } from "../src/world/qa.ts";
+import { AppError } from "../src/errors.ts";
+import { qaHandlers, qaSetRefresh } from "../src/world/qa.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import { createTestDatabase, LogCapture, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
@@ -355,6 +356,49 @@ describe("QA API", () => {
     ]);
   });
 
+  /** Guards the finished-game race: if the game finishes after the sandbox check but before the lock, qaSetRefresh throws 409 game_finished, saves nothing and logs nothing. */
+  it("refuses to save a refresh interval on a game that finished mid-call", async () => {
+    const id = await makeGame();
+    const racing = new Proxy(db.pool, {
+      get(target, property): unknown {
+        if (property === "query") {
+          return async (...args: Parameters<typeof target.query>): Promise<unknown> => {
+            const answer = await (target.query as (...a: unknown[]) => Promise<unknown>)(...args);
+            await target.query("UPDATE games SET status = 'finished' WHERE id = $1", [id]);
+            return answer;
+          };
+        }
+        const value: unknown = Reflect.get(target, property);
+        return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    await assert.rejects(
+      qaSetRefresh({ ...world(), pool: racing }, id, 2),
+      (error: unknown) => error instanceof AppError && error.statusCode === 409 && error.code === "game_finished",
+    );
+    const stored = await db.pool.query<{ refresh_interval_ms: number | null }>("SELECT refresh_interval_ms FROM games WHERE id = $1", [id]);
+    assert.equal(stored.rows[0]?.refresh_interval_ms, null);
+    assert.equal((await qaLog(id)).filter((row) => row.kind === "qa_set_refresh").length, 0);
+  });
+
+  /** Guards the refresh route on a game that is already over: 409 game_finished. */
+  it("answers 409 game_finished for refresh on a finished game", async () => {
+    const id = await makeGame();
+    await db.pool.query("UPDATE games SET status = 'finished' WHERE id = $1", [id]);
+    const response = await qa("POST", `/qa/games/${id}/refresh`, { seconds: 2 });
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json<{ error: { code: string } }>().error.code, "game_finished");
+  });
+
+  /** Guards the database tie: a non-sandbox game row cannot carry a refresh interval, and the range check holds. */
+  it("rejects a refresh interval on a non-sandbox game or out of range, in SQL", async () => {
+    const real = await createGame(db.pool, wall, { seed: 1, sandbox: false });
+    const sandbox = await createGame(db.pool, wall, { seed: 2, sandbox: true });
+    await assert.rejects(db.pool.query("UPDATE games SET refresh_interval_ms = 1000 WHERE id = $1", [real]), /games_refresh_interval_sandbox_only/);
+    await assert.rejects(db.pool.query("UPDATE games SET refresh_interval_ms = 100 WHERE id = $1", [sandbox]), /check/);
+    await db.pool.query("UPDATE games SET refresh_interval_ms = 1000 WHERE id = $1", [sandbox]);
+  });
+
   /** Guards pause, resume and set-speed: the clock changes through the settle path and each is logged with actor qa. */
   it("pauses, resumes and changes speed, logging each", async () => {
     const id = await makeGame();
@@ -520,6 +564,11 @@ describe("QA API", () => {
     assert.equal((JSON.parse((await run(["view", game.id, "2"])).out) as { seat: number }).seat, 2);
     await sendMessage(world(), { gameId: game.id, fromSeat: 0, toSeat: 2, body: "hi", idempotencyKey: IDEMPOTENCY_KEY });
     assert.equal((JSON.parse((await run(["deliver", game.id, "0", "0"])).out) as { gameId: string }).gameId, game.id);
+
+    await db.pool.query("UPDATE games SET status = 'finished' WHERE id = $1", [game.id]);
+    const finished = await run(["refresh", game.id, "2"]);
+    assert.equal(finished.code, 1);
+    assert.equal((JSON.parse(finished.err) as { error: { code: string } }).error.code, "game_finished");
 
     const failed = await run(["pause", "not-a-uuid"]);
     assert.equal(failed.code, 1);
