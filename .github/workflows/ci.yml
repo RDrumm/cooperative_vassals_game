@@ -32,6 +32,8 @@ jobs:
           path: .godot-engine
           key: godot-${{ runner.os }}-${{ hashFiles('.godot-version') }}
       - run: bash tools/godot/ensure.sh
+      - name: Self-test the test runner
+        run: bash tools/test/run_test.sh
       - name: Run GUT suite
         run: bash tools/test/run.sh
         env:
