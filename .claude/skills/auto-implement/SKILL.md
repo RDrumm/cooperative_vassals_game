@@ -83,14 +83,21 @@ Then start a review session: fresh, `use_worktree` true (it must check out the P
 that must never switch the branch in the master chat's folder), name `review-$issue`. Its brief: run `/review-pr <pr>`,
 and also check the PR against issue #$issue's Must / Should / Out-of-scope lists, and that the PR does only that issue's
 items (extras belong in the task's `-S` issue); change no code and push nothing. Label every finding "fix in this PR" or
-"candidate review item".
+"candidate review item". The reviewer, not the implementer or this chat, records the review: its last action is
+`gh pr edit <pr> --body-file <file>` (read the body with `gh pr view <pr> --json body`, change only the review
+section, replace "not yet reviewed" if present) saying who reviewed, what was checked, and each finding with its
+label. It edits nothing else in the description, changes no code and pushes nothing. `/review-pr` itself stays
+read-only and does not post this; the review session does, after `/review-pr` reports.
+When a review session finishes, read the PR body's review line yourself (`gh pr view <pr> --json body`; do not just
+search for the word "review") and check it matches the report; if it still says "not yet reviewed", send it back.
 If the issue has the `security-sensitive` label, start a second session the same way that checks out the PR branch
 and runs `/security-review`.
 
 STEP 5 - FIX FINDINGS
 Read each reviewer's full report. Sort every finding into: fix in this PR; or candidate review item (out of scope for
 the PR, needs a design decision, or low value to fix now). Forward the "fix" findings to the implementer session to
-fix in the same PR and to note in the PR body that the review happened (AGENTS.md rule). Put the candidate review
+fix in the same PR. The reviewer has already recorded the review in the PR body; ask the implementer to adjust that
+review line only if fixes were made after the review (what was fixed, what was dropped or deferred). Put the candidate review
 items and anything you disagree with to the designer, one line each, and ask which to fix, which to defer and which
 to drop. For each one the designer defers, create the `M1-Tn-RI<k>` issue as AGENTS.md describes ("Review findings
 that are not fixed become review items"), give it the source issue's GitHub milestone (`gh issue edit <n>
@@ -98,5 +105,7 @@ that are not fixed become review items"), give it the source issue's GitHub mile
 again.
 
 STEP 6 - STOP
-Never merge and never enable auto-merge. End by telling the designer: the PR link, CI status, the review findings
-and how each was handled, and anything unverified. The merge is the designer's decision.
+Never merge and never enable auto-merge. Read the PR body's review line with `gh pr view` (do not just search for the
+word "review"): it must say the review happened and match the findings and fixes. If it still says "not yet reviewed" or
+is stale, send it back to the reviewer or implementer. End by telling the designer: the PR link, CI status, what the PR
+body's review line says, the review findings and how each was handled, and anything unverified. The merge is the designer's decision.
