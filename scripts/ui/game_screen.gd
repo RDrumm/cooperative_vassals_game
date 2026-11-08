@@ -14,6 +14,7 @@ var _draft := MessageDraft.new()
 var _map: MapView
 var _time_label: Label
 var _status_label: Label
+var _hold_label: Label
 var _poll_error_shown: bool = false
 var _recipient_button: OptionButton
 var _text_edit: LineEdit
@@ -64,6 +65,9 @@ func _build() -> void:
 	header.add_child(title)
 	_time_label = Label.new()
 	header.add_child(_time_label)
+	# Interim element: idle bearers are not drawn on the map; replaced by the real UI later.
+	_hold_label = Label.new()
+	header.add_child(_hold_label)
 	_status_label = Label.new()
 	header.add_child(_status_label)
 	var progress_toggle := CheckBox.new()
@@ -167,6 +171,7 @@ func send() -> void:
 
 func _on_view_changed(view: GameView) -> void:
 	_map.view = view
+	_hold_label.text = BearerSummary.at_hold_text(view)
 	_rebuild_list(_received_box, "Received", Inbox.received(view), false)
 	_rebuild_list(_sent_box, "Sent", Inbox.sent(view), true)
 

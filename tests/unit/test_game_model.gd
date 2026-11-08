@@ -45,6 +45,46 @@ func _view_body() -> Dictionary:
 	}
 
 
+func _view_with_states(states: Array[String]) -> GameView:
+	var body := _view_body()
+	var bearers: Array = []
+	for index in states.size():
+		bearers.append({ "slot": index, "state": states[index], "messageId": null, "travel": null })
+	var units: Dictionary = body["units"]
+	units["bearers"] = bearers
+	var view := GameView.parse(body)
+	assert_not_null(view)
+	return view
+
+
+## With no own bearers in the view the count is zero.
+func test_bearer_summary_no_bearers() -> void:
+	var view := _view_with_states([])
+	assert_eq(BearerSummary.at_hold_count(view), 0)
+	assert_eq(BearerSummary.at_hold_text(view), "Bearers at hold: 0")
+
+
+## Every bearer waiting at the hold is counted.
+func test_bearer_summary_all_at_hold() -> void:
+	var view := _view_with_states(["at_hold", "at_hold", "at_hold"])
+	assert_eq(BearerSummary.at_hold_text(view), "Bearers at hold: 3")
+
+
+## Travelling bearers (outbound or returning) are not counted, only the ones at the hold.
+func test_bearer_summary_mixed() -> void:
+	var view := _view_with_states(["at_hold", "outbound", "returning", "at_hold"])
+	assert_eq(BearerSummary.at_hold_count(view), 2)
+
+
+## Bearers outside the seat's vision are simply missing from the list; the count covers only the
+## ones present and never implies a total, and other seats' bearers never count.
+func test_bearer_summary_ignores_missing_and_other_seats() -> void:
+	var view := GameView.parse(_view_body())
+	assert_eq(view.own_bearers.size(), 2)
+	assert_eq(view.others.size(), 1)
+	assert_eq(BearerSummary.at_hold_text(view), "Bearers at hold: 1")
+
+
 ## The clock keeps the offset from the last observation and reads time through it, even when the
 ## device clock moves on.
 func test_server_clock_offset() -> void:
