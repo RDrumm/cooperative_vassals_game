@@ -185,6 +185,40 @@ check_real 0 "$WT" 'env -i git commit -m x'
 check_real 0 "$WT" 'env -i git push origin HEAD:feature/x'
 check_real 0 "$MAIN" 'env -i echo git commit'
 
+# --- heads/main, push-everything options, globs, if/while/until and sudo. ---
+for spec in 'HEAD:heads/main' '+HEAD:heads/main' ':heads/main' 'heads/main' 'refs/heads/*:refs/heads/*' \
+	'+refs/*:refs/*' '*:*' 'refs/heads/*:refs/heads/*' 'HEAD:refs/*'; do
+	check_real 2 "$WT" "git push origin $spec"
+done
+check_real 2 "$WT" 'git push --mirror origin'
+check_real 2 "$WT" 'git push origin --mirror'
+check_real 2 "$WT" 'git push --all origin'
+check_real 2 "$WT" 'git push origin --all'
+check_real 2 "$WT" 'git push --branches origin'
+check_real 2 "$WT" 'git push -f --all'
+check_real 2 "$WT" 'git push --mirror'
+check_real 0 "$WT" 'git push --tags origin'
+check_real 0 "$WT" 'git push --delete origin feature/x'
+check_real 0 "$WT" 'git push -u origin feature/x'
+check_real 0 "$WT" 'git push origin HEAD:heads/main-fix'
+check_real 0 "$WT" 'git push origin HEAD:heads/feature/x'
+check_real 0 "$WT" 'git push origin refs/heads/feature/*:refs/heads/feature/*'
+check_real 2 "$WT" 'if git push origin HEAD:main; then echo ok; fi'
+check_real 2 "$WT" 'while git push origin HEAD:main; do break; done'
+check_real 2 "$WT" 'until git push origin HEAD:main; do break; done'
+check_real 2 "$MAIN" 'if git commit -m x; then true; fi'
+check_real 2 "$MAIN" 'while git commit -m x; do break; done'
+check_real 2 "$MAIN" 'until git commit -m x; do break; done'
+check_real 0 "$WT" 'if git commit -m x; then true; fi'
+check_real 0 "$WT" 'while git push origin HEAD:feature/x; do break; done'
+check_real 2 "$WT" 'sudo git push origin HEAD:main'
+check_real 2 "$WT" 'sudo -u root git push origin HEAD:main'
+check_real 2 "$WT" 'sudo -E git push origin HEAD:main'
+check_real 2 "$WT" 'sudo -E -u root --preserve-env git push --mirror'
+check_real 2 "$MAIN" 'sudo -u root git commit -m x'
+check_real 0 "$WT" 'sudo -u root git commit -m x'
+check_real 0 "$WT" 'sudo -u root git push origin HEAD:feature/x'
+
 # Edits inside the main checkout while it is on main are still blocked; elsewhere allowed.
 check_edit() {
 	local event="{\"tool_name\":\"$2\",\"tool_input\":{\"file_path\":\"$3\"}}"
