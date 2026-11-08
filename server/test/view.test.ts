@@ -311,6 +311,16 @@ describe("GET /games/:id/view", () => {
     assert.equal((await view(null)).status, 401);
   });
 
+  /** Guards the order of checks: without a token, `since` (present, matching or invalid) gets the same 401 as no `since`, so it is never parsed or compared before authentication. */
+  it("gives an unauthenticated call the same 401 whatever since says", async () => {
+    const plain = await view(null);
+    assert.equal(plain.status, 401);
+    const current = (await view(tokens[0] as string)).body.revision;
+    for (const query of [`?since=${String(current)}`, "?since=999", "?since=nonsense", "?since="]) {
+      assert.deepEqual(await view(null, gameId, query), plain, query);
+    }
+  });
+
   /** Guards the access check: an unknown game, a malformed id and a game the caller holds no seat in give the same 404. */
   it("returns an identical 404 for unknown games and games without a seat", async () => {
     const stranger = await app.inject({ method: "POST", url: "/accounts", payload: { name: "Eve" } });
