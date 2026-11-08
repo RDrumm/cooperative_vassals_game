@@ -28,6 +28,7 @@ Run these with bash (Git Bash on Windows).
 | Install server dependencies (Node from `.node-version`) | `cd server && npm ci` |
 | Run the server (needs `DATABASE_URL`; see `server/src/config.ts` for the other settings) | `cd server && npm start` |
 | Apply pending database migrations | `cd server && npm run migrate` |
+| Regenerate the golden contract files in `tests/contract/` (server output the client tests also read; never hand-edit; review `tests/unit/test_contract.gd` too) | `cd server && UPDATE_CONTRACT=1 npm test -- test/contract.test.ts` |
 | Lint the server (`tsc --noEmit` for strict types, then ESLint) | `cd server && npm run lint` |
 | Run the server tests (needs a real Postgres in `TEST_DATABASE_URL`; fails if a `server/test/*.test.ts` file runs zero tests) | `cd server && npm test` |
 
@@ -44,7 +45,7 @@ independent review sessions (`.claude/skills/auto-implement/`). It never merges.
   step); `npm run lint` does the strict type-check. Migrations are numbered `.sql` files in
   `server/migrations/`. Tests create an isolated schema per test in the database at `TEST_DATABASE_URL`, for
   example `postgres://postgres:postgres@127.0.0.1:5432/postgres` for a local Docker Postgres.
-- `tests/` - GUT tests. Files are named `test_*.gd`.
+- `tests/` - GUT tests. Files are named `test_*.gd`. `tests/contract/` holds golden JSON written by the server test.
 - `tools/` - setup, lint, test and local-run scripts (see Commands). `docker-compose.yml` is the local Postgres.
 - `addons/gut/` - vendored GUT; do not edit, and it is excluded from lint.
 - After adding a `class_name` script, run `bash tools/godot/ensure.sh` to refresh the class cache

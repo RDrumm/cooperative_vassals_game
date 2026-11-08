@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "game_not_found",
+    "message": "That game does not exist."
+  }
+}
