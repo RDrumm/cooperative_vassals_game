@@ -133,7 +133,7 @@ describe("QA API", () => {
     assert.equal(refused.statusCode, 404);
   });
 
-  /** Guards the token compare: 3000 distinct wrong tokens of the right length are all refused with 401, so a truncated or one-byte compare (which lets about 1 in 256 through) fails; the right token still passes. */
+  /** Guards the token compare: 3000 distinct wrong tokens of the right length are all rejected (`tokensMatch` returns false; no route is involved), so a truncated or one-byte compare (which lets about 1 in 256 through) fails; the right token still passes. */
   it("refuses every wrong token of the right length", () => {
     for (let i = 0; i < 3000; i += 1) {
       const wrong = `wrong-${String(i)}-`.padEnd(TOKEN.length, "x");
