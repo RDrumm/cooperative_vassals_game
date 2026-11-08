@@ -102,6 +102,6 @@ independent review sessions (`.claude/skills/auto-implement/`). It never merges.
   fixed, the consequence of leaving it, and a suggested fix. The PR body links it. Do a review item only when the
   designer says so.
 - **Close each milestone with the checklist** in "Milestone close-out" in `docs/roadmap.md` (test health, about 30
-  minutes). Steps 3 (mutation list) and 7 (golden fixtures) depend on follow-ups not yet built: until they exist,
-  do them by hand or skip them and say so.
+  minutes). Steps 3 (mutation list; no script issue exists yet) and 7 (golden fixtures, #104) depend on follow-ups
+  not yet built: until they exist, do them by hand or skip them and say so.
 - CI runs gdlint and the full GUT suite on every PR and posts the GUT test results as a PR comment.

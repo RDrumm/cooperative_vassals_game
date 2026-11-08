@@ -1,6 +1,6 @@
 # Roadmap – Co-op Siege Game (working title)
 
-Last updated: 2026-10-31 | Status: draft for approval (step 4). Milestone 0 (tooling and workflow) is done.
+Last updated: 2026-11-08 | Status: draft for approval (step 4). Milestone 0 (tooling and workflow) is done.
 Design: `docs/design.md`. Architecture: `docs/architecture.md`. Reuse: `docs/reuse-inventory.md`.
 
 ## How milestones work
@@ -28,8 +28,9 @@ tests that pass without the rule they name). Its job is to keep the tests honest
    `bash tools/local/local_test.sh` and `cd server && npm test`. Confirm the test counts match the file list with
    nothing skipped, and read any "Risky" or "pending" lines. *Why:* a suite that quietly runs less than it should
    looks green.
-2. **Server coverage.** Run the server tests with Node's built-in coverage (`node --test --experimental-test-coverage`)
-   against a throwaway Postgres, and compare with the last milestone. *Why:* a drop shows code that shipped without
+2. **Server coverage.** Run `cd server && node --test --experimental-test-coverage "test/**/*.test.ts"` (the
+   `npm test` command plus coverage) with `TEST_DATABASE_URL` pointing at a throwaway Postgres (for example
+   `postgres://postgres:postgres@127.0.0.1:5432/postgres` from `docker-compose.yml`), and compare with the last milestone. *Why:* a drop shows code that shipped without
    a test.
 3. **Mutation list.** Run the saved mutation list on the modules changed this milestone (hand-picked fog, auth, QA
    gating, validation, settle, parser and poller points). Add a test for every survivor that is not equivalent.
@@ -40,8 +41,9 @@ tests that pass without the rule they name). Its job is to keep the tests honest
    without the behaviour.
 5. **Doc comments.** Check every new test has a doc comment that names the behaviour (and the negative case).
    *Why:* a reader can tell what a failure means.
-6. **Guard-hook probes.** Re-run the guard-hook probe list for new bypasses; each is blocked or recorded as a known
-   limit. *Why:* the main-branch guard is only as good as the cases it has been tried against.
+6. **Guard-hook probes.** Add a case to `tools/git/guard_main_test.sh` for each new bypass you can think of; each is
+   blocked or recorded as a known limit (the known limits are in #100). A standalone probe list is not built yet,
+   so the cases in that script are the list. *Why:* the main-branch guard is only as good as the cases it has been tried against.
 7. **Contract drift.** Diff the golden contract fixtures against the server output and the duplicated constants
    (refresh range, space ids, name rules). *Why:* client and server keep copies that can drift apart. *Depends on
    the golden fixtures (separate follow-up); until they exist, compare by hand or skip the step and say so in the
