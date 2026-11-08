@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Godot 4.7 project (GDScript). The engine version is pinned in `.godot-version`.
+Godot 4.7 project (GDScript). The engine version is pinned in `.godot-version` (currently 4.7.2-stable; the designer's editor and export templates must match it exactly).
 
 Design decisions live in `docs/design.md`; refer to features by ID (MH-, WL-, SG-, OQ-). Read it
 before starting feature work and update it when a decision changes. Section 7 (open questions) is

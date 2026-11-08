@@ -8,6 +8,8 @@ Git Bash (Windows), from the repository root. Opening the Godot windows is Windo
 1. Install Docker Desktop and start it.
 2. Install Node from `.node-version` (24.20.0 or newer). The first `up` runs `npm ci` in `server/` for you.
 3. `bash tools/godot/ensure.sh` installs the pinned Godot into `.godot-engine/` (the Claude Code SessionStart hook runs it).
+   The pin is `.godot-version` (4.7.2-stable). Your own Godot editor should be exactly that version, and the export
+   templates installed for it must be the same version (`4.7.2.stable`); templates for another version do not work.
 
 ## Daily use: one script
 
@@ -84,7 +86,7 @@ Why each window needs its own `APPDATA`: both clients would otherwise save their
 "Choose your name" screen), use a folder that has no saved session:
 
 ```bash
-APPDATA="$(cygpath -w "$HOME/cv-client-extra")" .godot-engine/4.7-stable/Godot_v4.7-stable_win64.exe --path .
+APPDATA="$(cygpath -w "$HOME/cv-client-extra")" .godot-engine/4.7.2-stable/Godot_v4.7.2-stable_win64.exe --path .
 ```
 
 ## The Milestone 1 click-through
