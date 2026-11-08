@@ -1,0 +1,188 @@
+/** Covers the golden contract fixtures in `tests/contract/`, which the Godot client tests also load (`tests/unit/test_contract.gd`): the real `buildView` for two seats of one fixed snapshot, and, through `app.inject`, `GET /games`, the `?since=` unchanged reply, an error body, the message-send reply and the QA refresh limits. The output must deepEqual the committed files; `UPDATE_CONTRACT=1` rewrites them (never automatic). */
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import type { FastifyInstance, LightMyRequestResponse } from "fastify";
+import { buildApp } from "../src/app.ts";
+import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
+import { FakeWallClock } from "../src/world/clock.ts";
+import { createGame } from "../src/world/game.ts";
+import { MAX_REFRESH_SEC, MIN_REFRESH_SEC } from "../src/world/qa.ts";
+import { buildView } from "../src/world/view.ts";
+import type { BearerState, WorldSnapshot } from "../src/world/view.ts";
+import type { MessageView } from "../src/world/bearers.ts";
+import { createTestDatabase, testConfig } from "./helpers.ts";
+import type { TestDatabase } from "./helpers.ts";
+
+const CONTRACT_DIR = join(import.meta.dirname, "..", "..", "tests", "contract");
+const FIXED_GAME_ID = "00000000-0000-4000-8000-0000000000aa";
+const FIXED_MESSAGE_ID = "00000000-0000-4000-8000-0000000000bb";
+
+/**
+ * Compares `actual` with the committed golden file `name`. With `UPDATE_CONTRACT=1` it writes the file instead,
+ * and only then. The failure says how to regenerate and that the client test must be reviewed too.
+ */
+function checkGolden(name: string, actual: unknown): void {
+  const path = join(CONTRACT_DIR, name);
+  const text = `${JSON.stringify(actual, null, 2)}\n`;
+  if (process.env["UPDATE_CONTRACT"] === "1") {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+    return;
+  }
+  const how =
+    `The server output for tests/contract/${name} no longer matches the committed golden file. If the change is ` +
+    "intended, regenerate with `cd server && UPDATE_CONTRACT=1 npm test`, then review the diff and also review " +
+    "the Godot client test (tests/unit/test_contract.gd) and the client parsers, because the client reads this file.";
+  let committed: unknown;
+  try {
+    committed = JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    assert.fail(`tests/contract/${name} is missing or unreadable. ${how}`);
+  }
+  assert.deepEqual(JSON.parse(text), committed, how);
+}
+
+function atHold(seat: number, slot: number): BearerState {
+  return {
+    seat, slot, state: "at_hold", messageId: null, route: null,
+    fromIndex: null, toIndex: null, departedAt: null, arrivesAt: null,
+  };
+}
+
+const M1 = "10000000-0000-4000-8000-000000000001";
+const M2 = "10000000-0000-4000-8000-000000000002";
+const M3 = "10000000-0000-4000-8000-000000000003";
+const M4 = "10000000-0000-4000-8000-000000000004";
+
+/** One fixed world: seat 0 and seat 1 each have a bearer on the road, seat 2's bearer is seen only by seat 1. */
+function fixedSnapshot(refreshIntervalMs: number | null): WorldSnapshot {
+  const messages: MessageView[] = [
+    { id: M1, fromSeat: 0, toSeat: 1, body: "undelivered from 0 to 1", sentAt: 100, deliveredAt: null },
+    { id: M2, fromSeat: 1, toSeat: 0, body: "delivered from 1 to 0", sentAt: 200, deliveredAt: 900 },
+    { id: M3, fromSeat: 2, toSeat: 1, body: "delivered from 2 to 1", sentAt: 250, deliveredAt: 800 },
+    { id: M4, fromSeat: 0, toSeat: 2, body: "secret from 0 to 2", sentAt: 300, deliveredAt: null },
+  ];
+  return {
+    serverTime: 5000,
+    revision: 7,
+    refreshIntervalMs,
+    config: { vision_radius_hops: 2 },
+    messages,
+    bearers: [
+      atHold(0, 0),
+      {
+        seat: 0, slot: 1, state: "outbound", messageId: M1,
+        route: ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold"],
+        fromIndex: 0, toIndex: 1, departedAt: 1000, arrivesAt: 3000,
+      },
+      atHold(1, 0),
+      {
+        seat: 1, slot: 1, state: "returning", messageId: M2,
+        route: ["B_hold", "b1", "b2", "hub", "a2", "a1", "A_hold"],
+        fromIndex: 4, toIndex: 5, departedAt: 2000, arrivesAt: 4000,
+      },
+      {
+        seat: 2, slot: 0, state: "outbound", messageId: M3,
+        route: ["C_hold", "c1", "hub", "b2", "b1", "B_hold"],
+        fromIndex: 3, toIndex: 4, departedAt: 3000, arrivesAt: 6000,
+      },
+    ],
+  };
+}
+
+describe("golden contract fixtures", () => {
+  /** Guards the per-seat view: seat 0 (refreshIntervalMs null) as the real `buildView` produces it. */
+  it("matches the golden view for seat 0", () => {
+    checkGolden("view_seat0.json", buildView(fixedSnapshot(null), 0));
+  });
+
+  /** Guards the per-seat view: seat 1 (refreshIntervalMs a number) as the real `buildView` produces it. */
+  it("matches the golden view for seat 1", () => {
+    checkGolden("view_seat1.json", buildView(fixedSnapshot(1500), 1));
+  });
+
+  /** Guards the refresh limits the client duplicates: the QA range the server accepts, in seconds. */
+  it("matches the golden refresh limits", () => {
+    checkGolden("limits.json", { minRefreshSec: MIN_REFRESH_SEC, maxRefreshSec: MAX_REFRESH_SEC });
+  });
+
+  describe("through the routes", () => {
+    let db: TestDatabase;
+    let app: FastifyInstance;
+    let wall: FakeWallClock;
+    let gameId: string;
+    let token = "";
+
+    /** Replaces the random ids a real run produces with fixed ones, so the output can be compared. */
+    function fixIds(value: unknown): unknown {
+      return JSON.parse(JSON.stringify(value).replaceAll(gameId, FIXED_GAME_ID)) as unknown;
+    }
+
+    beforeEach(async () => {
+      db = await createTestDatabase();
+      await runMigrations(db.pool, MIGRATIONS_DIR);
+      wall = new FakeWallClock();
+      app = await buildApp({ config: testConfig(), pool: db.pool, wall });
+      gameId = await createGame(db.pool, wall, { seed: 1 });
+      const registered = (await app.inject({ method: "POST", url: "/accounts", payload: { name: "Alice" } }))
+        .json<{ account_id: string; token: string }>();
+      token = registered.token;
+      await db.pool.query("UPDATE seats SET account_id = $3 WHERE game_id = $1 AND index = $2", [
+        gameId, 0, registered.account_id,
+      ]);
+    });
+    afterEach(async () => {
+      await app.close();
+      await db.close();
+    });
+
+    const get = async (url: string): Promise<unknown> =>
+      (await app.inject({ method: "GET", url, headers: { authorization: `Bearer ${token}` } })).json();
+
+    const send = (body: string, idempotencyKey: string): Promise<LightMyRequestResponse> =>
+      app.inject({
+        method: "POST",
+        url: `/games/${gameId}/messages`,
+        headers: { authorization: `Bearer ${token}` },
+        payload: { toSeat: 1, body, idempotencyKey },
+      });
+
+    /** Guards `GET /games`: the list body the client's `GameEntry.parse_list` reads. */
+    it("matches the golden game list", async () => {
+      checkGolden("games.json", fixIds(await get("/games")));
+    });
+
+    /** Guards the `?since=<current revision>` reply the poller treats as "unchanged". */
+    it("matches the golden unchanged reply", async () => {
+      // A sent message moves the revision and the clock moves on, so neither number is zero.
+      await send("a message to move the revision on", "20000000-0000-4000-8000-000000000002");
+      wall.advance(12_345);
+      const view = (await get(`/games/${gameId}/view`)) as { revision: number };
+      checkGolden("view_unchanged.json", await get(`/games/${gameId}/view?since=${String(view.revision)}`));
+    });
+
+    /** Guards the HTTP status and the single error body shape `{ error: { code, message } }`, here the identical 404 for an unknown game. */
+    it("matches the golden error reply", async () => {
+      const response = await app.inject({
+        method: "GET",
+        url: `/games/${FIXED_GAME_ID}/view`,
+        headers: { authorization: `Bearer ${token}` },
+      });
+      checkGolden("error_not_found.json", { status: response.statusCode, body: response.json<unknown>() });
+    });
+
+    /** Guards the message-send reply and the message list shape: a sent message appears in the sender's view. */
+    it("matches the golden message-send reply and message list", async () => {
+      wall.advance(4_321);
+      const sent = await send("hello", "20000000-0000-4000-8000-000000000001");
+      const reply = sent.json<{ messageId: string; sentAt: number }>();
+      const view = (await get(`/games/${gameId}/view`)) as { messages: MessageView[] };
+      const swap = (value: unknown): unknown =>
+        JSON.parse(JSON.stringify(value).replaceAll(reply.messageId, FIXED_MESSAGE_ID)) as unknown;
+      checkGolden("message_sent.json", swap(reply));
+      checkGolden("messages_seat0.json", swap(view.messages));
+    });
+  });
+});

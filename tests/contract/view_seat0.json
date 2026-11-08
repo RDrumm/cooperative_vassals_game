@@ -1,0 +1,121 @@
+{
+  "serverTime": 5000,
+  "revision": 7,
+  "refreshIntervalMs": null,
+  "seat": 0,
+  "map": {
+    "spaces": [
+      "A_hold",
+      "a1",
+      "a2",
+      "hub",
+      "b2",
+      "b1",
+      "B_hold",
+      "c1",
+      "C_hold"
+    ],
+    "edges": [
+      {
+        "from": "A_hold",
+        "to": "a1",
+        "length": 10
+      },
+      {
+        "from": "a1",
+        "to": "a2",
+        "length": 10
+      },
+      {
+        "from": "a2",
+        "to": "hub",
+        "length": 10
+      },
+      {
+        "from": "hub",
+        "to": "b2",
+        "length": 10
+      },
+      {
+        "from": "b2",
+        "to": "b1",
+        "length": 10
+      },
+      {
+        "from": "b1",
+        "to": "B_hold",
+        "length": 10
+      },
+      {
+        "from": "hub",
+        "to": "c1",
+        "length": 10
+      },
+      {
+        "from": "c1",
+        "to": "C_hold",
+        "length": 10
+      }
+    ]
+  },
+  "units": {
+    "bearers": [
+      {
+        "slot": 0,
+        "state": "at_hold",
+        "messageId": null,
+        "travel": null
+      },
+      {
+        "slot": 1,
+        "state": "outbound",
+        "messageId": "10000000-0000-4000-8000-000000000001",
+        "travel": {
+          "from": "A_hold",
+          "to": "a1",
+          "departedAt": 1000,
+          "arrivesAt": 3000,
+          "destination": "B_hold"
+        }
+      }
+    ],
+    "others": [
+      {
+        "seat": 1,
+        "travel": {
+          "from": "a2",
+          "to": "a1",
+          "departedAt": 2000,
+          "arrivesAt": 4000,
+          "destination": "B_hold"
+        }
+      }
+    ]
+  },
+  "messages": [
+    {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "fromSeat": 0,
+      "toSeat": 1,
+      "body": "undelivered from 0 to 1",
+      "sentAt": 100,
+      "deliveredAt": null
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "fromSeat": 1,
+      "toSeat": 0,
+      "body": "delivered from 1 to 0",
+      "sentAt": 200,
+      "deliveredAt": 900
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000004",
+      "fromSeat": 0,
+      "toSeat": 2,
+      "body": "secret from 0 to 2",
+      "sentAt": 300,
+      "deliveredAt": null
+    }
+  ]
+}

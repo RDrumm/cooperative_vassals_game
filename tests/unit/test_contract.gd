@@ -1,0 +1,191 @@
+extends GutTest
+## Covers the golden contract fixtures in tests/contract/, which the server test
+## (server/test/contract.test.ts) produces from the real server code: the client parsers
+## (GameView.parse, GameEntry.parse_list, ApiResult.from_response, GameService.fetch_view and the
+## view poller) read the real response shapes, and the client's duplicated constants (the map space
+## ids and the refresh bounds) equal the server's. Never edit the JSON by hand; regenerate it with
+## `cd server && UPDATE_CONTRACT=1 npm test` and review this test when it changes.
+
+const STORE_PATH := "user://test_contract.json"
+const DIR := "res://tests/contract/"
+
+var _store: SessionStore
+
+
+func before_each() -> void:
+	_store = SessionStore.new(STORE_PATH)
+	_store.write("acc-1", "tok-1")
+
+
+func after_each() -> void:
+	_store.clear()
+	DirAccess.remove_absolute(STORE_PATH + ".tmp")
+
+
+## Loads one golden file as a Dictionary (fails the test and returns an empty one if unreadable).
+func _golden(file_name: String) -> Dictionary:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIR + file_name))
+	if not parsed is Dictionary:
+		fail_test("%s is missing or not a JSON object" % file_name)
+		return { }
+	var body: Dictionary = parsed
+	return body
+
+
+func _service(api: ApiClient) -> GameService:
+	var session := Session.new(api, _store)
+	session.load_saved()
+	return GameService.new(session)
+
+
+func _poller(api: ApiClient) -> ViewPoller:
+	return ViewPoller.new(_service(api), "g1", ServerClock.new(), func() -> int: return 0, 5.0)
+
+
+## The seat 0 view (refreshIntervalMs null) parses, and every field the client relies on is read:
+## envelope, map, own bearers (waiting and travelling), another seat's bearer in vision, and only
+## the messages seat 0 may see.
+func test_view_seat0_parses() -> void:
+	var view := GameView.parse(_golden("view_seat0.json"))
+	assert_not_null(view)
+	assert_eq(view.server_time, 5000)
+	assert_eq(view.revision, 7)
+	assert_eq(view.seat, 0)
+	assert_eq(view.refresh_interval_ms, -1, "null means the client default")
+	assert_eq(view.spaces.size(), 9)
+	assert_eq(view.edges.size(), 8)
+	assert_eq(view.edges[0].from_space, "A_hold")
+	assert_eq(view.edges[0].length, 10.0)
+	assert_eq(view.own_bearers.size(), 2)
+	assert_eq(view.own_bearers[0].state, "at_hold")
+	assert_null(view.own_bearers[0].travel)
+	var travel := view.own_bearers[1].travel
+	assert_eq(view.own_bearers[1].state, "outbound")
+	assert_not_null(travel)
+	assert_eq([travel.from_space, travel.to_space, travel.destination], ["A_hold", "a1", "B_hold"])
+	assert_eq([travel.departed_at, travel.arrives_at], [1000, 3000])
+	assert_eq(view.others.size(), 1)
+	assert_eq(view.others[0].seat, 1)
+	assert_eq(view.others[0].travel.destination, "B_hold", "returning: route start")
+	assert_eq(view.messages.size(), 3, "its own two sent messages and the one delivered to it")
+	assert_eq(view.messages[0].body, "undelivered from 0 to 1")
+	assert_false(view.messages[0].is_delivered())
+	assert_eq(view.messages[1].delivered_at, 900)
+
+
+## The seat 1 view (refreshIntervalMs a number) parses: the interval is read in milliseconds and
+## the other seat's bearer is the one seat 2 sent into the vision of seat 1.
+func test_view_seat1_parses() -> void:
+	var view := GameView.parse(_golden("view_seat1.json"))
+	assert_not_null(view)
+	assert_eq(view.seat, 1)
+	assert_eq(view.refresh_interval_ms, 1500)
+	assert_eq(view.own_bearers.size(), 1, "its other bearer is out of its vision, so absent")
+	assert_eq(view.others.size(), 1)
+	assert_eq(view.others[0].seat, 2)
+	assert_eq(view.messages.size(), 2)
+	for message in view.messages:
+		assert_ne(message.body, "secret from 0 to 2", "another seat's undelivered body never arrives")
+
+
+## The game list golden parses to the account's entry.
+func test_games_list_parses() -> void:
+	var entries := GameEntry.parse_list(_golden("games.json"))
+	assert_eq(entries.size(), 1)
+	assert_eq(entries[0].game_id, "00000000-0000-4000-8000-0000000000aa")
+	assert_eq(entries[0].seat, 0)
+	assert_eq(entries[0].seat_count, 3)
+
+
+## The message-send reply is a success body with messageId and sentAt, and the message list shape
+## parses through GameView.
+func test_message_shapes_parse() -> void:
+	var reply := ApiResult.from_response(200, _golden("message_sent.json"))
+	assert_true(reply.ok)
+	assert_true(reply.body.get("messageId") is String)
+	assert_true(GameView.is_num(reply.body.get("sentAt")))
+	var view_body := _golden("view_seat0.json")
+	var listed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIR + "messages_seat0.json"))
+	assert_true(listed is Array)
+	view_body["messages"] = listed
+	var view := GameView.parse(view_body)
+	assert_not_null(view)
+	assert_eq(view.messages.size(), 1)
+	assert_eq(view.messages[0].body, "hello")
+	assert_eq(view.messages[0].from_seat, 0)
+	assert_eq(view.messages[0].to_seat, 1)
+	assert_eq(view.messages[0].sent_at, 4321)
+	assert_eq(reply.body.get("sentAt"), 4321.0)
+
+
+## The error golden (the HTTP status and body the server sent) becomes a client error carrying the
+## server status, code and message.
+func test_error_body_becomes_failure() -> void:
+	var golden := _golden("error_not_found.json")
+	var body: Dictionary = golden["body"]
+	var result := ApiResult.from_response(int(golden["status"]), body)
+	assert_eq(result.status, 404)
+	assert_false(result.ok)
+	assert_eq(result.kind, ApiResult.KIND_CLIENT_ERROR)
+	assert_eq(result.error_code, "game_not_found")
+	assert_eq(result.error_message, "That game does not exist.")
+
+
+## The unchanged golden, asked for at its own revision, is read as unchanged with the server clock;
+## the poller then keeps its held view and counts the answer as accepted.
+func test_unchanged_reply_is_handled() -> void:
+	var unchanged := _golden("view_unchanged.json")
+	var revision := int(unchanged["revision"])
+	var api := FakeApiClient.new()
+	api.queue(ApiResult.success(200, unchanged))
+	var answer := await _service(api).fetch_view("g1", revision)
+	assert_true(answer["unchanged"])
+	assert_eq(revision, 1)
+	assert_eq(answer["server_time"], 12345)
+	var held := _golden("view_seat0.json")
+	held["revision"] = revision
+	var api2 := FakeApiClient.new()
+	api2.queue(ApiResult.success(200, held))
+	api2.queue(ApiResult.success(200, unchanged))
+	var poller := _poller(api2)
+	watch_signals(poller)
+	await poller.refresh()
+	var kept := poller.view
+	await poller.refresh()
+	assert_same(poller.view, kept)
+	assert_signal_not_emitted(poller, "refresh_failed")
+	assert_signal_emit_count(poller, "refresh_accepted", 2)
+
+
+## The poller follows the refreshIntervalMs of the golden views: the default for the null one
+## (seat 0) and 1.5 seconds for seat 1.
+func test_poller_interval_from_golden_views() -> void:
+	var expected := { "view_seat0.json": 5.0, "view_seat1.json": 1.5 }
+	for file_name: String in expected:
+		var api := FakeApiClient.new()
+		api.queue(ApiResult.success(200, _golden(file_name)))
+		var poller := _poller(api)
+		await poller.refresh()
+		assert_eq(poller.current_interval(), expected[file_name], file_name)
+
+
+## The map space ids drawn by the client are exactly the server's (taken from the golden map), so
+## a renamed or added space on one side fails here.
+func test_map_layout_matches_server_spaces() -> void:
+	var view := GameView.parse(_golden("view_seat0.json"))
+	var client_spaces: Array = MapLayout.POSITIONS.keys()
+	var server_spaces: Array = view.spaces.duplicate()
+	client_spaces.sort()
+	server_spaces.sort()
+	assert_eq(client_spaces, server_spaces)
+	for hold in MapLayout.HOLDS:
+		assert_true(hold in view.spaces, "%s is a server space" % hold)
+	for edge in view.edges:
+		assert_true(MapLayout.POSITIONS.has(edge.from_space) and MapLayout.POSITIONS.has(edge.to_space))
+
+
+## The client refresh bounds equal the range the server accepts (taken from the golden limits).
+func test_refresh_bounds_match_server() -> void:
+	var limits := _golden("limits.json")
+	assert_eq(ClientConfig.MIN_REFRESH_SEC, float(limits["minRefreshSec"]))
+	assert_eq(ClientConfig.MAX_REFRESH_SEC, float(limits["maxRefreshSec"]))
