@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { buildApp } from "../src/app.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
@@ -111,6 +111,7 @@ describe("golden contract fixtures", () => {
   describe("through the routes", () => {
     let db: TestDatabase;
     let app: FastifyInstance;
+    let wall: FakeWallClock;
     let gameId: string;
     let token = "";
 
@@ -122,7 +123,7 @@ describe("golden contract fixtures", () => {
     beforeEach(async () => {
       db = await createTestDatabase();
       await runMigrations(db.pool, MIGRATIONS_DIR);
-      const wall = new FakeWallClock();
+      wall = new FakeWallClock();
       app = await buildApp({ config: testConfig(), pool: db.pool, wall });
       gameId = await createGame(db.pool, wall, { seed: 1 });
       const registered = (await app.inject({ method: "POST", url: "/accounts", payload: { name: "Alice" } }))
@@ -140,6 +141,14 @@ describe("golden contract fixtures", () => {
     const get = async (url: string): Promise<unknown> =>
       (await app.inject({ method: "GET", url, headers: { authorization: `Bearer ${token}` } })).json();
 
+    const send = (body: string, idempotencyKey: string): Promise<LightMyRequestResponse> =>
+      app.inject({
+        method: "POST",
+        url: `/games/${gameId}/messages`,
+        headers: { authorization: `Bearer ${token}` },
+        payload: { toSeat: 1, body, idempotencyKey },
+      });
+
     /** Guards `GET /games`: the list body the client's `GameEntry.parse_list` reads. */
     it("matches the golden game list", async () => {
       checkGolden("games.json", fixIds(await get("/games")));
@@ -147,23 +156,27 @@ describe("golden contract fixtures", () => {
 
     /** Guards the `?since=<current revision>` reply the poller treats as "unchanged". */
     it("matches the golden unchanged reply", async () => {
+      // A sent message moves the revision and the clock moves on, so neither number is zero.
+      await send("a message to move the revision on", "20000000-0000-4000-8000-000000000002");
+      wall.advance(12_345);
       const view = (await get(`/games/${gameId}/view`)) as { revision: number };
       checkGolden("view_unchanged.json", await get(`/games/${gameId}/view?since=${String(view.revision)}`));
     });
 
-    /** Guards the single error body shape `{ error: { code, message } }`, here the identical 404 for an unknown game. */
-    it("matches the golden error body", async () => {
-      checkGolden("error_not_found.json", await get(`/games/${FIXED_GAME_ID}/view`));
+    /** Guards the HTTP status and the single error body shape `{ error: { code, message } }`, here the identical 404 for an unknown game. */
+    it("matches the golden error reply", async () => {
+      const response = await app.inject({
+        method: "GET",
+        url: `/games/${FIXED_GAME_ID}/view`,
+        headers: { authorization: `Bearer ${token}` },
+      });
+      checkGolden("error_not_found.json", { status: response.statusCode, body: response.json<unknown>() });
     });
 
     /** Guards the message-send reply and the message list shape: a sent message appears in the sender's view. */
     it("matches the golden message-send reply and message list", async () => {
-      const sent = await app.inject({
-        method: "POST",
-        url: `/games/${gameId}/messages`,
-        headers: { authorization: `Bearer ${token}` },
-        payload: { toSeat: 1, body: "hello", idempotencyKey: "20000000-0000-4000-8000-000000000001" },
-      });
+      wall.advance(4_321);
+      const sent = await send("hello", "20000000-0000-4000-8000-000000000001");
       const reply = sent.json<{ messageId: string; sentAt: number }>();
       const view = (await get(`/games/${gameId}/view`)) as { messages: MessageView[] };
       const swap = (value: unknown): unknown =>

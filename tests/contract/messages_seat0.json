@@ -4,7 +4,7 @@
     "fromSeat": 0,
     "toSeat": 1,
     "body": "hello",
-    "sentAt": 0,
+    "sentAt": 4321,
     "deliveredAt": null
   }
 ]

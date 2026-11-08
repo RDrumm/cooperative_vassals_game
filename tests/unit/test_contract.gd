@@ -114,12 +114,17 @@ func test_message_shapes_parse() -> void:
 	assert_eq(view.messages[0].body, "hello")
 	assert_eq(view.messages[0].from_seat, 0)
 	assert_eq(view.messages[0].to_seat, 1)
-	assert_eq(view.messages[0].sent_at, 0)
+	assert_eq(view.messages[0].sent_at, 4321)
+	assert_eq(reply.body.get("sentAt"), 4321.0)
 
 
-## The error golden becomes a client error carrying the server code and message.
+## The error golden (the HTTP status and body the server sent) becomes a client error carrying the
+## server status, code and message.
 func test_error_body_becomes_failure() -> void:
-	var result := ApiResult.from_response(404, _golden("error_not_found.json"))
+	var golden := _golden("error_not_found.json")
+	var body: Dictionary = golden["body"]
+	var result := ApiResult.from_response(int(golden["status"]), body)
+	assert_eq(result.status, 404)
 	assert_false(result.ok)
 	assert_eq(result.kind, ApiResult.KIND_CLIENT_ERROR)
 	assert_eq(result.error_code, "game_not_found")
@@ -135,7 +140,8 @@ func test_unchanged_reply_is_handled() -> void:
 	api.queue(ApiResult.success(200, unchanged))
 	var answer := await _service(api).fetch_view("g1", revision)
 	assert_true(answer["unchanged"])
-	assert_eq(answer["server_time"], int(unchanged["serverTime"]))
+	assert_eq(revision, 1)
+	assert_eq(answer["server_time"], 12345)
 	var held := _golden("view_seat0.json")
 	held["revision"] = revision
 	var api2 := FakeApiClient.new()
