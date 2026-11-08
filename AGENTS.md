@@ -15,7 +15,7 @@ Run these with bash (Git Bash on Windows).
 | Install pinned Godot and build the import cache (idempotent) | `bash tools/godot/ensure.sh` |
 | Install pinned gdlint (idempotent) | `bash tools/lint/ensure.sh` |
 | Run one test file (fails if it runs zero tests) | `bash tools/test/run.sh tests/unit/<file>.gd` |
-| Run the full test suite (also fails on a test script GUT skipped for a parse error, and if it ran fewer scripts than there are `test_*.gd` files) | `bash tools/test/run.sh` |
+| Run the full test suite (also fails on a test script GUT skipped for a parse error, and if it ran fewer scripts than there are `test_*.gd` files; `GUT_TEST_DIR` overrides the test directory, for the self-test only) | `bash tools/test/run.sh` |
 | Self-test the test runner (breaks a temp test file and expects `run.sh` to fail) | `bash tools/test/run_test.sh` |
 | Lint | `bash tools/lint/run.sh` |
 | Self-test the main-branch guard hook | `bash tools/git/guard_main_test.sh` |

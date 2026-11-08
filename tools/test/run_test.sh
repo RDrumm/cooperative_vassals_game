@@ -35,6 +35,17 @@ mkdir -p "$tmp"
 printf '%s' "$good" > "$tmp/test_good.gd"
 check "good directory passes" pass "$tmp"
 
+mkdir -p "$tmp/words"
+printf '## Words.
+extends GutTest
+
+## Pending with failure-like text.
+func test_words() -> void:
+	pending("Ignoring script; SCRIPT ERROR: Parse Error; Failed to load script")
+	assert_true(true, "[GUT WARNING]:  Ignoring script")
+' > "$tmp/words/test_words.gd"
+check "failure-like words in test text still pass" pass "$tmp/words"
+
 mkdir -p "$tmp/parse"
 printf '%s' "$good" > "$tmp/parse/test_good.gd"
 printf '## Broken.\nextends GutTest\n\nfunc test_bad() -> void:\n\tvar a: int = "s"\n\tassert_true(true)\n' > "$tmp/parse/test_bad.gd"

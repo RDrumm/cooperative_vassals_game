@@ -28,6 +28,9 @@ if [[ $# -ge 1 ]]; then
 	args+=("-gtest=res://$file")
 else
 	test_dir="${GUT_TEST_DIR:-tests}"
+	if [[ "$test_dir" != tests ]]; then
+		echo "NOTE: GUT_TEST_DIR=$test_dir (not the default tests directory)" >&2
+	fi
 	args+=("-gdir=res://$test_dir" -ginclude_subdirs)
 fi
 if [[ -n "${GUT_JUNIT_XML:-}" ]]; then
@@ -46,7 +49,7 @@ trap 'rm -f "$log" "$clean"' EXIT
 tr -d '\r' < "$log" | sed 's/\x1b\[[0-9;]*m//g' > "$clean"
 
 # GUT skips (and only warns about) a script that fails to parse, so look for those lines.
-problems="$(grep -E 'SCRIPT ERROR: Parse Error|Failed to load script|Ignoring script' "$clean" || true)"
+problems="$(grep -E '^(SCRIPT ERROR: Parse Error|ERROR: Failed to load script|\[GUT WARNING\]: +Ignoring script)' "$clean" || true)"
 if [[ -n "$problems" ]]; then
 	echo "FAIL: GUT could not load or parse a test script, so its tests did not run:" >&2
 	echo "$problems" | sed 's/^/  /' >&2
