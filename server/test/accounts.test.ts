@@ -261,6 +261,33 @@ describe("bearer auth hook", () => {
     assert.ok([...seen][0]?.includes('"code":"unauthorized"'));
   });
 
+  /** Guards that the REAL game routes (not just the test-only `/whoami`) sit behind the authentication hook: with no credential or a bad one (unknown, truncated, wrong scheme) each answers the same 401 as `/whoami`, and a valid token does not get a 401. A route registered outside the authenticated scope fails here. */
+  it("answers the real authenticated routes with the same 401 as /whoami", async () => {
+    const gameId = "11111111-1111-4111-8111-111111111111";
+    const routes: { method: "GET" | "POST"; url: string; payload?: object }[] = [
+      { method: "GET", url: "/games" },
+      { method: "GET", url: `/games/${gameId}/view` },
+      { method: "POST", url: `/games/${gameId}/messages`, payload: { toSeat: 1, body: "x", idempotencyKey: gameId } },
+    ];
+    const bad: (string | undefined)[] = [undefined, "", "Bearer", `Bearer ${"A".repeat(43)}`, `Bearer ${alice.token.slice(0, 42)}`, `Basic ${alice.token}`];
+    const reference = await app.inject({ method: "GET", url: "/whoami" });
+    for (const route of routes) {
+      for (const authorization of bad) {
+        const response = await app.inject({
+          ...route,
+          headers: authorization === undefined ? {} : { authorization },
+        });
+        const label = `${route.method} ${route.url} ${String(authorization)}`;
+        assert.equal(response.statusCode, 401, label);
+        assert.equal(response.body, reference.body, label);
+        assert.equal(response.headers["www-authenticate"], reference.headers["www-authenticate"], label);
+        assert.equal(response.headers["content-type"], reference.headers["content-type"], label);
+      }
+      const ok = await app.inject({ ...route, headers: { authorization: `Bearer ${alice.token}` } });
+      assert.notEqual(ok.statusCode, 401, `${route.method} ${route.url} with a valid token`);
+    }
+  });
+
   /** Guards that the hook also protects writes, and that a missing token on a POST never runs the handler. */
   it("rejects an unauthenticated POST", async () => {
     const response = await app.inject({ method: "POST", url: "/whoami", payload: {} });

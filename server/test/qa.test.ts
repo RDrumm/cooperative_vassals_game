@@ -5,6 +5,7 @@ import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { createAccount } from "../src/accounts.ts";
 import { buildApp } from "../src/app.ts";
 import type { Config } from "../src/config.ts";
+import { qaRoutesEnabled, tokensMatch } from "../src/qa-routes.ts";
 import { HELP, parseDuration, runCli } from "../src/qa-cli.ts";
 import type { FetchLike } from "../src/qa-cli.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
@@ -114,6 +115,44 @@ describe("QA API", () => {
       await server.close();
       app = undefined;
     }
+  });
+
+  /** Guards the token-length boundary of `qaRoutesEnabled` and of app registration: a token of exactly 16 characters enables the routes (they answer 200 to that token) and one of 15 does not (404). Fails if the check becomes `> 16` or `>= 15`. (The `parseConfig` copy of the rule is pinned at 15/16 in config.test.ts.) */
+  it("enables the routes at exactly 16 characters and not at 15", async () => {
+    const sixteen = "0123456789abcdef";
+    const fifteen = sixteen.slice(0, 15);
+    assert.equal(qaRoutesEnabled(testConfig({ qaEnabled: true, qaToken: sixteen })), true);
+    assert.equal(qaRoutesEnabled(testConfig({ qaEnabled: true, qaToken: fifteen })), false);
+    const on = await start({ qaToken: sixteen });
+    const enabled = await on.inject({ method: "GET", url: "/qa/games", headers: { "x-qa-token": sixteen } });
+    assert.equal(enabled.statusCode, 200);
+    await on.close();
+    app = undefined;
+    const off = await start({ qaToken: fifteen });
+    const refused = await off.inject({ method: "GET", url: "/qa/games", headers: { "x-qa-token": fifteen } });
+    assert.equal(refused.statusCode, 404);
+  });
+
+  /** Guards the token compare: 3000 distinct wrong tokens of the right length are all rejected (`tokensMatch` returns false; no route is involved), so a truncated or one-byte compare (which lets about 1 in 256 through) fails; the right token still passes. */
+  it("refuses every wrong token of the right length", () => {
+    for (let i = 0; i < 3000; i += 1) {
+      const wrong = `wrong-${String(i)}-`.padEnd(TOKEN.length, "x");
+      assert.equal(wrong.length, TOKEN.length);
+      assert.equal(tokensMatch(TOKEN, wrong), false, wrong);
+    }
+    assert.equal(tokensMatch(TOKEN, TOKEN), true);
+  });
+
+  /** Guards that the same account id in a different letter case on `POST /qa/games` is the duplicate it is: 400, and no game is created. Fails if the ids are not lower-cased before the duplicate check (the error must be the duplicate rule, not a later unknown_account). */
+  it("rejects a duplicate account id that differs only in case", async () => {
+    const id = accountIds[0] ?? "";
+    const response = await qa("POST", "/qa/games", { accountIds: [id, id.toUpperCase()] });
+    assert.equal(response.statusCode, 400);
+    const error = response.json<{ error: { code: string; message: string } }>().error;
+    // Without the lower-casing the pair slips past the duplicate check and fails later as "unknown_account".
+    assert.equal(error.code, "bad_request");
+    assert.match(error.message, /only one seat/);
+    assert.equal((await db.pool.query("SELECT 1 FROM games")).rowCount, 0);
   });
 
   /** Guards that a missing token and a wrong token (including one of a different length) are indistinguishable. */
@@ -490,6 +529,22 @@ describe("QA API", () => {
     assert.equal((await qaLog(id)).length, 1);
     const revision = await db.pool.query<{ revision: string }>("SELECT revision FROM games WHERE id = $1", [id]);
     assert.equal(revision.rows[0]?.revision, "1");
+  });
+
+  /** Guards that deliver-now on a bearer that is already returning home (its message delivered at the end of its route, not at its hold) answers 409 nothing_to_deliver and leaves the message's `deliveredAt` untouched. Fails if a returning bearer can be delivered again. */
+  it("refuses to deliver for a returning bearer and keeps deliveredAt", async () => {
+    const id = await makeGame();
+    await sendMessage(world(), { gameId: id, fromSeat: 0, toSeat: 1, body: "once", idempotencyKey: IDEMPOTENCY_KEY });
+    await qa("POST", `/qa/games/${id}/advance`, { durationMs: A_TO_B_MS + HOP_MS });
+    const bearer = await db.pool.query<{ state: string }>("SELECT state FROM bearers WHERE game_id = $1 AND seat = 0 AND slot = 0", [id]);
+    assert.equal(bearer.rows[0]?.state, "returning");
+    const before = await db.pool.query<{ delivered_at: string }>("SELECT delivered_at FROM messages WHERE game_id = $1", [id]);
+    assert.equal(Number(before.rows[0]?.delivered_at), A_TO_B_MS);
+    const response = await qa("POST", `/qa/games/${id}/deliver`, { seat: 0, slot: 0 });
+    assert.equal(response.statusCode, 409);
+    assert.equal((response.json<{ error: { code: string } }>()).error.code, "nothing_to_deliver");
+    const after = await db.pool.query<{ delivered_at: string }>("SELECT delivered_at FROM messages WHERE game_id = $1", [id]);
+    assert.equal(after.rows[0]?.delivered_at, before.rows[0]?.delivered_at);
   });
 
   /** Guards list: sandbox games appear with their seats. */
