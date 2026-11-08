@@ -122,6 +122,52 @@ check_edit() {
 check_edit 2 Edit "$MAIN/x.md"
 check_edit 2 Write "$MAIN/sub/y.md"
 check_edit 0 Write "$tmp/outside.md"
+# An edit is judged by the checkout containing the file, including worktrees nested in the main one.
+mkdir -p "$MAIN/.claude/worktrees"
+"${GIT[@]}" -C "$MAIN" worktree add -q -b feature/nested "$MAIN/.claude/worktrees/nested"
+NEST="$MAIN/.claude/worktrees/nested"
+check_edit 0 Edit "$NEST/x.md"
+check_edit 0 Write "$NEST/new/deeper/y.md"
+check_edit 0 Write "$WT/new/deeper/y.md"
+check_edit 2 Write "$MAIN/new/deeper/y.md"
+# check_edit_in <expected exit> <cwd> <file_path> [project dir] [GUARD_BRANCH]: runs the hook from cwd.
+check_edit_in() {
+	local event="{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$3\"}}"
+	(cd "$2" && printf '%s' "$event" | env ${5:+GUARD_BRANCH=$5} CLAUDE_PROJECT_DIR="${4:-$MAIN}" bash "$HERE/tools/git/guard_main.sh" >/dev/null 2>&1)
+	local got=$?
+	if [[ $got -ne $1 ]]; then
+		echo "FAIL: expected exit $1, got $got (cwd '$2'): $event"
+		fail=1
+	fi
+}
+HERE="$(pwd)"
+# `..` segments and relative paths are resolved before judging.
+check_edit_in 2 "$WT" "$WT/../repo/x.md"
+check_edit_in 0 "$WT" "$WT/sub/../x.md"
+check_edit_in 2 "$WT" "../repo/x.md"
+check_edit_in 0 "$WT" "x.md"
+# A file in a nested git repo on a feature branch is allowed; a path outside any checkout too.
+"${GIT[@]}" init -q -b feature/nested-repo "$MAIN/sub/inner"
+check_edit 0 Write "$MAIN/sub/inner/z.md"
+check_edit 0 Write "$tmp/nowhere/z.md"
+# A link inside the worktree that points into the main checkout is followed: blocked.
+if MSYS=winsymlinks:nativestrict ln -s "$MAIN" "$WT/link" 2>/dev/null || cmd //c mklink //J "$(cygpath -w "$WT/link" 2>/dev/null)" "$(cygpath -w "$MAIN" 2>/dev/null)" >/dev/null 2>&1; then
+	check_edit 2 Write "$WT/link/x.md"
+	rmdir "$WT/link" 2>/dev/null || rm -f "$WT/link"
+else
+	echo "SKIP: cannot create a symlink or junction here; link case not checked."
+fi
+# Checkout unknown (not in any git work tree): falls back to the CLAUDE_PROJECT_DIR rule.
+mkdir -p "$tmp/nogit"
+check_edit_in 2 "$tmp" "$tmp/nogit/x.md" "$tmp/nogit" main
+check_edit_in 0 "$tmp" "$tmp/other/x.md" "$tmp/nogit" main
+# A worktree whose own branch is main is blocked (main is checked out in the primary one, so
+# swap: put the main checkout on a feature branch and the worktree on main).
+"${GIT[@]}" -C "$MAIN" switch -q -c feature/swap
+"${GIT[@]}" -C "$WT" switch -q --detach
+"${GIT[@]}" -C "$WT" switch -q main
+check_edit 2 Write "$WT/new/z.md"
+check_edit 0 Write "$MAIN/sub/z.md"
 
 if [[ $fail -eq 0 ]]; then
 	echo "guard_main: all checks passed."

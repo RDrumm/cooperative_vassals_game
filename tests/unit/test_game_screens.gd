@@ -85,6 +85,7 @@ func test_game_screen_polls_sends_and_keeps_draft() -> void:
 		if label != null:
 			texts.append(label.text)
 	assert_true(texts.has("From Seat 1: greetings"), str(texts))
+	assert_true(texts.has("Bearers at hold: 0"), str(texts))
 
 	var edit: LineEdit = null
 	for node in screen.find_children("*", "LineEdit", true, false):
