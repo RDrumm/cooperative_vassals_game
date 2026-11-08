@@ -3,7 +3,9 @@ extends RefCounted
 ## Keeps one game's view fresh while its screen is open. At most one request is in flight; a
 ## generation counter drops answers that arrive after `stop`; and a view with a lower revision than
 ## the one already held is dropped, so an older answer never replaces a newer one. Every accepted
-## answer also re-syncs the server clock.
+## answer also re-syncs the server clock. Once a view is held, requests carry
+## `since=<its revision>`; an "unchanged" answer keeps the view, re-syncs the clock and counts as
+## accepted.
 
 signal view_changed(view: GameView)
 signal refresh_failed(result: ApiResult)
@@ -74,11 +76,18 @@ func refresh() -> void:
 	_elapsed = 0.0
 	_in_flight = true
 	var generation := _generation
-	var answer := await _service.fetch_view(_game_id)
+	# Once a view is held, ask only whether it is still current; the first request has no since.
+	var since := view.revision if view != null else -1
+	var answer := await _service.fetch_view(_game_id, since)
 	_in_flight = false
 	if generation != _generation:
 		return
 	var result: ApiResult = answer["result"]
+	if answer["unchanged"]:
+		var server_time: int = answer["server_time"]
+		clock.observe(server_time, int(_device_now.call()))
+		refresh_accepted.emit()
+		return
 	var fetched: GameView = answer["view"]
 	if fetched == null:
 		refresh_failed.emit(result)

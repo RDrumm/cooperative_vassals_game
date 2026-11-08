@@ -273,8 +273,11 @@ smoke-tested in CI from the start.
 
 **View.** `GET /games/:id/view` returns everything this seat may know right now: its realm, the units it can
 see, visible infrastructure and terrain, delivered messages, the market, plus `revision` and `serverTime`.
-The server builds it from the world and the seat's knowledge (intel levels and vision). Start with a full
-snapshot, since it is tiny at this scale; add `?since=revision` deltas only if needed.
+The server builds it from the world and the seat's knowledge (intel levels and vision). The view is a full
+snapshot, since it is tiny at this scale. `GET /games/:id/view?since=<n>` answers `{ unchanged: true, revision,
+serverTime }` and nothing else when `<n>` is the game's current revision, and the full view for any other `<n>`;
+the revision is global (decided 2026-11-07), so this reveals only what every view already does. The client sends
+`since` once it holds a view. Deltas are added only if needed.
 
 **Movement rendering.** For each visible moving unit the client receives the current edge, departure and arrival
 times, and animates locally from the synchronized server clock. For allied units inside vision (decided 2026-10-31), send the
