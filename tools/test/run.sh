@@ -4,6 +4,17 @@
 # if the output has a parse/load problem (a "SCRIPT ERROR: Parse Error", "Failed to load script"
 # or "Ignoring script" line), and, in the run-everything mode, if GUT ran fewer scripts than
 # there are test_*.gd files under the test directory.
+#
+# Extra checks, because GUT exits 0 for all of these (each failure names the file or test):
+#  (a) a test script with no `func test_*` is flagged from the SOURCE, not from GUT's output: GUT
+#      counts such a script in "Scripts" but prints nothing per script, so its output cannot tell
+#      "zero tests" from "not run". A source check also covers a script GUT never reached.
+#  (b) a test GUT reports as "[Risky]: ... did not assert" (no assertions) fails. A pending() test
+#      is "[Pending]" and is not flagged.
+#  (c) a function that looks like a mistyped test fails: a name starting `tets_`, `tset_`, `tes_`,
+#      `tst_`, or `test` followed directly by a letter (for example `testfoo`). Helpers named
+#      `_x`, `helper_x` or `test_x` are fine.
+# These source checks cover the file being run, or every test_*.gd under the test directory.
 # Usage: tools/test/run.sh <res://tests/... or tests/... file>
 # With no argument, runs every test under tests/ (used by CI).
 # GUT_TEST_DIR (default tests, relative to the repo root) picks the directory for the run-everything
@@ -72,6 +83,37 @@ if [[ $# -eq 0 ]]; then
 		echo "FAIL: GUT ran ${scripts:-an unknown number of} test scripts but $test_dir has $expected test_*.gd files." >&2
 		exit 1
 	fi
+fi
+# (b) Risky tests: GUT prints "* test_name" then "[Risky]:  test_name did not assert" under the script.
+risky="$(awk '/^res:\/\/.*\.gd/ { script = $0 } /^\* / { test = substr($0, 3) } /^[[:space:]]+\[Risky\]:[[:space:]]+.* did not assert/ { print script ": " test }' "$clean" | sort -u)"
+if [[ -n "$risky" ]]; then
+	echo "FAIL: these tests ran no assertions (Risky):" >&2
+	echo "$risky" | sed 's/^/  /' >&2
+	exit 1
+fi
+
+# (a) and (c): source checks over the test files this run covers.
+if [[ $# -ge 1 ]]; then
+	src_files=("$REPO_ROOT/$file")
+else
+	mapfile -t src_files < <(find "$REPO_ROOT/$test_dir" -name 'test_*.gd' | sort)
+fi
+src_problems=""
+for f in "${src_files[@]}"; do
+	rel="${f#"$REPO_ROOT"/}"
+	if grep -qE '^extends[[:space:]]+GutTest' "$f" && ! grep -qE '^[[:space:]]*func[[:space:]]+test_' "$f"; then
+		src_problems+="  $rel: extends GutTest but has no test_ function"$'
+'
+	fi
+	while IFS= read -r line; do
+		src_problems+="  $rel: mistyped test name: ${line%%(*}"$'
+'
+	done < <(tr -d '' < "$f" | grep -E '^[[:space:]]*func[[:space:]]+(tets_|tset_|tes_|tst_|test[A-Za-z])' | sed -E 's/^[[:space:]]*func[[:space:]]+//' || true)
+done
+if [[ -n "$src_problems" ]]; then
+	echo "FAIL: test file problems GUT does not report:" >&2
+	printf '%s' "$src_problems" >&2
+	exit 1
 fi
 if [[ $status -ne 0 ]]; then
 	exit "$status"

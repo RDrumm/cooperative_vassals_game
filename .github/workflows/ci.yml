@@ -72,4 +72,6 @@ jobs:
           cache-dependency-path: server/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - name: Self-test the server test wrapper
+        run: bash ../tools/test/server_test_check_test.sh
       - run: npm test
