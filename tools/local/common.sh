@@ -44,6 +44,22 @@ check_qa_safety() {
 	fi
 }
 
+# True when LISTEN_HOST value $1 is an address only this machine can reach (empty means the server default, loopback).
+is_loopback_host() {
+	[[ -z "$1" || "$1" == "localhost" || "$1" == "::1" || "$1" =~ ^127(\.[0-9]{1,3}){3}$ ]]
+}
+
+# Refuses (status 1) the QA API with the public local QA token while the server listens on the network (LISTEN_HOST is not
+# loopback): anyone on the network who knows the token, which is in the repository, could use the QA routes. The server
+# refuses the same combination itself (server/src/config.ts); this stops it before anything is started and says how to
+# fix it. Arguments: LISTEN_HOST, QA_ENABLED, QA_TOKEN.
+check_qa_listen_safety() {
+	if [[ "$2" == "true" && "$3" == "$CV_LOCAL_QA_TOKEN" ]] && ! is_loopback_host "$1"; then
+		echo "Refusing to start: LISTEN_HOST=$1 exposes the server to the network, but the QA API is enabled with the public local QA token (it is in the repository, so anyone on the network could use the QA routes). Set your own private QA_TOKEN (at least 16 characters, kept out of the repository), or QA_ENABLED=false, or LISTEN_HOST=127.0.0.1." >&2
+		return 1
+	fi
+}
+
 require_docker() {
 	if ! command -v docker >/dev/null 2>&1; then
 		echo "Docker is not installed or not on PATH. Install Docker Desktop (Windows) or Docker Engine (Linux)." >&2

@@ -31,6 +31,35 @@ func test_is_allowed_url() -> void:
 	assert_false(HttpApiClient.is_allowed_url("http://[::1]x"))
 
 
+## Plain http to another host (a phone debug build on the home network) is allowed only when cleartext is permitted, and
+## the permission never loosens the checks against a URL that hides its real host, an empty host or another scheme.
+func test_is_allowed_url_with_cleartext_permitted() -> void:
+	assert_false(HttpApiClient.is_allowed_url("http://192.168.1.50:3000"))
+	assert_true(HttpApiClient.is_allowed_url("http://192.168.1.50:3000", true))
+	assert_true(HttpApiClient.is_allowed_url("http://pc.local:3000/x", true))
+	assert_true(HttpApiClient.is_allowed_url("https://game.example.com", true))
+	assert_false(HttpApiClient.is_allowed_url("http://user@192.168.1.50:3000", true))
+	assert_false(HttpApiClient.is_allowed_url("http://192.168.1.50:abc", true))
+	assert_false(HttpApiClient.is_allowed_url("http://", true))
+	assert_false(HttpApiClient.is_allowed_url("http://:3000", true))
+	assert_false(HttpApiClient.is_allowed_url("ftp://192.168.1.50", true))
+	assert_false(HttpApiClient.is_allowed_url("192.168.1.50:3000", true))
+
+
+## A client refuses a LAN http address by default (so a release build never sends the token in clear) and sends to it
+## only after `allow_cleartext` is set.
+func test_send_to_lan_http_needs_allow_cleartext() -> void:
+	var client := FakeTransportClient.new("http://192.168.1.50:3000")
+	var refused := await client.send("GET", "/health")
+	assert_eq(refused.error_code, "insecure_url")
+	assert_eq(client.requests.size(), 0, "nothing was sent")
+	client.allow_cleartext = true
+	client.queue_answer(HTTPRequest.RESULT_SUCCESS, 200, "{}")
+	var sent := await client.send("GET", "/health")
+	assert_true(sent.ok)
+	assert_eq(client.requests.size(), 1)
+
+
 ## Every supported method maps to its own HTTP method, and an unknown one is reported rather than
 ## silently sent as a GET.
 func test_method_for() -> void:

@@ -45,7 +45,10 @@ try {
     });
   }
 
-  await app.listen({ port: config.port, host: "0.0.0.0" });
+  await app.listen({ port: config.port, host: config.host });
+  if (config.listensOnNetwork) {
+    app.log.warn({ host: config.host }, "listening on the network: other machines can connect (plain HTTP)");
+  }
   settleTimer.start();
 } catch (error) {
   console.error(error instanceof ConfigError ? error.message : error);

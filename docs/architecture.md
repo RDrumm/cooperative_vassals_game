@@ -38,6 +38,7 @@ These requirements come from `docs/design.md`, not from any earlier project.
 | C2 | Order precedence | Newest send time wins per target unit; a stale arriving order is ignored | One-way |
 | D1 | Identity | Account (device-bound secret; no recovery until email sign-up in milestone 10) separate from Seat (realm) | One-way |
 | E1 | Hosting | One always-on container with a persistent volume on a managed host | Two-way |
+| E2 | Phone to PC before hosting | Plain HTTP on the home network, debug builds only; cleartext allowed by the Android debug build type, never release; LAN binding is a setting | Two-way |
 | F1 | Client updates | HTTPS, per-player filtered snapshot with a revision, foreground polling, push for out-of-app | Two-way, except the view contract |
 | F2 | Commands | HTTPS POST with a client-generated idempotency key | One-way |
 | G1 | Server stack | TypeScript on Node, Fastify, `pg` (node-postgres), `node --test` | Two-way |
@@ -267,6 +268,33 @@ locally, and the first deployment is its own milestone before any outside player
 volume stay on the risk list until then. To limit that risk cheaply, the server container image is built and
 smoke-tested in CI from the start.
 
+### E2. Phone to PC over the home network until hosting (two-way; decided 2026-11-07, issue #56)
+
+Until the first deployment (Milestone 9) the phone reaches the server on the designer's PC over **plain HTTP on the home
+wifi, in debug builds only**. No tunnel or other third party is used: the first real HTTPS test belongs in Milestone 9,
+and a tunnel would only partly prove it while adding an account and terms to manage. The build is arranged so that the
+move to a hosted server is a URL change and nothing more:
+
+- **The URL is the only per-environment value.** It is baked into the build at export time in a generated, git-ignored
+  file (`build_config.generated.cfg`) that `ServerConfig` reads after `CV_SERVER_URL` and before the project setting.
+  `ServerConfig` has no LAN-specific logic, and an `https://` URL works without special-casing.
+- **Cleartext is enforced at export, not in game code.** The Android Gradle build adds
+  `android:usesCleartextTraffic="true"` through a manifest overlay that only the debug variant merges
+  (`tools/android/overlay/standardDebug/`). A release export gets Android's default, which refuses cleartext;
+  `tools/android/check_cleartext.sh` fails if anything a release build picks up allows it, and checks a built APK's
+  manifest. The one game-code rule is the token guard: `HttpApiClient` sends the permanent device secret over plain
+  http to a non-local host only when `OS.is_debug_build()` (a release build keeps "https, or this machine").
+- **`--check-server`** calls `/health` on the baked-in URL and prints the build label, the URL and the result, for
+  `http://` and `https://` alike. Debug builds show the same check on screen. Milestone 9 reuses it from a built client.
+- **LAN binding is a setting, not a code change.** The server listens on `127.0.0.1` unless `LISTEN_HOST` says
+  otherwise (for example `0.0.0.0`). While it listens on the network, the server refuses to start with the QA API
+  enabled and the public local QA token (`PUBLIC_DEV_QA_TOKEN`), and `tools/local/dev.sh` refuses it earlier. The QA API
+  stays off, or protected by a private token that is not in the repository. This replaces the old `0.0.0.0` default.
+- **Debug builds point at the LAN; release builds are expected to point at the hosted HTTPS URL in Milestone 9.**
+  `tools/android/build_release.sh` already insists on an `https://` URL and a signing key from environment variables.
+
+Setup and troubleshooting are in `docs/android.md`.
+
 ## 8. How clients get updates
 
 ### F1. Filtered snapshot, foreground polling, push when closed (two-way except the view contract)
@@ -405,7 +433,8 @@ comes later.
    deployment milestone; retired then, not in the skeleton.
 3. **Push notifications from a Godot Android build.** Godot has no built-in push; it needs a plugin and
    Firebase. Treat as a spike with its own milestone.
-4. **Godot Android export and signing from Windows.**
+4. **Godot Android export and signing from Windows.** Export, signing and the phone-to-PC connection are built in
+   Milestone 2 (see E2 and `docs/android.md`); the on-phone check is done by the designer.
 5. **Time-scaled testing** (a month in minutes) of a pause/speed clock.
 6. **Map generation by slices** for 4 to 12 players with the three-ring constraints.
 7. **Touch UI for a map with fog.** Not architecture, but the slowest to iterate on.

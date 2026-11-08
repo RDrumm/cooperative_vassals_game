@@ -45,7 +45,10 @@ start_server() {
 	export QA_TOKEN="${QA_TOKEN:-$CV_LOCAL_QA_TOKEN}"
 	# The default (10 registrations an hour per IP) gets in the way of repeated local runs.
 	export REGISTRATION_RATE_LIMIT_PER_HOUR="${REGISTRATION_RATE_LIMIT_PER_HOUR:-1000}"
+	# Local only by default; LISTEN_HOST=0.0.0.0 lets a phone on the home network connect (docs/android.md).
+	export LISTEN_HOST="${LISTEN_HOST:-127.0.0.1}"
 	check_qa_safety "$DATABASE_URL" "$QA_ENABLED" "$QA_TOKEN"
+	check_qa_listen_safety "$LISTEN_HOST" "$QA_ENABLED" "$QA_TOKEN"
 	if [[ ! -d "$REPO_ROOT/server/node_modules" ]]; then
 		echo "Installing server dependencies (npm ci) ..."
 		(cd "$REPO_ROOT/server" && npm ci)
@@ -118,6 +121,8 @@ cmd_up() {
 		echo "Refusing to reset: DATABASE_URL is not the compose database (127.0.0.1 or localhost, port $CV_DB_PORT, database cooperative_vassals). 'up' deletes the compose volume, so the URL must point at it." >&2
 		return 1
 	fi
+	# The same QA-on-the-network refusal start_server makes, before anything is deleted.
+	check_qa_listen_safety "${LISTEN_HOST:-127.0.0.1}" "${QA_ENABLED:-true}" "${QA_TOKEN:-$CV_LOCAL_QA_TOKEN}"
 	# Something that answers on the port but is not the server recorded in the pid file would keep the port and talk to
 	# the old data. Refuse before anything is deleted.
 	if server_is_up && ! recorded_server_pid >/dev/null; then

@@ -54,6 +54,22 @@ expect "QA disabled allowed" 0 $?
 check_qa_safety "$remote" true "my-own-long-qa-token"
 expect "custom token allowed" 0 $?
 
+# The QA API with the public token is refused while the server listens on the network; loopback, a private token and QA off pass.
+for host in 0.0.0.0 :: 192.168.1.20 127x0x0x1; do
+	check_qa_listen_safety "$host" true "$CV_LOCAL_QA_TOKEN" 2>/dev/null
+	expect "QA with public token on LISTEN_HOST=$host refused" 1 $?
+done
+for host in "" 127.0.0.1 localhost ::1; do
+	check_qa_listen_safety "$host" true "$CV_LOCAL_QA_TOKEN"
+	expect "QA with public token on loopback host  allowed" 0 $?
+done
+check_qa_listen_safety 0.0.0.0 true "my-own-long-qa-token"
+expect "private token allowed on the network" 0 $?
+check_qa_listen_safety 0.0.0.0 false "$CV_LOCAL_QA_TOKEN"
+expect "QA off allowed on the network" 0 $?
+# The public token here and the one the server refuses must be the same string, or the guard protects nothing.
+grep -q "PUBLIC_DEV_QA_TOKEN = \"$CV_LOCAL_QA_TOKEN\"" server/src/config.ts
+expect "server/src/config.ts names the same public QA token as common.sh" 0 $?
 # json_get reads a dotted path and fails on a missing one.
 out="$(echo '{"a":{"b":[{"c":"x"}]},"n":null}' | json_get a.b.0.c)"
 [[ "$out" == "x" ]] || { echo "FAIL: json_get did not read a nested value"; fail=1; }
@@ -97,6 +113,9 @@ expect "up refuses a remote database" 1 $?
 out="$(DATABASE_URL="postgres://postgres:postgres@127.0.0.1:6543/cooperative_vassals" dev up)"
 expect "up refuses a local database on another port" 1 $?
 [[ "$out" == *"Refusing to reset"* ]] || { echo "FAIL: port-mismatch refusal message missing"; fail=1; }
+out="$(LISTEN_HOST=0.0.0.0 dev up)"
+expect "up refuses the public QA token while listening on the network" 1 $?
+[[ "$out" == *"Refusing to start"* ]] || { echo "FAIL: network QA refusal message missing"; fail=1; }
 out="$(dev qa pause)"
 expect "qa refuses a game command without a current game" 1 $?
 [[ "$out" == *"dev.sh up"* ]] || { echo "FAIL: qa no-game hint missing"; fail=1; }

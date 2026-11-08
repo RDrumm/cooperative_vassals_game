@@ -1,0 +1,67 @@
+extends GutTest
+## Covers where the server URL comes from: the lookup order, the baked-in build config the Android export writes, and
+## that ServerConfig stays free of any network-specific logic (the URL is the only per-environment value).
+
+const TEMP_CONFIG := "user://test_build_config.cfg"
+
+
+func after_each() -> void:
+	if FileAccess.file_exists(TEMP_CONFIG):
+		DirAccess.remove_absolute(TEMP_CONFIG)
+
+
+func _write_config(text: String) -> void:
+	var file := FileAccess.open(TEMP_CONFIG, FileAccess.WRITE)
+	file.store_string(text)
+	file.close()
+
+
+## The environment variable beats the baked URL, which beats the project setting, which beats the default; blanks are skipped.
+func test_lookup_order() -> void:
+	assert_eq(ServerConfig.choose("http://env", "https://baked", "https://setting"), "http://env")
+	assert_eq(ServerConfig.choose("", "https://baked", "https://setting"), "https://baked")
+	assert_eq(ServerConfig.choose(" ", " https://baked ", "https://setting"), "https://baked")
+	assert_eq(ServerConfig.choose("", "", "https://setting"), "https://setting")
+	assert_eq(ServerConfig.choose("", "", ""), ServerConfig.DEFAULT_URL)
+
+
+## A URL is passed through untouched whatever it is: an http address on the home network and an https hosted address
+## both come back exactly as written, with no port, scheme or address rewriting.
+func test_url_is_passed_through_untouched() -> void:
+	for url: String in ["http://192.168.1.50:3000", "http://pc.local:8080", "https://game.example.com", "https://game.example.com:8443"]:
+		assert_eq(ServerConfig.choose("", url, ""), url)
+
+
+## The baked build config is read from its `[build]` section: the server URL and the label, trimmed.
+func test_read_baked_values() -> void:
+	_write_config("[build]\nserver_url=\"https://game.example.com\"\nlabel=\" 0.1.0 debug \"\n")
+	assert_eq(ServerConfig.read_baked(ServerConfig.BAKED_URL_KEY, TEMP_CONFIG), "https://game.example.com")
+	assert_eq(ServerConfig.build_label(TEMP_CONFIG), "0.1.0 debug")
+
+
+## A missing file, an unreadable file or a missing key means "nothing baked in": the next source in the order is used,
+## and the label says the build is unlabeled.
+func test_missing_baked_config_is_empty() -> void:
+	assert_eq(ServerConfig.read_baked(ServerConfig.BAKED_URL_KEY, "user://no_such_config.cfg"), "")
+	assert_eq(ServerConfig.build_label("user://no_such_config.cfg"), ServerConfig.UNLABELED)
+	_write_config("this is not a config file [[[")
+	assert_eq(ServerConfig.read_baked(ServerConfig.BAKED_URL_KEY, TEMP_CONFIG), "")
+	_write_config("[build]\nlabel=\"x\"\n")
+	assert_eq(ServerConfig.read_baked(ServerConfig.BAKED_URL_KEY, TEMP_CONFIG), "")
+
+
+## The generated file is git-ignored and the export preset ships it, so the build can read it; if either side is
+## renamed without the other, the phone build would silently fall back to 127.0.0.1.
+func test_baked_path_matches_gitignore_and_export_preset() -> void:
+	var file_name := ServerConfig.BAKED_PATH.trim_prefix("res://")
+	assert_true(FileAccess.get_file_as_string("res://.gitignore").contains(file_name), ".gitignore lists %s" % file_name)
+	assert_true(FileAccess.get_file_as_string("res://export_presets.cfg").contains(file_name), "presets include %s" % file_name)
+
+
+## ServerConfig holds no LAN-specific logic: no private address ranges or `.local` handling, and no port other than the
+## local default. This fails if network special-casing is added to the class.
+func test_server_config_has_no_network_specific_logic() -> void:
+	var source := FileAccess.get_file_as_string("res://scripts/net/server_config.gd")
+	for forbidden: String in ["192.168", "10.0.", "172.16", ".local", "is_private"]:
+		assert_false(source.contains(forbidden), "mentions %s" % forbidden)
+	assert_eq(source.count(":3000"), 1, "the only port is the local default")
