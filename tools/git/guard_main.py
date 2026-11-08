@@ -12,14 +12,30 @@ Reads the hook event JSON on stdin. Exit 2 blocks the tool call; any other exit 
   `git -C <path>` or a preceding `cd <path>` in the same command. CLAUDE_PROJECT_DIR is only the
   fallback when no folder can be determined. So a worktree on a feature branch is never blocked
   because the main checkout is on main.
+- A `git push` whose target is remote `main` is blocked from ANY folder, including a feature-branch
+  worktree: a refspec whose destination is `main` or `refs/heads/main` (`HEAD:main`, `feature:main`,
+  `+HEAD:main`, `:main` which deletes it, `HEAD:refs/heads/main`, `HEAD:heads/main`, a glob such
+  as `refs/heads/*:refs/heads/*` or `*:*`, or a bare `origin main`), and any push with `--mirror`,
+  `--all` or `--branches`, with the
+  remote given by name or URL and with any options before or after it. Pushing a feature branch, a
+  tag, or a branch that merely contains "main" in its name is allowed. A push with no refspec is
+  judged by the folder's own branch as above (`push.default` and upstream config are not resolved).
 - Only real git invocations count: a `git` word in command position, outside quoted strings and
   heredoc bodies. Text that merely mentions the words (an issue body, `echo`) is allowed. When
   unsure (an unreadable folder, `cd` into a variable), the command is treated as acting on the
   project checkout.
+- The real command is found through `env` (including `env -i`, `env -u NAME`, and VAR=x), `sudo`
+  and its options, `if` / `while` / `until` and other keywords and wrappers, and shells run with `-c`, `-lc` or `-l -c`.
+
+Documented limits: `--git-dir` / `--work-tree` / `GIT_DIR` tricks, a detached-HEAD main checkout,
+git failing to run (fail-open), other branch-writing commands (merge,
+rebase, reset, cherry-pick, am, revert), and indirection (`xargs git`, `find -exec`, variables,
+eval-style tricks, `nice` / `timeout` prefixes).
 
 GUARD_BRANCH overrides the detected branch for every folder (used by guard_main_test.sh).
 """
 
+import fnmatch
 import json
 import os
 import re
@@ -32,11 +48,22 @@ BLOCKED_SUBCOMMANDS = ("commit", "push")
 # Words that run another command given as their arguments.
 WRAPPERS = ("command", "exec", "time", "nohup", "env", "sudo", "builtin")
 # Shell keywords after which the next word is the command.
-KEYWORDS = ("then", "do", "else", "elif", "!")
+KEYWORDS = ("then", "do", "else", "elif", "!", "if", "while", "until")
 SHELLS = ("bash", "sh", "zsh", "dash")
 # git global options that take a separate value argument.
 GIT_VALUE_OPTIONS = ("-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--super-prefix")
 HEREDOC = re.compile(r"<<(-?)\s*(?:'([^']*)'|\"([^\"]*)\"|\\?([A-Za-z0-9_]+))")
+# env options that take a separate value argument.
+ENV_VALUE_OPTIONS = ("-u", "--unset", "-C", "--chdir", "-S", "--split-string")
+# git push options that take a separate value argument.
+PUSH_VALUE_OPTIONS = ("-o", "--push-option", "--receive-pack", "--exec", "--repo")
+# Destinations that name the remote main branch.
+PROTECTED_REFS = (PROTECTED, "heads/" + PROTECTED, "refs/heads/" + PROTECTED)
+# git push options that push every branch (and may overwrite or delete remote main).
+PUSH_ALL_OPTIONS = ("--mirror", "--all", "--branches")
+# sudo options that take a separate value argument.
+SUDO_VALUE_OPTIONS = ("-u", "--user", "-g", "--group", "-h", "--host", "-p", "--prompt", "-C", "--close-from",
+                      "-D", "--chdir", "-R", "--chroot", "-T", "--command-timeout", "-U", "--other-user", "-r", "-t")
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 
 
@@ -178,11 +205,54 @@ def split_commands(text: str) -> tuple[list[list[str]], list[str]]:
     return commands, nested
 
 
-def git_target(words: list[str]) -> tuple[str, list[str]] | None:
-    """For a git command returns (subcommand, -C paths in order); None if it is not git."""
+def skip_prefix(words: list[str]) -> int:
+    """Index of the real command in words, after assignments, keywords and wrappers (and env options)."""
     index = 0
-    while index < len(words) and (ASSIGNMENT.match(words[index]) or words[index] in WRAPPERS or words[index] in KEYWORDS):
-        index += 1
+    while index < len(words):
+        word = words[index]
+        if ASSIGNMENT.match(word) or word in WRAPPERS or word in KEYWORDS:
+            index += 1
+            if word in ("env", "sudo"):
+                values = ENV_VALUE_OPTIONS if word == "env" else SUDO_VALUE_OPTIONS
+                while index < len(words) and words[index].startswith("-") and words[index] != "-":
+                    index += 2 if words[index] in values else 1
+        else:
+            break
+    return index
+
+
+def push_targets_main(args: list[str]) -> bool:
+    """True if `git push` arguments (after the subcommand) push to the remote main branch."""
+    if any(word in PUSH_ALL_OPTIONS for word in args):
+        return True
+    positional: list[str] = []
+    has_repo = False
+    index = 0
+    while index < len(args):
+        word = args[index]
+        if word == "--":
+            positional.extend(args[index + 1 :])
+            break
+        if word.startswith("-") and word != "-":
+            if word == "--repo":
+                has_repo = True
+            index += 2 if word in PUSH_VALUE_OPTIONS else 1
+        else:
+            positional.append(word)
+            index += 1
+    refspecs = positional if has_repo else positional[1:]
+    for refspec in refspecs:
+        destination = refspec.lstrip("+").split(":", 1)[-1]
+        if destination in PROTECTED_REFS:
+            return True
+        if "*" in destination and any(fnmatch.fnmatchcase(ref, destination) for ref in PROTECTED_REFS):
+            return True
+    return False
+
+
+def git_target(words: list[str]) -> tuple[str, list[str], list[str]] | None:
+    """For a git command returns (subcommand, -C paths in order, args after it); None if not git."""
+    index = skip_prefix(words)
     if index >= len(words) or os.path.basename(words[index]) not in ("git", "git.exe"):
         return None
     index += 1
@@ -200,27 +270,42 @@ def git_target(words: list[str]) -> tuple[str, list[str]] | None:
         elif word.startswith("-"):
             index += 1
         else:
-            return word, paths
-    return "", paths
+            return word, paths, words[index + 1 :]
+    return "", paths, []
 
 
-def command_actions(text: str, start: str | None, depth: int = 0) -> list[str | None]:
-    """Returns, for every real git commit or push in text, the folder it acts on (None = unknown)."""
-    folders: list[str | None] = []
+def shell_script(words: list[str]) -> str | None:
+    """The script given to a shell by -c (also in clusters such as -lc, -l -c); None if there is none."""
+    index = 1
+    while index < len(words):
+        word = words[index]
+        if word in ("-o", "-O", "+o", "+O"):
+            index += 2
+        elif word.startswith("-") and not word.startswith("--") and "c" in word[1:]:
+            return words[index + 1] if index + 1 < len(words) else None
+        elif word.startswith(("-", "+")):
+            index += 1
+        else:
+            return None
+    return None
+
+
+def command_actions(text: str, start: str | None, depth: int = 0) -> list[tuple[str | None, bool]]:
+    """Returns, for every real git commit or push in text, (folder it acts on (None = unknown),
+    whether it is a push to remote main, which is blocked from any folder)."""
+    folders: list[tuple[str | None, bool]] = []
     if depth > 4:
         return folders
     commands, nested = split_commands(text)
     folder = start
     for words in commands:
-        index = 0
-        while index < len(words) and (ASSIGNMENT.match(words[index]) or words[index] in WRAPPERS or words[index] in KEYWORDS):
-            index += 1
-        rest = words[index:]
+        rest = words[skip_prefix(words) :]
         if rest and rest[0] in ("cd", "pushd"):
             folder = resolve(folder, rest[1]) if len(rest) > 1 else None
-        elif rest and os.path.basename(rest[0]) in SHELLS and "-c" in rest[1:-1]:
-            script = rest[rest.index("-c") + 1]
-            folders.extend(command_actions(script, folder, depth + 1))
+        elif rest and os.path.basename(rest[0]) in SHELLS:
+            script = shell_script(rest)
+            if script is not None:
+                folders.extend(command_actions(script, folder, depth + 1))
         elif rest and rest[0] == "eval":
             folders.extend(command_actions(" ".join(rest[1:]), folder, depth + 1))
         target = git_target(words)
@@ -228,7 +313,7 @@ def command_actions(text: str, start: str | None, depth: int = 0) -> list[str | 
             where = folder
             for path in target[1]:
                 where = resolve(where, path)
-            folders.append(where)
+            folders.append((where, target[0] == "push" and push_targets_main(target[2])))
     for inner in nested:
         folders.extend(command_actions(inner, folder, depth + 1))
     return folders
@@ -238,7 +323,9 @@ def bash_blocked(event: dict, root: str) -> bool:
     cwd = event.get("cwd")
     start = resolve(root, cwd) if isinstance(cwd, str) and cwd else root
     command = (event.get("tool_input") or {}).get("command", "")
-    for folder in command_actions(command, start):
+    for folder, to_main in command_actions(command, start):
+        if to_main:
+            return True
         if folder is None or not os.path.isdir(folder):
             folder = root
         if current_branch(folder) == PROTECTED:
