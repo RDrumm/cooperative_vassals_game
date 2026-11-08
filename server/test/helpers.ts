@@ -44,6 +44,8 @@ export async function createTestDatabase(): Promise<TestDatabase> {
 export function testConfig(overrides: Partial<Config> = {}): Config {
   return {
     port: 0,
+    host: "127.0.0.1",
+    listensOnNetwork: false,
     databaseUrl: testDatabaseUrl(),
     buildVersion: "test-1",
     clientIpHeader: null,

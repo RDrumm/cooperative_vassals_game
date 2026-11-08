@@ -31,8 +31,10 @@ func test_is_allowed_url() -> void:
 	assert_false(HttpApiClient.is_allowed_url("http://[::1]x"))
 
 
-## Plain http to another host (a phone debug build on the home network) is allowed only when cleartext is permitted, and
-## the permission never loosens the checks against a URL that hides its real host, an empty host or another scheme.
+## Plain http to another host (a phone debug build on the home network) is allowed only when
+## cleartext is permitted, and
+## the permission never loosens the checks against a URL that hides its real host, an empty host or
+## another scheme.
 func test_is_allowed_url_with_cleartext_permitted() -> void:
 	assert_false(HttpApiClient.is_allowed_url("http://192.168.1.50:3000"))
 	assert_true(HttpApiClient.is_allowed_url("http://192.168.1.50:3000", true))
@@ -46,7 +48,8 @@ func test_is_allowed_url_with_cleartext_permitted() -> void:
 	assert_false(HttpApiClient.is_allowed_url("192.168.1.50:3000", true))
 
 
-## A client refuses a LAN http address by default (so a release build never sends the token in clear) and sends to it
+## A client refuses a LAN http address by default (so a release build never sends the token in
+## clear) and sends to it
 ## only after `allow_cleartext` is set.
 func test_send_to_lan_http_needs_allow_cleartext() -> void:
 	var client := FakeTransportClient.new("http://192.168.1.50:3000")

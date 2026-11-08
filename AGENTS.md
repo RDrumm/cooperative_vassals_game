@@ -24,6 +24,11 @@ Run these with bash (Git Bash on Windows).
 | Stop the windows, server and database | `bash tools/local/dev.sh down` |
 | QA CLI against the local server (current game id filled in) | `bash tools/local/dev.sh qa <command>` (`qa --help` lists them) |
 | Follow the local server log | `bash tools/local/dev.sh logs` |
+| Build the Android debug APK with the server URL baked in (setup: `docs/android.md`) | `bash tools/android/build_debug.sh --server-url http://<PC LAN address>:3000` |
+| Install the debug APK on the phone with adb and start it | `bash tools/android/install.sh` |
+| Android checks: cleartext only in debug builds, no keystore or password in the repo (also run in CI) | `bash tools/android/check.sh` |
+| Self-test the Android checks (breaks things on purpose, expects the checks to fail) | `bash tools/android/android_test.sh` |
+| Check a server from a client, `http://` or `https://` (prints build label, URL, result) | `godot --headless --path . -- --check-server` (see `docs/android.md`) |
 | Self-test the local-run scripts (no Docker needed) | `bash tools/local/local_test.sh` |
 | Install server dependencies (Node from `.node-version`) | `cd server && npm ci` |
 | Run the server (needs `DATABASE_URL`; see `server/src/config.ts` for the other settings) | `cd server && npm start` |

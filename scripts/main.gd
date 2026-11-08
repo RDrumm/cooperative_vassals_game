@@ -38,7 +38,8 @@ func _ready() -> void:
 		_overlay = overlay
 
 
-## Plain http to a non-local host is allowed only in a debug build (a phone on the home network); a release build keeps
+## Plain http to a non-local host is allowed only in a debug build (a phone on the home network); a
+## release build keeps
 ## the https-or-this-machine rule here, and Android's release export refuses cleartext as well.
 func _new_client(url: String) -> HttpApiClient:
 	var client := HttpApiClient.new(self, url)

@@ -1,6 +1,7 @@
 class_name ServerCheckOverlay
 extends PanelContainer
-## A small corner control, shown in debug builds only, that runs the same `/health` check as `--check-server` and shows
+## A small corner control, shown in debug builds only, that runs the same `/health` check as
+## `--check-server` and shows
 ## the build label, the server URL and the result, so a phone can be checked without a PC attached.
 
 var check: ServerCheck

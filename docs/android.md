@@ -1,0 +1,108 @@
+# Running the game on an Android phone
+
+Milestone 2. The phone runs a **debug** build of the client and talks to the server on your PC over **plain HTTP on your
+home wifi** (decision in `docs/architecture.md`, E2). Nothing is hosted. Run every command in Git Bash (Windows), from
+the repository root.
+
+## One-time setup on Windows
+
+Versions matter: the 4.7.2 export templates ask for exactly these.
+
+1. **Godot 4.7.2-stable editor** (the pin in `.godot-version`), and its **export templates** for the same version
+   (Editor > Manage Export Templates > Download and Install). They land in `%APPDATA%\Godot\export_templates\4.7.2.stable`.
+   Templates for another version do not work.
+2. **JDK 17** (for example Eclipse Temurin 17).
+3. **Android SDK** (Android Studio's SDK Manager, or the command-line tools), with these packages:
+   - Android SDK Platform-Tools (this gives `adb.exe`)
+   - Android SDK Build-Tools **36.1.0**
+   - Android SDK Platform **android-36** (compileSdk 36)
+   - NDK (Side by side) **29.0.14206865**
+   - CMake **3.22.1**
+   - The Android Gradle Plugin (8.6.1) and Gradle (8.11.1) are not installed by hand: the build template downloads
+     them on the first build, so the first build needs internet and takes a few minutes.
+4. **Godot editor settings** (Editor > Editor Settings > Export > Android): *Java SDK Path* (the JDK 17 folder),
+   *Android SDK Path*, and a *Debug Keystore* (Godot's export docs show how to create one; keep it outside the
+   repository). The scripts read the two paths from `%APPDATA%\Godot\editor_settings-4.7.tres`. You can override them
+   with the environment variables `JAVA_HOME` and `ANDROID_HOME` (or `ANDROID_SDK_ROOT`).
+5. **adb**: it is in `<Android SDK>\platform-tools\adb.exe`, which is not on `PATH`. `tools/android/install.sh` finds it
+   through `ANDROID_HOME` / `ANDROID_SDK_ROOT` or the editor's Android SDK path, so you do not have to add it.
+6. **The phone**: Settings > About phone > tap *Build number* seven times; then Settings > System > Developer options >
+   turn on *USB debugging*. Plug it in with a data cable, unlock it and accept "Allow USB debugging". Check from Git Bash:
+   `"$ANDROID_HOME/platform-tools/adb.exe" devices` must list it as `device` (not `unauthorized` or empty).
+7. `bash tools/godot/ensure.sh` (pinned engine for the scripts and tests).
+
+## Let the phone reach the server on your PC
+
+The server listens on `127.0.0.1` only, by default. For the phone it must listen on the network:
+
+1. **Find your PC's LAN address** (`ipconfig`, the IPv4 address of your wifi or Ethernet adapter, for example
+   `192.168.1.50`). It can change when the router hands out a new one, so **give the PC a DHCP reservation in your
+   router** (a fixed address for its MAC address). Otherwise the build you installed stops working.
+2. **Allow the port in the Windows firewall, Private network profile only** (PowerShell as administrator):
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "Cooperative Vassals dev server" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow -Profile Private
+   ```
+
+   Your home wifi must be marked *Private* (Settings > Network & internet > Wi-Fi > your network > Network profile).
+   Remove the rule when you are done testing: `Remove-NetFirewallRule -DisplayName "Cooperative Vassals dev server"`.
+3. **Start the server on the network with a private QA token.** The default QA token is public (it is in the
+   repository), and the server refuses to start with it while it listens on the network:
+
+   ```bash
+   export QA_TOKEN="<a private token of 16+ characters, not stored in the repository>"
+   LISTEN_HOST=0.0.0.0 bash tools/local/dev.sh up --players 1
+   ```
+
+   `QA_ENABLED=false` also works if you do not need the QA commands. Keep `QA_TOKEN` exported in any shell where you use
+   `dev.sh qa`. Anyone on your network can reach the server's normal routes while it runs this way (accounts, games);
+   only do it at home, and run `dev.sh down` afterwards.
+4. **If the phone cannot reach the server**: first check the router for **client isolation** ("AP isolation") or a
+   **guest network**; both stop devices on the wifi from talking to each other. Put the phone on the same, non-guest wifi
+   as the PC. Then check the firewall rule and the address.
+
+## Build, install, check
+
+```bash
+bash tools/android/build_debug.sh --server-url http://192.168.1.50:3000   # your PC's address; first run is slow
+bash tools/android/install.sh                                              # installs over USB and starts the game
+```
+
+- The URL is baked into the APK at export time (the generated, git-ignored `build_config.generated.cfg`, which the
+  script deletes again after the export). It is the **only** per-environment value: an `https://` URL works the same.
+- `build_debug.sh` installs the Gradle build template into `android/build` (git-ignored), builds with the editor's debug
+  keystore, and checks the APK's manifest with `aapt2`.
+- The app starts at "Choose your name" (a new account on your server). A debug build shows a **Check server** button in
+  the bottom-right corner: it calls `/health` on the baked-in URL and shows the build label, the server URL and the
+  result. From the PC, the same check works against any build or URL:
+
+  ```bash
+  .godot-engine/4.7.2-stable/Godot_v4.7.2-stable_win64_console.exe --headless --path . -- --check-server
+  ```
+
+  (set `CV_SERVER_URL` to check another address). It prints `build:`, `server:` and `result:` lines and exits with 0 only
+  when the server is healthy.
+- The phone sees the game it registers an account for, not the desktop sandbox game; getting the phone into a game is
+  part of later milestone tasks.
+
+## Cleartext (plain HTTP) is a debug-build feature
+
+Android refuses plain HTTP unless the app's manifest allows it. The allowance lives in one place,
+`tools/android/overlay/standardDebug/AndroidManifest.xml`, which only the debug variant merges. A release export gets
+Android's default and refuses cleartext, so a release build needs an `https://` server (Milestone 9).
+
+- `bash tools/android/check.sh` (also in CI) fails if cleartext shows up anywhere a release build would pick it up, if a
+  keystore or password is committed, or if the debug allowance is missing. `bash tools/android/android_test.sh` is its
+  self-test: it breaks things on purpose and expects the checks to fail.
+- `bash tools/android/check_merged_manifests.sh` (needs the SDK; not in CI) asks Gradle to merge the debug and release
+  manifests and confirms debug allows cleartext and release does not.
+- Game code adds one rule: the client sends your account token over plain HTTP to a non-local host only in a debug build.
+
+## Release signing (later; Milestone 9 uses it)
+
+`bash tools/android/build_release.sh --server-url https://<hosted server>` builds a signed release APK. The signing key
+never enters the repository: set these environment variables (Windows user environment or the current shell), which
+Godot reads itself: `GODOT_ANDROID_KEYSTORE_RELEASE_PATH` (the keystore file, kept outside the repository),
+`GODOT_ANDROID_KEYSTORE_RELEASE_USER` (the key alias) and `GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD`. The preset's
+`keystore/*` fields in `export_presets.cfg` must stay empty; `tools/android/check_secrets.sh` fails if a keystore file
+or password is committed, and `.gitignore` lists `*.keystore`, `*.jks`, `*.p12`, `*.pfx`.

@@ -1,10 +1,12 @@
 extends GutTest
-## Covers the `--check-server` logic: reading the flag, judging a `/health` answer, and the report that names the build
+## Covers the `--check-server` logic: reading the flag, judging a `/health` answer, and the report
+## that names the build
 ## label, the server URL and the result, for both `http://` and `https://` URLs.
 
 
 func _health(status: String) -> ApiResult:
-	return ApiResult.success(200, { "status": status, "version": "abc123", "database": { "reachable": true } })
+	var body := { "status": status, "version": "abc123", "database": { "reachable": true } }
+	return ApiResult.success(200, body)
 
 
 ## The flag is recognised among other arguments, and only exactly.
@@ -16,7 +18,8 @@ func test_requested() -> void:
 	assert_false(ServerCheck.requested(PackedStringArray()))
 
 
-## A healthy answer is OK and names the server version; a degraded one, a bad status and every failure are not OK.
+## A healthy answer is OK and names the server version; a degraded one, a bad status and every
+## failure are not OK.
 func test_describe() -> void:
 	var good := ServerCheck.describe(_health("ok"))
 	assert_true(good["ok"])
@@ -38,10 +41,12 @@ func test_report_names_label_url_and_result() -> void:
 		assert_string_contains(report, "build: 0.1.0 debug")
 		assert_string_contains(report, "server: %s" % url)
 		assert_string_contains(report, "result: OK - fine")
-	assert_string_contains(ServerCheck.format_report("l", "u", false, "broken"), "result: FAILED - broken")
+	var failed := ServerCheck.format_report("l", "u", false, "broken")
+	assert_string_contains(failed, "result: FAILED - broken")
 
 
-## `run` calls GET /health through the client and returns the report; a healthy server gives exit code 0, any failure 1.
+## `run` calls GET /health through the client and returns the report; a healthy server gives exit
+## code 0, any failure 1.
 func test_run_calls_health_and_reports() -> void:
 	var client := FakeApiClient.new()
 	client.queue(_health("ok"))
@@ -61,13 +66,16 @@ func test_run_calls_health_and_reports() -> void:
 	assert_string_contains(str(failed["report"]), "FAILED")
 
 
-## Through the real HTTP client with a faked network, an `http://` LAN URL and an `https://` URL are both checked, and
-## the request goes to the URL's own `/health`: the check has no per-scheme or per-address code of its own.
+## Through the real HTTP client with a faked network, an `http://` LAN URL and an `https://` URL are
+## both checked, and
+## the request goes to the URL's own `/health`: the check has no per-scheme or per-address code of
+## its own.
 func test_run_through_http_client_for_http_and_https() -> void:
 	for url: String in ["http://192.168.1.50:3000", "https://game.example.com"]:
 		var client := FakeTransportClient.new(url)
 		client.allow_cleartext = true
-		client.queue_answer(HTTPRequest.RESULT_SUCCESS, 200, JSON.stringify({ "status": "ok", "version": "v1" }))
+		var body := JSON.stringify({ "status": "ok", "version": "v1" })
+		client.queue_answer(HTTPRequest.RESULT_SUCCESS, 200, body)
 		var outcome := await ServerCheck.new(client, url, "label").run()
 		assert_true(outcome["ok"], url)
 		assert_eq(client.requests[0]["url"], url + "/health")

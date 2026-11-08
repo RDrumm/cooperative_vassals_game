@@ -2,8 +2,10 @@ class_name HttpApiClient
 extends ApiClient
 ## The only class that owns `HTTPRequest`. Each call gets its own request node, so calls can
 ## overlap. The bearer token is the permanent device secret, so it is only ever sent over https
-## (plain http is allowed only to this machine, unless `allow_cleartext` is set, which `Main` does only for debug builds,
-## so a phone debug build can reach the PC over the home network; Android itself still refuses cleartext in a release
+## (plain http is allowed only to this machine, unless `allow_cleartext` is set, which `Main` does
+## only for debug builds,
+## so a phone debug build can reach the PC over the home network; Android itself still refuses
+## cleartext in a release
 ## export, see `docs/android.md`). Tests subclass this and override
 ## `_transport`, so the request building and the answer handling still run for real.
 
@@ -12,7 +14,8 @@ const LOOPBACK_HOSTS: Array[String] = ["127.0.0.1", "localhost", "[::1]"]
 const VERSION_HEADER := "X-Client-Version"
 
 var base_url: String
-## Lets plain http go to any host. Off by default; `Main` turns it on only when `OS.is_debug_build()`.
+## Lets plain http go to any host. Off by default; `Main` turns it on only when
+## `OS.is_debug_build()`.
 var allow_cleartext: bool = false
 var client_version: String
 var _host: Node
@@ -30,7 +33,8 @@ static func default_version() -> String:
 	return str(ProjectSettings.get_setting("application/config/version", "0.0.0"))
 
 
-## True for any https URL, and for http only when the host is this machine, or when `allow_cleartext` is set.
+## True for any https URL, and for http only when the host is this machine, or when
+## `allow_cleartext` is set.
 static func is_allowed_url(url: String, permit_cleartext: bool = false) -> bool:
 	if url.begins_with("https://"):
 		return url.length() > "https://".length()

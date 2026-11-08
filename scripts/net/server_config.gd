@@ -1,17 +1,23 @@
 class_name ServerConfig
 extends RefCounted
-## Where the server is. Order: the `CV_SERVER_URL` environment variable, then the server URL baked into the build
-## (`res://build_config.generated.cfg`, written at export time by `tools/android/`; an Android app has no
-## environment variable), then the project setting `cooperative_vassals/server_url`, then the local default. The default
-## uses `127.0.0.1`, not `localhost`, because `localhost` can hang in Godot when it resolves to IPv6.
+## Where the server is. Order: the `CV_SERVER_URL` environment variable, then the server URL baked
+## into the build
+## (`res://build_config.generated.cfg`, written at export time by `tools/android/`; an Android app
+## has no
+## environment variable), then the project setting `cooperative_vassals/server_url`, then the local
+## default. The default
+## uses `127.0.0.1`, not `localhost`, because `localhost` can hang in Godot when it resolves to
+## IPv6.
 ##
-## The URL is the only per-environment value: this class knows nothing about home networks, ports or addresses, so
+## The URL is the only per-environment value: this class knows nothing about home networks, ports or
+## addresses, so
 ## pointing a build at a hosted `https://` server is a change of that one URL.
 
 const DEFAULT_URL := "http://127.0.0.1:3000"
 const ENV_NAME := "CV_SERVER_URL"
 const SETTING_NAME := "cooperative_vassals/server_url"
-## Written by `tools/android/build_debug.sh`; git-ignored; shipped through the export preset's include filter.
+## Written by `tools/android/build_debug.sh`; git-ignored; shipped through the export preset's
+## include filter.
 const BAKED_PATH := "res://build_config.generated.cfg"
 const BAKED_SECTION := "build"
 const BAKED_URL_KEY := "server_url"
@@ -29,7 +35,8 @@ static func choose(env_value: String, baked_value: String, setting_value: String
 	return DEFAULT_URL
 
 
-## One value from a baked build config file, or "" when the file or the key is missing or unreadable.
+## One value from a baked build config file, or "" when the file or the key is missing or
+## unreadable.
 static func read_baked(key: String, path: String = BAKED_PATH) -> String:
 	var config := ConfigFile.new()
 	if config.load(path) != OK:
@@ -42,7 +49,8 @@ static func resolve() -> String:
 	return choose(OS.get_environment(ENV_NAME), read_baked(BAKED_URL_KEY), setting)
 
 
-## The label `tools/android/build_debug.sh` baked in (version, commit, build type, time), for `--check-server`.
+## The label `tools/android/build_debug.sh` baked in (version, commit, build type, time), for
+## `--check-server`.
 static func build_label(path: String = BAKED_PATH) -> String:
 	var label := read_baked(BAKED_LABEL_KEY, path)
 	return label if not label.is_empty() else UNLABELED
