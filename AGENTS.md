@@ -64,6 +64,8 @@ independent review sessions (`.claude/skills/auto-implement/`). It never merges.
 - **Use GitHub Milestones, not labels, for roadmap milestones.** Every issue gets the GitHub milestone of its
   roadmap milestone (for example "Milestone 1 – Walking skeleton"); there are no `milestone-N` labels. An issue
   you open as a follow-up (`-S`, `-RI`) gets the same milestone as its source issue.
+  An issue's ID names the task it came from; the GitHub milestone says when it is scheduled. Moving an issue to
+  another milestone changes only the milestone (add a comment saying why), never the ID or title.
 - **Every PR body contains `Closes #N`** for the issue it resolves.
 - **Never work on `main`.** Before the first edit of any task, create a new feature branch from an
   up-to-date `main` (`git switch -c feature/<name>`). Do not ask first. Never edit, commit or push
