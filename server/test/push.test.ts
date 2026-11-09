@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { buildApp } from "../src/app.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
-import { MAX_DEVICES_PER_ACCOUNT } from "../src/push/device-routes.ts";
 import { PushDispatcher } from "../src/push/dispatcher.ts";
 import {
   messageReceivedPush,
@@ -153,15 +152,15 @@ describe("push notifications", () => {
       assert.deepEqual(await deviceRows(), [{ token: token("shared"), account_id: accountIds[1] }]);
     });
 
-    /** Guards the per-account cap: one account holds at most MAX_DEVICES_PER_ACCOUNT tokens, and the newest registration survives. */
+    /** Guards the per-account cap: one account holds at most 10 tokens, and the newest registration survives. */
     it("caps the devices per account, dropping the oldest", async () => {
-      for (let n = 0; n < MAX_DEVICES_PER_ACCOUNT + 2; n += 1) {
+      for (let n = 0; n < 12; n += 1) {
         await register(tokens[0] as string, token(`d${String(n).padStart(2, "0")}`));
         await new Promise((resolve) => setTimeout(resolve, 5));
       }
       const rows = await deviceRows();
-      assert.equal(rows.length, MAX_DEVICES_PER_ACCOUNT);
-      assert.ok(rows.some((row) => row.token === token(`d${String(MAX_DEVICES_PER_ACCOUNT + 1).padStart(2, "0")}`)));
+      assert.equal(rows.length, 10);
+      assert.ok(rows.some((row) => row.token === token(`d${String(11).padStart(2, "0")}`)));
       assert.ok(!rows.some((row) => row.token === token("d00")));
     });
 
