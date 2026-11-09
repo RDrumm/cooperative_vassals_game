@@ -66,3 +66,5 @@ severity. If you find nothing in an area, say so; do not pad the list. End with:
 - What you ran, with results.
 - What you did not run or could not check.
 - Your overall view: merge as is, merge after fixing the high and medium findings, or do not merge.
+Number and order the findings so they map one-to-one to the rows of the findings table in "REVIEW NOTE FORMAT"
+(`.claude/skills/auto-implement/SKILL.md`); the session that records the review uses that format.
