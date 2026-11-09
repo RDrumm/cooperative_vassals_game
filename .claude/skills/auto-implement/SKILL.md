@@ -118,8 +118,8 @@ STEP 6 - STOP
 Never merge and never enable auto-merge. Read the PR body's review blocks with `gh pr view` (do not just search for the
 word "review"): they must say the review happened and every table row's Handling must match what was done. If a block
 still says "not yet reviewed" or is stale, send it back to the reviewer or implementer. End by telling the designer:
-the PR link, CI status, what the PR body's review blocks say, the review findings and how each was handled, and anything unverified. The merge is the
-designer's decision.
+the PR link, CI status, what the PR body's review blocks say, the review findings and how each was handled, and
+anything unverified. The merge is the designer's decision.
 
 REVIEW NOTE FORMAT
 The notes must be readable at a glance. The PR body holds a short block per review; the depth goes in a PR comment.
