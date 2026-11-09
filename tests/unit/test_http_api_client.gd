@@ -108,3 +108,21 @@ func test_redirect_answer_is_a_failure() -> void:
 	assert_false(result.ok)
 	assert_eq(result.error_code, "redirect_refused")
 	assert_eq(result.status, 302)
+
+
+## The client for a build allows plain http to other hosts only in a debug build, so a release build
+## never gets it.
+## (Mutating `for_build` to always allow cleartext makes this fail.)
+func test_for_build_allows_cleartext_only_in_debug() -> void:
+	assert_true(HttpApiClient.for_build(null, "http://192.168.1.50:3000", true).allow_cleartext)
+	assert_false(HttpApiClient.for_build(null, "http://192.168.1.50:3000", false).allow_cleartext)
+	assert_false(HttpApiClient.new(null, "http://192.168.1.50:3000").allow_cleartext, "off by default")
+
+
+## `Main` builds its client through `for_build` with the engine's real debug flag, so the rule above
+## is the one in force
+## (a hard-coded `true` in Main would not go through it).
+func test_main_uses_for_build_with_the_debug_flag() -> void:
+	var source := FileAccess.get_file_as_string("res://scripts/main.gd")
+	assert_true(source.contains("HttpApiClient.for_build(self, url, OS.is_debug_build())"))
+	assert_false(source.contains("allow_cleartext = true"))

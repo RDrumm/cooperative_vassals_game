@@ -284,6 +284,9 @@ move to a hosted server is a URL change and nothing more:
   `tools/android/check_cleartext.sh` fails if anything a release build picks up allows it, and checks a built APK's
   manifest. The one game-code rule is the token guard: `HttpApiClient` sends the permanent device secret over plain
   http to a non-local host only when `OS.is_debug_build()` (a release build keeps "https, or this machine").
+- **Cleartext exposes the device token on the wifi.** A debug build sends the account's permanent bearer token (and the
+  QA token, if used) over plain http, so anyone who can see the wifi traffic can read it. `build_debug.sh` therefore
+  refuses an http URL that is not on a private network. This is accepted for a home test until Milestone 9.
 - **`--check-server`** calls `/health` on the baked-in URL and prints the build label, the URL and the result, for
   `http://` and `https://` alike. Debug builds show the same check on screen. Milestone 9 reuses it from a built client.
 - **LAN binding is a setting, not a code change.** The server listens on `127.0.0.1` unless `LISTEN_HOST` says

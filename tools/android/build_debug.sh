@@ -6,6 +6,7 @@
 #
 # The URL is the only per-environment value; an https:// URL works the same. It is written to build_config.generated.cfg
 # (git-ignored), exported into the APK, and the file is deleted again afterwards so a desktop run is not affected.
+# A plain http URL must name a host on your own network (192.168.x.x, 10.x.x.x, 172.16-31.x.x, .local, localhost).
 # Output: build/android/cooperative-vassals-debug.apk, signed with the Godot editor's debug keystore.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
@@ -15,6 +16,7 @@ usage() {
 }
 
 url="${CV_ANDROID_SERVER_URL:-}"
+allow_public_http=0
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 	--server-url)
@@ -24,6 +26,10 @@ while [[ $# -gt 0 ]]; do
 		}
 		url="$2"
 		shift 2
+		;;
+	--allow-public-http)
+		allow_public_http=1
+		shift
 		;;
 	--server-url=*)
 		url="${1#--server-url=}"
@@ -43,6 +49,14 @@ fi
 if ! is_server_url "$url"; then
 	echo "Not a usable server URL: '$url'. Use http://host:port or https://host (no user name, spaces or quotes)." >&2
 	exit 2
+fi
+if ! is_private_http_host "$url"; then
+	echo "Refusing: $url is plain http to a host that is not on your own network. A debug build sends the account token in clear text, so anyone on the path could read it." >&2
+	if ((allow_public_http == 0)); then
+		echo "Use your PC's LAN address, or an https:// URL. Only if you know why: --allow-public-http." >&2
+		exit 2
+	fi
+	echo "WARNING: continuing because of --allow-public-http." >&2
 fi
 if [[ ! -x "$GODOT_BIN" ]]; then
 	echo "Godot is not installed; run: bash tools/godot/ensure.sh" >&2
@@ -75,11 +89,10 @@ if [[ ! -s "$DEBUG_APK" ]]; then
 	exit 1
 fi
 # The debug APK must allow cleartext (the phone talks plain http to the PC).
-if find_build_tool aapt2 >/dev/null; then
-	bash "$ANDROID_TOOLS_DIR/check_cleartext.sh" --apk "$DEBUG_APK" --expect cleartext
-else
-	echo "aapt2 not found (install Android build-tools); the APK manifest was not inspected." >&2
-fi
+status=0
+verify_apk_manifest "$DEBUG_APK" cleartext || status=$?
+((status != 3)) || echo "WARNING: the APK manifest was not inspected." >&2
+((status == 0 || status == 3)) || exit 1
 echo
 echo "Built $DEBUG_APK"
 echo "Server URL baked in: $url"

@@ -4,6 +4,11 @@ Milestone 2. The phone runs a **debug** build of the client and talks to the ser
 home wifi** (decision in `docs/architecture.md`, E2). Nothing is hosted. Run every command in Git Bash (Windows), from
 the repository root.
 
+> **What has and has not been run.** The export, the checks and the tests were run on a PC, and a debug APK was built.
+> Installing it on a phone, the phone reaching the PC over wifi, the firewall rule, the router settings and a signed
+> release APK were **never run on a real device or with a real key** by whoever wrote this. Treat those steps as
+> untested until you have done them once.
+
 ## One-time setup on Windows
 
 Versions matter: the 4.7.2 export templates ask for exactly these.
@@ -41,8 +46,10 @@ The server listens on `127.0.0.1` only, by default. For the phone it must listen
 2. **Allow the port in the Windows firewall, Private network profile only** (PowerShell as administrator):
 
    ```powershell
-   New-NetFirewallRule -DisplayName "Cooperative Vassals dev server" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow -Profile Private
+   New-NetFirewallRule -DisplayName "Cooperative Vassals dev server" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow -Profile Private -RemoteAddress LocalSubnet
    ```
+
+   `-RemoteAddress LocalSubnet` limits the rule to devices on your own subnet.
 
    Your home wifi must be marked *Private* (Settings > Network & internet > Wi-Fi > your network > Network profile).
    Remove the rule when you are done testing: `Remove-NetFirewallRule -DisplayName "Cooperative Vassals dev server"`.
@@ -56,7 +63,9 @@ The server listens on `127.0.0.1` only, by default. For the phone it must listen
 
    `QA_ENABLED=false` also works if you do not need the QA commands. Keep `QA_TOKEN` exported in any shell where you use
    `dev.sh qa`. Anyone on your network can reach the server's normal routes while it runs this way (accounts, games);
-   only do it at home, and run `dev.sh down` afterwards.
+   only do it at home, and run `dev.sh down` afterwards. **Everything is sent in clear text over the wifi**: the
+   account token the phone keeps (it is the account's permanent secret) and your QA token are readable by anyone who can
+   see the wifi traffic. Use a network you trust.
 4. **If the phone cannot reach the server**: first check the router for **client isolation** ("AP isolation") or a
    **guest network**; both stop devices on the wifi from talking to each other. Put the phone on the same, non-guest wifi
    as the PC. Then check the firewall rule and the address.
@@ -68,6 +77,9 @@ bash tools/android/build_debug.sh --server-url http://192.168.1.50:3000   # your
 bash tools/android/install.sh                                              # installs over USB and starts the game
 ```
 
+- A plain `http://` URL must name a host on your own network (192.168.x.x, 10.x.x.x, 172.16-31.x.x, 169.254.x.x,
+  `.local`, localhost); the script refuses anything else, because a debug build sends the account token in clear text.
+  `--allow-public-http` overrides it; do not use it. An `https://` URL is always accepted.
 - The URL is baked into the APK at export time (the generated, git-ignored `build_config.generated.cfg`, which the
   script deletes again after the export). It is the **only** per-environment value: an `https://` URL works the same.
 - `build_debug.sh` installs the Gradle build template into `android/build` (git-ignored), builds with the editor's debug

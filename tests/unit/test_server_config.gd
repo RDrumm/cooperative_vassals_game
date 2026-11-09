@@ -81,3 +81,20 @@ func test_server_config_has_no_network_specific_logic() -> void:
 	for forbidden: String in ["192.168", "10.0.", "172.16", ".local", "is_private"]:
 		assert_false(source.contains(forbidden), "mentions %s" % forbidden)
 	assert_eq(source.count(":3000"), 1, "the only port is the local default")
+
+
+## `resolve` applies the lookup order for real: the environment variable beats the baked file,
+## which beats the project setting. (Swapping two of them makes one of these asserts fail.)
+func test_resolve_applies_the_lookup_order() -> void:
+	var env_name := "CV_TEST_SERVER_URL"
+	var setting_name := "cooperative_vassals/test_server_url"
+	_write_config("[build]\nserver_url=\"https://baked.test\"\n")
+	ProjectSettings.set_setting(setting_name, "https://setting.test")
+	OS.set_environment(env_name, "https://env.test")
+	assert_eq(ServerConfig.resolve(env_name, setting_name, TEMP_CONFIG), "https://env.test")
+	OS.unset_environment(env_name)
+	assert_eq(ServerConfig.resolve(env_name, setting_name, TEMP_CONFIG), "https://baked.test")
+	DirAccess.remove_absolute(TEMP_CONFIG)
+	assert_eq(ServerConfig.resolve(env_name, setting_name, TEMP_CONFIG), "https://setting.test")
+	ProjectSettings.set_setting(setting_name, null)
+	assert_eq(ServerConfig.resolve(env_name, setting_name, TEMP_CONFIG), ServerConfig.DEFAULT_URL)

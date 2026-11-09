@@ -106,6 +106,41 @@ expect "a debug APK that says nothing is caught" 1 apk_check cleartext
 echo "$netcfg" >"$tmp/manifest.txt"
 expect "a release APK with a network security config is caught" 1 apk_check none
 
+# --- A debug build must not send the token in clear to a public host -----------------------------------------------------
+private_host() { bash -c 'source "$1"; is_private_http_host "$2"' _ "$here/common.sh" "$1"; }
+for url in http://192.168.1.50:3000 http://10.0.0.5:3000 http://172.16.0.1 http://172.31.255.1:80 http://169.254.1.1:3000 	http://pc.local:3000 http://localhost:3000 http://127.0.0.1:3000 "http://[::1]:3000" https://game.example.com https://8.8.8.8; do
+	expect "private or https URL accepted: $url" 0 private_host "$url"
+done
+for url in http://example.com:3000 http://8.8.8.8:3000 http://172.32.0.1:3000 http://172.15.0.1:3000 http://192.169.1.1 http://192x168x1x1 http://11.0.0.1 	http://192.168.1.50.evil.example http://my.local.evil.example "http://[2001:db8::1]:3000"; do
+	expect "public http URL refused: $url" 1 private_host "$url"
+done
+build_debug() { bash "$here/build_debug.sh" "$@"; }
+expect "build_debug.sh refuses a public http URL" 2 build_debug --server-url http://example.com:3000
+expect "build_debug.sh refuses a public IP over http" 2 build_debug --server-url http://8.8.8.8:3000
+
+# --- The release APK check must not be skipped when aapt2 is missing ---------------------------------------------------
+# Settings that point nowhere: no SDK from the environment and no Godot editor settings file, so aapt2 cannot be found.
+nowhere="$tmp/nowhere"
+mkdir -p "$nowhere"
+verify() {
+	env -u CV_AAPT2 -u ANDROID_HOME -u ANDROID_SDK_ROOT APPDATA="$nowhere" HOME="$nowhere" XDG_CONFIG_HOME="$nowhere" 		bash -c 'source "$1"; verify_apk_manifest "$2" none' _ "$here/common.sh" "$tmp/app.apk"
+}
+verify_with_stub() { CV_AAPT2="$stub" STUB_MANIFEST="$tmp/manifest.txt" bash -c 'source "$1"; verify_apk_manifest "$2" none' _ "$here/common.sh" "$tmp/app.apk"; }
+expect "a missing aapt2 does not pass the release APK check (status 3)" 3 verify
+echo "$allow" >"$tmp/manifest.txt"
+expect "verify_apk_manifest fails a release APK that allows cleartext" 1 verify_with_stub
+echo "$none" >"$tmp/manifest.txt"
+expect "verify_apk_manifest passes a clean release APK" 0 verify_with_stub
+# build_release.sh must use that function and fail on its result, not skip when aapt2 is absent.
+grep -q 'verify_apk_manifest "$RELEASE_APK" none' "$here/build_release.sh" || {
+	echo "FAIL: build_release.sh does not call verify_apk_manifest on the release APK"
+	fail=1
+}
+if grep -q 'if find_build_tool aapt2' "$here/build_release.sh"; then
+	echo "FAIL: build_release.sh skips the APK check when aapt2 is missing"
+	fail=1
+fi
+
 if ((fail == 0)); then
 	echo "android: all checks passed."
 fi

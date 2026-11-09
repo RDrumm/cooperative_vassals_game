@@ -60,7 +60,9 @@ godot_export --export-release "$RELEASE_PRESET" "$RELEASE_APK"
 	echo "The export did not produce $RELEASE_APK." >&2
 	exit 1
 }
-if find_build_tool aapt2 >/dev/null; then
-	bash "$ANDROID_TOOLS_DIR/check_cleartext.sh" --apk "$RELEASE_APK" --expect none
-fi
+# A release build must not ship unless its manifest was inspected: a missing aapt2 fails here.
+verify_apk_manifest "$RELEASE_APK" none || {
+	rm -f "$RELEASE_APK"
+	exit 1
+}
 echo "Built $RELEASE_APK (server URL $url)"

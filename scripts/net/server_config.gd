@@ -44,9 +44,15 @@ static func read_baked(key: String, path: String = BAKED_PATH) -> String:
 	return str(config.get_value(BAKED_SECTION, key, "")).strip_edges()
 
 
-static func resolve() -> String:
-	var setting := str(ProjectSettings.get_setting(SETTING_NAME, ""))
-	return choose(OS.get_environment(ENV_NAME), read_baked(BAKED_URL_KEY), setting)
+## The URL this run uses. The names and the baked file path are parameters only so a test can use
+## its own.
+static func resolve(
+		env_name: String = ENV_NAME,
+		setting_name: String = SETTING_NAME,
+		baked_path: String = BAKED_PATH,
+) -> String:
+	var setting := str(ProjectSettings.get_setting(setting_name, ""))
+	return choose(OS.get_environment(env_name), read_baked(BAKED_URL_KEY, baked_path), setting)
 
 
 ## The label `tools/android/build_debug.sh` baked in (version, commit, build type, time), for

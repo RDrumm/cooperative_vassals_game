@@ -42,9 +42,7 @@ func _ready() -> void:
 ## release build keeps
 ## the https-or-this-machine rule here, and Android's release export refuses cleartext as well.
 func _new_client(url: String) -> HttpApiClient:
-	var client := HttpApiClient.new(self, url)
-	client.allow_cleartext = OS.is_debug_build()
-	return client
+	return HttpApiClient.for_build(self, url, OS.is_debug_build())
 
 
 func _show_first_run(notice: String) -> void:

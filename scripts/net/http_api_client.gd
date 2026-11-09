@@ -28,6 +28,15 @@ func _init(p_host: Node, p_base_url: String, p_client_version: String = "") -> v
 	client_version = p_client_version if not p_client_version.is_empty() else default_version()
 
 
+## The client a build uses. Plain http to a non-local host is allowed only in a debug build (a phone
+## on the home
+## network); a release build keeps the https-or-this-machine rule.
+static func for_build(p_host: Node, p_base_url: String, debug_build: bool) -> HttpApiClient:
+	var client := HttpApiClient.new(p_host, p_base_url)
+	client.allow_cleartext = debug_build
+	return client
+
+
 ## The version in the project settings (`application/config/version`).
 static func default_version() -> String:
 	return str(ProjectSettings.get_setting("application/config/version", "0.0.0"))

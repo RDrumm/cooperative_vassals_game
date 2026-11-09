@@ -108,6 +108,40 @@ is_server_url() {
 	[[ "$1" =~ ^https?://[A-Za-z0-9._-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$ || "$1" =~ ^https?://\[[0-9A-Fa-f:]+\](:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$ ]]
 }
 
+# True when an http:// URL names a host only your own network can reach: this machine, a private IPv4 range (10/8,
+# 172.16/12, 192.168/16), link-local 169.254/16, or a .local name. https:// URLs are not judged here. A debug build sends
+# the permanent account token in clear over http, so the URL must not point at the public internet.
+is_private_http_host() {
+	[[ "$1" =~ ^http:// ]] || return 0
+	local host="${1#http://}"
+	host="${host%%/*}"
+	if [[ "$host" == \[* ]]; then
+		[[ "$host" =~ ^\[::1\] ]]
+		return
+	fi
+	host="${host%%:*}"
+	[[ "$host" == "localhost" || "$host" == *.local ]] && return 0
+	local a b
+	if [[ "$host" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]]; then
+		a=${BASH_REMATCH[1]} b=${BASH_REMATCH[2]}
+		((10#$a == 10 || 10#$a == 127)) && return 0
+		((10#$a == 192 && 10#$b == 168)) && return 0
+		((10#$a == 169 && 10#$b == 254)) && return 0
+		((10#$a == 172 && 10#$b >= 16 && 10#$b <= 31)) && return 0
+	fi
+	return 1
+}
+
+# Checks a built APK's manifest with aapt2. Arguments: APK, cleartext|none. Status 3 when aapt2 cannot be found (never 0, so a
+# skipped inspection is not mistaken for a pass), status 1 when the manifest is wrong.
+verify_apk_manifest() {
+	if [[ -z "${CV_AAPT2:-}" ]] && ! find_build_tool aapt2 >/dev/null; then
+		echo "aapt2 not found (install Android build-tools 36.1.0, docs/android.md): the APK manifest could not be inspected." >&2
+		return 3
+	fi
+	bash "$ANDROID_TOOLS_DIR/check_cleartext.sh" --apk "$1" --expect "$2"
+}
+
 # Writes the generated, git-ignored config the game reads (ServerConfig). Arguments: server URL, build label.
 write_baked_config() {
 	printf '[build]\nserver_url="%s"\nlabel="%s"\n' "$1" "$2" >"$BAKED_CONFIG"
