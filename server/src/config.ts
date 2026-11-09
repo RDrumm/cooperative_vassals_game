@@ -1,7 +1,12 @@
 /** Environment-only configuration, validated once at startup with every problem reported together. */
+import { isIP } from "node:net";
 
 export interface Config {
   port: number;
+  /** The address the server listens on. Loopback by default; anything else makes the server reachable from the network. */
+  host: string;
+  /** True when `host` is not a loopback address, so other machines (a phone on the home network) can connect. */
+  listensOnNetwork: boolean;
   databaseUrl: string;
   buildVersion: string;
   /** Lower-cased name of the header a trusted proxy sets to the real client IP, or null to use the socket address. */
@@ -37,6 +42,20 @@ export class ConfigError extends Error {
 
 /** A QA token shorter than this is refused at startup, and the QA routes are not registered for one. */
 export const MIN_QA_TOKEN_LENGTH = 16;
+
+/**
+ * The QA token the local-run scripts use (`tools/local/common.sh`). It is public (it is in the repository), so the QA
+ * routes must never be enabled with it while the server listens on the network.
+ */
+export const PUBLIC_DEV_QA_TOKEN = "local-dev-qa-token";
+
+/** The default listen address: this machine only. */
+export const DEFAULT_HOST = "127.0.0.1";
+
+/** True for an address or name that only this machine can connect to. */
+export function isLoopbackHost(host: string): boolean {
+  return host === "localhost" || host === "::1" || /^127(\.\d{1,3}){3}$/.test(host);
+}
 
 const HEADER_NAME = /^[A-Za-z0-9-]+$/;
 
@@ -109,6 +128,12 @@ export function parseConfig(env: Env): Config {
 
   const port = numberSetting("PORT", 3000, 1, 65535);
 
+  const host = get("LISTEN_HOST") ?? DEFAULT_HOST;
+  if (host !== "localhost" && isIP(host) === 0) {
+    problems.push("LISTEN_HOST must be an IP address (for example 127.0.0.1, or 0.0.0.0 to listen on every network)");
+  }
+  const listensOnNetwork = !isLoopbackHost(host);
+
   const databaseUrl = get("DATABASE_URL") ?? "";
   if (databaseUrl === "") {
     problems.push("DATABASE_URL is required");
@@ -143,6 +168,11 @@ export function parseConfig(env: Env): Config {
       problems.push(`QA_TOKEN must be at least ${String(MIN_QA_TOKEN_LENGTH)} characters`);
     }
   }
+  if (qaEnabled && listensOnNetwork && qaToken === PUBLIC_DEV_QA_TOKEN) {
+    problems.push(
+      "QA_ENABLED with the public local QA token is refused while LISTEN_HOST exposes the server to the network; set your own private QA_TOKEN, QA_ENABLED=false, or LISTEN_HOST=127.0.0.1",
+    );
+  }
   const qaRateLimit = numberSetting("QA_RATE_LIMIT", 60, 1, 1_000_000);
 
   const rateLimitEnabled = booleanSetting("RATE_LIMIT_ENABLED", true);
@@ -158,6 +188,8 @@ export function parseConfig(env: Env): Config {
 
   return {
     port,
+    host,
+    listensOnNetwork,
     databaseUrl,
     buildVersion,
     clientIpHeader,

@@ -73,10 +73,11 @@ Anything you set yourself in the environment wins over these local defaults:
 | `QA_TOKEN` | `local-dev-qa-token` | Not a secret; it only works against a server on your machine. The server needs at least 16 characters. |
 | `REGISTRATION_RATE_LIMIT_PER_HOUR` | `1000` | The server default (10 an hour per IP) gets in the way of repeated local runs. |
 | `PORT` | `3000` | The windows get the matching `CV_SERVER_URL`. |
+| `LISTEN_HOST` | `127.0.0.1` | The address the server listens on: this machine only. `0.0.0.0` makes it reachable from your home network (for the phone, see `docs/android.md`); then `up` refuses to run with the public QA token, so set your own private `QA_TOKEN` (or `QA_ENABLED=false`). |
 | `CV_DB_PORT` | `5432` | Use another host port if a different Postgres already uses 5432, for example `CV_DB_PORT=5433 bash tools/local/dev.sh up`; set it for `down` too. |
 | `CV_CLIENTS_DIR` | `$HOME` | The parent of the `cv-client-<i>` folders. |
 
-The server start refuses `QA_ENABLED=true` with the public token when `DATABASE_URL` is not the local database. Use your
+The server start refuses `QA_ENABLED=true` with the public token when `DATABASE_URL` is not the local database, and when `LISTEN_HOST` exposes the server to the network (the server itself refuses that too). Use your
 own `QA_TOKEN`, or only if you know why, `CV_ALLOW_QA_ON_NONLOCAL=1`. `up` also refuses if something it did not start
 already answers on the server port.
 

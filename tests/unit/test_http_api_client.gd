@@ -31,6 +31,38 @@ func test_is_allowed_url() -> void:
 	assert_false(HttpApiClient.is_allowed_url("http://[::1]x"))
 
 
+## Plain http to another host (a phone debug build on the home network) is allowed only when
+## cleartext is permitted, and
+## the permission never loosens the checks against a URL that hides its real host, an empty host or
+## another scheme.
+func test_is_allowed_url_with_cleartext_permitted() -> void:
+	assert_false(HttpApiClient.is_allowed_url("http://192.168.1.50:3000"))
+	assert_true(HttpApiClient.is_allowed_url("http://192.168.1.50:3000", true))
+	assert_true(HttpApiClient.is_allowed_url("http://pc.local:3000/x", true))
+	assert_true(HttpApiClient.is_allowed_url("https://game.example.com", true))
+	assert_false(HttpApiClient.is_allowed_url("http://user@192.168.1.50:3000", true))
+	assert_false(HttpApiClient.is_allowed_url("http://192.168.1.50:abc", true))
+	assert_false(HttpApiClient.is_allowed_url("http://", true))
+	assert_false(HttpApiClient.is_allowed_url("http://:3000", true))
+	assert_false(HttpApiClient.is_allowed_url("ftp://192.168.1.50", true))
+	assert_false(HttpApiClient.is_allowed_url("192.168.1.50:3000", true))
+
+
+## A client refuses a LAN http address by default (so a release build never sends the token in
+## clear) and sends to it
+## only after `allow_cleartext` is set.
+func test_send_to_lan_http_needs_allow_cleartext() -> void:
+	var client := FakeTransportClient.new("http://192.168.1.50:3000")
+	var refused := await client.send("GET", "/health")
+	assert_eq(refused.error_code, "insecure_url")
+	assert_eq(client.requests.size(), 0, "nothing was sent")
+	client.allow_cleartext = true
+	client.queue_answer(HTTPRequest.RESULT_SUCCESS, 200, "{}")
+	var sent := await client.send("GET", "/health")
+	assert_true(sent.ok)
+	assert_eq(client.requests.size(), 1)
+
+
 ## Every supported method maps to its own HTTP method, and an unknown one is reported rather than
 ## silently sent as a GET.
 func test_method_for() -> void:
@@ -76,3 +108,21 @@ func test_redirect_answer_is_a_failure() -> void:
 	assert_false(result.ok)
 	assert_eq(result.error_code, "redirect_refused")
 	assert_eq(result.status, 302)
+
+
+## The client for a build allows plain http to other hosts only in a debug build, so a release build
+## never gets it.
+## (Mutating `for_build` to always allow cleartext makes this fail.)
+func test_for_build_allows_cleartext_only_in_debug() -> void:
+	assert_true(HttpApiClient.for_build(null, "http://192.168.1.50:3000", true).allow_cleartext)
+	assert_false(HttpApiClient.for_build(null, "http://192.168.1.50:3000", false).allow_cleartext)
+	assert_false(HttpApiClient.new(null, "http://192.168.1.50:3000").allow_cleartext, "off by default")
+
+
+## `Main` builds its client through `for_build` with the engine's real debug flag, so the rule above
+## is the one in force
+## (a hard-coded `true` in Main would not go through it).
+func test_main_uses_for_build_with_the_debug_flag() -> void:
+	var source := FileAccess.get_file_as_string("res://scripts/main.gd")
+	assert_true(source.contains("HttpApiClient.for_build(self, url, OS.is_debug_build())"))
+	assert_false(source.contains("allow_cleartext = true"))

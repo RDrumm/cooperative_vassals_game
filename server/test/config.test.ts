@@ -1,7 +1,7 @@
 /** Covers environment config parsing: defaults, strict numbers and booleans, and every bad value reported together. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { ConfigError, parseConfig } from "../src/config.ts";
+import { ConfigError, PUBLIC_DEV_QA_TOKEN, isLoopbackHost, parseConfig } from "../src/config.ts";
 
 const GOOD = { DATABASE_URL: "postgres://u:p@localhost:5432/db" };
 
@@ -20,6 +20,8 @@ describe("parseConfig", () => {
   it("applies defaults when only DATABASE_URL is set", () => {
     const config = parseConfig(GOOD);
     assert.equal(config.port, 3000);
+    assert.equal(config.host, "127.0.0.1");
+    assert.equal(config.listensOnNetwork, false);
     assert.equal(config.buildVersion, "dev");
     assert.equal(config.clientIpHeader, null);
     assert.equal(config.qaEnabled, false);
@@ -29,6 +31,39 @@ describe("parseConfig", () => {
     assert.equal(config.accountsCap, 10_000);
     assert.equal(config.accountReadRateLimit, 120);
     assert.equal(config.accountWriteRateLimit, 60);
+  });
+
+  /** Guards that the server listens on this machine only by default, and on the network only when LISTEN_HOST says so. */
+  it("listens on loopback unless LISTEN_HOST is set to a network address", () => {
+    assert.equal(parseConfig(GOOD).listensOnNetwork, false);
+    for (const local of ["127.0.0.1", "127.1.2.3", "::1", "localhost"]) {
+      assert.equal(parseConfig({ ...GOOD, LISTEN_HOST: local }).listensOnNetwork, false, local);
+    }
+    for (const open of ["0.0.0.0", "::", "192.168.1.20"]) {
+      const config = parseConfig({ ...GOOD, LISTEN_HOST: open });
+      assert.equal(config.host, open);
+      assert.equal(config.listensOnNetwork, true, open);
+    }
+    assert.equal(isLoopbackHost("127.0.0.1.evil.example"), false);
+  });
+
+  /** Guards that LISTEN_HOST must be an IP address (or localhost), so a typo cannot silently bind somewhere odd. */
+  it("rejects a bad LISTEN_HOST", () => {
+    for (const bad of ["example.com", "192.168.1", "0.0.0.0:3000", "999.1.1.1"]) {
+      assert.match(problemsFor({ ...GOOD, LISTEN_HOST: bad })[0] ?? "", /^LISTEN_HOST must be an IP address/, bad);
+    }
+  });
+
+  /** Guards the LAN exposure fix: the QA API with the public dev token is refused while the server listens on the network. */
+  it("refuses QA with the public token when listening on the network", () => {
+    const qa = { QA_ENABLED: "true", QA_TOKEN: PUBLIC_DEV_QA_TOKEN };
+    assert.equal(parseConfig({ ...GOOD, ...qa }).qaEnabled, true, "loopback keeps the local default working");
+    for (const host of ["0.0.0.0", "::", "192.168.1.20"]) {
+      assert.match(problemsFor({ ...GOOD, ...qa, LISTEN_HOST: host })[0] ?? "", /public local QA token/, host);
+    }
+    // A private token, or QA switched off, is fine on the network.
+    assert.equal(parseConfig({ ...GOOD, LISTEN_HOST: "0.0.0.0", QA_ENABLED: "true", QA_TOKEN: "a-private-token-123" }).qaEnabled, true);
+    assert.equal(parseConfig({ ...GOOD, LISTEN_HOST: "0.0.0.0", QA_ENABLED: "false", QA_TOKEN: PUBLIC_DEV_QA_TOKEN }).qaEnabled, false);
   });
 
   /** Guards that every setting is read from its variable and the IP header name is lower-cased. */

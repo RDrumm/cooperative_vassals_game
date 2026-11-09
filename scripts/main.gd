@@ -1,15 +1,29 @@
 extends Control
 ## Entry scene: first-run screen until this device has an account, then the game picker and the
-## game screen. The server address comes from `ServerConfig`.
+## game screen. The server address comes from `ServerConfig`. `--check-server` (after `--` on a
+## desktop run) only calls `/health`, prints the result and exits; debug builds also show an
+## on-screen check in a corner.
 
 var _session: Session
 var _service: GameService
 var _current: Control
+var _overlay: Control
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_session = Session.new(HttpApiClient.new(self, ServerConfig.resolve()), SessionStore.new())
+	var url := ServerConfig.resolve()
+	var client := _new_client(url)
+	var check := ServerCheck.new(client, url, ServerConfig.build_label())
+	var args := OS.get_cmdline_args() + OS.get_cmdline_user_args()
+	if ServerCheck.requested(args):
+		var outcome := await check.run()
+		var report: String = outcome["report"]
+		var ok: bool = outcome["ok"]
+		print(report)
+		get_tree().quit(ServerCheck.exit_code(ok))
+		return
+	_session = Session.new(client, SessionStore.new())
 	_service = GameService.new(_session)
 	_session.identity_cleared.connect(_show_first_run)
 	_session.load_saved()
@@ -17,6 +31,18 @@ func _ready() -> void:
 		_show_picker()
 	else:
 		_show_first_run("")
+	if OS.is_debug_build():
+		var overlay := ServerCheckOverlay.new()
+		overlay.check = check
+		add_child(overlay)
+		_overlay = overlay
+
+
+## Plain http to a non-local host is allowed only in a debug build (a phone on the home network); a
+## release build keeps
+## the https-or-this-machine rule here, and Android's release export refuses cleartext as well.
+func _new_client(url: String) -> HttpApiClient:
+	return HttpApiClient.for_build(self, url, OS.is_debug_build())
 
 
 func _show_first_run(notice: String) -> void:
@@ -47,3 +73,5 @@ func _swap_to(next: Control) -> void:
 		_current.queue_free()
 	_current = next
 	add_child(next)
+	if _overlay != null:
+		move_child(_overlay, -1)

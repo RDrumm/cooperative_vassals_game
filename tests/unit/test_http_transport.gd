@@ -115,11 +115,14 @@ func test_default_version_comes_from_project_settings() -> void:
 	assert_ne(HttpApiClient.default_version(), "0.0.0")
 
 
-## The server address: the environment variable wins, then the project setting, then the default,
-## which is `127.0.0.1` rather than `localhost`.
+## The server address: the environment variable wins, then the baked-in build URL, then the project
+## setting, then the
+## default, which is `127.0.0.1` rather than `localhost`.
 func test_server_config_choice() -> void:
-	assert_eq(ServerConfig.choose("https://env.test", "https://set.test"), "https://env.test")
-	assert_eq(ServerConfig.choose("", "https://set.test"), "https://set.test")
-	assert_eq(ServerConfig.choose("  ", ""), ServerConfig.DEFAULT_URL)
+	var env_url := ServerConfig.choose("https://env.test", "https://baked.test", "https://set.test")
+	assert_eq(env_url, "https://env.test")
+	assert_eq(ServerConfig.choose("", "https://baked.test", "https://set.test"), "https://baked.test")
+	assert_eq(ServerConfig.choose("", "", "https://set.test"), "https://set.test")
+	assert_eq(ServerConfig.choose("  ", " ", ""), ServerConfig.DEFAULT_URL)
 	assert_eq(ServerConfig.DEFAULT_URL, "http://127.0.0.1:3000")
 	assert_eq(ServerConfig.ENV_NAME, "CV_SERVER_URL")

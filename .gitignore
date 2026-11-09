@@ -9,3 +9,14 @@ test-results/
 
 # Local run state (server pid and log)
 .local-run/
+
+# Android export: the baked-in server URL, build outputs and signing keys never go in the repo
+build_config.generated.cfg
+/build/
+*.apk
+*.aab
+*.keystore
+*.jks
+*.p12
+*.pfx
+export_credentials.cfg

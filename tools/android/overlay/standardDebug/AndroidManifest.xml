@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Merged into the DEBUG variant only (copied to android/build/src/standardDebug/ by tools/android/prepare_template.sh).
+  It lets a debug build talk plain HTTP to the server on the home network. There is deliberately no counterpart for
+  release: a release build gets Android's default (cleartext refused), and tools/android/check_cleartext.sh fails if
+  cleartext shows up anywhere a release build would pick it up. Milestone 9 points release builds at an https:// URL.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:usesCleartextTraffic="true" />
+</manifest>
