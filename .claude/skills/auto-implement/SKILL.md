@@ -105,9 +105,9 @@ section (it edits only that section) and a full-report comment.
 STEP 5 - FIX FINDINGS
 Read each reviewer's full report. Sort every finding into: fix in this PR; or candidate review item (out of scope for
 the PR, needs a design decision, or low value to fix now). Forward the "fix" findings to the implementer session to
-fix in the same PR. The reviewer has already recorded the review in the PR body. Ask the implementer to keep the
-"Handling" column of the findings table current: each row changes to "Fixed in <short commit>", "Deferred as #N" or
-"Dropped" as it is settled. No separate "Review fixes" paragraph. Put the
+fix in the same PR. The reviewer has already recorded the review in the PR body. Ask the implementer, after the fixes
+and the sorting, to update Handling, Outcome and the summary line in the findings table (see "REVIEW NOTE FORMAT").
+No separate "Review fixes" paragraph. Put the
 candidate review items and anything you disagree with to the designer, one line each, and ask which to fix, which to
 defer and which to drop. For each one the designer defers, create the `M1-Tn-RI<k>` issue as AGENTS.md
 describes ("Review findings that are not fixed become review items"), give it the source issue's GitHub milestone (`gh
@@ -116,10 +116,12 @@ again.
 
 STEP 6 - STOP
 Never merge and never enable auto-merge. Read the PR body's review blocks with `gh pr view` (do not just search for the
-word "review"): they must say the review happened and every table row's Handling must match what was done. If a block
+word "review"): they must say the review happened, no row may still be `Open`, and every Handling and Outcome cell and the summary
+line must match what was done. If a block
 still says "not yet reviewed" or is stale, send it back to the reviewer or implementer. End by telling the designer:
-the PR link, CI status, what the PR body's review blocks say, the review findings and how each was handled, and
-anything unverified. The merge is the designer's decision.
+the PR link, CI status, what the PR body's review blocks say, the review findings and how each was handled (the same
+"Outcome: ..." summary line as the blocks), and anything unverified. At "ready for merge" also post that outcome line
+on the issue. The merge is the designer's decision.
 
 REVIEW NOTE FORMAT
 The notes must be readable at a glance. The PR body holds a short block per review; the depth goes in a PR comment.
