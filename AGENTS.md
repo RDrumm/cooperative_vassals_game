@@ -91,7 +91,8 @@ independent review sessions (`.claude/skills/auto-implement/`). It never merges.
   the PR against the issue's Must / Should / Out-of-scope lists. Fix findings in the same PR, and
   note in the PR body that the review happened. Security-sensitive changes (accounts, admin and QA
   routes, anything that filters hidden information) also get a `/security-review`.
-  Record each review in the PR body as a short block (verdict, findings table, three one-liners) and post the full
+  Record each review in the PR body as a short block (verdict, outcome line,
+  findings table with Handling and Outcome columns, three one-liners) and post the full
   report as a PR comment, using the template under "REVIEW NOTE FORMAT" in `.claude/skills/auto-implement/SKILL.md`.
 - **Do the Musts and stop.** An issue tags its items Must / Should / Later (and lists what is out of
   scope). Finish the Musts. Do Shoulds only when the designer says so. Do not guess at open design
