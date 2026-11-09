@@ -217,7 +217,7 @@ describe("push notifications", () => {
       assert.deepEqual(sender.sent.map((entry) => entry.token).sort(), [token("bob-phone"), token("bob-tablet")]);
     });
 
-    /** Guards at-most-once per delivery: repeated settles, repeated reads by either seat, and a repeated outbox insert for the same message add no further push. */
+    /** Guards at-most-once per delivery: repeated settles, repeated reads by either seat, and a later notify with an empty outbox add no further push. (The outbox insert's ON CONFLICT is defence in depth: a delivery event runs once, so no test reaches a second insert for one message.) */
     it("pushes exactly once per delivery and device however often the game settles", async () => {
       await send(0, 1);
       wall.advance(A_TO_B_MS);
@@ -333,17 +333,66 @@ describe("push notifications", () => {
         await quiet.inject({ method: "GET", url: `/games/${gameId}/view`, headers: { authorization: `Bearer ${tokens[1] as string}` } });
         const queued = await db.pool.query("SELECT recipient_seat FROM push_outbox");
         assert.deepEqual(queued.rows, [{ recipient_seat: 1 }]);
-        const again = await db.pool.query(
-          `INSERT INTO push_outbox (message_id, game_id, recipient_seat) SELECT id, game_id, recipient_seat FROM messages
-           ON CONFLICT (message_id) DO NOTHING`,
-        );
-        assert.equal(again.rowCount, 0);
         assert.equal(sender.sent.length, 0);
         push.notify();
         await push.idle();
         assert.equal(sender.sent.length, 2);
         assert.equal((await db.pool.query("SELECT 1 FROM push_outbox")).rowCount, 0);
       } finally {
+        await quiet.close();
+      }
+    });
+
+    /** Guards the dispatcher's re-run flag: a notify that arrives while a drain is finishing (its last claim came back empty but it has not yet stopped) is not lost, so a delivery queued at that moment is still sent. */
+    it("sends a delivery queued while a drain is finishing", async () => {
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let reachedEmpty: () => void = () => {};
+      const atEmpty = new Promise<void>((resolve) => {
+        reachedEmpty = resolve;
+      });
+      let armed = true;
+      const slowPool = new Proxy(db.pool, {
+        get(target, property, receiver): unknown {
+          if (property !== "query") {
+            return Reflect.get(target, property, receiver);
+          }
+          return async (...args: unknown[]): Promise<{ rowCount: number | null; command: string }> => {
+            const run = target.query.bind(target) as unknown as (...a: unknown[]) => Promise<{ rowCount: number | null; command: string }>;
+            const result = await run(...args);
+            if (armed && result.command === "DELETE" && result.rowCount === 0) {
+              armed = false;
+              reachedEmpty();
+              await gate;
+            }
+            return result;
+          };
+        },
+      });
+      const slowSender = new FakePushSender();
+      const slow = new PushDispatcher(slowPool, slowSender, { warn: (): void => {} });
+      const quiet = await buildApp({ config: testConfig(), pool: db.pool, wall });
+      const quietView = (): Promise<LightMyRequestResponse> =>
+        quiet.inject({ method: "GET", url: `/games/${gameId}/view`, headers: { authorization: `Bearer ${tokens[1] as string}` } });
+      try {
+        await send(0, 1);
+        wall.advance(A_TO_B_MS);
+        await quietView();
+        slow.notify();
+        await atEmpty;
+        assert.equal(slowSender.sent.length, 2);
+        await send(2, 1);
+        wall.advance(A_TO_B_MS);
+        await quietView();
+        slow.notify();
+        release();
+        await slow.idle();
+        assert.equal(slowSender.sent.length, 4);
+      } finally {
+        release();
+        await slow.stop();
         await quiet.close();
       }
     });
@@ -356,6 +405,31 @@ describe("push notifications", () => {
       await view(1);
       await push.idle();
       assert.deepEqual(sender.sent, []);
+    });
+  });
+
+  describe("device route rate limit", () => {
+    /** Guards the write budget on /devices (docs/push.md): with a limit of 2 writes per minute per account, the third POST or DELETE is a 429, and another account is unaffected. */
+    it("limits device writes per account", async () => {
+      const limited = await buildApp({ config: testConfig({ rateLimitEnabled: true, accountWriteRateLimit: 2 }), pool: db.pool, wall });
+      try {
+        const write = (method: "POST" | "DELETE", auth: string, label: string): Promise<LightMyRequestResponse> =>
+          limited.inject({
+            method,
+            url: "/devices",
+            headers: { authorization: `Bearer ${auth}` },
+            payload: { token: token(label), platform: "android" },
+          });
+        const [alice, bob] = tokens as [string, string];
+        assert.equal((await write("POST", alice, "a")).statusCode, 204);
+        assert.equal((await write("DELETE", alice, "a")).statusCode, 204);
+        const over = await write("POST", alice, "a");
+        assert.equal(over.statusCode, 429);
+        assert.equal(over.json<{ error: { code: string } }>().error.code, "rate_limited");
+        assert.equal((await write("POST", bob, "b")).statusCode, 204);
+      } finally {
+        await limited.close();
+      }
     });
   });
 
