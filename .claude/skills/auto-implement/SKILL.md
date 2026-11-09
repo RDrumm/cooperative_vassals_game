@@ -115,13 +115,12 @@ issue edit <n> --milestone "<title>"`), and have the implementer link it in the 
 again.
 
 STEP 6 - STOP
-Never merge and never enable auto-merge. Read the PR body's review blocks with `gh pr view` (do not just search for the
-word "review"): they must say the review happened, no row may still be `Open`, and every Handling and Outcome cell and the summary
-line must match what was done. If a block
-still says "not yet reviewed" or is stale, send it back to the reviewer or implementer. End by telling the designer:
-the PR link, CI status, what the PR body's review blocks say, the review findings and how each was handled (the same
-"Outcome: ..." summary line as the blocks), and anything unverified. At "ready for merge" also post that outcome line
-on the issue. The merge is the designer's decision.
+Never merge and never enable auto-merge. Read the PR body's review blocks with `gh pr view` (do not just search for
+the word "review"): they must say the review happened, no row may still be `Open`, and every Handling and Outcome cell
+and the summary line must match what was done. If a block still says "not yet reviewed" or is stale, send it back to
+the reviewer or implementer. End by telling the designer: the PR link, CI status, what the PR body's review blocks
+say, the review findings and how each was handled (the same "Outcome: ..." summary line as the blocks), and anything
+unverified. At "ready for merge" also post that outcome line on the issue. The merge is the designer's decision.
 
 REVIEW NOTE FORMAT
 The notes must be readable at a glance. The PR body holds a short block per review; the depth goes in a PR comment.
@@ -162,10 +161,10 @@ Use the URL that `gh pr comment` prints for the "Full report" link. A remark the
 "this PR does not fully close the issue") goes into a table row or the verdict line, not only the collapsed comment.
 
 The security review uses the same block with the heading "Security review". The full report is posted with
-`gh pr comment`: the same verdict and table, then one `<details><summary>#N title</summary>` section per finding with
-the evidence, the failure scenario and the suggested fix, and the commands run with their output. Keep the Handling and
-Outcome cells and the summary line in the body current as findings are settled (step 5). The implementer's own PR body uses the same style:
-"What changed" and "Not verified" as short one-line bullets.
+`gh pr comment`: the same verdict and table, then one `<details><summary>#N title</summary>` section per finding with the
+evidence, the failure scenario and the suggested fix, and the commands run with their output. Keep the Handling and
+Outcome cells and the summary line in the body current as findings are settled (step 5). The implementer's own PR body
+uses the same style: "What changed" and "Not verified" as short one-line bullets.
 
 Example of the implementer's bullets:
 
