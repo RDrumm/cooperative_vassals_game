@@ -123,22 +123,31 @@ anything unverified. The merge is the designer's decision.
 
 REVIEW NOTE FORMAT
 The notes must be readable at a glance. The PR body holds a short block per review; the depth goes in a PR comment.
-Rules for the body block: a one-line verdict, then a findings table, then three one-line items. No paragraphs, no
-nested parentheses, no inline commit hashes except the reviewed commit in the heading and in "Fixed in" cells, no
-long lists. The "Ran" and "Checked and sound" lines are one line each, about 150 characters. One short plain
-sentence per table row. Columns: `#`, `Severity` (high, medium, low), `Handling`, `Where` (file:line) and `What`.
-Handling is one of "Fix in this PR", "Candidate review item", "Fixed in <short commit>", "Deferred as #N",
-"Dropped". Write "No findings." instead of a table when there are none. Copy this template (a real example):
+Rules for the body block: a one-line verdict, a one-line outcome summary, then a findings table, then three
+one-line items. No paragraphs, no nested parentheses, no long lists, no inline commit hashes except the reviewed
+commit in the heading and short commits in Outcome cells. The "Ran" and "Checked and sound" lines are one line
+each, about 150 characters. One short plain sentence per table cell. Columns: `#`, `Severity` (high, medium, low),
+`Handling`, `Where` (file:line), `What` and `Outcome`.
+- Handling is one of `Open`, `Fixed`, `Deferred`, `Dropped`. An `Open` row means the review is not finished.
+- Reviewers write `Open` for every row and leave Outcome empty. Their label "fix in this PR" or "candidate review
+  item" goes at the end of the What cell. The implementer and the master chat update Handling and Outcome as
+  findings are sorted.
+- Outcome for Fixed: what changed, plus the short commit. For Deferred: the issue number (for example "tracked as
+  #126") and why it was not fixed here. For Dropped: the reason. A row deferred or dropped by the designer's
+  decision ends with "(designer)".
+- The summary line under the verdict ("Outcome: ...") counts the rows and is kept current as rows change.
+Write "No findings." instead of a table when there are none. Copy this template (a real example):
 
 ```markdown
 ### Code review (independent session, at c08e93d)
-**Verdict: merge after fixing 3 low findings.**
+**Verdict: merge after fixing 2 low findings.**
+Outcome: 1 fixed, 1 deferred (#126), 1 open, 0 dropped.
 
-| # | Severity | Handling | Where | What |
-|---|----------|----------|-------|------|
-| 1 | low | Fixed in 4f2a9c1 | server/test/push.test.ts:212 | The "exactly once" test comment claims more than it checks. |
-| 2 | low | Fix in this PR | server/src/push/dispatcher.ts:88 | No test covers a notify arriving during a drain. |
-| 3 | low | Deferred as #126 | server/src/push/dispatcher.ts:140 | A database error loses the rest of a batch. |
+| # | Severity | Handling | Where | What | Outcome |
+|---|----------|----------|-------|------|---------|
+| 1 | low | Fixed | server/test/push.test.ts:212 | The "exactly once" test comment claims more than it checks. Fix in this PR. | Comment corrected in 4f2a9c1. |
+| 2 | low | Open | server/src/push/dispatcher.ts:88 | No test covers a notify arriving during a drain. Fix in this PR. | |
+| 3 | low | Deferred | server/src/push/dispatcher.ts:140 | A database error loses the rest of a batch. Candidate review item. | Tracked as #126; out of scope here (designer). |
 
 - **Ran:** lint, server tests (218) and the full GUT suite; all pass.
 - **Not verified:** real FCM and device behaviour.
@@ -152,8 +161,8 @@ Use the URL that `gh pr comment` prints for the "Full report" link. A remark the
 
 The security review uses the same block with the heading "Security review". The full report is posted with
 `gh pr comment`: the same verdict and table, then one `<details><summary>#N title</summary>` section per finding with
-the evidence, the failure scenario and the suggested fix, and the commands run with their output. Keep the "Handling"
-cells in the body current as findings are settled (step 5). The implementer's own PR body uses the same style:
+the evidence, the failure scenario and the suggested fix, and the commands run with their output. Keep the Handling and
+Outcome cells and the summary line in the body current as findings are settled (step 5). The implementer's own PR body uses the same style:
 "What changed" and "Not verified" as short one-line bullets.
 
 Example of the implementer's bullets:
