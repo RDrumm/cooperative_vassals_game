@@ -11,9 +11,12 @@ import { AppError, installErrorHandling } from "./errors.ts";
 import { buildLoggerOptions, clientIpOf } from "./logging.ts";
 import { registerGameRoutes } from "./game-routes.ts";
 import { registerQaRoutes } from "./qa-routes.ts";
+import { registerDeviceRoutes } from "./push/device-routes.ts";
+import type { PushDispatcher } from "./push/dispatcher.ts";
 import { bearerHandlers } from "./world/bearers.ts";
 import { qaHandlers } from "./world/qa.ts";
 import { systemWallClock } from "./world/clock.ts";
+import type { WorldDeps } from "./world/settle.ts";
 import type { WallClock } from "./world/clock.ts";
 
 export interface Dependencies {
@@ -23,6 +26,8 @@ export interface Dependencies {
   logStream?: Writable;
   /** The wall clock the world runs on; defaults to the system clock. Tests pass a fake one. */
   wall?: WallClock;
+  /** Sends the pushes settles queue. Omitted in tests that do not care; settles then only fill the outbox. */
+  push?: PushDispatcher;
 }
 
 export interface HealthBody {
@@ -83,11 +88,17 @@ export async function buildApp(deps: Dependencies): Promise<FastifyInstance> {
 
   registerAccountRoutes(app, config, pool);
   // Routes that need a signed-in account go inside this scope; later tasks add theirs here.
-  const world = { pool, wall: deps.wall ?? systemWallClock, handlers: { ...bearerHandlers, ...qaHandlers } };
+  const world: WorldDeps = {
+    pool,
+    wall: deps.wall ?? systemWallClock,
+    handlers: { ...bearerHandlers, ...qaHandlers },
+    ...(deps.push === undefined ? {} : { onSettled: (): void => { deps.push?.notify(); } }),
+  };
   registerQaRoutes(app, config, world);
   await app.register(
     authenticated({ config, pool }, (scope) => {
       registerGameRoutes(scope, world);
+      registerDeviceRoutes(scope, pool);
     }),
   );
 

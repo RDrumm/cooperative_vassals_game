@@ -58,6 +58,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     accountsCap: 1000,
     accountReadRateLimit: 120,
     accountWriteRateLimit: 60,
+    fcmServiceAccountFile: null,
     ...overrides,
   };
 }

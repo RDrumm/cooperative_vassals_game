@@ -3,6 +3,8 @@ import { buildApp } from "./app.ts";
 import { ConfigError, parseConfig } from "./config.ts";
 import { createPool } from "./db.ts";
 import { MIGRATIONS_DIR, runMigrations } from "./migrate.ts";
+import { PushDispatcher } from "./push/dispatcher.ts";
+import { FirebasePushSender, NullPushSender } from "./push/sender.ts";
 import { createShutdown } from "./shutdown.ts";
 import { bearerHandlers } from "./world/bearers.ts";
 import { qaHandlers } from "./world/qa.ts";
@@ -18,10 +20,29 @@ try {
     console.error("database pool error:", error.message);
   });
   await runMigrations(pool, MIGRATIONS_DIR);
-  const app = await buildApp({ config, pool });
+  const sender =
+    config.fcmServiceAccountFile === null ? new NullPushSender() : await FirebasePushSender.fromFile(config.fcmServiceAccountFile);
+  const push = new PushDispatcher(pool, sender, {
+    warn: (fields, message): void => {
+      app.log.warn(fields, message);
+    },
+  });
+  const app = await buildApp({ config, pool, push });
+  if (config.fcmServiceAccountFile === null) {
+    app.log.warn("FCM_SERVICE_ACCOUNT_FILE is not set: push notifications are not sent");
+  }
 
-  const settleTimer = new SettleTimer({ pool, wall: systemWallClock, handlers: { ...bearerHandlers, ...qaHandlers } });
-  timers.push(settleTimer);
+  const settleTimer = new SettleTimer({
+    pool,
+    wall: systemWallClock,
+    handlers: { ...bearerHandlers, ...qaHandlers },
+    onSettled: (): void => {
+      push.notify();
+    },
+  });
+  timers.push(settleTimer, push);
+  // Sends anything a crash left in the outbox.
+  push.notify();
 
   const shutdown = createShutdown({
     stopTimers: async () => {

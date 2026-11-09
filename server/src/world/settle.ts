@@ -34,6 +34,11 @@ export interface WorldDeps {
   pool: pg.Pool;
   wall: WallClock;
   handlers: EventHandlers;
+  /**
+   * Called after a settle that processed events has committed (never while the game lock is held). The server uses it
+   * to start sending the pushes the settle queued. It must return at once and never throw; a throw is swallowed.
+   */
+  onSettled?: () => void;
 }
 
 /** Safety valve against a handler that schedules itself forever at an already-due time. */
@@ -186,7 +191,7 @@ async function runWithValue<T>(
   gameId: string,
   options: Run<T>,
 ): Promise<{ result: SettleResult; value: T | undefined }> {
-  return inTransaction(deps.pool, async (client) => {
+  const outcome = await inTransaction(deps.pool, async (client) => {
     await lockGame(client, gameId);
     const loaded = await client.query<Parameters<typeof toGameRow>[0]>(
       `SELECT ${GAME_COLUMNS} FROM games WHERE id = $1`,
@@ -246,6 +251,14 @@ async function runWithValue<T>(
       value,
     };
   });
+  if (outcome.result.processed > 0 && deps.onSettled !== undefined) {
+    try {
+      deps.onSettled();
+    } catch {
+      // Push is best effort: it must never fail a settle that already committed.
+    }
+  }
+  return outcome;
 }
 
 async function run(deps: WorldDeps, gameId: string, options: Run<never>): Promise<SettleResult> {
