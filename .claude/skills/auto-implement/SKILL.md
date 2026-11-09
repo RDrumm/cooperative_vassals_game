@@ -124,8 +124,9 @@ anything unverified. The merge is the designer's decision.
 REVIEW NOTE FORMAT
 The notes must be readable at a glance. The PR body holds a short block per review; the depth goes in a PR comment.
 Rules for the body block: a one-line verdict, then a findings table, then three one-line items. No paragraphs, no
-nested parentheses, no inline commit hashes except in a "Fixed in" cell, no long lists. One short plain sentence per
-table row. Columns: `#`, `Severity` (high, medium, low), `Handling`, `Where` (file:line) and `What`. Handling is one of
+nested parentheses, no inline commit hashes except the reviewed commit in the heading and in "Fixed in" cells, no
+long lists. The "Ran" and "Checked and sound" lines are one line each, about 150 characters. One short plain
+sentence per table row. Columns: `#`, `Severity` (high, medium, low), `Handling`, `Where` (file:line) and `What`. Handling is one of
 "Fix in this PR", "Candidate review item", "Fixed in <short commit>", "Deferred as #N", "Dropped". Write "No
 findings." instead of a table when there are none. Copy this template (a real example):
 
