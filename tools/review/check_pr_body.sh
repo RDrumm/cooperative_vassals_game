@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# Checks the review section of a PR body (format: "REVIEW NOTE FORMAT" in .claude/skills/auto-implement/SKILL.md).
+# Usage: check_pr_body.sh [--security-sensitive] [body-file]   (reads stdin when no file or "-" is given)
+# Looks only at the section that starts at the heading "## Review" (or "## Reviews") and ends at the next "## "
+# heading, so a rendered example elsewhere in the body is ignored. Each "### " block in it is one review.
+# Exits 1 and prints every problem when the section is missing, has a line that is only "Not yet reviewed", has
+# an `Open` row, has a summary line ("Outcome: ...") that does not match its table, or (with --security-sensitive)
+# has no block headed "Security review". The body is untrusted text: it is only read, never evaluated.
+set -uo pipefail
+
+security=0
+file=-
+for arg in "$@"; do
+	case "$arg" in
+		--security-sensitive) security=1 ;;
+		-) file=- ;;
+		-*) echo "usage: $0 [--security-sensitive] [body-file]" >&2; exit 2 ;;
+		*) file="$arg" ;;
+	esac
+done
+if [[ "$file" != - && ! -r "$file" ]]; then
+	echo "cannot read $file" >&2
+	exit 2
+fi
+
+# A line that is only "Not yet reviewed" (see the use below). $' 	' keeps tabs out of the pattern text.
+sp=$' 	'
+placeholder="^[$sp*_>]*not yet reviewed([$sp]*\([^)]*\))?[$sp.*_]*\$"
+sep_row='^:?-+:?$'
+
+problems=()
+in_section=0
+seen_section=0
+blocks=0
+has_security_block=0
+block_title=""
+block_summary=""
+declare -A rows=([Fixed]=0 [Deferred]=0 [Dropped]=0 [Open]=0)
+table_rows=0
+
+# finish_block: compares the summary line of the block just read with its table rows.
+finish_block() {
+	[[ -z "$block_title" ]] && return
+	if ((table_rows > 0)); then
+		if [[ -z "$block_summary" ]]; then
+			problems+=("$block_title: no \"Outcome:\" summary line above the table")
+		else
+			local word want got
+			for word in Fixed Deferred Dropped Open; do
+				want=0
+				if [[ "$block_summary" =~ ([0-9]+)[[:space:]]+${word,,} ]]; then want="${BASH_REMATCH[1]}"; fi
+				got="${rows[$word]}"
+				if ((want != got)); then
+					problems+=("$block_title: summary says $want ${word,,} but the table has $got")
+				fi
+			done
+		fi
+	fi
+	if ((${rows[Open]} > 0)); then
+		problems+=("$block_title: ${rows[Open]} row(s) still Open (the review is not finished)")
+	fi
+}
+
+while IFS= read -r line || [[ -n "$line" ]]; do
+	line="${line%$'\r'}"
+	if [[ "$line" =~ ^##[[:space:]] || "$line" == "##" ]]; then
+		if [[ "$line" =~ ^##[[:space:]]+Reviews?[[:space:]]*$ ]]; then
+			finish_block
+			block_title=""
+			in_section=1
+			seen_section=1
+		else
+			finish_block
+			block_title=""
+			in_section=0
+		fi
+		continue
+	fi
+	((in_section)) || continue
+	# The placeholder is a line that is only the phrase (optional bold or quote marks, an optional parenthetical,
+	# a full stop). The phrase quoted inside a finding or a table row does not count. Only spaces and tabs are
+	# allowed around it, so a carriage return left by CRLF line endings is not tolerated here.
+	if [[ "${line,,}" =~ $placeholder ]]; then
+		problems+=("the review section still says \"Not yet reviewed\"")
+	fi
+	if [[ "$line" =~ ^###[[:space:]]+(.*[^[:space:]])[[:space:]]*$ ]]; then
+		new_title="${BASH_REMATCH[1]}"
+		finish_block
+		block_title="$new_title"
+		blocks=$((blocks + 1))
+		block_summary=""
+		rows=([Fixed]=0 [Deferred]=0 [Dropped]=0 [Open]=0)
+		table_rows=0
+		if [[ "${block_title,,}" == "security review"* ]]; then has_security_block=1; fi
+		continue
+	fi
+	[[ -z "$block_title" ]] && continue
+	if [[ "$line" =~ ^Outcome:[[:space:]]*(.*)$ ]]; then
+		block_summary="${BASH_REMATCH[1]}"
+	elif [[ "${line#"${line%%[![:space:]]*}"}" == \|* ]]; then
+		line="${line#"${line%%[![:space:]]*}"}"
+		IFS='|' read -r _ _ _ handling _ <<< "$line"
+		handling="${handling#"${handling%%[![:space:]]*}"}"
+		handling="${handling%"${handling##*[![:space:]]}"}"
+		if [[ "$handling" =~ $sep_row ]]; then continue; fi # separator row, with or without alignment colons
+		case "$handling" in
+			Handling | "") ;; # header row and empty cell
+			Fixed | Deferred | Dropped | Open)
+				rows[$handling]=$((rows[$handling] + 1))
+				table_rows=$((table_rows + 1))
+				;;
+			*) problems+=("$block_title: Handling \"$handling\" is not one of Open, Fixed, Deferred, Dropped") ;;
+		esac
+	fi
+done < <(if [[ "$file" == - ]]; then cat; else cat "$file"; fi)
+finish_block
+
+if ((!seen_section)); then
+	problems+=("no review section: the body needs a \"## Review\" heading")
+elif ((blocks == 0)); then
+	problems+=("the review section has no \"### ...\" review block")
+fi
+if ((security && !has_security_block)); then
+	problems+=("the PR is security-sensitive but has no \"### Security review\" block")
+fi
+
+if ((${#problems[@]} > 0)); then
+	echo "PR body review check FAILED:"
+	printf '  - %s\n' "${problems[@]}"
+	exit 1
+fi
+echo "PR body review check passed ($blocks review block(s))."

@@ -63,6 +63,8 @@ and one sentence. The brief must say:
   contains `Closes #$issue`, then wait for CI and fix failures.
 - Do only this issue's items. If you notice a worthwhile extra, do not add it to the PR: open or extend the task's
   `-S` issue as AGENTS.md describes ("Musts and Shoulds are separate issues") and mention it in the PR body.
+- Write the PR body in the style of "REVIEW NOTE FORMAT" below: "What changed" and "Not verified" as short one-line
+  bullets, no long paragraphs or nested parentheses.
 - Do not merge, do not enable auto-merge, and do not review your own PR; an independent review is started separately.
 - If you are blocked or need a decision, end your turn with a message that begins `QUESTION:` followed by the
   question and the options you see, and do nothing else until answered.
@@ -86,24 +88,32 @@ Then start a review session: fresh, `use_worktree` true (it must check out the P
 that must never switch the branch in the master chat's folder), name `review-$issue`. Its brief: run `/review-pr <pr>`,
 and also check the PR against issue #$issue's Must / Should / Out-of-scope lists, and that the PR does only that issue's
 items (extras belong in the task's `-S` issue); change no code and push nothing. Label every finding "fix in this PR" or
-"candidate review item". The reviewer, not the implementer or this chat, records the review: its last action is
-`gh pr edit <pr> --body-file <file>` (read the body with `gh pr view <pr> --json body`, change only the review
-section, replace "not yet reviewed" if present) saying who reviewed, what was checked, and each finding with its
-label. It edits nothing else in the description, changes no code and pushes nothing. `/review-pr` itself stays
-read-only and does not post this; the review session does, after `/review-pr` reports.
-Each reviewer re-reads the PR body immediately before `gh pr edit` and adds or edits only its own paragraph,
+"candidate review item". The reviewer, not the implementer or this chat, records the review, in the format under
+"REVIEW NOTE FORMAT" below. Its last two actions are: `gh pr comment <pr> --body-file <file>` for the full report,
+then `gh pr edit <pr> --body-file <file>` for the short block (read the body with `gh pr view <pr> --json body`,
+change only its own block, replace "not yet reviewed" if present). If the edit or the comment is refused, it puts
+that text in its report instead. It edits nothing else in the description, changes no code and pushes nothing.
+`/review-pr` itself stays read-only and does not post this; the review session does, after `/review-pr` reports.
+Each reviewer re-reads the PR body immediately before `gh pr edit` and adds or edits only its own block,
 keeping the other reviewer's text, because the two sessions may run at the same time.
-When a review session finishes, read the PR body's review line yourself (`gh pr view <pr> --json body`; do not just
+When a review session finishes, read the PR body's review block yourself (`gh pr view <pr> --json body`; do not just
 search for the word "review") and check it matches the report; if it still says "not yet reviewed", send it back.
 If the issue has the `security-sensitive` label, start a second session the same way that checks out the PR branch
-and runs `/security-review`. It also adds its result to the PR body's review section under the same rule (it edits
-only that section).
+and runs `/security-review`. It also records its result the same way: its own block in the PR body's review
+section (it edits only that section) and a full-report comment.
+
+Announce "ready for merge" only after you have read the PR body's review block yourself (step 6 lists what to confirm).
 
 STEP 5 - FIX FINDINGS
 Read each reviewer's full report. Sort every finding into: fix in this PR; or candidate review item (out of scope for
 the PR, needs a design decision, or low value to fix now). Forward the "fix" findings to the implementer session to
-fix in the same PR. The reviewer has already recorded the review in the PR body; ask the implementer to adjust that
-review line only if fixes were made after the review (what was fixed, what was dropped or deferred). Put the
+fix in the same PR. The reviewer has already recorded the review in the PR body. Never tell the implementer to leave
+the reviewer's block alone. Every forwarding message carries this instruction: "update the Handling, Outcome and
+summary-line cells in the PR body's review block for every row you fix, defer or drop; I set Deferred rows after the
+review-item issue exists". Who updates which row: the implementer sets `Fixed` rows (Outcome: what changed plus the
+short commit). The master chat sets `Deferred` and `Dropped` rows with the issue number or the reason, by telling the
+implementer the text or, if the implementer is gone, by editing only those cells itself, and marks "(designer)" when
+the designer decided. No separate "Review fixes" paragraph. Put the
 candidate review items and anything you disagree with to the designer, one line each, and ask which to fix, which to
 defer and which to drop. For each one the designer defers, create the `M1-Tn-RI<k>` issue as AGENTS.md
 describes ("Review findings that are not fixed become review items"), give it the source issue's GitHub milestone (`gh
@@ -111,8 +121,79 @@ issue edit <n> --milestone "<title>"`), and have the implementer link it in the 
 again.
 
 STEP 6 - STOP
-Never merge and never enable auto-merge. Read the PR body's review line with `gh pr view` (do not just search for the
-word "review"): it must say the review happened and match the findings and fixes. If it still says "not yet reviewed" or
-is stale, send it back to the reviewer or implementer. End by telling the designer: the PR link, CI status, what the PR
-body's review line says, the review findings and how each was handled, and anything unverified. The merge is the
-designer's decision.
+Never merge and never enable auto-merge. Read the PR body's review blocks with `gh pr view` (do not just search for
+the word "review"): they must say the review happened, no row may still be `Open`, and every Handling and Outcome cell
+and the summary line must match what was done. Confirm all of these yourself before saying "ready for merge": no
+`Open` rows, the summary line matches the table, no "Not yet reviewed", and the security review block exists when the
+issue is `security-sensitive`. Then run `bash tools/review/check_pr_body.sh [--security-sensitive] <body file>` on
+`gh pr view <pr> --json body -q .body`; it must pass. If a block still says "not yet reviewed" or is stale, send it
+back to the reviewer or implementer. End by telling the designer: the PR link, CI status, what the PR body's review
+blocks say, the review findings and how each was handled (the same "Outcome: ..." summary line as the blocks), and
+anything unverified. At "ready for merge" also post that outcome line on the issue. The merge is the designer's
+decision.
+
+REVIEW NOTE FORMAT
+The notes must be readable at a glance. The PR body holds a short block per review; the depth goes in a PR comment.
+Rules for the body block: a one-line verdict, a one-line outcome summary, then a findings table, then three
+one-line items. No paragraphs, no nested parentheses, no long lists, no inline commit hashes except the reviewed
+commit in the heading and short commits in Outcome cells. The "Ran" and "Checked and sound" lines are one line
+each, about 150 characters. One short plain sentence per table cell. Columns: `#`, `Severity` (high, medium, low),
+`Handling`, `Where` (file:line), `What` and `Outcome`.
+- Handling is one of `Open`, `Fixed`, `Deferred`, `Dropped`. An `Open` row means the review is not finished.
+- Reviewers write `Open` for every row and leave Outcome empty. Their label "fix in this PR" or "candidate review
+  item" goes at the end of the What cell. The implementer and the master chat update Handling and Outcome as
+  findings are sorted.
+- Outcome for Fixed: what changed, plus the short commit. For Deferred: the issue number (for example "tracked as
+  #126") and why it was not fixed here. For Dropped: the reason. A row deferred or dropped by the designer's
+  decision ends with "(designer)".
+- The summary line under the verdict ("Outcome: ...") counts the rows and is kept current as rows change.
+Write "No findings." instead of a table when there are none. Copy this template (a real example):
+
+```markdown
+### Code review (independent session, at c08e93d)
+**Verdict: merge after fixing 2 low findings.**
+Outcome: 1 fixed, 1 deferred (#126), 1 open, 0 dropped.
+
+| # | Severity | Handling | Where | What | Outcome |
+|---|----------|----------|-------|------|---------|
+| 1 | low | Fixed | server/test/push.test.ts:212 | The "exactly once" test comment claims more than it checks. Fix in this PR. | Comment corrected in 4f2a9c1. |
+| 2 | low | Open | server/src/push/dispatcher.ts:88 | No test covers a notify arriving during a drain. Fix in this PR. | |
+| 3 | low | Deferred | server/src/push/dispatcher.ts:140 | A database error loses the rest of a batch. Candidate review item. | Tracked as #126; out of scope here (designer). |
+
+- **Ran:** lint, server tests (218) and the full GUT suite; all pass.
+- **Not verified:** real FCM and device behaviour.
+- **Checked and sound:** push goes to the recipient only; nothing fires at send time.
+
+Full report: <link to the PR comment>
+```
+
+Use the URL that `gh pr comment` prints for the "Full report" link. A remark the designer must act on (for example
+"this PR does not fully close the issue") goes into a table row or the verdict line, not only the collapsed comment.
+
+The security review uses the same block with the heading "Security review". The full report is posted with
+`gh pr comment`: the same verdict and table, then one `<details><summary>#N title</summary>` section per finding
+with the evidence, the failure scenario and the suggested fix, and the commands run with their output. Keep the
+Handling and Outcome cells and the summary line in the body current as findings are settled (step 5). The
+implementer's own PR body uses the same style: "What changed" and "Not verified" as short one-line bullets.
+
+Example of the implementer's bullets:
+
+```markdown
+## What changed
+- Migration 0007 adds `device_tokens` and `push_outbox`.
+- `POST` and `DELETE /devices` are authenticated, rate limited and capped at 10 tokens.
+
+## Not verified
+- Real FCM: the sender was tested only with a fake `fetch`.
+- The on-device spike (tracked in #125).
+```
+
+MECHANICAL CHECK
+`tools/review/check_pr_body.sh [--security-sensitive] [body file]` checks the PR body's `## Review` section: a review
+block exists, no line that is only "Not yet reviewed" (the phrase quoted in a finding or sentence is fine), no `Open`
+row, each "Outcome:" line matches its table, and a security review block exists when `--security-sensitive` is given.
+It ignores any example block outside the `## Review` section. The `PR body review check` workflow runs it when the
+body or labels change, so it is red while a review is in progress; that is intended. To re-check after a fix, edit the
+body or push a commit; do not use "Re-run" on a finished job, because a re-run reuses the old event payload (the old
+body and labels) and can stay red or green wrongly. It is a safety net: reading the block yourself (step 6) is still
+required.
