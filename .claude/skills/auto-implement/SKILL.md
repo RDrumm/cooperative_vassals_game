@@ -48,9 +48,10 @@ A mistyped issue number would start a whole implementation of the wrong task, so
 If step 1 refused the issue, say why and stop: do not ask. Otherwise, before starting any session or posting any
 comment, show the designer: the issue number and title, its labels, its GitHub milestone, a one-line summary of the
 Musts, whether it is `security-sensitive` (a security review session will also run), and what you are about to
-start (one implementer session, then review sessions). Ask for confirmation with `AskUserQuestion`, with the options
-"Yes, start #$issue" and "No, cancel". Only a clear yes continues. Anything else (no, a different number, no
-answer) cancels: say that nothing was started and stop.
+start (one implementer session, then review sessions). Also give a one-line judgment of whether this is security-control
+work (see "SECURITY-CONTROL WORK" below), so the designer can see it and correct it. Ask for confirmation with
+`AskUserQuestion`, with the options "Yes, start #$issue" and "No, cancel". Only a clear yes continues. Anything else
+(no, a different number, no answer) cancels: say that nothing was started and stop.
 
 STEP 2 - START THE IMPLEMENTER
 Call `mcp__ccd_session__start_session` (load it with ToolSearch first if needed): initiation `user_asked`, context
@@ -63,8 +64,11 @@ and one sentence. The brief must say:
   contains `Closes #$issue`, then wait for CI and fix failures.
 - Do only this issue's items. If you notice a worthwhile extra, do not add it to the PR: open or extend the task's
   `-S` issue as AGENTS.md describes ("Musts and Shoulds are separate issues") and mention it in the PR body.
-- Write the PR body in the style of "REVIEW NOTE FORMAT" below: "What changed" and "Not verified" as short one-line
-  bullets, no long paragraphs or nested parentheses.
+- Write the PR body in the style of "REVIEW NOTE FORMAT" below: "What changed" (with a `Design:` bullet) and
+  "Not verified" as short one-line bullets, no long paragraphs or nested parentheses.
+- For every issue, apply the design-fork rule under "DESIGN FORKS" below.
+- Only for security-control work (see "SECURITY-CONTROL WORK" below), add its two rules to the brief: the approach
+  note before any code, and never weaken. Do not add them to an ordinary issue.
 - Do not merge, do not enable auto-merge, and do not review your own PR; an independent review is started separately.
 - If you are blocked or need a decision, end your turn with a message that begins `QUESTION:` followed by the
   question and the options you see, and do nothing else until answered.
@@ -87,9 +91,11 @@ You never edit a PR body yourself: a wrong or stale one goes back to the reviewe
 Then start a review session: fresh, `use_worktree` true (it must check out the PR branch to run lint and tests, and
 that must never switch the branch in the master chat's folder), name `review-$issue`. Its brief: run `/review-pr <pr>`,
 and also check the PR against issue #$issue's Must / Should / Out-of-scope lists, and that the PR does only that issue's
-items (extras belong in the task's `-S` issue); change no code and push nothing. Label every finding "fix in this PR" or
-"candidate review item". The reviewer, not the implementer or this chat, records the review, in the format under
-"REVIEW NOTE FORMAT" below. Its last two actions are: `gh pr comment <pr> --body-file <file>` for the full report,
+items (extras belong in the task's `-S` issue); change no code and push nothing. For security-control work it also
+checks that regression tests for the old behaviour exist (see "SECURITY-CONTROL WORK"). Label every finding
+"fix in this PR" or "candidate review item". The reviewer, not the implementer or this chat, records the review, in
+the format under "REVIEW NOTE FORMAT" below. Its last two actions are:
+`gh pr comment <pr> --body-file <file>` for the full report,
 then `gh pr edit <pr> --body-file <file>` for the short block (read the body with `gh pr view <pr> --json body`,
 change only its own block, replace "not yet reviewed" if present). If the edit or the comment is refused, it puts
 that text in its report instead. It edits nothing else in the description, changes no code and pushes nothing.
@@ -99,7 +105,8 @@ keeping the other reviewer's text, because the two sessions may run at the same 
 When a review session finishes, read the PR body's review block yourself (`gh pr view <pr> --json body`; do not just
 search for the word "review") and check it matches the report; if it still says "not yet reviewed", send it back.
 If the issue has the `security-sensitive` label, start a second session the same way that checks out the PR branch
-and runs `/security-review`. It also records its result the same way: its own block in the PR body's review
+and runs `/security-review`; for security-control work its brief also carries the finding split and the regression check
+from "SECURITY-CONTROL WORK". It also records its result the same way: its own block in the PR body's review
 section (it edits only that section) and a full-report comment.
 
 Announce "ready for merge" only after you have read the PR body's review block yourself (step 6 lists what to confirm).
@@ -131,6 +138,53 @@ back to the reviewer or implementer. End by telling the designer: the PR link, C
 blocks say, the review findings and how each was handled (the same "Outcome: ..." summary line as the blocks), and
 anything unverified. At "ready for merge" also post that outcome line on the issue. The merge is the designer's
 decision.
+
+DESIGN FORKS
+This applies to every issue, and is lighter than the security-control note below. Before building, the implementer
+ends its turn with `QUESTION:` (the question and the options it sees) when it faces a design fork that is hard to
+reverse or that affects other tasks. That means one of:
+- a new data model or API shape (a new table, route or message format) with no existing pattern in the repo to follow;
+- concurrency or delivery semantics (at-most-once or at-least-once, locking, ordering);
+- adopting a new dependency, library, plugin or external service;
+- a choice that another issue named in the issue body or docs/roadmap.md will depend on.
+Anything else it simply builds. The master chat relays the question with step 3 and never answers it itself.
+Whether or not a question was needed, the PR body's "What changed" has a one-line `Design:` bullet with the choice and
+why. Example (PR 136, push dispatcher): "Design: stays at-most-once. At-least-once (delete after send) would risk
+duplicate pushes after a crash, so it was not chosen."
+Relation to security-control work: that section's approach note is heavier (about ten lines, always a stop) and only
+for `security-sensitive` control changes. A security-control issue gets the approach note, and a design fork inside it
+is covered by the note's question. Any other issue gets only this rule.
+
+SECURITY-CONTROL WORK
+This applies only when the issue has the `security-sensitive` label AND its work adds or changes a security control:
+a scanner or detector, an auth or permission check, a hidden-information filter, a rate limit or a validation rule.
+A plain feature, a test-only change or a docs change is not security-control work, even if the issue is labelled.
+The master chat decides in step 1B from the issue's label and Musts, and states it in the confirmation card
+("security-control work: yes, because it widens a secrets scanner" or "no"). When unsure it says yes and lets the
+designer correct it. Then the implementer's brief (step 2) adds:
+1. APPROACH NOTE FIRST. Before writing any code the implementer writes a note of about ten lines and ends its turn
+   with `QUESTION:` followed by the note. It states: (a) the approach in one sentence, and whether an existing,
+   pinned tool could do the job instead of new code; (b) the exact rules it will add or change, and every
+   exemption; (c) what must still be caught or refused that the old version caught or refused; (d) what it
+   deliberately does not cover. The master chat relays it to the designer with step 3, and the implementer builds
+   only after an answer. Example for a secrets check:
+   `Approach: extend check_secrets.sh; gitleaks (pinned) was considered and rejected because it cannot scan the APK.`
+   `Adds: flag any "*.jks" or "*.keystore" path; exempt tests/fixtures/ (fake keys only).`
+   `Still caught: the old password-assignment pattern and the existing `*.jks` / `*.p12` path check.`
+   `Not covered: secrets in git history; base64-encoded keys.`
+2. NEVER WEAKEN. Everything the old version flagged or refused must still be flagged or refused. The implementer
+   first writes those old cases as regression tests, which must pass against both the old and the new code, and
+   only then the new cases, which must fail against the old code (shown by mutation: revert the change, run, see
+   them fail). The PR body's "Not verified" bullets state anything these tests do not cover.
+3. REVIEW BRIEFS. The code review and the security review briefs both say: check that regression cases for the old
+   behaviour exist and would fail if the old behaviour were weakened.
+4. SECURITY REVIEW SCOPE. The security review brief says: label findings inside the issue's scope, and regressions
+   of the old behaviour, "fix in this PR". Bypasses or gaps that pre-date the PR or lie outside the issue go into a
+   few grouped "candidate review item" rows (one row per theme), not one medium row each, so the table stays readable.
+   A grouped row lists its files in Where and takes the highest severity of its members; a high-severity finding is
+   never grouped. The full report (the PR comment) still lists every member.
+Before saying "ready for merge" the master chat checks for such work that the approach note was answered by the
+designer and that the PR's tests include the regression cases.
 
 REVIEW NOTE FORMAT
 The notes must be readable at a glance. The PR body holds a short block per review; the depth goes in a PR comment.
@@ -182,6 +236,7 @@ Example of the implementer's bullets:
 ## What changed
 - Migration 0007 adds `device_tokens` and `push_outbox`.
 - `POST` and `DELETE /devices` are authenticated, rate limited and capped at 10 tokens.
+- Design: a separate `push_outbox` table, so a send never holds the game lock.
 
 ## Not verified
 - Real FCM: the sender was tested only with a fake `fetch`.
