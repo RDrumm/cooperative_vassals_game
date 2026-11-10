@@ -127,9 +127,10 @@ and the summary line must match what was done. Confirm all of these yourself bef
 `Open` rows, the summary line matches the table, no "Not yet reviewed", and the security review block exists when the
 issue is `security-sensitive`. Then run `bash tools/review/check_pr_body.sh [--security-sensitive] <body file>` on
 `gh pr view <pr> --json body -q .body`; it must pass. If a block still says "not yet reviewed" or is stale, send it
-back to the reviewer or implementer. End by telling the designer: the PR link, CI status, what the PR body's review blocks
-say, the review findings and how each was handled (the same "Outcome: ..." summary line as the blocks), and anything
-unverified. At "ready for merge" also post that outcome line on the issue. The merge is the designer's decision.
+back to the reviewer or implementer. End by telling the designer: the PR link, CI status, what the PR body's review
+blocks say, the review findings and how each was handled (the same "Outcome: ..." summary line as the blocks), and
+anything unverified. At "ready for merge" also post that outcome line on the issue. The merge is the designer's
+decision.
 
 REVIEW NOTE FORMAT
 The notes must be readable at a glance. The PR body holds a short block per review; the depth goes in a PR comment.
