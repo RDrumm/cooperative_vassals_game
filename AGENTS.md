@@ -100,6 +100,8 @@ The server reads the Firebase service-account key path from `FCM_SERVICE_ACCOUNT
   Record each review in the PR body as a short block (verdict, outcome line,
   findings table with Handling and Outcome columns, three one-liners) and post the full
   report as a PR comment, using the template under "REVIEW NOTE FORMAT" in `.claude/skills/auto-implement/SKILL.md`.
+- **Design forks need a question first.** Any issue: ask (`QUESTION:`) before building a hard-to-reverse choice (data
+  model, API shape, delivery semantics, new dependency); PR body gets a `Design:` bullet. See "DESIGN FORKS" in the skill.
 - **Security-control work has two extra rules.** When a `security-sensitive` issue adds or changes a scanner, an
   auth or permission check, a filter, a rate limit or a validation rule, the implementer sends an approach note
   (`QUESTION:`) before coding and never weakens what the old version caught; regression tests come first. See

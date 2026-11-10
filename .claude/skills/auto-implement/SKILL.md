@@ -64,8 +64,9 @@ and one sentence. The brief must say:
   contains `Closes #$issue`, then wait for CI and fix failures.
 - Do only this issue's items. If you notice a worthwhile extra, do not add it to the PR: open or extend the task's
   `-S` issue as AGENTS.md describes ("Musts and Shoulds are separate issues") and mention it in the PR body.
-- Write the PR body in the style of "REVIEW NOTE FORMAT" below: "What changed" and "Not verified" as short one-line
-  bullets, no long paragraphs or nested parentheses.
+- Write the PR body in the style of "REVIEW NOTE FORMAT" below: "What changed" (with a `Design:` bullet) and
+  "Not verified" as short one-line bullets, no long paragraphs or nested parentheses.
+- For every issue, apply the design-fork rule under "DESIGN FORKS" below.
 - Only for security-control work (see "SECURITY-CONTROL WORK" below), add its two rules to the brief: the approach
   note before any code, and never weaken. Do not add them to an ordinary issue.
 - Do not merge, do not enable auto-merge, and do not review your own PR; an independent review is started separately.
@@ -137,6 +138,22 @@ back to the reviewer or implementer. End by telling the designer: the PR link, C
 blocks say, the review findings and how each was handled (the same "Outcome: ..." summary line as the blocks), and
 anything unverified. At "ready for merge" also post that outcome line on the issue. The merge is the designer's
 decision.
+
+DESIGN FORKS
+This applies to every issue, and is lighter than the security-control note below. Before building, the implementer
+ends its turn with `QUESTION:` (the question and the options it sees) when it faces a design fork that is hard to
+reverse or that affects other tasks. That means one of:
+- a new data model or API shape (a new table, route or message format);
+- concurrency or delivery semantics (at-most-once or at-least-once, locking, ordering);
+- adopting a new dependency, library, plugin or external service;
+- a choice that another planned issue will depend on.
+Anything else it simply builds. The master chat relays the question with step 3 and never answers it itself.
+Whether or not a question was needed, the PR body's "What changed" has a one-line `Design:` bullet with the choice and
+why. Example (PR 136, push dispatcher): "Design: stays at-most-once. At-least-once (delete after send) would risk
+duplicate pushes after a crash, so it was not chosen."
+Relation to security-control work: that section's approach note is heavier (about ten lines, always a stop) and only
+for `security-sensitive` control changes. A security-control issue gets the approach note, and a design fork inside it
+is covered by the note's question. Any other issue gets only this rule.
 
 SECURITY-CONTROL WORK
 This applies only when the issue has the `security-sensitive` label AND its work adds or changes a security control:
@@ -217,6 +234,7 @@ Example of the implementer's bullets:
 ## What changed
 - Migration 0007 adds `device_tokens` and `push_outbox`.
 - `POST` and `DELETE /devices` are authenticated, rate limited and capped at 10 tokens.
+- Design: a separate `push_outbox` table, so a send never holds the game lock.
 
 ## Not verified
 - Real FCM: the sender was tested only with a fake `fetch`.
