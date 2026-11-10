@@ -93,8 +93,8 @@ and also check the PR against issue #$issue's Must / Should / Out-of-scope lists
 items (extras belong in the task's `-S` issue); change no code and push nothing. For security-control work it also
 checks that regression tests for the old behaviour exist (see "SECURITY-CONTROL WORK"). Label every finding
 "fix in this PR" or "candidate review item". The reviewer, not the implementer or this chat, records the review, in
-the format under "REVIEW NOTE FORMAT" below. Its last two actions are: `gh pr comment <pr> --body-file <file>` for the full report,
-then `gh pr edit <pr> --body-file <file>` for the short block (read the body with `gh pr view <pr> --json body`,
+the format under "REVIEW NOTE FORMAT" below. Its last two actions are:
+`gh pr comment <pr> --body-file <file>` for the full report, then `gh pr edit <pr> --body-file <file>` for the short block (read the body with `gh pr view <pr> --json body`,
 change only its own block, replace "not yet reviewed" if present). If the edit or the comment is refused, it puts
 that text in its report instead. It edits nothing else in the description, changes no code and pushes nothing.
 `/review-pr` itself stays read-only and does not post this; the review session does, after `/review-pr` reports.
