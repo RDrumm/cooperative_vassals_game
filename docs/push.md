@@ -18,10 +18,14 @@ only `type: message_received` and the `game_id`, so the app can open that game's
   Tokens are never returned and never logged. Both routes use the ordinary per-account write rate limit.
 - **Push on delivery** (*server*). The delivery step writes one `push_outbox` row (primary key = message id, so at most
   one per delivery) **inside the settle's transaction**. After the transaction commits, the settle calls the dispatcher,
-  which returns at once; the dispatcher claims outbox rows (deleting them), finds the recipient seat's account's tokens
+  which returns at once; the dispatcher claims outbox rows **one at a time** (deleting the row it claims), finds the recipient seat's account's tokens
   and sends. No network call happens while the per-game advisory lock is held, and a slow or failing push service cannot
   delay, fail or roll back a settle. Delivery is best effort: a failed send is logged (without the token) and **not
-  retried**; rows still in the outbox after a crash are sent at the next start.
+  retried**. **Designer's design choice (2026-11-09): at-most-once.** A row is deleted when it is claimed, so a crash or database error
+  between the claim and the send loses that one push; the message itself is still in the inbox. At-least-once (delete after
+  a successful send) would risk duplicate pushes and was not chosen. The rows behind a lost one stay queued and are sent at
+  the next settle or start; `stop()` waits only for the row being sent (one 5 s send timeout at most). A bounded retry after
+  a database error is tracked as #137.
 - **Sender interface** (`server/src/push/sender.ts`): `PushSender`, with `FakePushSender` (tests), `NullPushSender` (no key
   configured: pushes are dropped and the server says so at start) and `FirebasePushSender` (FCM HTTP v1 through a
   service-account key, 5 s timeouts).
