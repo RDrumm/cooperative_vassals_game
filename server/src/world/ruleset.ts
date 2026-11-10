@@ -10,7 +10,7 @@ export interface Ruleset {
   vision_radius_hops: number;
 }
 
-/** Placeholder numbers until the designer tunes them. */
+/** Placeholder numbers until the designer tunes them. Remove when: set at playtest (OQ-12, OQ-19, vision range MH-03). */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
   version: 1,
   bearer_seconds_per_length: 60,

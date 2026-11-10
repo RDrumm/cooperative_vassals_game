@@ -7,6 +7,7 @@ extends RefCounted
 ##
 ## Which plugin calls give the tap data and the vibrating channel is decided by the on-device
 ## spike (`docs/push.md`); until then `handle_tap_data()` is the single entry point for tap data.
+## Remove when: the spike picks the plugin calls and `handle_tap_data()` is wired to them (#125).
 
 signal permission_result(granted: bool)
 signal token_received(device_token: String)
