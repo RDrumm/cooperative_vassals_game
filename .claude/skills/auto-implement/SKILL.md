@@ -102,12 +102,18 @@ If the issue has the `security-sensitive` label, start a second session the same
 and runs `/security-review`. It also records its result the same way: its own block in the PR body's review
 section (it edits only that section) and a full-report comment.
 
+Announce "ready for merge" only after you have read the PR body's review block yourself (step 6 lists what to confirm).
+
 STEP 5 - FIX FINDINGS
 Read each reviewer's full report. Sort every finding into: fix in this PR; or candidate review item (out of scope for
 the PR, needs a design decision, or low value to fix now). Forward the "fix" findings to the implementer session to
-fix in the same PR. The reviewer has already recorded the review in the PR body. Ask the implementer, after the fixes
-and the sorting, to update Handling, Outcome and the summary line in the findings table (see "REVIEW NOTE FORMAT").
-No separate "Review fixes" paragraph. Put the
+fix in the same PR. The reviewer has already recorded the review in the PR body. Never tell the implementer to leave
+the reviewer's block alone. Every forwarding message carries this instruction: "update the Handling, Outcome and
+summary-line cells in the PR body's review block for every row you fix, defer or drop; I set Deferred rows after the
+review-item issue exists". Who updates which row: the implementer sets `Fixed` rows (Outcome: what changed plus the
+short commit). The master chat sets `Deferred` and `Dropped` rows with the issue number or the reason, by telling the
+implementer the text or, if the implementer is gone, by editing only those cells itself, and marks "(designer)" when
+the designer decided. No separate "Review fixes" paragraph. Put the
 candidate review items and anything you disagree with to the designer, one line each, and ask which to fix, which to
 defer and which to drop. For each one the designer defers, create the `M1-Tn-RI<k>` issue as AGENTS.md
 describes ("Review findings that are not fixed become review items"), give it the source issue's GitHub milestone (`gh
@@ -117,8 +123,11 @@ again.
 STEP 6 - STOP
 Never merge and never enable auto-merge. Read the PR body's review blocks with `gh pr view` (do not just search for
 the word "review"): they must say the review happened, no row may still be `Open`, and every Handling and Outcome cell
-and the summary line must match what was done. If a block still says "not yet reviewed" or is stale, send it back to
-the reviewer or implementer. End by telling the designer: the PR link, CI status, what the PR body's review blocks
+and the summary line must match what was done. Confirm all of these yourself before saying "ready for merge": no
+`Open` rows, the summary line matches the table, no "Not yet reviewed", and the security review block exists when the
+issue is `security-sensitive`. Then run `bash tools/review/check_pr_body.sh [--security-sensitive] <body file>` on
+`gh pr view <pr> --json body -q .body`; it must pass. If a block still says "not yet reviewed" or is stale, send it
+back to the reviewer or implementer. End by telling the designer: the PR link, CI status, what the PR body's review blocks
 say, the review findings and how each was handled (the same "Outcome: ..." summary line as the blocks), and anything
 unverified. At "ready for merge" also post that outcome line on the issue. The merge is the designer's decision.
 
@@ -177,3 +186,10 @@ Example of the implementer's bullets:
 - Real FCM: the sender was tested only with a fake `fetch`.
 - The on-device spike (tracked in #125).
 ```
+
+MECHANICAL CHECK
+`tools/review/check_pr_body.sh [--security-sensitive] [body file]` checks the PR body's `## Review` section: a review
+block exists, no "Not yet reviewed", no `Open` row, each "Outcome:" line matches its table, and a security review
+block exists when `--security-sensitive` is given. It ignores any example block outside the `## Review` section. The
+`PR body review check` workflow runs it when the body or labels change, so it is red while a review is in progress;
+that is intended. It is a safety net: reading the block yourself (step 6) is still required.
