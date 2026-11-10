@@ -105,7 +105,8 @@ Android's default and refuses cleartext, so a release build needs an `https://` 
 
 - `bash tools/android/check.sh` (also in CI) fails if cleartext shows up anywhere a release build would pick it up, if a
   keystore or password is committed, or if the debug allowance is missing. `bash tools/android/android_test.sh` is its
-  self-test: it breaks things on purpose and expects the checks to fail.
+  self-test: it breaks things on purpose and expects the checks to fail. It also runs `prepare_template.sh` against a fake `android_source.zip` (a first run and a second run on an installed template)
+  and checks the overlay lands only in `src/standardDebug`.
 - `bash tools/android/check_merged_manifests.sh` (needs the SDK; not in CI) asks Gradle to merge the debug and release
   manifests and confirms debug allows cleartext and release does not.
 - Game code adds one rule: the client sends your account token over plain HTTP to a non-local host only in a debug build.

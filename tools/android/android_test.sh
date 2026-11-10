@@ -98,6 +98,7 @@ done
 prepare_fixture() {
 	fixture "$1"
 	mkdir -p "$1/tools/godot" "$1/zipsrc/src/main"
+	echo 'plugins {}' >"$1/zipsrc/build.gradle"
 	cp "$repo/.godot-version" "$1/"
 	cp "$repo/tools/godot/common.sh" "$1/tools/godot/"
 	echo '<manifest><application/></manifest>' >"$1/zipsrc/src/main/AndroidManifest.xml"
@@ -106,7 +107,7 @@ prepare_fixture() {
 	local templates
 	templates="$(APPDATA="$1/data" XDG_DATA_HOME="$1/data" bash -c 'source "$1/tools/android/common.sh"; export_templates_dir' _ "$1")"
 	mkdir -p "$templates"
-	(cd "$1/zipsrc" && "$py" -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1], "w"); z.write("src/main/AndroidManifest.xml"); z.close()' "$templates/android_source.zip")
+	(cd "$1/zipsrc" && "$py" -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1], "w"); z.write("src/main/AndroidManifest.xml"); z.write("build.gradle"); z.close()' "$templates/android_source.zip")
 }
 prepare() { (cd "$1" && APPDATA="$1/data" XDG_DATA_HOME="$1/data" bash tools/android/prepare_template.sh); }
 # Passes only when the overlay is in src/standardDebug and in no other source set.
@@ -128,6 +129,22 @@ placed() {
 	overlay_placement "$1" || return 1
 	cleartext "$1"
 }
+# A second run finds the template installed (build.gradle and .build_version present) and skips the reinstall. It must
+# still put the overlay back, and must clear an overlay left in another variant.
+placed_twice() {
+	placed "$1" || return 1
+	rm -rf "$1/android/build/src/standardDebug"
+	mkdir -p "$1/android/build/src/standardRelease"
+	cp "$1/tools/android/overlay/standardDebug/AndroidManifest.xml" "$1/android/build/src/standardRelease/AndroidManifest.xml"
+	echo keep >"$1/android/build/kept.txt"
+	prepare "$1" || return 1
+	[[ -f "$1/android/build/kept.txt" ]] || {
+		echo "the second run reinstalled the template instead of skipping it"
+		return 1
+	}
+	overlay_placement "$1" || return 1
+	cleartext "$1"
+}
 if [[ -z "$py" ]]; then
 	echo "FAIL: python3 is needed to build the fake template zip for the overlay placement test"
 	fail=1
@@ -135,6 +152,15 @@ else
 	place_ok="$tmp/place-ok"
 	prepare_fixture "$place_ok"
 	expect "prepare_template.sh puts the overlay in src/standardDebug only" 0 placed "$place_ok"
+	place_twice="$tmp/place-twice"
+	prepare_fixture "$place_twice"
+	expect "a second run on an installed template still places the overlay in src/standardDebug only" 0 placed_twice "$place_twice"
+	place_skip="$tmp/place-skip"
+	prepare_fixture "$place_skip"
+	# Breaks only the second run: it stops before placing the overlay when a marker from the first run exists.
+	sed -i 's|^rm -rf "$target/build/src/standardDebug"$|[[ -f "$target/.placed" ]] \&\& exit 0; : >"$target/.placed"; rm -rf "$target/build/src/standardDebug"|' "$place_skip/tools/android/prepare_template.sh"
+	grep -q '\.placed' "$place_skip/tools/android/prepare_template.sh" || { echo "FAIL: the second-run mutation did not apply"; fail=1; }
+	expect "a second run that does not place the overlay is caught" 1 placed_twice "$place_skip"
 	place_main="$tmp/place-main"
 	prepare_fixture "$place_main"
 	sed -i 's|src/standardDebug|src/main|g' "$place_main/tools/android/prepare_template.sh"
