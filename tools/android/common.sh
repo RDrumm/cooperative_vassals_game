@@ -156,6 +156,8 @@ build_label() {
 	echo "${version:-0.0.0} ${commit}${dirty} $1 $(date -u +%Y-%m-%dT%H:%MZ)"
 }
 
+# Workaround. Remove when: a newer pinned Godot exits by itself after a headless Gradle export (retest on each Godot
+# bump; #148).
 # Runs the pinned Godot in headless export mode. Arguments: --export-debug|--export-release, preset name, output path.
 # Godot 4.7.2 prints "[ DONE ] export" and writes the APK, but with the Gradle build its headless process then does not
 # exit (observed on Windows; the Gradle daemon and adb keep it alive). So this waits for that line, gives Godot a few

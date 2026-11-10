@@ -66,6 +66,7 @@ func _build() -> void:
 	_time_label = Label.new()
 	header.add_child(_time_label)
 	# Interim element: idle bearers are not drawn on the map; replaced by the real UI later.
+	# Remove when: the map draws idle bearers (the real map UI task).
 	_hold_label = Label.new()
 	header.add_child(_hold_label)
 	_status_label = Label.new()
