@@ -324,6 +324,13 @@ A WebSocket or SSE channel can be added later without changing the view.
 seen, a bearer lost, a hold under attack, a vote started against you), it sends a push through the platform
 service (Firebase Cloud Messaging for Android). The notification text must reveal only what that seat is already allowed to know.
 
+**Push implementation (decided 2026-11-07 for Android, issue #57; details in `docs/push.md`).** Sent through FCM HTTP v1
+from the server. The settle writes a `push_outbox` row in its own transaction and a dispatcher sends after the commit,
+outside the game lock, so a slow push service never delays a settle. The client plugin is godot-x/firebase (MIT; Core
+and Messaging only), pinned to an exact release at the on-device spike (**pin not yet chosen**) and kept behind
+`scripts/push/push_service.gd`; the fallback is a thin custom Android plugin (about 100 to 250 lines of Kotlin). The push
+goes to the recipient seat only, when the message is received, with fixed generic text.
+
 ### F2. Commands with idempotency keys (one-way)
 
 Every command (`send order`, `send message`, `offer trade`, ...) carries a client-generated UUID; the server

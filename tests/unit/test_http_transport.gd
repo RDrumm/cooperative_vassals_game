@@ -108,6 +108,15 @@ func test_headers_and_payload() -> void:
 	assert_eq(get_request["payload"], "")
 
 
+## DELETE carries its JSON body (DELETE /devices needs the token in it); GET still carries none.
+func test_delete_sends_its_body() -> void:
+	var client := FakeTransportClient.new()
+	client.queue_answer(HTTPRequest.RESULT_SUCCESS, 200, _ok_body())
+	await client.send("DELETE", "/devices", { "token": "t" }, "tok-1")
+	var request: Dictionary = client.requests[0]
+	assert_eq(request["payload"], JSON.stringify({ "token": "t" }))
+
+
 ## Without an explicit version the client sends the project's version.
 func test_default_version_comes_from_project_settings() -> void:
 	var configured := str(ProjectSettings.get_setting("application/config/version"))

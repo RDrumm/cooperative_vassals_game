@@ -111,7 +111,7 @@ func send(
 	if http_method == -1:
 		return ApiResult.failure(0, "bad_method", "Unsupported request method: %s." % method)
 	var payload := ""
-	if method != "GET" and method != "DELETE":
+	if method != "GET":
 		payload = JSON.stringify(body)
 	var response := await _transport(http_method, base_url + path, build_headers(token), payload)
 	return interpret(response)

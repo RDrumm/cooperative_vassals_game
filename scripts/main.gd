@@ -8,6 +8,7 @@ var _session: Session
 var _service: GameService
 var _current: Control
 var _overlay: Control
+var _push: PushService
 
 
 func _ready() -> void:
@@ -27,7 +28,11 @@ func _ready() -> void:
 	_service = GameService.new(_session)
 	_session.identity_cleared.connect(_show_first_run)
 	_session.load_saved()
+	_push = PushService.for_device()
+	_push.token_received.connect(_register_device)
+	_push.inbox_requested.connect(_open_inbox)
 	if _session.is_registered():
+		_start_push()
 		_show_picker()
 	else:
 		_show_first_run("")
@@ -49,8 +54,40 @@ func _show_first_run(notice: String) -> void:
 	var screen := FirstRunScreen.new()
 	screen.session = _session
 	screen.notice = notice
-	screen.registered.connect(_show_picker)
+	screen.registered.connect(_on_registered)
 	_swap_to(screen)
+
+
+func _on_registered() -> void:
+	_start_push()
+	_show_picker()
+
+
+## Starts push once an account exists: permission first, then the token (sent to the server).
+func _start_push() -> void:
+	if not _push.is_available():
+		return
+	_push.start()
+	_push.request_permission()
+	_push.request_token()
+
+
+func _register_device(device_token: String) -> void:
+	if _session.is_registered():
+		await DeviceRegistration.register(_session, device_token)
+
+
+## A tapped notification: open the game it names, if this account has a seat in it.
+func _open_inbox(game_id: String) -> void:
+	if not _session.is_registered():
+		return
+	var answer := await _service.list_games()
+	var games: Array[GameEntry] = answer["games"]
+	for entry in games:
+		if entry.game_id == game_id:
+			_show_game(entry)
+			return
+	_show_picker()
 
 
 func _show_picker() -> void:

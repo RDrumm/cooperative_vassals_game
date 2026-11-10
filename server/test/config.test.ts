@@ -31,6 +31,13 @@ describe("parseConfig", () => {
     assert.equal(config.accountsCap, 10_000);
     assert.equal(config.accountReadRateLimit, 120);
     assert.equal(config.accountWriteRateLimit, 60);
+    assert.equal(config.fcmServiceAccountFile, null);
+  });
+
+  /** Guards the push setting: FCM_SERVICE_ACCOUNT_FILE is a path the server reads at startup, and empty means unset (pushes are dropped). */
+  it("reads the Firebase service-account file path", () => {
+    assert.equal(parseConfig({ ...GOOD, FCM_SERVICE_ACCOUNT_FILE: "/secrets/fcm.json" }).fcmServiceAccountFile, "/secrets/fcm.json");
+    assert.equal(parseConfig({ ...GOOD, FCM_SERVICE_ACCOUNT_FILE: "" }).fcmServiceAccountFile, null);
   });
 
   /** Guards that the server listens on this machine only by default, and on the network only when LISTEN_HOST says so. */

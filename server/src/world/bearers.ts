@@ -242,6 +242,14 @@ async function arriveAt(context: EventContext, { seat, slot, bearer }: BearerLoo
         bearer.message_id,
         context.now,
       ]);
+      // One outbox row per delivery (the key is the message id), in this transaction. The push itself is sent after
+      // the commit, outside the game lock, to the recipient seat's devices only.
+      await context.client.query(
+        `INSERT INTO push_outbox (message_id, game_id, recipient_seat)
+         SELECT id, game_id, recipient_seat FROM messages WHERE id = $1
+         ON CONFLICT (message_id) DO NOTHING`,
+        [bearer.message_id],
+      );
     }
     await hop("returning", at - 1);
     return { seat, slot, at: space, result: "delivered" };

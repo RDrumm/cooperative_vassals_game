@@ -26,6 +26,8 @@ export interface Config {
   accountReadRateLimit: number;
   /** Authenticated writes (every other method) allowed per account per minute. */
   accountWriteRateLimit: number;
+  /** Path of the Firebase service-account key file (outside the repo), or null: pushes are then dropped. */
+  fcmServiceAccountFile: string | null;
 }
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -182,6 +184,8 @@ export function parseConfig(env: Env): Config {
   const accountReadRateLimit = numberSetting("ACCOUNT_READ_RATE_LIMIT", 120, 1, 1_000_000);
   const accountWriteRateLimit = numberSetting("ACCOUNT_WRITE_RATE_LIMIT", 60, 1, 1_000_000);
 
+  const fcmServiceAccountFile = get("FCM_SERVICE_ACCOUNT_FILE") ?? null;
+
   if (problems.length > 0) {
     throw new ConfigError(problems);
   }
@@ -202,5 +206,6 @@ export function parseConfig(env: Env): Config {
     accountsCap,
     accountReadRateLimit,
     accountWriteRateLimit,
+    fcmServiceAccountFile,
   };
 }

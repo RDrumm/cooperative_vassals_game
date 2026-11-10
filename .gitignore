@@ -20,3 +20,8 @@ build_config.generated.cfg
 *.p12
 *.pfx
 export_credentials.cfg
+
+# Push notifications: the Firebase config and the server key never go in the repo (docs/push.md)
+google-services.json
+*service-account*.json
+*firebase-adminsdk*.json
