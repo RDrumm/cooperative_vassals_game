@@ -190,7 +190,10 @@ Example of the implementer's bullets:
 
 MECHANICAL CHECK
 `tools/review/check_pr_body.sh [--security-sensitive] [body file]` checks the PR body's `## Review` section: a review
-block exists, no "Not yet reviewed", no `Open` row, each "Outcome:" line matches its table, and a security review
-block exists when `--security-sensitive` is given. It ignores any example block outside the `## Review` section. The
-`PR body review check` workflow runs it when the body or labels change, so it is red while a review is in progress;
-that is intended. It is a safety net: reading the block yourself (step 6) is still required.
+block exists, no line that is only "Not yet reviewed" (the phrase quoted in a finding or sentence is fine), no `Open`
+row, each "Outcome:" line matches its table, and a security review block exists when `--security-sensitive` is given.
+It ignores any example block outside the `## Review` section. The `PR body review check` workflow runs it when the
+body or labels change, so it is red while a review is in progress; that is intended. To re-check after a fix, edit the
+body or push a commit; do not use "Re-run" on a finished job, because a re-run reuses the old event payload (the old
+body and labels) and can stay red or green wrongly. It is a safety net: reading the block yourself (step 6) is still
+required.

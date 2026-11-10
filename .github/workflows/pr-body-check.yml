@@ -4,7 +4,8 @@ name: PR body review check
 # workflow so that editing the PR body re-runs only this check, not the full suite. It may be red while a review
 # is in progress; that is intended. The PR body and labels are untrusted text: they reach the script only through
 # environment variables and a file, never through ${{ }} inside a run script. pull_request (not
-# pull_request_target) runs with a read-only token.
+# pull_request_target) runs with a read-only token. To re-check, edit the PR body or push a commit: a manual
+# "Re-run" of a finished job reuses the old event payload (old body and labels) and can be wrong.
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened, labeled, unlabeled]
@@ -17,7 +18,7 @@ jobs:
   review-note:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
       - name: Check the review section of the PR body

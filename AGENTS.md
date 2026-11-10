@@ -19,7 +19,7 @@ Run these with bash (Git Bash on Windows).
 | Self-test the test runner (breaks temp test files and expects `run.sh` to fail) | `bash tools/test/run_test.sh` |
 | Self-test the server test wrapper (zero-test files; needs Node only) | `bash tools/test/server_test_check_test.sh` |
 | Lint | `bash tools/lint/run.sh` |
-| Check a PR body's review section (no `Open` rows, summary matches, security block; CI runs it on PR edits; `bash tools/review/check_pr_body.sh [--security-sensitive] <body file>`) | `gh pr view <N> --json body -q .body > /tmp/body.md && bash tools/review/check_pr_body.sh /tmp/body.md` |
+| Check a PR body's review section (no `Open` rows, summary matches, security block; CI runs it on PR edits and it is red by design while a review is in progress; `bash tools/review/check_pr_body.sh [--security-sensitive] <body file>`) | `gh pr view <N> --json body -q .body > /tmp/body.md && bash tools/review/check_pr_body.sh /tmp/body.md` |
 | Self-test that check (a good body and a failing body per rule) | `bash tools/review/check_pr_body_test.sh` |
 | Self-test the main-branch guard hook | `bash tools/git/guard_main_test.sh` |
 | Start everything locally: clean database, server, N signed-in Godot windows (`--players` 1 to 3, default 2) | `bash tools/local/dev.sh up [--players N]` |
