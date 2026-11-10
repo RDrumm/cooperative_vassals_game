@@ -19,6 +19,8 @@ Run these with bash (Git Bash on Windows).
 | Self-test the test runner (breaks temp test files and expects `run.sh` to fail) | `bash tools/test/run_test.sh` |
 | Self-test the server test wrapper (zero-test files; needs Node only) | `bash tools/test/server_test_check_test.sh` |
 | Lint | `bash tools/lint/run.sh` |
+| Check a PR body's review section (no `Open` rows, summary matches, security block; CI runs it on PR edits and it is red by design while a review is in progress; `bash tools/review/check_pr_body.sh [--security-sensitive] <body file>`) | `gh pr view <N> --json body -q .body > /tmp/body.md && bash tools/review/check_pr_body.sh /tmp/body.md` |
+| Self-test that check (a good body and a failing body per rule) | `bash tools/review/check_pr_body_test.sh` |
 | Self-test the main-branch guard hook | `bash tools/git/guard_main_test.sh` |
 | Start everything locally: clean database, server, N signed-in Godot windows (`--players` 1 to 3, default 2) | `bash tools/local/dev.sh up [--players N]` |
 | Stop the windows, server and database | `bash tools/local/dev.sh down` |
@@ -95,6 +97,9 @@ The server reads the Firebase service-account key path from `FCM_SERVICE_ACCOUNT
   the PR against the issue's Must / Should / Out-of-scope lists. Fix findings in the same PR, and
   note in the PR body that the review happened. Security-sensitive changes (accounts, admin and QA
   routes, anything that filters hidden information) also get a `/security-review`.
+  Record each review in the PR body as a short block (verdict, outcome line,
+  findings table with Handling and Outcome columns, three one-liners) and post the full
+  report as a PR comment, using the template under "REVIEW NOTE FORMAT" in `.claude/skills/auto-implement/SKILL.md`.
 - **Do the Musts and stop.** An issue tags its items Must / Should / Later (and lists what is out of
   scope). Finish the Musts. Do Shoulds only when the designer says so. Do not guess at open design
   questions (`docs/design.md` section 7): ask the designer.
