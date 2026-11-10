@@ -105,12 +105,14 @@ independent review sessions (`.claude/skills/auto-implement/`). It never merges.
   add it to the task's existing one) so it is not lost when the `-M` issue closes. Do an `-S` issue only when the
   designer says so.
 - **A task may have several issues of the same kind.** A task can have more than one `-M`, `-S`, `-RI` or `-FIX`
-  issue. All four kinds are numbered from 1 and later ones take the next number: `-M1`, `-M2`, `-M3`; `-S1`, `-S2`;
-  `-RI1`, `-RI2`; `-FIX1`, `-FIX2`. Create new issues with the number (`M3-T1-M1`, `M3-T1-S1`). Existing issues keep
-  their names (`M1-T5-M`, `M2-T2-M`, `-RI1`, `-FIX1`); an unnumbered `-M` or `-S` counts as number 1, so the text
-  here and in the skills that says `-M` or `-S` covers both spellings. Example: #57 `M2-T2-M` is Musts number 1 and
-  #125 `M2-T2-M2` is number 2, the Musts split off the first (device-only half), with label `must`. The extra issue
-  has `Depends on` the earlier one and `Sibling of` it where relevant.
+  issue. `-FIX<k>` is a follow-up issue that fixes a defect or gap in an already merged task, numbered per task (for
+  example `M1-T5-FIX1`); its own review items are named `M1-T5-FIX1-RI1`. All four kinds are numbered from 1 and later
+  ones take the next number: `-M1`, `-M2`, `-M3`; `-S1`, `-S2`; `-RI1`, `-RI2`; `-FIX1`, `-FIX2`. Create new issues
+  with the number (`M3-T1-M1`, `M3-T1-S1`). Existing issues keep their names (`M1-T5-M`, `M2-T2-M`); `-RI` and
+  `-FIX` were already numbered. An unnumbered `-M` or `-S` counts as number 1, so the text here and in the skills
+  that says `-M` or `-S` covers both spellings. Example: #57 `M2-T2-M` is Musts number 1 and #125 `M2-T2-M2` is
+  number 2, the Musts split off the first (device-only half), with label `must`. The extra issue has `Depends on`
+  the earlier one and `Sibling of` it where relevant.
 - **Review findings that are not fixed become review items.** Findings from a code review or security review are
   fixed in the same PR by default. A finding that is out of scope for the PR, needs a design decision, or that the
   designer chooses to defer gets its own issue `M1-T3-RI1: <finding in a few words>` (task id, `-RI`, then a
