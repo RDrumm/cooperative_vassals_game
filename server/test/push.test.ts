@@ -550,6 +550,48 @@ describe("push notifications", () => {
       assert.ok(!(second.body).includes(SECRET_BODY));
     });
 
+    /** Guards the shared token request: several sends started together on a cold cache cause exactly one token request, and every message still goes out with that token. */
+    it("fetches one access token for concurrent sends on a cold cache", async () => {
+      const calls: Call[] = [];
+      const firebase = new FirebasePushSender(account, fakeFetch(calls));
+      await Promise.all([1, 2, 3, 4].map((n) => firebase.send(token(`d${String(n)}`), messageReceivedPush(gameId))));
+      assert.equal(calls.filter((call) => call.url === account.token_uri).length, 1);
+      const messages = calls.filter((call) => call.url !== account.token_uri);
+      assert.equal(messages.length, 4);
+      assert.ok(messages.every((call) => call.authorization === "Bearer access-1"));
+    });
+
+    /** Guards that a failed token fetch is not cached: concurrent sends all reject with the status-only error, and the next send fetches a fresh token and succeeds. */
+    it("retries the token request after a failed one", async () => {
+      const calls: Call[] = [];
+      let tokenStatus = 500;
+      const firebase = new FirebasePushSender(account, (url, init) => {
+        calls.push({ url, body: init.body, authorization: init.headers["authorization"] });
+        const ok = !url.includes("oauth2") || tokenStatus === 200;
+        return Promise.resolve({ ok, status: ok ? 200 : tokenStatus, json: () => Promise.resolve({ access_token: "access-2", expires_in: 3600 }) });
+      });
+      const results = await Promise.allSettled([1, 2].map((n) => firebase.send(token(`d${String(n)}`), messageReceivedPush(gameId))));
+      assert.deepEqual(results.map((result) => result.status), ["rejected", "rejected"]);
+      assert.equal(calls.length, 1);
+      tokenStatus = 200;
+      await firebase.send(token("d3"), messageReceivedPush(gameId));
+      assert.equal(calls.filter((call) => call.url === account.token_uri).length, 2);
+      assert.equal((calls[2] as Call).authorization, "Bearer access-2");
+    });
+
+    /** Guards expiry: sharing applies only while a request is in flight; once it has succeeded and the clock passes the token's expiry, the next send fetches a new token instead of serving the old one. */
+    it("fetches a new access token after the shared one expires", async () => {
+      const calls: Call[] = [];
+      let now = 1_000_000;
+      const firebase = new FirebasePushSender(account, fakeFetch(calls), () => now);
+      await Promise.all([1, 2].map((n) => firebase.send(token(`d${String(n)}`), messageReceivedPush(gameId))));
+      await firebase.send(token("d3"), messageReceivedPush(gameId));
+      assert.equal(calls.filter((call) => call.url === account.token_uri).length, 1);
+      now += 3_600_000;
+      await firebase.send(token("d4"), messageReceivedPush(gameId));
+      assert.equal(calls.filter((call) => call.url === account.token_uri).length, 2);
+    });
+
     /** Guards the error text: a failed FCM call rejects with the status only, never the device token or the response body. */
     it("rejects with a message that carries no token", async () => {
       const firebase = new FirebasePushSender(account, fakeFetch([], 404));

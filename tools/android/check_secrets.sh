@@ -10,6 +10,9 @@
 #   - a keystore password or user assigned a literal value (GODOT_ANDROID_KEYSTORE_*, -storepass/-keypass), written
 #     NAME=x, NAME = x, NAME: x, "NAME": "x" or $env:NAME = "x";
 #   - a .gitignore that does not ignore those key files and the generated build config.
+#
+# Stopgap: a hand-written first cut, not a general scanner.
+# Remove when: the scope widens beyond these Android signing files, or a pinned scanner is adopted (#147).
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

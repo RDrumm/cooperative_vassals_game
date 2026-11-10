@@ -5,6 +5,9 @@ extends RefCounted
 ## The environment variable that sets the view refresh interval, in seconds.
 const REFRESH_ENV_NAME := "CV_REFRESH_SEC"
 ## How often the open game screen asks the server for a fresh view when nothing else says.
+## Stopgap: 5 s is quick for testing; architecture F1 targets 15 to 30 s.
+## Remove when: push for out-of-app is proven (#125) and the playtest default is chosen.
+## No issue yet.
 const REFRESH_INTERVAL_SEC := 5.0
 const MIN_REFRESH_SEC := 0.5
 const MAX_REFRESH_SEC := 60.0

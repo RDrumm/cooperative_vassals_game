@@ -100,6 +100,17 @@ The server reads the Firebase service-account key path from `FCM_SERVICE_ACCOUNT
   Record each review in the PR body as a short block (verdict, outcome line,
   findings table with Handling and Outcome columns, three one-liners) and post the full
   report as a PR comment, using the template under "REVIEW NOTE FORMAT" in `.claude/skills/auto-implement/SKILL.md`.
+- **Stopgaps carry a "Remove when" line.** Any temporary solution, workaround or compatibility shim has a
+  `Remove when: <condition> (#issue if one exists)` line in the comment or doc next to it (the condition is
+  required, the issue only when removal needs real work). A PR that adds one names it in its `Design:` bullet with
+  the same line. Examples: `tools/android/check_secrets.sh`, `godot_export` in `tools/android/common.sh`.
+- **Design forks need a question first.** Any issue: ask (`QUESTION:`) before building a hard-to-reverse choice (data
+  model, API shape, delivery semantics, new dependency); PR body gets a `Design:` bullet. See "DESIGN FORKS" in
+  the skill.
+- **Security-control work has two extra rules.** When a `security-sensitive` issue adds or changes a scanner, an
+  auth or permission check, a filter, a rate limit or a validation rule, the implementer sends an approach note
+  (`QUESTION:`) before coding and never weakens what the old version caught; regression tests come first. See
+  "SECURITY-CONTROL WORK" in `.claude/skills/auto-implement/SKILL.md`.
 - **Do the Musts and stop.** An issue tags its items Must / Should / Later (and lists what is out of
   scope). Finish the Musts. Do Shoulds only when the designer says so. Do not guess at open design
   questions (`docs/design.md` section 7): ask the designer.
