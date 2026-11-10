@@ -579,6 +579,19 @@ describe("push notifications", () => {
       assert.equal((calls[2] as Call).authorization, "Bearer access-2");
     });
 
+    /** Guards expiry: sharing applies only while a request is in flight; once it has succeeded and the clock passes the token's expiry, the next send fetches a new token instead of serving the old one. */
+    it("fetches a new access token after the shared one expires", async () => {
+      const calls: Call[] = [];
+      let now = 1_000_000;
+      const firebase = new FirebasePushSender(account, fakeFetch(calls), () => now);
+      await Promise.all([1, 2].map((n) => firebase.send(token(`d${String(n)}`), messageReceivedPush(gameId))));
+      await firebase.send(token("d3"), messageReceivedPush(gameId));
+      assert.equal(calls.filter((call) => call.url === account.token_uri).length, 1);
+      now += 3_600_000;
+      await firebase.send(token("d4"), messageReceivedPush(gameId));
+      assert.equal(calls.filter((call) => call.url === account.token_uri).length, 2);
+    });
+
     /** Guards the error text: a failed FCM call rejects with the status only, never the device token or the response body. */
     it("rejects with a message that carries no token", async () => {
       const firebase = new FirebasePushSender(account, fakeFetch([], 404));
