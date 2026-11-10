@@ -1,0 +1,14 @@
+export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=hunter2hunter2
+GODOT_ANDROID_KEYSTORE_RELEASE_USER=upload
+GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="hunter2hunter2"
+GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD='hunter2hunter2'
+GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=Abc123!@#
+GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=ABC$def
+keytool -storepass hunter2hunter2
+keytool -keypass hunter2hunter2
+keytool -storepass=hunter2hunter2
+keytool -storepass "hunter2hunter2"
+keytool -storepass 'hunter2hunter2' -keypass hunter2hunter2
+GODOT_ANDROID_KEYSTORE_RELEASE_USER=$U GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=hunter2hunter2
+env GODOT_ANDROID_KEYSTORE_RELEASE_USER=$U GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=hunter2hunter2 cmd
+keytool -storepass $PW -keypass hunter2hunter2

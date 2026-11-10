@@ -74,73 +74,35 @@ mutate "a keystore path in the presets" secrets 'sed -i "s/^keystore\/release=\"
 mutate "a keystore password in the presets" secrets 'sed -i "s/^keystore\/release_password=\"\"/keystore\/release_password=\"hunter2hunter2\"/" export_presets.cfg'
 mutate "a literal password in a script" secrets 'printf "%s%s\n" "export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD" "=hunter2hunter2" > tools/android/leak.sh'
 mutate "a literal storepass in a doc" secrets 'printf "%s %s\n" "keytool -storepass" "hunter2hunter2" > notes.md'
-# Each of these slipped past the first version of the password rule (name and value spelled apart so no real secret exists).
-N="GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD"
-mutate "a password with spaces around =" secrets "printf '%s = %s
-' $N hunter2hunter2 > a.sh"
-mutate "a password in YAML" secrets "printf '%s: %s
-' $N hunter2hunter2 > ci.yml"
-mutate "a quoted password in YAML" secrets "printf '%s: \"%s\"
-' $N hunter2hunter2 > ci.yml"
-mutate "a password in JSON" secrets "printf '{\"%s\": \"%s\"}
-' $N hunter2hunter2 > c.json"
-mutate "a PowerShell password" secrets "printf '\$env:%s = \"%s\"
-' $N hunter2hunter2 > a.ps1"
-mutate "a password starting with a dollar sign" secrets "printf '%s=%s
-' $N '\$3cret-pass' > a.sh"
-mutate "a password starting with a parenthesis" secrets "printf '%s=%s
-' $N '(hunter2)' > a.sh"
-mutate "a password starting with a tilde" secrets "printf '%s=%s
-' $N '~hunter2' > a.sh"
-mutate "a user with spaces" secrets "printf '%s = %s
-' GODOT_ANDROID_KEYSTORE_RELEASE_USER upload > a.sh"
-mutate "a storepass starting with a dollar sign" secrets "printf '%s %s
-' 'keytool -storepass' '\$3cret-pass' > notes.md"
-mutate "a .pem file" secrets 'echo x > upload.pem'
-mutate "a .key file" secrets 'mkdir -p k && echo x > k/release.key'
-mutate "a .p8 file" secrets 'echo x > AuthKey_ABC.p8'
-mutate "an extensionless keystore" secrets 'echo x > keystore'
-mutate "an extensionless upload-keystore" secrets 'mkdir -p k && echo x > k/upload-keystore'
-mutate "a JKS under another name" secrets 'printf "\xfe\xed\xfe\xed\x00\x00" > store.bin'
+# The password, key-file-name and magic-byte rules are tested from data: tools/android/secrets_corpus/ (see its README).
+# Old script = main before PR 139, frozen there. The old cases must pass against BOTH scripts, the new cases only
+# against the new one and must be MISSED by the old one (that is the proof that each new case guards something).
+corpus="$here/secrets_corpus"
+for set in must_flag:flag must_pass:pass; do
+	expect "the new script handles the corpus set ${set%%:*}" 0 bash "$here/corpus_check.sh" "$here/check_secrets.sh" "$corpus/${set%%:*}" "${set##*:}"
+	expect "the OLD script handles the corpus set ${set%%:*} (nothing weakened)" 0 bash "$here/corpus_check.sh" "$corpus/old_check_secrets.sh" "$corpus/${set%%:*}" "${set##*:}"
+done
+expect "the new script flags every new_flag case" 0 bash "$here/corpus_check.sh" "$here/check_secrets.sh" "$corpus/new_flag" flag
+expect "the old script misses every new_flag case" 0 bash "$here/corpus_check.sh" "$corpus/old_check_secrets.sh" "$corpus/new_flag" pass
+
+# Things only a git repository shows: names git quotes (non-ASCII, newline), and upper-case key-file names.
+mutate "a keystore with a non-ASCII name" secrets 'echo x > "Ã¼pload.jks"'
+mutate "a keystore with a newline in its name" secrets 'echo x > "up
+load.jks"'
+mutate "an upper-case key file in git" secrets 'echo x > UPLOAD.JKS'
+mutate "a JCEKS keystore under another name" secrets 'printf "\xce\xce\xce\xce\x00\x00" > store.bin'
+mutate "a PEM private key block" secrets 'printf -- "-----BEGIN RSA PRIVATE KEY-----\nMIIfake\n" > notes.txt'
+mutate "a literal password after a reference on one line" secrets 'printf "%s\n" "GODOT_ANDROID_KEYSTORE_RELEASE_USER=\$U GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=hunter2hunter2" > a.sh'
 mutate ".gitignore without the pem, key and p8 patterns" secrets 'grep -vxF -e "*.pem" -e "*.key" -e "*.p8" .gitignore > .g && mv .g .gitignore'
 mutate ".gitignore without the extensionless keystore" secrets 'grep -vx "keystore" .gitignore > .g && mv .g .gitignore'
 mutate ".gitignore without the keystore patterns" secrets 'grep -v "keystore" .gitignore > .g && mv .g .gitignore'
 mutate ".gitignore without the baked config" secrets 'grep -v "build_config" .gitignore > .g && mv .g .gitignore'
 
-# Passwords read from the environment, empty values, placeholders and ignored key files are fine.
+# An env reference and an ignored key file are fine (more good cases are in the corpus).
 ok="$tmp/ok"
 fixture "$ok"
-(
-	cd "$ok" && {
-		printf 'export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$PW"
-'
-		printf 'GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="${PW}"
-'
-		printf 'GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$PW
-'
-		printf 'GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD = "$(pass show android)"
-'
-		printf 'GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.PW }}
-'
-		printf '$env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD = $env:PW
-'
-		printf '$env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD = "$env:PW"
-'
-		printf 'GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=
-'
-		printf 'GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=""
-'
-		printf 'GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=<your password>
-'
-		printf 'keytool -storepass "$PW" -keypass ${PW}
-'
-		printf 'keytool -storepass:env PW
-'
-	} > env.sh
-	echo x > ignored.keystore && echo x > ignored.pem && echo x > ignored.key && echo x > ignored.p8
-	git add -A
-)
-expect "env references, empty values, placeholders and ignored keys are allowed" 0 secrets "$ok"
+(cd "$ok" && printf 'export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$PW"\n' > env.sh && echo x > ignored.keystore && echo x > ignored.pem && git add -A)
+expect "an env reference and ignored key files are allowed" 0 secrets "$ok"
 
 # --- Where prepare_template.sh puts the overlay -------------------------------------------------------------------------
 # CI has no Android SDK or export templates, so this runs the real script against a fake android_source.zip (a main

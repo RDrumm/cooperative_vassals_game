@@ -1,0 +1,7 @@
+release.keystore	x
+keys/upload.jks	x
+a.p12	x
+b.pfx	x
+export_credentials.cfg	x
+sub/export_credentials.cfg	x
+crlf.sh	GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=hunter2hunter2\r\n

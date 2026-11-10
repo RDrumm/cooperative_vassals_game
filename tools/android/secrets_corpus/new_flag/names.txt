@@ -1,0 +1,13 @@
+upload.pem	x
+k/release.key	x
+AuthKey_ABC.p8	x
+keystore	x
+k/upload-keystore	x
+UPLOAD.JKS	x
+X.PEM	x
+k/release.KEY	x
+Release.Keystore	x
+store.bin	\xfe\xed\xfe\xed\x00\x00
+store2.bin	\xce\xce\xce\xce\x00\x00
+notes.txt	-----BEGIN RSA PRIVATE KEY-----\nMIIfake\n-----END RSA PRIVATE KEY-----\n
+notes2.txt	-----BEGIN PRIVATE KEY-----\nMIIfake\n

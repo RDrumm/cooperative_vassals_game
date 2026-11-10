@@ -118,4 +118,4 @@ never enters the repository: set these environment variables (Windows user envir
 Godot reads itself: `GODOT_ANDROID_KEYSTORE_RELEASE_PATH` (the keystore file, kept outside the repository),
 `GODOT_ANDROID_KEYSTORE_RELEASE_USER` (the key alias) and `GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD`. The preset's
 `keystore/*` fields in `export_presets.cfg` must stay empty; `tools/android/check_secrets.sh` fails if a keystore file
-or password is committed, and `.gitignore` lists `*.keystore`, `*.jks`, `*.p12`, `*.pfx`, `*.pem`, `*.key`, `*.p8` and `keystore`.
+or password is committed, and `.gitignore` lists `*.keystore`, `*.jks`, `*.p12`, `*.pfx`, `*.pem`, `*.key`, `*.p8` and `keystore`. The check is a stopgap (remove when a pinned scanner replaces it, #147); its regression cases are data files in `tools/android/secrets_corpus/` (see the README there), run by `android_test.sh`.
