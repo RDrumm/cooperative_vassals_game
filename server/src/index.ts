@@ -5,6 +5,7 @@ import { createPool } from "./db.ts";
 import { MIGRATIONS_DIR, runMigrations } from "./migrate.ts";
 import { PushDispatcher } from "./push/dispatcher.ts";
 import { FirebasePushSender, NullPushSender } from "./push/sender.ts";
+import { startListening } from "./listen.ts";
 import { createShutdown } from "./shutdown.ts";
 import { bearerHandlers } from "./world/bearers.ts";
 import { qaHandlers } from "./world/qa.ts";
@@ -66,10 +67,7 @@ try {
     });
   }
 
-  await app.listen({ port: config.port, host: config.host });
-  if (config.listensOnNetwork) {
-    app.log.warn({ host: config.host }, "listening on the network: other machines can connect (plain HTTP)");
-  }
+  await startListening(app, config);
   settleTimer.start();
 } catch (error) {
   console.error(error instanceof ConfigError ? error.message : error);
