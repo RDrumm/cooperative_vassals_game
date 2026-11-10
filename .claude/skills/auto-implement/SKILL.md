@@ -49,9 +49,9 @@ If step 1 refused the issue, say why and stop: do not ask. Otherwise, before sta
 comment, show the designer: the issue number and title, its labels, its GitHub milestone, a one-line summary of the
 Musts, whether it is `security-sensitive` (a security review session will also run), and what you are about to
 start (one implementer session, then review sessions). Also give a one-line judgment of whether this is security-control
-work (see "SECURITY-CONTROL WORK" below), so the designer can see it and correct it. Ask for confirmation with `AskUserQuestion`,
-with the options "Yes, start #$issue" and "No, cancel". Only a clear yes continues. Anything else (no, a different number, no
-answer) cancels: say that nothing was started and stop.
+work (see "SECURITY-CONTROL WORK" below), so the designer can see it and correct it. Ask for confirmation with
+`AskUserQuestion`, with the options "Yes, start #$issue" and "No, cancel". Only a clear yes continues. Anything else
+(no, a different number, no answer) cancels: say that nothing was started and stop.
 
 STEP 2 - START THE IMPLEMENTER
 Call `mcp__ccd_session__start_session` (load it with ToolSearch first if needed): initiation `user_asked`, context
@@ -92,8 +92,8 @@ that must never switch the branch in the master chat's folder), name `review-$is
 and also check the PR against issue #$issue's Must / Should / Out-of-scope lists, and that the PR does only that issue's
 items (extras belong in the task's `-S` issue); change no code and push nothing. For security-control work it also
 checks that regression tests for the old behaviour exist (see "SECURITY-CONTROL WORK"). Label every finding
-"fix in this PR" or "candidate review item". The reviewer, not the implementer or this chat, records the review, in the format under
-"REVIEW NOTE FORMAT" below. Its last two actions are: `gh pr comment <pr> --body-file <file>` for the full report,
+"fix in this PR" or "candidate review item". The reviewer, not the implementer or this chat, records the review, in
+the format under "REVIEW NOTE FORMAT" below. Its last two actions are: `gh pr comment <pr> --body-file <file>` for the full report,
 then `gh pr edit <pr> --body-file <file>` for the short block (read the body with `gh pr view <pr> --json body`,
 change only its own block, replace "not yet reviewed" if present). If the edit or the comment is refused, it puts
 that text in its report instead. It edits nothing else in the description, changes no code and pushes nothing.
