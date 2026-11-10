@@ -66,7 +66,8 @@ func _build() -> void:
 	_time_label = Label.new()
 	header.add_child(_time_label)
 	# Interim element: idle bearers are not drawn on the map; replaced by the real UI later.
-	# Remove when: the map draws idle bearers (the real map UI task).
+	# Remove when: the map draws idle bearers (Milestone 3 task 6, client map and fog rendering,
+	# docs/roadmap.md; no issue yet).
 	_hold_label = Label.new()
 	header.add_child(_hold_label)
 	_status_label = Label.new()

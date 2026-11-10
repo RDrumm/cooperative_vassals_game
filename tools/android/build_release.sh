@@ -6,7 +6,8 @@
 #
 # A release build refuses cleartext (Android's default), so its server URL must be https://. Milestone 9 points release
 # builds at the hosted HTTPS server; until then this script exists so the release path and its checks keep working.
-# Remove when: Milestone 9 wires release builds to the hosted server (this note, not the script).
+# Remove when: Milestone 9 (First deployment, docs/roadmap.md) points release builds at the hosted server; then drop the
+# "until then" wording above.
 #
 #   tools/android/build_release.sh --server-url https://game.example.com
 set -euo pipefail

@@ -4,6 +4,9 @@
   It lets a debug build talk plain HTTP to the server on the home network. There is deliberately no counterpart for
   release: a release build gets Android's default (cleartext refused), and tools/android/check_cleartext.sh fails if
   cleartext shows up anywhere a release build would pick it up. Milestone 9 points release builds at an https:// URL.
+
+  Stopgap (architecture E2). Remove when: release builds use the hosted HTTPS URL (Milestone 9, First deployment) and
+  the home-network phone path is no longer needed. No issue yet.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:usesCleartextTraffic="true" />

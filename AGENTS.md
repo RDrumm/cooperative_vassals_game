@@ -101,7 +101,8 @@ The server reads the Firebase service-account key path from `FCM_SERVICE_ACCOUNT
   findings table with Handling and Outcome columns, three one-liners) and post the full
   report as a PR comment, using the template under "REVIEW NOTE FORMAT" in `.claude/skills/auto-implement/SKILL.md`.
 - **Stopgaps carry a "Remove when" line.** Any temporary solution, workaround or compatibility shim has a
-  `Remove when: <condition> (#issue if tracked)` line in the comment or doc next to it. A PR that adds one names it in
+  `Remove when: <condition> (#issue if one exists)` line in the comment or doc next to it (the condition is required,
+  the issue only when removal needs real work). A PR that adds one names it in
   its `Design:` bullet with the same line. Examples: `tools/android/check_secrets.sh`, `godot_export` in `tools/android/common.sh`.
 - **Design forks need a question first.** Any issue: ask (`QUESTION:`) before building a hard-to-reverse choice (data
   model, API shape, delivery semantics, new dependency); PR body gets a `Design:` bullet. See "DESIGN FORKS" in
