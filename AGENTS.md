@@ -104,6 +104,12 @@ independent review sessions (`.claude/skills/auto-implement/`). It never merges.
   issue only. If you notice a worthwhile extra while working, do not add it to the PR: open a new `-S` issue (or
   add it to the task's existing one) so it is not lost when the `-M` issue closes. Do an `-S` issue only when the
   designer says so.
+- **A task may have several issues of the same kind.** A task can have more than one `-M`, `-S`, `-RI` or `-FIX`
+  issue. Later `-M` and `-S` issues iterate to the next number: `-M`, `-M2`, `-M3`; `-S`, `-S2`. The first `-M` and
+  `-S` issue carries no number (`M1-T5-M`, `M2-T2-M`); a later one does (`M2-T2-M2`). Review items and fixes keep
+  their existing style and are numbered from 1: `-RI1`, `-RI2`, ... and `-FIX1`, `-FIX2`, ... (do not confuse the
+  two styles). Example: #57 is `M2-T2-M` and #125 is `M2-T2-M2`, the Musts split off the first (device-only half),
+  with label `must`. The extra issue has `Depends on` the earlier one and `Sibling of` it where relevant.
 - **Review findings that are not fixed become review items.** Findings from a code review or security review are
   fixed in the same PR by default. A finding that is out of scope for the PR, needs a design decision, or that the
   designer chooses to defer gets its own issue `M1-T3-RI1: <finding in a few words>` (task id, `-RI`, then a
