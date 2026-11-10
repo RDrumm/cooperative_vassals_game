@@ -19,6 +19,10 @@ build_config.generated.cfg
 *.jks
 *.p12
 *.pfx
+*.pem
+*.key
+*.p8
+keystore
 export_credentials.cfg
 
 # Push notifications: the Firebase config and the server key never go in the repo (docs/push.md)

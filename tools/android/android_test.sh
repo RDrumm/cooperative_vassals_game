@@ -74,14 +74,73 @@ mutate "a keystore path in the presets" secrets 'sed -i "s/^keystore\/release=\"
 mutate "a keystore password in the presets" secrets 'sed -i "s/^keystore\/release_password=\"\"/keystore\/release_password=\"hunter2hunter2\"/" export_presets.cfg'
 mutate "a literal password in a script" secrets 'printf "%s%s\n" "export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD" "=hunter2hunter2" > tools/android/leak.sh'
 mutate "a literal storepass in a doc" secrets 'printf "%s %s\n" "keytool -storepass" "hunter2hunter2" > notes.md'
+# Each of these slipped past the first version of the password rule (name and value spelled apart so no real secret exists).
+N="GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD"
+mutate "a password with spaces around =" secrets "printf '%s = %s
+' $N hunter2hunter2 > a.sh"
+mutate "a password in YAML" secrets "printf '%s: %s
+' $N hunter2hunter2 > ci.yml"
+mutate "a quoted password in YAML" secrets "printf '%s: \"%s\"
+' $N hunter2hunter2 > ci.yml"
+mutate "a password in JSON" secrets "printf '{\"%s\": \"%s\"}
+' $N hunter2hunter2 > c.json"
+mutate "a PowerShell password" secrets "printf '\$env:%s = \"%s\"
+' $N hunter2hunter2 > a.ps1"
+mutate "a password starting with a dollar sign" secrets "printf '%s=%s
+' $N '\$3cret-pass' > a.sh"
+mutate "a password starting with a parenthesis" secrets "printf '%s=%s
+' $N '(hunter2)' > a.sh"
+mutate "a password starting with a tilde" secrets "printf '%s=%s
+' $N '~hunter2' > a.sh"
+mutate "a user with spaces" secrets "printf '%s = %s
+' GODOT_ANDROID_KEYSTORE_RELEASE_USER upload > a.sh"
+mutate "a storepass starting with a dollar sign" secrets "printf '%s %s
+' 'keytool -storepass' '\$3cret-pass' > notes.md"
+mutate "a .pem file" secrets 'echo x > upload.pem'
+mutate "a .key file" secrets 'mkdir -p k && echo x > k/release.key'
+mutate "a .p8 file" secrets 'echo x > AuthKey_ABC.p8'
+mutate "an extensionless keystore" secrets 'echo x > keystore'
+mutate "an extensionless upload-keystore" secrets 'mkdir -p k && echo x > k/upload-keystore'
+mutate "a JKS under another name" secrets 'printf "\xfe\xed\xfe\xed\x00\x00" > store.bin'
+mutate ".gitignore without the pem, key and p8 patterns" secrets 'grep -vxF -e "*.pem" -e "*.key" -e "*.p8" .gitignore > .g && mv .g .gitignore'
+mutate ".gitignore without the extensionless keystore" secrets 'grep -vx "keystore" .gitignore > .g && mv .g .gitignore'
 mutate ".gitignore without the keystore patterns" secrets 'grep -v "keystore" .gitignore > .g && mv .g .gitignore'
 mutate ".gitignore without the baked config" secrets 'grep -v "build_config" .gitignore > .g && mv .g .gitignore'
 
-# A password read from the environment, and an ignored keystore, are fine.
+# Passwords read from the environment, empty values, placeholders and ignored key files are fine.
 ok="$tmp/ok"
 fixture "$ok"
-(cd "$ok" && printf 'export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$PW"\n' > env.sh && echo x > ignored.keystore && git add -A)
-expect "an env reference and an ignored keystore are allowed" 0 secrets "$ok"
+(
+	cd "$ok" && {
+		printf 'export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$PW"
+'
+		printf 'GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="${PW}"
+'
+		printf 'GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$PW
+'
+		printf 'GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD = "$(pass show android)"
+'
+		printf 'GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.PW }}
+'
+		printf '$env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD = $env:PW
+'
+		printf '$env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD = "$env:PW"
+'
+		printf 'GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=
+'
+		printf 'GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=""
+'
+		printf 'GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=<your password>
+'
+		printf 'keytool -storepass "$PW" -keypass ${PW}
+'
+		printf 'keytool -storepass:env PW
+'
+	} > env.sh
+	echo x > ignored.keystore && echo x > ignored.pem && echo x > ignored.key && echo x > ignored.p8
+	git add -A
+)
+expect "env references, empty values, placeholders and ignored keys are allowed" 0 secrets "$ok"
 
 # --- Where prepare_template.sh puts the overlay -------------------------------------------------------------------------
 # CI has no Android SDK or export templates, so this runs the real script against a fake android_source.zip (a main
