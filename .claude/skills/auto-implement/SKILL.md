@@ -143,10 +143,10 @@ DESIGN FORKS
 This applies to every issue, and is lighter than the security-control note below. Before building, the implementer
 ends its turn with `QUESTION:` (the question and the options it sees) when it faces a design fork that is hard to
 reverse or that affects other tasks. That means one of:
-- a new data model or API shape (a new table, route or message format);
+- a new data model or API shape (a new table, route or message format) with no existing pattern in the repo to follow;
 - concurrency or delivery semantics (at-most-once or at-least-once, locking, ordering);
 - adopting a new dependency, library, plugin or external service;
-- a choice that another planned issue will depend on.
+- a choice that another issue named in the issue body or docs/roadmap.md will depend on.
 Anything else it simply builds. The master chat relays the question with step 3 and never answers it itself.
 Whether or not a question was needed, the PR body's "What changed" has a one-line `Design:` bullet with the choice and
 why. Example (PR 136, push dispatcher): "Design: stays at-most-once. At-least-once (delete after send) would risk
@@ -170,7 +170,7 @@ designer correct it. Then the implementer's brief (step 2) adds:
    only after an answer. Example for a secrets check:
    `Approach: extend check_secrets.sh; gitleaks (pinned) was considered and rejected because it cannot scan the APK.`
    `Adds: flag any "*.jks" or "*.keystore" path; exempt tests/fixtures/ (fake keys only).`
-   `Still caught: the old password-assignment pattern and the committed google-services.json check.`
+   `Still caught: the old password-assignment pattern and the existing `*.jks` / `*.p12` path check.`
    `Not covered: secrets in git history; base64-encoded keys.`
 2. NEVER WEAKEN. Everything the old version flagged or refused must still be flagged or refused. The implementer
    first writes those old cases as regression tests, which must pass against both the old and the new code, and
@@ -181,6 +181,8 @@ designer correct it. Then the implementer's brief (step 2) adds:
 4. SECURITY REVIEW SCOPE. The security review brief says: label findings inside the issue's scope, and regressions
    of the old behaviour, "fix in this PR". Bypasses or gaps that pre-date the PR or lie outside the issue go into a
    few grouped "candidate review item" rows (one row per theme), not one medium row each, so the table stays readable.
+   A grouped row lists its files in Where and takes the highest severity of its members; a high-severity finding is
+   never grouped. The full report (the PR comment) still lists every member.
 Before saying "ready for merge" the master chat checks for such work that the approach note was answered by the
 designer and that the PR's tests include the regression cases.
 
