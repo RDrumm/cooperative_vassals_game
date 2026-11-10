@@ -50,6 +50,10 @@ Correctness and safety
 Project rules (from AGENTS.md)
 - Every change has tests; GDScript is fully typed; lint is clean; the PR body has "Closes #N".
 - Any other layout or workflow rules AGENTS.md states.
+- If the PR adds or changes a security control (scanner, auth or permission check, hidden-information filter, rate
+  limit, validation rule): do regression tests exist for everything the old version caught or refused, and would
+  they fail if that were weakened? Run or mutate to check; see "SECURITY-CONTROL WORK" in
+  `.claude/skills/auto-implement/SKILL.md`.
 
 STEP 4 - REPORT
 For each finding give:
