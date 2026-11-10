@@ -25,6 +25,8 @@ check() {
 	fi
 }
 
+cr=$'\r'
+
 # body <file> <review section text>: writes a body with the review section between other sections.
 body() {
 	printf '## What changed\n- Something.\n\n## Review\n%s\n\n## Not verified\n- Nothing.\n' "$2" > "$1"
@@ -85,8 +87,34 @@ check "a block with no findings and no table passes" pass "$tmp/nofind.md"
 printf '%s\n\n## What the new review block looks like (rendered)\n\n### Code review (example)\n%s\n| 1 | low | Open | a.md:1 | Wrong. | |\nNot yet reviewed\n' \
 	"$(cat "$tmp/good.md")" "$table_head" > "$tmp/example.md"
 check "an example block outside the review section is ignored" pass "$tmp/example.md"
-printf '%s' "$(cat "$tmp/good.md")" | sed 's/$/\r/' > "$tmp/crlf.md"
-check "CRLF line endings pass" pass "$tmp/crlf.md"
+# Table edge cases: alignment colons in the separator, an indented row, and the phrase quoted in a finding.
+body "$tmp/colons.md" "$good"
+sed -i 's/^|---|.*/|:--|:-:|:---:|:---|---|:---:|/' "$tmp/colons.md"
+check "separator row with alignment colons passes" pass "$tmp/colons.md"
+body "$tmp/indent.md" "${openrow//Outcome: 2 fixed, 1 deferred (#126), 0 dropped./Outcome: 2 fixed, 0 deferred, 0 dropped.}"
+sed -i 's/^| 3 | low | Open/  | 3 | low | Open/' "$tmp/indent.md"
+check "an indented Open row fails" fail "$tmp/indent.md"
+body "$tmp/quoted.md" "${good//Wrong. | Corrected in 4f2a9c1./The text "Not yet reviewed" was left in. | Corrected in 4f2a9c1.}"
+check "the phrase quoted inside a table row passes" pass "$tmp/quoted.md"
+body "$tmp/quoted2.md" "$good
+- **Not verified:** a review that says Not yet reviewed in the middle of a sentence."
+check "the phrase inside a sentence passes" pass "$tmp/quoted2.md"
+body "$tmp/ph2.md" "**Not yet reviewed.**"
+check "a bold placeholder line fails" fail "$tmp/ph2.md"
+body "$tmp/ph3.md" "$good
+
+  > Not yet reviewed (separate session)."
+check "an indented quoted placeholder line next to a block fails" fail "$tmp/ph3.md"
+# CRLF: the only place a carriage return matters is the exact placeholder line, which tolerates spaces and tabs
+# but not a CR, so this case fails without the CR strip.
+body "$tmp/crlf.md" "$good
+
+Not yet reviewed"
+sed -i "s/\$/$cr/" "$tmp/crlf.md"
+check "CRLF line endings: a placeholder line is still caught" fail "$tmp/crlf.md"
+body "$tmp/crlf2.md" "$good"
+sed -i "s/\$/$cr/" "$tmp/crlf2.md"
+check "CRLF line endings: a good body passes" pass "$tmp/crlf2.md"
 # stdin
 if bash "$script" < "$tmp/good.md" > /dev/null 2>&1; then echo "ok: reads stdin"; else echo "FAIL: stdin"; fail=1; fi
 

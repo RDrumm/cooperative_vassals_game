@@ -3,9 +3,9 @@
 # Usage: check_pr_body.sh [--security-sensitive] [body-file]   (reads stdin when no file or "-" is given)
 # Looks only at the section that starts at the heading "## Review" (or "## Reviews") and ends at the next "## "
 # heading, so a rendered example elsewhere in the body is ignored. Each "### " block in it is one review.
-# Exits 1 and prints every problem when the section is missing, still says "Not yet reviewed", has an `Open` row,
-# has a summary line ("Outcome: ...") that does not match its table, or (with --security-sensitive) has no block
-# headed "Security review". The body is untrusted text: it is only read, never evaluated.
+# Exits 1 and prints every problem when the section is missing, has a line that is only "Not yet reviewed", has
+# an `Open` row, has a summary line ("Outcome: ...") that does not match its table, or (with --security-sensitive)
+# has no block headed "Security review". The body is untrusted text: it is only read, never evaluated.
 set -uo pipefail
 
 security=0
@@ -22,6 +22,11 @@ if [[ "$file" != - && ! -r "$file" ]]; then
 	echo "cannot read $file" >&2
 	exit 2
 fi
+
+# A line that is only "Not yet reviewed" (see the use below). $' 	' keeps tabs out of the pattern text.
+sp=$' 	'
+placeholder="^[$sp*_>]*not yet reviewed([$sp]*\([^)]*\))?[$sp.*_]*\$"
+sep_row='^:?-+:?$'
 
 problems=()
 in_section=0
@@ -72,7 +77,10 @@ while IFS= read -r line || [[ -n "$line" ]]; do
 		continue
 	fi
 	((in_section)) || continue
-	if [[ "${line,,}" == *"not yet reviewed"* ]]; then
+	# The placeholder is a line that is only the phrase (optional bold or quote marks, an optional parenthetical,
+	# a full stop). The phrase quoted inside a finding or a table row does not count. Only spaces and tabs are
+	# allowed around it, so a carriage return left by CRLF line endings is not tolerated here.
+	if [[ "${line,,}" =~ $placeholder ]]; then
 		problems+=("the review section still says \"Not yet reviewed\"")
 	fi
 	if [[ "$line" =~ ^###[[:space:]]+(.*[^[:space:]])[[:space:]]*$ ]]; then
@@ -89,12 +97,14 @@ while IFS= read -r line || [[ -n "$line" ]]; do
 	[[ -z "$block_title" ]] && continue
 	if [[ "$line" =~ ^Outcome:[[:space:]]*(.*)$ ]]; then
 		block_summary="${BASH_REMATCH[1]}"
-	elif [[ "$line" == \|* ]]; then
+	elif [[ "${line#"${line%%[![:space:]]*}"}" == \|* ]]; then
+		line="${line#"${line%%[![:space:]]*}"}"
 		IFS='|' read -r _ _ _ handling _ <<< "$line"
 		handling="${handling#"${handling%%[![:space:]]*}"}"
 		handling="${handling%"${handling##*[![:space:]]}"}"
+		if [[ "$handling" =~ $sep_row ]]; then continue; fi # separator row, with or without alignment colons
 		case "$handling" in
-			Handling | -* | "") ;; # header and separator rows
+			Handling | "") ;; # header row and empty cell
 			Fixed | Deferred | Dropped | Open)
 				rows[$handling]=$((rows[$handling] + 1))
 				table_rows=$((table_rows + 1))
