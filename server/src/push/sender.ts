@@ -84,6 +84,8 @@ export class FirebasePushSender implements PushSender {
   private readonly fetchFn: FetchFn;
   private readonly nowMs: () => number;
   private cached: { value: string; expiresAt: number } | null = null;
+  /** The token request currently running, shared by concurrent sends; cleared when it settles, success or failure. */
+  private inFlight: Promise<string> | null = null;
 
   constructor(account: ServiceAccount, fetchFn: FetchFn = fetch, nowMs: () => number = Date.now) {
     this.account = account;
@@ -101,6 +103,18 @@ export class FirebasePushSender implements PushSender {
     if (this.cached !== null && this.cached.expiresAt - 60_000 > now) {
       return this.cached.value;
     }
+    if (this.inFlight === null) {
+      const request = this.fetchAccessToken(now).finally(() => {
+        if (this.inFlight === request) {
+          this.inFlight = null;
+        }
+      });
+      this.inFlight = request;
+    }
+    return this.inFlight;
+  }
+
+  private async fetchAccessToken(now: number): Promise<string> {
     const issued = Math.floor(now / 1000);
     const claims = {
       iss: this.account.client_email,
