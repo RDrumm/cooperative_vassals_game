@@ -161,10 +161,10 @@ Use the URL that `gh pr comment` prints for the "Full report" link. A remark the
 "this PR does not fully close the issue") goes into a table row or the verdict line, not only the collapsed comment.
 
 The security review uses the same block with the heading "Security review". The full report is posted with
-`gh pr comment`: the same verdict and table, then one `<details><summary>#N title</summary>` section per finding with the
-evidence, the failure scenario and the suggested fix, and the commands run with their output. Keep the Handling and
-Outcome cells and the summary line in the body current as findings are settled (step 5). The implementer's own PR body
-uses the same style: "What changed" and "Not verified" as short one-line bullets.
+`gh pr comment`: the same verdict and table, then one `<details><summary>#N title</summary>` section per finding
+with the evidence, the failure scenario and the suggested fix, and the commands run with their output. Keep the
+Handling and Outcome cells and the summary line in the body current as findings are settled (step 5). The
+implementer's own PR body uses the same style: "What changed" and "Not verified" as short one-line bullets.
 
 Example of the implementer's bullets:
 
