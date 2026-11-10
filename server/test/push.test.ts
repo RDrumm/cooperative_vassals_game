@@ -397,6 +397,72 @@ describe("push notifications", () => {
       }
     });
 
+    /** Queues two deliveries to seat 1 (from seats 0 and 2, each has one bearer) with no dispatcher attached, so the rows wait in the outbox. */
+    async function queueDeliveries(): Promise<void> {
+      const quiet = await buildApp({ config: testConfig(), pool: db.pool, wall });
+      try {
+        for (const from of [0, 2]) {
+          assert.equal((await send(from, 1)).statusCode, 200);
+        }
+        wall.advance(A_TO_B_MS);
+        await quiet.inject({ method: "GET", url: `/games/${gameId}/view`, headers: { authorization: `Bearer ${tokens[1] as string}` } });
+      } finally {
+        await quiet.close();
+      }
+    }
+
+    /** Guards RI1 (#126): a database error while sending one claimed row loses only that row. The rows behind it stay queued (claim one at a time) and the next notify sends them, each device once. */
+    it("keeps the rest of the queue when a database error hits one send", async () => {
+      await queueDeliveries();
+      let failures = 1;
+      const flakyPool = new Proxy(db.pool, {
+        get(target, property, receiver): unknown {
+          if (property !== "query") {
+            return Reflect.get(target, property, receiver);
+          }
+          return (...args: unknown[]): Promise<unknown> => {
+            const run = target.query.bind(target) as unknown as (...a: unknown[]) => Promise<unknown>;
+            if (failures > 0 && typeof args[0] === "string" && args[0].includes("FROM seats s JOIN device_tokens")) {
+              failures -= 1;
+              return Promise.reject(new Error("connection lost"));
+            }
+            return run(...args);
+          };
+        },
+      });
+      const flaky = new PushDispatcher(flakyPool, sender, { warn: (): void => {} });
+      try {
+        flaky.notify();
+        await flaky.idle();
+        assert.equal(sender.sent.length, 0);
+        assert.equal((await db.pool.query("SELECT 1 FROM push_outbox")).rowCount, 1);
+        flaky.notify();
+        await flaky.idle();
+        assert.equal(sender.sent.length, 2);
+        assert.equal((await db.pool.query("SELECT 1 FROM push_outbox")).rowCount, 0);
+      } finally {
+        await flaky.stop();
+      }
+    });
+
+    /** Guards RI1 (#126): `stop()` waits only for the row being sent, not a whole batch; rows still queued stay for the next start. */
+    it("stops after the row being sent instead of draining the queue", async () => {
+      await queueDeliveries();
+      let release: () => void = () => {};
+      sender.gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      push.notify();
+      while (sender.sent.length === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      const stopping = push.stop();
+      release();
+      await stopping;
+      assert.equal(sender.sent.length, 2);
+      assert.equal((await db.pool.query("SELECT 1 FROM push_outbox")).rowCount, 1);
+    });
+
     /** Guards that a seat with no registered device is simply skipped: the delivery settles and nothing is sent. */
     it("sends nothing when the recipient has no device", async () => {
       await db.pool.query("DELETE FROM device_tokens WHERE account_id = $1", [accountIds[1]]);
