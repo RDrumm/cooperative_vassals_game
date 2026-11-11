@@ -72,7 +72,9 @@ Its job is to keep the tests honest and (step 8) the repo free of leftovers.
    - **Markers without an issue.** Nothing is expected. The filter skips only a line where a marker is followed
      by an issue number (`TODO(#123)`) or that has a `Remove when` line:
      ```bash
-     git grep -niE "TODO|FIXME|HACK|XXX|temporary|workaround"        -- scripts server/src tools ':!tools/*/*_test.sh' | grep -viE "(TODO|FIXME|HACK|XXX|temporary|workaround)[^#]{0,20}#[0-9]+|Remove when"
+     git grep -niE "TODO|FIXME|HACK|XXX|temporary|workaround" -- scripts server/src tools \
+       ':!tools/*/*_test.sh' | grep -viE \
+       "(TODO|FIXME|HACK|XXX|temporary|workaround)[^#]{0,20}#[0-9]+|Remove when"
      ```
      Add `tests/` and `docs/` for a wider look; they are noisy because tests describe temporary folders.
    - **Stopgaps whose condition is met.** `git grep -n "Remove when" -- . ':!addons'` lists every stopgap (rule in
