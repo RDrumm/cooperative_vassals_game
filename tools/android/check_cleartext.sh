@@ -130,16 +130,22 @@ fi
 #    pinned (not "" for the template default, which Gradle also uses for any non-number), quoted, and decimal digits only,
 #    so there is no "unknown" that passes. Debug and release share the preset, so both are covered.
 #    awk prints the id of each Android preset (platform="Android", or any options section with a gradle_build/ key) whose
-#    [preset.N.options] section lacks exactly one valid line, so a value in another section does not count.
+#    [preset.N.options] section lacks exactly one valid line, so a value in another section does not count. Godot's
+#    ConfigFile parser skips leading spaces and tabs before a header and a key, so the headers here allow them too; any
+#    other line that starts a section ("[" first) ends the current one, and any line mentioning target_sdk outside the
+#    options section of an Android preset makes the check fail (printed as "stray"), so nothing hides in a section this
+#    pattern did not recognise.
 if [[ -f "$presets" ]]; then
-	bad_presets="$(tr -d '' <"$presets" | awk '
-		/^\[preset\.[0-9]+\]/ { id = $0; gsub(/[^0-9]/, "", id); section = "preset"; next }
-		/^\[preset\.[0-9]+\.options\]/ { id = $0; sub(/\.options.*/, "", id); gsub(/[^0-9]/, "", id); section = "options"; next }
-		/^\[/ { section = ""; next }
-		section == "preset" && /^[ 	]*platform[ 	]*=[ 	]*"Android"[ 	]*$/ { android[id] = 1 }
-		section == "options" && /^[ 	]*gradle_build\// { android[id] = 1 }
-		section == "options" && /^[ 	]*gradle_build\/target_sdk/ {
-			if ($0 ~ /^[ 	]*gradle_build\/target_sdk[ 	]*=[ 	]*"[0-9]+"[ 	]*$/) {
+	bad_presets="$(tr -d '\r' <"$presets" | awk '
+		/^[ \t]*\[preset\.[0-9]+\][ \t]*$/ { id = $0; gsub(/[^0-9]/, "", id); section = "preset"; next }
+		/^[ \t]*\[preset\.[0-9]+\.options\][ \t]*$/ { id = $0; sub(/\.options.*/, "", id); gsub(/[^0-9]/, "", id); section = "options"; next }
+		/^[ \t]*\[/ { section = "other"; next }
+		section == "preset" && /^[ \t]*platform[ \t]*=[ \t]*"Android"[ \t]*$/ { android[id] = 1 }
+		section == "options" && /^[ \t]*gradle_build\// { android[id] = 1 }
+		index($0, "target_sdk") && section != "options" { stray = 1 }
+		section == "options" && index($0, "target_sdk") {
+			mention[id] = 1
+			if ($0 ~ /^[ \t]*gradle_build\/target_sdk[ \t]*=[ \t]*"[0-9]+"[ \t]*$/) {
 				v = $0; sub(/^[^"]*"/, "", v); sub(/".*$/, "", v); sub(/^0+/, "", v)
 				seen[id]++
 				if (length(v) > 3 || v + 0 < 28) low[id] = 1
@@ -147,12 +153,20 @@ if [[ -f "$presets" ]]; then
 				invalid[id] = 1
 			}
 		}
-		END { for (i in android) if (seen[i] != 1 || low[i] || invalid[i]) print i }
+		END {
+			for (i in mention) if (!(i in android)) stray = 1
+			for (i in android) if (seen[i] != 1 || low[i] || invalid[i]) print i
+			if (stray) print "stray"
+		}
 	' | sort -n)"
 	if [[ -z "$bad_presets" ]] && ! grep -Eq '^platform="Android"' "$presets"; then
 		fail "export_presets.cfg has no Android preset, so the target SDK could not be checked."
 	fi
 	for id in $bad_presets; do
+		if [[ "$id" == stray ]]; then
+			fail "export_presets.cfg mentions target_sdk outside the [preset.N.options] section of an Android preset (a stray or indented section); the target SDK must be set only there. See docs/android.md."
+			continue
+		fi
 		fail "export_presets.cfg: Android preset $id must set gradle_build/target_sdk=\"<28 or higher>\" exactly once in [preset.$id.options] (a quoted whole number; empty, missing, unreadable or below 28 fails, because below 28 Android allows cleartext by default). See docs/android.md."
 	done
 fi

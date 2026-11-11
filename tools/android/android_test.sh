@@ -72,6 +72,10 @@ mutate "debug overlay without cleartext" cleartext 'sed -i "s/usesCleartextTraff
 mutate "debug overlay missing" cleartext 'rm tools/android/overlay/standardDebug/AndroidManifest.xml'
 mutate "Gradle build switched off" cleartext 'sed -i "s/^gradle_build\/use_gradle_build=true/gradle_build\/use_gradle_build=false/" export_presets.cfg'
 mutate "a custom release template" cleartext 'sed -i "s/^custom_template\/release=\"\"/custom_template\/release=\"C:\/x\/custom.apk\"/" export_presets.cfg'
+mutate "a custom debug template" cleartext 'sed -i "s/^custom_template\/debug=\"\"/custom_template\/debug=\"C:\/x\/custom.apk\"/" export_presets.cfg'
+mutate "an Android source template" cleartext 'sed -i "s/^gradle_build\/android_source_template=\"\"/gradle_build\/android_source_template=\"res:\/\/x\"/" export_presets.cfg'
+mutate "the export presets missing" cleartext 'rm export_presets.cfg'
+mutate "Gradle switched off in only ONE preset" cleartext 'sed -i "0,/^gradle_build\/use_gradle_build=true\$/s//gradle_build\/use_gradle_build=false/" export_presets.cfg'
 
 # --- Target SDK (#121): at API 27 or lower Android's default is cleartext allowed, with no manifest line ----------------------
 # sdk_case <name> <new script exit> <old script exit> <snippet run inside the copy>. The old script ignored the target
@@ -112,10 +116,52 @@ sdk_case "only the second preset has no value" 1 0 "awk '/^gradle_build\/target_
 sdk_case "the same key twice, one low" 1 0 "sed -i 's|^gradle_build/target_sdk=\"36\"\$|&\ngradle_build/target_sdk=\"27\"|' export_presets.cfg"
 sdk_case "the same key twice, both fine" 1 0 "sed -i 's|^gradle_build/target_sdk=\"36\"\$|&\ngradle_build/target_sdk=\"36\"|' export_presets.cfg"
 sdk_case "the value is in the preset section, not its options" 1 0 "$(set_sdk -); sed -i 's|^\[preset.0\]\$|&\ngradle_build/target_sdk=\"36\"|; s|^\[preset.1\]\$|&\ngradle_build/target_sdk=\"36\"|' export_presets.cfg"
-sdk_case "the value is in another preset's options" 1 0 "awk '/^gradle_build\/target_sdk=/ { n++; next } { print } /^gradle_build\/min_sdk=/ { }' export_presets.cfg > p && mv p export_presets.cfg && printf '[preset.9.options]\ngradle_build/target_sdk=\"36\"\n' >> export_presets.cfg"
+sdk_case "the value is in the options of another preset" 1 0 "awk '/^gradle_build\/target_sdk=/ { n++; next } { print } /^gradle_build\/min_sdk=/ { }' export_presets.cfg > p && mv p export_presets.cfg && printf '[preset.9.options]\ngradle_build/target_sdk=\"36\"\n' >> export_presets.cfg"
 sdk_case "a different key name (a typo)" 1 0 "$(set_sdk 'gradle_build/target_sdk_version="36"')"
 sdk_case "the commented-out line does not count" 1 0 "$(set_sdk '; gradle_build/target_sdk="36"')"
 sdk_case "no Android preset at all" 1 1 'printf "[preset.0]\n\nname=\"x\"\nplatform=\"Web\"\n" > export_presets.cfg'
+# Godot's ConfigFile parser skips spaces and tabs before a header and a key, so an indented header or key is read by the
+# game even though a pattern anchored at the line start misses it. Every case below was a way past the first version.
+tab=$'\t'
+sdk_case "an indented preset 1 options header with a low value" 1 0 "sed -i 's|^\[preset.1.options\]\$| [preset.1.options]|' export_presets.cfg && $(set_sdk 'gradle_build/target_sdk="1"')"
+sdk_case "an indented preset 1 options header, low value in preset 1 only" 1 0 "sed -i 's|^\[preset.1.options\]\$| [preset.1.options]|' export_presets.cfg && sed -i '2,\$ { s|^gradle_build/target_sdk=\"36\"\$|gradle_build/target_sdk=\"1\"| }' export_presets.cfg"
+sdk_case "a tab-indented preset 1 options header with a low value" 1 0 "sed -i \"s|^\[preset.1.options\]\\$|${tab}[preset.1.options]|\" export_presets.cfg && $(set_sdk 'gradle_build/target_sdk="1"')"
+sdk_case "an indented preset 0 options header with a low value" 1 0 "sed -i 's|^\[preset.0.options\]\$|  [preset.0.options]|' export_presets.cfg && $(set_sdk 'gradle_build/target_sdk="27"')"
+sdk_case "indented headers with good values" 0 0 "sed -i 's|^\[preset.\([01]\).options\]\$|  [preset.\1.options]|; s|^\[preset.\([01]\)\]\$|${tab}[preset.\1]|' export_presets.cfg"
+sdk_case "a header with text after the bracket" 1 0 "sed -i 's|^\[preset.1.options\]\$|[preset.1.options] x|' export_presets.cfg"
+sdk_case "a tab before the key (good value)" 0 0 "$(set_sdk "${tab}gradle_build/target_sdk=\"36\"")"
+sdk_case "a tab before the key (low value)" 1 0 "$(set_sdk "${tab}gradle_build/target_sdk=\"27\"")"
+sdk_case "an indented extra Android preset without a target SDK" 1 0 "printf '${tab}[preset.2]\nplatform=\"Android\"\n  [preset.2.options]\ngradle_build/use_gradle_build=true\n' >> export_presets.cfg"
+sdk_case "an indented extra Android preset with a low target SDK" 1 0 "printf '${tab}[preset.2]\nplatform=\"Android\"\n  [preset.2.options]\ngradle_build/target_sdk=\"27\"\n' >> export_presets.cfg"
+sdk_case "an indented extra Android preset with a good target SDK" 0 0 "printf '${tab}[preset.2]\nplatform=\"Android\"\n  [preset.2.options]\ngradle_build/target_sdk=\"36\"\n' >> export_presets.cfg"
+sdk_case "an indented extra preset whose options do not say Android" 1 0 "printf '  [preset.2.options]\ngradle_build/target_sdk=\"1\"\n' >> export_presets.cfg"
+sdk_case "a target SDK key under an unrelated section (good value)" 1 0 "printf '[other]\ngradle_build/target_sdk=\"36\"\n' >> export_presets.cfg"
+sdk_case "a target SDK key under an unrelated section (low value)" 1 0 "printf '[other]\ngradle_build/target_sdk=\"1\"\n' >> export_presets.cfg"
+sdk_case "an indented unrelated section with a target SDK key" 1 0 "printf '  [other]\ngradle_build/target_sdk=\"1\"\n' >> export_presets.cfg"
+sdk_case "a target SDK key before any section" 1 0 "{ echo 'gradle_build/target_sdk=\"1\"'; cat export_presets.cfg; } > p && mv p export_presets.cfg"
+sdk_case "a stray mention of target_sdk in a comment" 1 0 "printf '; target_sdk was 36\n' >> export_presets.cfg"
+# CRLF: the target-SDK rule reads past the carriage return, but the older rules still fail the file, exactly as the old
+# script does (it never accepted CRLF); the new rule must add no complaint of its own.
+# (Whether the older rules fail CRLF depends on the platform's grep, so the test compares the two scripts instead.)
+crlf_same_as_old() {
+	local dir="$tmp/sdk-crlf2" new old
+	fixture "$dir"
+	(cd "$dir" && sed -i 's/$//' export_presets.cfg)
+	bash "$here/check_cleartext.sh" --root "$dir" >/dev/null 2>&1
+	new=$?
+	bash "$here/cleartext_corpus/old_check_cleartext.sh" --root "$dir" >/dev/null 2>&1
+	old=$?
+	[[ "$new" -eq "$old" ]] || { echo "CRLF: the new script exits $new, the old one $old"; return 1; }
+}
+expect "CRLF line endings get the same verdict as with the old script" 0 crlf_same_as_old
+crlf_no_sdk_complaint() {
+	local dir="$tmp/sdk-crlf" out
+	fixture "$dir"
+	(cd "$dir" && sed -i 's/$/\r/' export_presets.cfg)
+	out="$(bash "$here/check_cleartext.sh" --root "$dir" 2>&1 || true)"
+	[[ "$out" != *target_sdk* ]] || { echo "the target SDK rule complains about CRLF: $out"; return 1; }
+}
+expect "the target SDK rule alone accepts CRLF line endings" 0 crlf_no_sdk_complaint
 
 # The failure message names the file and the rule, never the value found.
 sdk_message_hides_value() {
