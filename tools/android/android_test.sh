@@ -161,8 +161,10 @@ sdk_case "an unrelated header carrying a key" 1 0 "printf '[other] gradle_build/
 crlf_same_as_old() {
 	local dir="$tmp/sdk-crlf2" new old
 	fixture "$dir"
-	(cd "$dir" && sed -i 's/$/
-/' export_presets.cfg)
+	# Start from LF (a Windows checkout may already be CRLF), then add exactly one CR per line.
+	(cd "$dir" && sed -i 's/\r$//' export_presets.cfg && sed -i 's/$/\r/' export_presets.cfg) || return 98
+	# The fixture must really be CRLF now, or this test proves nothing.
+	[[ "$(head -c 200 "$dir/export_presets.cfg" | od -c | grep -cF '\r')" -gt 0 ]] || return 99
 	bash "$here/check_cleartext.sh" --root "$dir" >/dev/null 2>&1
 	new=$?
 	bash "$here/cleartext_corpus/old_check_cleartext.sh" --root "$dir" >/dev/null 2>&1
@@ -173,7 +175,8 @@ expect "CRLF line endings get the same verdict as with the old script" 0 crlf_sa
 crlf_no_sdk_complaint() {
 	local dir="$tmp/sdk-crlf" out
 	fixture "$dir"
-	(cd "$dir" && sed -i 's/$/\r/' export_presets.cfg)
+	# Start from LF (a Windows checkout may already be CRLF), then add exactly one CR per line.
+	(cd "$dir" && sed -i 's/\r$//' export_presets.cfg && sed -i 's/$/\r/' export_presets.cfg) || return 98
 	out="$(bash "$here/check_cleartext.sh" --root "$dir" 2>&1 || true)"
 	[[ "$out" != *target_sdk* ]] || { echo "the target SDK rule complains about CRLF: $out"; return 1; }
 }
@@ -458,9 +461,7 @@ cp "$here/common.sh" "$stale/tools/android/"
 cp "$repo/tools/godot/common.sh" "$stale/tools/godot/"
 cp "$repo/.godot-version" "$stale/"
 mkdir -p "$stale/build/android/tmp"
-printf '[build]
-server_url="http://192.168.1.50:3000"
-' >"$stale/build_config.generated.cfg"
+printf '[build]\nserver_url="http://192.168.1.50:3000"\n' >"$stale/build_config.generated.cfg"
 echo "full godot output" >"$stale/build/android/tmp/godot_export.AbC123"
 expect "a baked config outside a build triggers a warning" 0 bash -c '
 	source "$1"; warn_stale_baked_config 2>&1 | grep -q "no build is running"' _ "$stale/tools/android/common.sh"
@@ -470,10 +471,14 @@ expect "a stale baked config and export log are removed at the start of the next
 expect "no warning once the baked config is gone" 0 bash -c '
 	source "$1"; [[ -z "$(warn_stale_baked_config 2>&1)" ]]' _ "$stale/tools/android/common.sh"
 for script in build_debug.sh build_release.sh; do
-	grep -q '^clean_stale_build_files$' "$here/$script" || {
-		echo "FAIL: $script does not call clean_stale_build_files before writing the baked config"
+	# The cleanup must run before the trap and before the baked config is written, or it would delete the new file.
+	call="$(grep -n '^clean_stale_build_files$' "$here/$script" | head -n1 | cut -d: -f1)"
+	trap_line="$(grep -n '^trap ' "$here/$script" | head -n1 | cut -d: -f1)"
+	write="$(grep -n '^write_baked_config' "$here/$script" | head -n1 | cut -d: -f1)"
+	if [[ -z "$call" || -z "$trap_line" || -z "$write" ]] || ((call > trap_line || call > write)); then
+		echo "FAIL: $script does not call clean_stale_build_files before the trap and write_baked_config"
 		fail=1
-	}
+	fi
 done
 grep -q 'mktemp "\$EXPORT_LOG_DIR/' "$here/common.sh" || {
 	echo "FAIL: godot_export's log is not in EXPORT_LOG_DIR, so a later build cannot clean it"
