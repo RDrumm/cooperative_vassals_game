@@ -20,9 +20,10 @@ Design: `docs/design.md`. Architecture: `docs/architecture.md`. Reuse: `docs/reu
 
 ## Milestone close-out
 
-Run this when a milestone's last task is merged, before the click-through hand-off. Aim for about 30 minutes.
-It is a standing step for every milestone (decision 2026-11-07, from the Milestone 1 test audit #101, which found
-tests that pass without the rule they name). Its job is to keep the tests honest.
+Run this when a milestone's last task is merged, before the click-through hand-off. Aim for about
+30 minutes for steps 1 to 7, plus about 30 for the hygiene sweep (step 8). It is a standing step for every milestone
+(decision 2026-11-07, from the Milestone 1 test audit #101, which found tests that pass without the rule they name).
+Its job is to keep the tests honest and (step 8) the repo free of leftovers.
 
 1. **Run everything.** `bash tools/test/run.sh`, `bash tools/test/run_test.sh`, `bash tools/git/guard_main_test.sh`,
    `bash tools/local/local_test.sh` and `cd server && npm test`. Confirm the test counts match the file list with
@@ -48,6 +49,55 @@ tests that pass without the rule they name). Its job is to keep the tests honest
    (refresh range, space ids, name rules). *Why:* client and server keep copies that can drift apart. *Depends on
    the golden fixtures (separate follow-up); until they exist, compare by hand or skip the step and say so in the
    tracking issue.*
+
+8. **Hygiene sweep** (about 30 minutes; decision 2026-11-09, from the designer's worry that leftovers and bloat pile
+   up unnoticed). *Why:* steps 1 to 7 keep the tests honest but do not look for code, files or docs that should be
+   gone. Run each check, from the repo root, in Git Bash. Where a command says "nothing is expected", any line it
+   prints is a finding.
+   - **Unreferenced files.** Scripts, docs and contract fixtures that no other tracked file names, and `scripts/`
+     files whose file name and `class_name` nothing else uses. Tracked scenes and `project.godot` count as users.
+     The commands can miss a file loaded only through a path built at runtime. A file name shared by two files
+     (for example `run.sh`) is matched on its full path, so the other one does not hide it. Nothing is expected:
+     ```bash
+     for f in $(git ls-files tools docs tests/contract | grep -E '\.(sh|py|md|json)$'); do b=$(basename "$f")
+       [ "$(git ls-files | grep -c "/$b\$")" -gt 1 ] && p="$f" || p="$b"
+       [ "$(git grep -l -F "$p" -- . ":!$f" | wc -l)" -eq 0 ] && echo "unreferenced: $f"; done
+     for f in $(git ls-files 'scripts/*.gd'); do c=$(grep -oP '^class_name \K\w+' "$f")
+       [ "$(git grep -l -w -E "$(basename "$f")|${c:-NO_CLASS_NAME}" -- . ":!$f" | wc -l)" -eq 0 ] && echo "unreferenced: $f"; done
+     ```
+   - **Stale docs.** Read the docs touched or contradicted this milestone (`AGENTS.md` commands table,
+     `docs/architecture.md`, `docs/android.md`, `docs/local-run.md`, `docs/push.md`) and run a few of their commands
+     and links. Each command in the `AGENTS.md` table must still run or be listed as removed. No command finds this;
+     it is a read.
+   - **Markers without an issue.** Nothing is expected. The filter skips only a line where a marker is followed
+     by an issue number (`TODO(#123)`) or that has a `Remove when` line:
+     ```bash
+     git grep -niE "TODO|FIXME|HACK|XXX|temporary|workaround" -- scripts server/src tools \
+       ':!tools/*/*_test.sh' | grep -viE \
+       "(TODO|FIXME|HACK|XXX|temporary|workaround)[^#]{0,20}#[0-9]+|Remove when"
+     ```
+     Add `tests/` and `docs/` for a wider look; they are noisy because tests describe temporary folders.
+   - **Stopgaps whose condition is met.** `git grep -n "Remove when" -- . ':!addons'` lists every stopgap (rule in
+     `AGENTS.md`). For each, decide whether its condition now holds (a milestone or issue named there is done,
+     a pinned scanner or newer Godot exists); if so it is a finding. A stopgap with no `Remove when` line is also a
+     finding.
+   - **Duplicated client and server logic.** List constants and rules that both sides keep:
+     `git grep -nE "^(export )?const [A-Z_]+" -- scripts server/src`. For each pair (refresh bounds, name length,
+     state strings, space ids) confirm a contract test reads the same golden value on both sides
+     (`tests/contract/*.json`, `server/test/contract.test.ts`, `tests/unit/test_contract.gd`). A copy with no
+     contract test is a finding.
+   - **Tool and dependency inventory.** The pins are `.godot-version`, `.node-version`, `requirements-lint.txt`,
+     `server/package.json` (and `package-lock.json`) and the Android versions in `docs/android.md`. Confirm each is
+     still used and still what the docs say. Unused server dependencies: for each name under `dependencies`,
+     `git grep -l "<name>" -- server/src` must print a file. Run `cd server && npm outdated` for information only;
+     upgrades are not part of this step.
+   - **Stale review items.** `gh issue list --label review-item --state open --limit 100`. For each, check
+     whether the code it names has changed or the problem is gone (close with a comment), and whether it still
+     belongs to the milestone it has.
+   **What to do with each finding.** Remove it now if it is trivial (a few lines, no design choice, tests still
+   pass): in a PR of its own that names the finding. Otherwise open an issue in the next milestone, titled for the
+   finding, same rules as any issue. Always record every finding, and what was done with it, in the milestone's
+   tracking issue, even when it was removed at once. Nothing found is also recorded ("hygiene sweep: nothing").
 
 Then the close-out steps we already practise: triage leftover Should and review-item issues (do, move to a later
 milestone, or drop, keeping their names), tick the tracking issue, and close the tracking issue and the GitHub
