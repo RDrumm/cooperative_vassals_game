@@ -115,7 +115,7 @@ Android's default and refuses cleartext, so a release build needs an `https://` 
   installed). `check_cleartext.sh` fails unless every Android preset has that key exactly once, quoted, as a whole
   number of 28 or more. An empty value does not count (it means "use the template default", and Gradle also falls back to
   that default for a value that is not a number), nor does a missing, unquoted or unreadable one: unknown fails closed.
-  The message names the preset and the rule, never the value. With aapt2, `check_cleartext.sh --apk FILE --expect none`
+  The message names the preset and the rule, never the value. The reader is a small awk script, so it fails closed on anything it does not recognise: a comment (or any line) that mentions `target_sdk` outside an Android preset's options section, a section header followed by text, and so on. Keep the `[preset.N]` and `[preset.N.options]` headers bare (reading the presets with Godot's own parser is tracked in #157). With aapt2, `check_cleartext.sh --apk FILE --expect none`
   also reads `targetSdkVersion` from the built manifest and fails below 28 or when it is missing.
   **Bump rule:** when a Godot upgrade changes the template's `targetSdk`, change `gradle_build/target_sdk` in both
   presets on purpose, in the same PR as the version bump; the check only enforces the floor of 28.

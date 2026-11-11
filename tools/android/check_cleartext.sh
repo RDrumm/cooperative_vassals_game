@@ -134,12 +134,19 @@ fi
 #    ConfigFile parser skips leading spaces and tabs before a header and a key, so the headers here allow them too; any
 #    other line that starts a section ("[" first) ends the current one, and any line mentioning target_sdk outside the
 #    options section of an Android preset makes the check fail (printed as "stray"), so nothing hides in a section this
-#    pattern did not recognise.
+#    pattern did not recognise. A header line that is not exactly "[preset.N]" or "[preset.N.options]" (plus spaces or
+#    tabs) is unrecognised: if it is a preset header or mentions platform, gradle_build/ or target_sdk it fails closed, even
+#    with a harmless comment after the bracket.
 if [[ -f "$presets" ]]; then
 	bad_presets="$(tr -d '\r' <"$presets" | awk '
 		/^[ \t]*\[preset\.[0-9]+\][ \t]*$/ { id = $0; gsub(/[^0-9]/, "", id); section = "preset"; next }
 		/^[ \t]*\[preset\.[0-9]+\.options\][ \t]*$/ { id = $0; sub(/\.options.*/, "", id); gsub(/[^0-9]/, "", id); section = "options"; next }
-		/^[ \t]*\[/ { section = "other"; next }
+		/^[ \t]*\[/ {
+			# Not a clean preset header. A header carrying text (a key, a comment) is read by Godot in ways this pattern
+			# does not follow, so it fails closed when it is a preset header or mentions what the rule is about.
+			if (index($0, "platform") || index($0, "gradle_build/") || index($0, "target_sdk") || $0 ~ /^[ \t]*\[preset/) stray = 1
+			section = "other"; next
+		}
 		section == "preset" && /^[ \t]*platform[ \t]*=[ \t]*"Android"[ \t]*$/ { android[id] = 1 }
 		section == "options" && /^[ \t]*gradle_build\// { android[id] = 1 }
 		index($0, "target_sdk") && section != "options" { stray = 1 }

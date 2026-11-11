@@ -140,6 +140,21 @@ sdk_case "a target SDK key under an unrelated section (low value)" 1 0 "printf '
 sdk_case "an indented unrelated section with a target SDK key" 1 0 "printf '  [other]\ngradle_build/target_sdk=\"1\"\n' >> export_presets.cfg"
 sdk_case "a target SDK key before any section" 1 0 "{ echo 'gradle_build/target_sdk=\"1\"'; cat export_presets.cfg; } > p && mv p export_presets.cfg"
 sdk_case "a stray mention of target_sdk in a comment" 1 0 "printf '; target_sdk was 36\n' >> export_presets.cfg"
+# A key, a platform line or a comment on the same line as a section header: Godot reads text after the bracket, the first
+# version of the awk rule skipped such a line entirely. Anything but a clean header fails closed.
+q="'"
+sdk_case "a low key on the options header line" 1 0 "sed -i 's|^\[preset.1.options\]\$|[preset.1.options] gradle_build/target_sdk=\"1\"|' export_presets.cfg"
+sdk_case "a low key on the options header line, real keys removed" 1 0 "sed -i 's|^\[preset.1.options\]\$|[preset.1.options] gradle_build/target_sdk=\"1\"|' export_presets.cfg && awk '/^gradle_build\/target_sdk=/ { n++; if (n == 2) next } { print }' export_presets.cfg > p && mv p export_presets.cfg"
+sdk_case "a low key on a header line, single quotes" 1 0 "printf '%s\n' \"[preset.1.options] gradle_build/target_sdk=${q}1${q}\" >> export_presets.cfg"
+sdk_case "a valid key on a header line" 1 0 "printf '%s\n' '[preset.1.options] gradle_build/target_sdk=\"36\"' >> export_presets.cfg"
+sdk_case "a low key on an indented header line" 1 0 "printf '%s\n' '${tab}[preset.1.options]${tab}gradle_build/target_sdk=\"1\"' >> export_presets.cfg"
+sdk_case "an Android preset hidden on its header line" 1 0 "printf '[preset.2] platform=\"Android\"\n[preset.2.options]\ngradle_build/use_gradle_build=true\n' >> export_presets.cfg"
+sdk_case "an options header with a trailing semicolon comment" 1 0 "sed -i 's|^\[preset.1.options\]\$|[preset.1.options] ; note|' export_presets.cfg"
+sdk_case "an options header with a trailing hash comment" 1 0 "sed -i 's|^\[preset.1.options\]\$|[preset.1.options] # note|' export_presets.cfg"
+sdk_case "a preset header with a trailing comment" 1 0 "sed -i 's|^\[preset.1\]\$|[preset.1] ; note|' export_presets.cfg"
+sdk_case "an extra Android preset with commented headers" 1 0 "printf '[preset.2] ; c\nplatform=\"Android\"\n[preset.2.options] ; c\ngradle_build/use_gradle_build=true\n' >> export_presets.cfg"
+sdk_case "an unrelated header with a comment is fine" 0 0 "printf '[other] ; note\nname=\"x\"\n' >> export_presets.cfg"
+sdk_case "an unrelated header carrying a key" 1 0 "printf '[other] gradle_build/min_sdk=\"24\"\n' >> export_presets.cfg"
 # CRLF: the target-SDK rule reads past the carriage return, but the older rules still fail the file, exactly as the old
 # script does (it never accepted CRLF); the new rule must add no complaint of its own.
 # (Whether the older rules fail CRLF depends on the platform's grep, so the test compares the two scripts instead.)
