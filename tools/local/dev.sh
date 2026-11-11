@@ -90,6 +90,8 @@ launch_client() {
 
 cmd_up() {
 	local players=2
+	# A baked Android server URL left by a killed build would redirect the windows opened below (#122).
+	(source "$REPO_ROOT/tools/android/common.sh" && warn_stale_baked_config) || true
 	while [[ $# -gt 0 ]]; do
 		case "$1" in
 		--players)

@@ -161,7 +161,8 @@ sdk_case "an unrelated header carrying a key" 1 0 "printf '[other] gradle_build/
 crlf_same_as_old() {
 	local dir="$tmp/sdk-crlf2" new old
 	fixture "$dir"
-	(cd "$dir" && sed -i 's/$//' export_presets.cfg)
+	(cd "$dir" && sed -i 's/$/
+/' export_presets.cfg)
 	bash "$here/check_cleartext.sh" --root "$dir" >/dev/null 2>&1
 	new=$?
 	bash "$here/cleartext_corpus/old_check_cleartext.sh" --root "$dir" >/dev/null 2>&1
@@ -448,6 +449,36 @@ done
 build_debug() { bash "$here/build_debug.sh" "$@"; }
 expect "build_debug.sh refuses a public http URL" 2 build_debug --server-url http://example.com:3000
 expect "build_debug.sh refuses a public IP over http" 2 build_debug --server-url http://8.8.8.8:3000
+
+# --- A hard-killed build leaves files behind (#122) ----------------------------------------------------------------------
+# A kill skips the EXIT trap, so the next build deletes the leftovers at its start, and anything else warns about them.
+stale="$tmp/stale"
+mkdir -p "$stale/tools/android" "$stale/tools/godot"
+cp "$here/common.sh" "$stale/tools/android/"
+cp "$repo/tools/godot/common.sh" "$stale/tools/godot/"
+cp "$repo/.godot-version" "$stale/"
+mkdir -p "$stale/build/android/tmp"
+printf '[build]
+server_url="http://192.168.1.50:3000"
+' >"$stale/build_config.generated.cfg"
+echo "full godot output" >"$stale/build/android/tmp/godot_export.AbC123"
+expect "a baked config outside a build triggers a warning" 0 bash -c '
+	source "$1"; warn_stale_baked_config 2>&1 | grep -q "no build is running"' _ "$stale/tools/android/common.sh"
+expect "a stale baked config and export log are removed at the start of the next build" 0 bash -c '
+	source "$1"; clean_stale_build_files 2>/dev/null
+	[[ ! -e "$BAKED_CONFIG" && -z "$(ls "$EXPORT_LOG_DIR")" ]]' _ "$stale/tools/android/common.sh"
+expect "no warning once the baked config is gone" 0 bash -c '
+	source "$1"; [[ -z "$(warn_stale_baked_config 2>&1)" ]]' _ "$stale/tools/android/common.sh"
+for script in build_debug.sh build_release.sh; do
+	grep -q '^clean_stale_build_files$' "$here/$script" || {
+		echo "FAIL: $script does not call clean_stale_build_files before writing the baked config"
+		fail=1
+	}
+done
+grep -q 'mktemp "\$EXPORT_LOG_DIR/' "$here/common.sh" || {
+	echo "FAIL: godot_export's log is not in EXPORT_LOG_DIR, so a later build cannot clean it"
+	fail=1
+}
 
 # --- The release APK check must not be skipped when aapt2 is missing ---------------------------------------------------
 # Settings that point nowhere: no SDK from the environment and no Godot editor settings file, so aapt2 cannot be found.

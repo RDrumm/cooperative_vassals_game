@@ -98,3 +98,13 @@ func test_resolve_applies_the_lookup_order() -> void:
 	assert_eq(ServerConfig.resolve(env_name, setting_name, TEMP_CONFIG), "https://setting.test")
 	ProjectSettings.set_setting(setting_name, null)
 	assert_eq(ServerConfig.resolve(env_name, setting_name, TEMP_CONFIG), ServerConfig.DEFAULT_URL)
+
+
+## A baked config found in a desktop or editor run (not an exported build) produces a warning that
+## names the file; an exported build, or no file, produces none. Guards a killed build's leftover
+## silently redirecting a desktop run.
+func test_stale_warning_only_outside_an_exported_build() -> void:
+	var warning := ServerConfig.stale_warning(true, false, "res://x.cfg")
+	assert_true(warning.contains("res://x.cfg"), "the warning names the file")
+	assert_eq(ServerConfig.stale_warning(true, true), "", "an exported build expects the file")
+	assert_eq(ServerConfig.stale_warning(false, false), "", "no file, nothing to warn about")

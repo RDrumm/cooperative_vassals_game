@@ -25,6 +25,9 @@ const BAKED_LABEL_KEY := "label"
 ## What `build_label` says when nothing was baked in (a desktop run from the editor).
 const UNLABELED := "unlabeled (not an exported build)"
 
+## Set once the stale-file warning has been printed, so a run says it once.
+static var _warned_stale := false
+
 
 ## Picks the first non-empty value, trimmed; pure so it can be tested.
 static func choose(env_value: String, baked_value: String, setting_value: String) -> String:
@@ -52,6 +55,7 @@ static func resolve(
 		baked_path: String = BAKED_PATH,
 ) -> String:
 	var setting := str(ProjectSettings.get_setting(setting_name, ""))
+	_warn_if_stale(baked_path)
 	return choose(OS.get_environment(env_name), read_baked(BAKED_URL_KEY, baked_path), setting)
 
 
@@ -60,3 +64,28 @@ static func resolve(
 static func build_label(path: String = BAKED_PATH) -> String:
 	var label := read_baked(BAKED_LABEL_KEY, path)
 	return label if not label.is_empty() else UNLABELED
+
+
+## The warning for a baked config that exists in a run that is not an exported build, or ""
+## when there is nothing to say. An exported build is expected to have the file; a desktop or
+## editor run that finds it was most likely left by a killed `build_debug.sh` and is being
+## redirected to the LAN URL inside it. Pure so it can be tested.
+static func stale_warning(
+		baked_exists: bool,
+		is_exported: bool,
+		path: String = BAKED_PATH,
+) -> String:
+	if not baked_exists or is_exported:
+		return ""
+	var text := "%s exists but this is not an exported build: it redirects this run "
+	text += "to its server URL. A killed tools/android build left it; delete it."
+	return text % path
+
+
+static func _warn_if_stale(path: String) -> void:
+	if _warned_stale:
+		return
+	var message := stale_warning(FileAccess.file_exists(path), OS.has_feature("template"), path)
+	if not message.is_empty():
+		_warned_stale = true
+		push_warning(message)

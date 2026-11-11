@@ -10,6 +10,8 @@ BUILD_DIR="$REPO_ROOT/build/android"
 DEBUG_APK="$BUILD_DIR/cooperative-vassals-debug.apk"
 RELEASE_APK="$BUILD_DIR/cooperative-vassals-release.apk"
 BAKED_CONFIG="$REPO_ROOT/build_config.generated.cfg"
+# godot_export's log lives here (not in the system temp folder) so a later build can find and delete one a hard kill left.
+EXPORT_LOG_DIR="$BUILD_DIR/tmp"
 DEBUG_PRESET="Android Debug"
 RELEASE_PRESET="Android Release"
 
@@ -147,6 +149,26 @@ write_baked_config() {
 	printf '[build]\nserver_url="%s"\nlabel="%s"\n' "$1" "$2" >"$BAKED_CONFIG"
 }
 
+# Deletes what a hard-killed build leaves behind (a kill skips the EXIT trap, also in Git Bash on Windows): the baked
+# config, which would redirect desktop runs and manual editor exports to the LAN server, and godot_export's logs, which
+# hold the full Godot output. Call it at the start of every build, before write_baked_config.
+clean_stale_build_files() {
+	if [[ -e "$BAKED_CONFIG" ]]; then
+		echo "Removing a stale $(basename "$BAKED_CONFIG") left by an interrupted build." >&2
+		rm -f "$BAKED_CONFIG"
+	fi
+	rm -f "$EXPORT_LOG_DIR"/godot_export.* 2>/dev/null || true
+}
+
+# Warns when the baked config exists outside a build (a killed build left it), because it silently redirects a desktop
+# run or a manual editor export to its server URL. Never fails.
+warn_stale_baked_config() {
+	if [[ -e "$BAKED_CONFIG" ]]; then
+		echo "WARNING: $BAKED_CONFIG exists but no build is running. It redirects desktop runs and editor exports to the server URL inside it. Delete it (a killed build_debug.sh left it) or run a build, which removes it." >&2
+	fi
+	return 0
+}
+
 # "<version> <short commit>[-dirty] <build type> <UTC time>", for --check-server.
 build_label() {
 	local version commit dirty=""
@@ -164,7 +186,8 @@ build_label() {
 # seconds to exit by itself, and then stops it. Status 1 when the export failed or the output file is missing.
 godot_export() {
 	local log pid status=0 done_at=0 waited=0 limit=1200
-	log="$(mktemp)"
+	mkdir -p "$EXPORT_LOG_DIR"
+	log="$(mktemp "$EXPORT_LOG_DIR/godot_export.XXXXXX")"
 	"$GODOT_BIN" --headless --path "$REPO_ROOT" "$1" "$2" "$3" >"$log" 2>&1 &
 	pid=$!
 	while kill -0 "$pid" 2>/dev/null; do

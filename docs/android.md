@@ -81,7 +81,7 @@ bash tools/android/install.sh                                              # ins
   `.local`, localhost); the script refuses anything else, because a debug build sends the account token in clear text.
   `--allow-public-http` overrides it; do not use it. An `https://` URL is always accepted.
 - The URL is baked into the APK at export time (the generated, git-ignored `build_config.generated.cfg`, which the
-  script deletes again after the export). It is the **only** per-environment value: an `https://` URL works the same.
+  script deletes again after the export; if a build is killed hard that file stays behind, so the next build deletes it at its start, and a desktop run or `dev.sh up` warns when it finds it). It is the **only** per-environment value: an `https://` URL works the same.
 - `build_debug.sh` installs the Gradle build template into `android/build` (git-ignored), builds with the editor's debug
   keystore, and checks the APK's manifest with `aapt2`.
 - The app starts at "Choose your name" (a new account on your server). A debug build shows a **Check server** button in
