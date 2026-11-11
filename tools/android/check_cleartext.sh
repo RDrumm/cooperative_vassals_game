@@ -7,7 +7,12 @@
 #       build picks up (the main manifest, a release overlay, a network security config, a custom template) allows it.
 #   tools/android/check_cleartext.sh --apk FILE --expect cleartext|none
 #       Checks a built APK's manifest with aapt2: "cleartext" for a debug build, "none" for a release build.
+#       For "none" it also reads targetSdkVersion: at API 27 or lower Android's default is cleartext ALLOWED, so a release
+#       build must target 28 or higher. A missing or unreadable value fails (unknown fails closed).
 #       CV_AAPT2 overrides the aapt2 path (the self-test uses a stub).
+#
+# The source check also requires every Android preset to pin gradle_build/target_sdk="<28 or higher>" (#121; docs/android.md).
+# Failure messages name the file and the rule, never the value found.
 #
 # Cleartext is enforced at export, not in game code: Android refuses plain http unless the manifest allows it.
 set -euo pipefail
@@ -49,6 +54,24 @@ if [[ -n "$apk" ]]; then
 	else
 		((allows == 0)) || fail "$apk ALLOWS cleartext, but a release build must not."
 		((configured == 0)) || fail "$apk names a network security config, which could allow cleartext in a release build."
+		# Every targetSdkVersion in the manifest must be a number of 28 or more: decimal, or hex as aapt2 prints some integers.
+		sdk_lines="$(grep 'targetSdkVersion' <<<"$manifest" || true)"
+		if [[ -z "$sdk_lines" ]]; then
+			fail "$apk has no targetSdkVersion; a release build must target API 28 or higher (below that Android allows cleartext by default)."
+		else
+			while IFS= read -r line; do
+				raw="${line##*=}"
+				raw="${raw//[[:space:]]/}"
+				if [[ "$raw" =~ ^[0-9]{1,4}$ ]]; then
+					level=$((10#$raw))
+				elif [[ "$raw" =~ ^\(type0x10\)0x[0-9a-fA-F]{1,4}$ ]]; then
+					level=$((16#${raw##*0x}))
+				else
+					level=-1
+				fi
+				((level >= 28)) || fail "$apk has a targetSdkVersion that is below 28 or unreadable; a release build must target API 28 or higher (below that Android allows cleartext by default)."
+			done <<<"$sdk_lines"
+		fi
 	fi
 	if ((failed == 0)); then
 		echo "OK: $apk manifest matches --expect $expect."
@@ -99,6 +122,38 @@ else
 		if grep -Eq "^${key}=\".+\"" "$presets"; then
 			fail "export_presets.cfg sets $key; a custom template could change cleartext. Leave it empty."
 		fi
+	done
+fi
+
+# 5. Every Android preset pins the target SDK to 28 or higher. At API 27 or lower Android's default for
+#    usesCleartextTraffic is true, so a release build could allow cleartext without any manifest line. The value must be
+#    pinned (not "" for the template default, which Gradle also uses for any non-number), quoted, and decimal digits only,
+#    so there is no "unknown" that passes. Debug and release share the preset, so both are covered.
+#    awk prints the id of each Android preset (platform="Android", or any options section with a gradle_build/ key) whose
+#    [preset.N.options] section lacks exactly one valid line, so a value in another section does not count.
+if [[ -f "$presets" ]]; then
+	bad_presets="$(tr -d '' <"$presets" | awk '
+		/^\[preset\.[0-9]+\]/ { id = $0; gsub(/[^0-9]/, "", id); section = "preset"; next }
+		/^\[preset\.[0-9]+\.options\]/ { id = $0; sub(/\.options.*/, "", id); gsub(/[^0-9]/, "", id); section = "options"; next }
+		/^\[/ { section = ""; next }
+		section == "preset" && /^[ 	]*platform[ 	]*=[ 	]*"Android"[ 	]*$/ { android[id] = 1 }
+		section == "options" && /^[ 	]*gradle_build\// { android[id] = 1 }
+		section == "options" && /^[ 	]*gradle_build\/target_sdk/ {
+			if ($0 ~ /^[ 	]*gradle_build\/target_sdk[ 	]*=[ 	]*"[0-9]+"[ 	]*$/) {
+				v = $0; sub(/^[^"]*"/, "", v); sub(/".*$/, "", v); sub(/^0+/, "", v)
+				seen[id]++
+				if (length(v) > 3 || v + 0 < 28) low[id] = 1
+			} else {
+				invalid[id] = 1
+			}
+		}
+		END { for (i in android) if (seen[i] != 1 || low[i] || invalid[i]) print i }
+	' | sort -n)"
+	if [[ -z "$bad_presets" ]] && ! grep -Eq '^platform="Android"' "$presets"; then
+		fail "export_presets.cfg has no Android preset, so the target SDK could not be checked."
+	fi
+	for id in $bad_presets; do
+		fail "export_presets.cfg: Android preset $id must set gradle_build/target_sdk=\"<28 or higher>\" exactly once in [preset.$id.options] (a quoted whole number; empty, missing, unreadable or below 28 fails, because below 28 Android allows cleartext by default). See docs/android.md."
 	done
 fi
 
