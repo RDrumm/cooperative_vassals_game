@@ -19,3 +19,5 @@ echo hello world
 @@USER@@: ${{ secrets.ANDROID_USER }}
 {"@@PW@@": "$PW"}
 (export @@PW@@=$PW)
+@@PW@@: ${{ secrets.PW }} # the upload key password
+@@PW@@: "${{ secrets.PW }}"

@@ -14,3 +14,4 @@ notes2.txt	@@BEGIN@@ PRIVATE KEY-----\nMIIfake\n
 -leak.txt	@@PW@@=hunter2hunter2\n
 tools/android/secrets_corpus/key.txt	@@BEGIN@@ RSA PRIVATE KEY-----\nMIIfake\n
 secrets_corpus_x/key.txt	@@BEGIN@@ PRIVATE KEY-----\nMIIfake\n
+-key.txt	@@BEGIN@@ RSA PRIVATE KEY-----\nMIIfake\n

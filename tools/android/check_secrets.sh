@@ -14,7 +14,8 @@
 #   - a keystore password or user assigned a literal value (GODOT_ANDROID_KEYSTORE_*, -storepass/-keypass), written
 #     NAME=x, NAME = x, NAME: x, "NAME": "x" or $env:NAME = "x". Every assignment on a line is judged on its own. Only
 #     a pure variable reference is allowed as the value: $VAR, ${VAR}, $env:VAR, $1 or a GitHub Actions
-#     ${{ secrets.NAME }} (optionally quoted, optionally followed by closing quotes or brackets, a comma or a semicolon).
+#     ${{ secrets.NAME }} (optionally quoted, optionally followed by closing quotes or brackets, a comma or a semicolon;
+#     after a ${{ }} only a trailing # comment may follow, other text is a literal: YAML joins it into the value).
 #     Anything glued to it is a literal: NAME=$X"text", NAME="$X"text, NAME=${X}text, NAME=$X;text.
 #     $(command), ${VAR:-default}, $VAR-suffix and a placeholder like <password> are not references: write
 #     PW="$(pass show x)" under another name first and assign "$PW". The failure message names the file and the
@@ -94,11 +95,11 @@ fi
 # A password or user assignment: the name (JSON may close its quote first), then = or : with optional spaces, or for
 # keytool a space or = after -storepass/-keypass; then a value starting with a letter, digit, symbol, $, ( or ~.
 # The value token runs to the next space, so text glued to a reference stays part of it. A GitHub Actions
-# ${{ secrets.NAME }} (it has spaces) is matched whole. An empty value or a <placeholder> never matches.
+# ${{ secrets.NAME }} (it has spaces) is matched together with any text after it up to a # comment; a comment is scanned again for assignments. An empty value or a <placeholder> never matches.
 Q="[\"']"
 PREFIX="(GODOT_ANDROID_KEYSTORE_[A-Z_]*(PASSWORD|USER)${Q}?[[:blank:]]*[=:][[:blank:]]*|(-storepass|-keypass)[ =]+)${Q}?"
 ACTIONS='\$\{\{[[:blank:]]*secrets\.[A-Za-z_][A-Za-z0-9_]*[[:blank:]]*\}\}'
-ASSIGN="${PREFIX}(${ACTIONS}[^[:space:]]*|[A-Za-z0-9!@#%^&*_+~(\$-][^[:space:]]*)"
+ASSIGN="${PREFIX}(${ACTIONS}[^[:space:]]*([[:blank:]]+[^#[:blank:]][^#]*)?|[A-Za-z0-9!@#%^&*_+~(\$-][^[:space:]]*)"
 # The only allowed values: $VAR, ${VAR}, $env:VAR, $1 and ${{ secrets.NAME }}, then only closing quotes or brackets,
 # commas and semicolons (JSON, YAML, subshells, "cmd; other").
 PURE='\$(\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9]|env:[A-Za-z_][A-Za-z0-9_]*)'
@@ -109,7 +110,7 @@ PEM='-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY-----'
 check_assignments() {
 	local m
 	while IFS= read -r m; do
-		if ! [[ "$m" =~ ^${PREFIX}(${PURE}|${ACTIONS})${TRAIL}$ ]]; then
+		if ! [[ "$m" =~ ^${PREFIX}(${PURE}${TRAIL}|${ACTIONS}${TRAIL})$ ]]; then
 			# Name the variable only: the value is a secret and CI logs are public to everyone with access.
 			[[ "$m" =~ (GODOT_ANDROID_KEYSTORE_[A-Z_]*(PASSWORD|USER)|-storepass|-keypass) ]] || true
 			fail "$1 assigns a literal value to ${BASH_REMATCH[1]:-a keystore password or user}. Read it from an environment variable instead, assigned as \$VAR or \${VAR}."
