@@ -77,6 +77,7 @@ bash "$ANDROID_TOOLS_DIR/check_cleartext.sh"
 
 mkdir -p "$BUILD_DIR"
 rm -f "$DEBUG_APK"
+clean_stale_build_files
 trap 'rm -f "$BAKED_CONFIG"' EXIT
 write_baked_config "$url" "$(build_label debug)"
 

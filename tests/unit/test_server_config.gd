@@ -98,3 +98,29 @@ func test_resolve_applies_the_lookup_order() -> void:
 	assert_eq(ServerConfig.resolve(env_name, setting_name, TEMP_CONFIG), "https://setting.test")
 	ProjectSettings.set_setting(setting_name, null)
 	assert_eq(ServerConfig.resolve(env_name, setting_name, TEMP_CONFIG), ServerConfig.DEFAULT_URL)
+
+
+## A baked config found in a desktop or editor run (not an exported build, no `CV_SERVER_URL`)
+## produces a warning that names the file; an exported build, an env var that wins, or no file
+## produces none. Guards a killed build's leftover silently redirecting a desktop run.
+func test_stale_warning_only_when_the_baked_url_would_be_used() -> void:
+	var warning := ServerConfig.stale_warning(true, false, "", "res://x.cfg")
+	assert_true(warning.contains("res://x.cfg"), "the warning names the file")
+	assert_eq(ServerConfig.stale_warning(true, true), "", "an exported build expects the file")
+	assert_eq(ServerConfig.stale_warning(false, false), "", "no file, nothing to warn about")
+	assert_eq(ServerConfig.stale_warning(true, false, "http://env"), "", "the env var wins")
+
+
+## The live path: with a real file the warning reaches the sink once per run, and not when the
+## env var wins or in an exported build.
+func test_warn_if_stale_fires_once_and_respects_env_and_export() -> void:
+	_write_config('[build]\nserver_url="http://192.168.1.50:3000"\n')
+	var sink_calls: Array[String] = []
+	var sink := func(message: String) -> void: sink_calls.append(message)
+	ServerConfig.reset_stale_warning()
+	assert_false(ServerConfig.warn_if_stale(TEMP_CONFIG, "http://env", false, sink), "env wins")
+	assert_false(ServerConfig.warn_if_stale(TEMP_CONFIG, "", true, sink), "exported build")
+	assert_true(ServerConfig.warn_if_stale(TEMP_CONFIG, "", false, sink), "fires")
+	assert_false(ServerConfig.warn_if_stale(TEMP_CONFIG, "", false, sink), "only once")
+	assert_eq(sink_calls.size(), 1)
+	ServerConfig.reset_stale_warning()

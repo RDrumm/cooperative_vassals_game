@@ -82,6 +82,8 @@ bash tools/android/install.sh                                              # ins
   `--allow-public-http` overrides it; do not use it. An `https://` URL is always accepted.
 - The URL is baked into the APK at export time (the generated, git-ignored `build_config.generated.cfg`, which the
   script deletes again after the export). It is the **only** per-environment value: an `https://` URL works the same.
+  If a build is killed hard the file stays behind, so the next build deletes it at its start, and `dev.sh up` and a
+  desktop run (without `CV_SERVER_URL`) warn when they find it.
 - `build_debug.sh` installs the Gradle build template into `android/build` (git-ignored), builds with the editor's debug
   keystore, and checks the APK's manifest with `aapt2`.
 - The app starts at "Choose your name" (a new account on your server). A debug build shows a **Check server** button in

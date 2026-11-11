@@ -54,6 +54,7 @@ bash "$ANDROID_TOOLS_DIR/prepare_template.sh"
 bash "$ANDROID_TOOLS_DIR/check_cleartext.sh"
 mkdir -p "$BUILD_DIR"
 rm -f "$RELEASE_APK"
+clean_stale_build_files
 trap 'rm -f "$BAKED_CONFIG"' EXIT
 write_baked_config "$url" "$(build_label release)"
 "$GODOT_BIN" --headless --path "$REPO_ROOT" --import >/dev/null 2>&1 || true

@@ -25,6 +25,9 @@ const BAKED_LABEL_KEY := "label"
 ## What `build_label` says when nothing was baked in (a desktop run from the editor).
 const UNLABELED := "unlabeled (not an exported build)"
 
+## Set once the stale-file warning has been printed, so a run says it once.
+static var _warned_stale := false
+
 
 ## Picks the first non-empty value, trimmed; pure so it can be tested.
 static func choose(env_value: String, baked_value: String, setting_value: String) -> String:
@@ -52,7 +55,10 @@ static func resolve(
 		baked_path: String = BAKED_PATH,
 ) -> String:
 	var setting := str(ProjectSettings.get_setting(setting_name, ""))
-	return choose(OS.get_environment(env_name), read_baked(BAKED_URL_KEY, baked_path), setting)
+	var env_value := OS.get_environment(env_name)
+	if baked_path == BAKED_PATH:
+		warn_if_stale(baked_path, env_value, OS.has_feature("template"), push_warning)
+	return choose(env_value, read_baked(BAKED_URL_KEY, baked_path), setting)
 
 
 ## The label `tools/android/build_debug.sh` baked in (version, commit, build type, time), for
@@ -60,3 +66,44 @@ static func resolve(
 static func build_label(path: String = BAKED_PATH) -> String:
 	var label := read_baked(BAKED_LABEL_KEY, path)
 	return label if not label.is_empty() else UNLABELED
+
+
+## The warning for a baked config that this run would actually use but should not have, or ""
+## when there is nothing to say. An exported build is expected to have the file, and when
+## `CV_SERVER_URL` is set it wins over the file, so neither warns. Otherwise a desktop or editor
+## run that finds the file was most likely left by a killed `build_debug.sh` and is being
+## redirected to the LAN URL inside it. Pure so it can be tested.
+static func stale_warning(
+		baked_exists: bool,
+		is_exported: bool,
+		env_value: String = "",
+		path: String = BAKED_PATH,
+) -> String:
+	if not baked_exists or is_exported or not env_value.strip_edges().is_empty():
+		return ""
+	var text := "%s exists but this is not an exported build and %s is not set: this run "
+	text += "uses its server URL. A killed tools/android build left it; delete it."
+	return text % [path, ENV_NAME]
+
+
+## Sends the stale-file warning to `sink` (a Callable taking the message) at most once per run;
+## true when it fired. `resolve` passes `push_warning`; a test passes its own sink.
+static func warn_if_stale(
+		path: String,
+		env_value: String,
+		is_exported: bool,
+		sink: Callable,
+) -> bool:
+	if _warned_stale:
+		return false
+	var message := stale_warning(FileAccess.file_exists(path), is_exported, env_value, path)
+	if message.is_empty():
+		return false
+	_warned_stale = true
+	sink.call(message)
+	return true
+
+
+## Lets a test see the once-per-run warning fire again.
+static func reset_stale_warning() -> void:
+	_warned_stale = false
