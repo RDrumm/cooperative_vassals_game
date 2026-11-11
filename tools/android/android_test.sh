@@ -74,14 +74,69 @@ mutate "a keystore path in the presets" secrets 'sed -i "s/^keystore\/release=\"
 mutate "a keystore password in the presets" secrets 'sed -i "s/^keystore\/release_password=\"\"/keystore\/release_password=\"hunter2hunter2\"/" export_presets.cfg'
 mutate "a literal password in a script" secrets 'printf "%s%s\n" "export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD" "=hunter2hunter2" > tools/android/leak.sh'
 mutate "a literal storepass in a doc" secrets 'printf "%s %s\n" "keytool -storepass" "hunter2hunter2" > notes.md'
+# The password, key-file-name and magic-byte rules are tested from data: tools/android/secrets_corpus/ (see its README).
+# Old script = main before PR 139, frozen there. The old cases must pass against BOTH scripts, the new cases only
+# against the new one and must be MISSED by the old one (that is the proof that each new case guards something).
+corpus="$here/secrets_corpus"
+for set in must_flag:flag must_pass:pass; do
+	expect "the new script handles the corpus set ${set%%:*}" 0 bash "$here/corpus_check.sh" "$here/check_secrets.sh" "$corpus/${set%%:*}" "${set##*:}"
+	expect "the OLD script handles the corpus set ${set%%:*} (nothing weakened)" 0 bash "$here/corpus_check.sh" "$corpus/old_check_secrets.sh" "$corpus/${set%%:*}" "${set##*:}"
+done
+expect "the new script flags every new_flag case" 0 bash "$here/corpus_check.sh" "$here/check_secrets.sh" "$corpus/new_flag" flag
+expect "the old script misses every new_flag case" 0 bash "$here/corpus_check.sh" "$corpus/old_check_secrets.sh" "$corpus/new_flag" pass
+
+# The failure message names the file and the variable, never the value (CI logs are widely readable).
+message_hides_value() {
+	local dir="$tmp/msg" out
+	mkdir -p "$dir"
+	cp "$repo/.gitignore" "$dir/"
+	printf '%s=%s
+' GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD hunter2hunter2 >"$dir/a.sh"
+	printf '%s %s
+' 'keytool -storepass' hunter2hunter2 >"$dir/b.md"
+	if out="$(bash "$here/check_secrets.sh" --root "$dir" 2>&1)"; then
+		echo "the leak was not flagged"
+		return 1
+	fi
+	[[ "$out" != *hunter2hunter2* ]] || { echo "the failure message prints the secret value: $out"; return 1; }
+	[[ "$out" == *a.sh*GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD* && "$out" == *b.md*-storepass* ]] || { echo "the message lacks the file or variable name: $out"; return 1; }
+}
+expect "the failure message never prints the secret value" 0 message_hides_value
+
+# The corpus guard: a weaker script must not pass by deleting cases, and an old bash gets a clear message.
+guard_copy="$tmp/guard"
+mkdir -p "$guard_copy"
+cp -r "$corpus"/. "$guard_copy/"
+: >"$guard_copy/must_flag/lines.txt"
+expect "a must_flag set with deleted cases fails the runner" 1 bash "$here/corpus_check.sh" "$here/check_secrets.sh" "$guard_copy/must_flag" flag
+rm -rf "$guard_copy/must_flag"
+expect "a missing must_flag set fails the runner" 1 bash "$here/corpus_check.sh" "$here/check_secrets.sh" "$guard_copy/must_flag" flag
+old_bash() {
+	local out
+	out="$(CHECK_SECRETS_BASH_MAJOR=3 bash "$here/check_secrets.sh" 2>&1 || true)"
+	[[ "$out" == *"needs bash 4 or newer"* ]]
+}
+expect "bash older than 4 gets a clear message" 0 old_bash
+expect "bash older than 4 exits with 2" 2 env CHECK_SECRETS_BASH_MAJOR=3 bash "$here/check_secrets.sh"
+
+# Things only a git repository shows: names git quotes (non-ASCII, newline), and upper-case key-file names.
+mutate "a keystore with a non-ASCII name" secrets 'echo x > "Ã¼pload.jks"'
+mutate "a keystore with a newline in its name" secrets 'echo x > "up
+load.jks"'
+mutate "an upper-case key file in git" secrets 'echo x > UPLOAD.JKS'
+mutate "a JCEKS keystore under another name" secrets 'printf "\xce\xce\xce\xce\x00\x00" > store.bin'
+mutate "a PEM private key block" secrets 'printf -- "-----BEGIN RSA PRIVATE KEY-----\nMIIfake\n" > notes.txt'
+mutate "a literal password after a reference on one line" secrets 'printf "%s\n" "GODOT_ANDROID_KEYSTORE_RELEASE_USER=\$U GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=hunter2hunter2" > a.sh'
+mutate ".gitignore without the pem, key and p8 patterns" secrets 'grep -vxF -e "*.pem" -e "*.key" -e "*.p8" .gitignore > .g && mv .g .gitignore'
+mutate ".gitignore without the extensionless keystore" secrets 'grep -vx "keystore" .gitignore > .g && mv .g .gitignore'
 mutate ".gitignore without the keystore patterns" secrets 'grep -v "keystore" .gitignore > .g && mv .g .gitignore'
 mutate ".gitignore without the baked config" secrets 'grep -v "build_config" .gitignore > .g && mv .g .gitignore'
 
-# A password read from the environment, and an ignored keystore, are fine.
+# An env reference and an ignored key file are fine (more good cases are in the corpus).
 ok="$tmp/ok"
 fixture "$ok"
-(cd "$ok" && printf 'export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$PW"\n' > env.sh && echo x > ignored.keystore && git add -A)
-expect "an env reference and an ignored keystore are allowed" 0 secrets "$ok"
+(cd "$ok" && printf 'export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$PW"\n' > env.sh && echo x > ignored.keystore && echo x > ignored.pem && git add -A)
+expect "an env reference and ignored key files are allowed" 0 secrets "$ok"
 
 # --- Where prepare_template.sh puts the overlay -------------------------------------------------------------------------
 # CI has no Android SDK or export templates, so this runs the real script against a fake android_source.zip (a main

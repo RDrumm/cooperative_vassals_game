@@ -1,0 +1,5 @@
+notes.txt	keystores are kept outside the repository\n
+keystore_notes.md	x
+server/src/key.ts	x
+monkey.pem.txt	x
+docs/keys.md	x
