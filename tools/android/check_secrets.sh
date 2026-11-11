@@ -13,14 +13,24 @@
 #   - a keystore path, user or password set in export_presets.cfg (the release key comes from environment variables);
 #   - a keystore password or user assigned a literal value (GODOT_ANDROID_KEYSTORE_*, -storepass/-keypass), written
 #     NAME=x, NAME = x, NAME: x, "NAME": "x" or $env:NAME = "x". Every assignment on a line is judged on its own. Only
-#     a pure variable reference is allowed as the value: $VAR, ${VAR}, $env:VAR or $1 (optionally quoted).
+#     a pure variable reference is allowed as the value: $VAR, ${VAR}, $env:VAR, $1 or a GitHub Actions
+#     ${{ secrets.NAME }} (optionally quoted, optionally followed by closing quotes or brackets, a comma or a semicolon).
+#     Anything glued to it is a literal: NAME=$X"text", NAME="$X"text, NAME=${X}text, NAME=$X;text.
 #     $(command), ${VAR:-default}, $VAR-suffix and a placeholder like <password> are not references: write
-#     PW="$(pass show x)" under another name first and assign "$PW";
+#     PW="$(pass show x)" under another name first and assign "$PW". The failure message names the file and the
+#     variable, never the value;
 #   - a .gitignore that does not ignore those key files and the generated build config.
 # Not covered (deferred): more password spellings and value formats (#150), UTF-16 and NUL files (#151), scan scope such as
 # google-services.json, service-account keys and .env (#152).
 #
 # Needs bash 4 or newer (Git Bash and Ubuntu have it). Forks are kept to a handful per run, not several per file.
+# No folder is exempt from the password and PEM scans except addons/, server/package-lock.json and the two files that
+# have to spell the patterns out (this script and android_test.sh); the corpus under tools/android/secrets_corpus/
+# stores its data encoded and is scanned like everything else.
+if (("${CHECK_SECRETS_BASH_MAJOR:-${BASH_VERSINFO[0]}}" < 4)); then
+	echo "check_secrets.sh needs bash 4 or newer (this is bash ${BASH_VERSION}); on macOS install a newer bash." >&2
+	exit 2
+fi
 set -euo pipefail
 export LC_ALL=C
 
@@ -70,7 +80,7 @@ for file in "${files[@]}"; do
 		continue
 	fi
 	case "$file" in
-	addons/* | server/package-lock.json | tools/android/check_secrets.sh | tools/android/android_test.sh | tools/android/secrets_corpus/*) ;;
+	addons/* | server/package-lock.json | tools/android/check_secrets.sh | tools/android/android_test.sh) ;;
 	*) scan+=("$file") ;;
 	esac
 done
@@ -83,20 +93,26 @@ fi
 
 # A password or user assignment: the name (JSON may close its quote first), then = or : with optional spaces, or for
 # keytool a space or = after -storepass/-keypass; then a value starting with a letter, digit, symbol, $, ( or ~.
-# The text up to the next space, quote, ; , or ) is the value token. An empty value or a <placeholder> never matches.
+# The value token runs to the next space, so text glued to a reference stays part of it. A GitHub Actions
+# ${{ secrets.NAME }} (it has spaces) is matched whole. An empty value or a <placeholder> never matches.
 Q="[\"']"
 PREFIX="(GODOT_ANDROID_KEYSTORE_[A-Z_]*(PASSWORD|USER)${Q}?[[:blank:]]*[=:][[:blank:]]*|(-storepass|-keypass)[ =]+)${Q}?"
-ASSIGN="${PREFIX}[A-Za-z0-9!@#%^&*_+~(\$-][^[:space:]\"';,)]*"
-# The only allowed values: $VAR, ${VAR}, $env:VAR, $1.
+ACTIONS='\$\{\{[[:blank:]]*secrets\.[A-Za-z_][A-Za-z0-9_]*[[:blank:]]*\}\}'
+ASSIGN="${PREFIX}(${ACTIONS}[^[:space:]]*|[A-Za-z0-9!@#%^&*_+~(\$-][^[:space:]]*)"
+# The only allowed values: $VAR, ${VAR}, $env:VAR, $1 and ${{ secrets.NAME }}, then only closing quotes or brackets,
+# commas and semicolons (JSON, YAML, subshells, "cmd; other").
 PURE='\$(\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9]|env:[A-Za-z_][A-Za-z0-9_]*)'
+TRAIL="[]\"';,)}]*"
 PEM='-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY-----'
 
 # Judges each assignment on its own: one reference on a line must not hide a literal on the same line.
 check_assignments() {
 	local m
 	while IFS= read -r m; do
-		if ! [[ "$m" =~ ^${PREFIX}${PURE}$ ]]; then
-			fail "$1 assigns a literal keystore password or user (\"$m\"). Read it from an environment variable instead, assigned as \$VAR or \${VAR}."
+		if ! [[ "$m" =~ ^${PREFIX}(${PURE}|${ACTIONS})${TRAIL}$ ]]; then
+			# Name the variable only: the value is a secret and CI logs are public to everyone with access.
+			[[ "$m" =~ (GODOT_ANDROID_KEYSTORE_[A-Z_]*(PASSWORD|USER)|-storepass|-keypass) ]] || true
+			fail "$1 assigns a literal value to ${BASH_REMATCH[1]:-a keystore password or user}. Read it from an environment variable instead, assigned as \$VAR or \${VAR}."
 			return
 		fi
 	done < <(grep -IoE -e "$ASSIGN" -- "$1" || true)

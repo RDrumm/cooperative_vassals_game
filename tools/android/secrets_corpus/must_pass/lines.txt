@@ -1,16 +1,21 @@
-export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$PW"
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="${PW}"
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$PW
-GODOT_ANDROID_KEYSTORE_RELEASE_USER=$1
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=""
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=<your password>
-GODOT_ANDROID_KEYSTORE_RELEASE_PATH=/keys/release.keystore
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD (the keystore password)
-keytool -storepass "$PW" -keypass ${PW}
-keytool -storepass:env PW
-keytool -storepass $PW
-$env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD = $env:PW
-$env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD = "$env:PW"
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: "$PW"
+export @@PW@@="$PW"
+@@PW@@="${PW}"
+@@PW@@=$PW
+@@USER@@=$1
+@@PW@@=
+@@PW@@=""
+@@PW@@=<your password>
+@@PATH@@=/keys/release.keystore
+@@PW@@ (the keystore password)
+keytool @@SP@@ "$PW" @@KP@@ ${PW}
+keytool @@SP@@:env PW
+keytool @@SP@@ $PW
+$env:@@PW@@ = $env:PW
+$env:@@PW@@ = "$env:PW"
+@@PW@@: "$PW"
 echo hello world
+@@PW@@: ${{ secrets.PW }}
+@@PW@@: ${{secrets.PW}}
+@@USER@@: ${{ secrets.ANDROID_USER }}
+{"@@PW@@": "$PW"}
+(export @@PW@@=$PW)

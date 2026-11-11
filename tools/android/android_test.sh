@@ -85,6 +85,40 @@ done
 expect "the new script flags every new_flag case" 0 bash "$here/corpus_check.sh" "$here/check_secrets.sh" "$corpus/new_flag" flag
 expect "the old script misses every new_flag case" 0 bash "$here/corpus_check.sh" "$corpus/old_check_secrets.sh" "$corpus/new_flag" pass
 
+# The failure message names the file and the variable, never the value (CI logs are widely readable).
+message_hides_value() {
+	local dir="$tmp/msg" out
+	mkdir -p "$dir"
+	cp "$repo/.gitignore" "$dir/"
+	printf '%s=%s
+' GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD hunter2hunter2 >"$dir/a.sh"
+	printf '%s %s
+' 'keytool -storepass' hunter2hunter2 >"$dir/b.md"
+	if out="$(bash "$here/check_secrets.sh" --root "$dir" 2>&1)"; then
+		echo "the leak was not flagged"
+		return 1
+	fi
+	[[ "$out" != *hunter2hunter2* ]] || { echo "the failure message prints the secret value: $out"; return 1; }
+	[[ "$out" == *a.sh*GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD* && "$out" == *b.md*-storepass* ]] || { echo "the message lacks the file or variable name: $out"; return 1; }
+}
+expect "the failure message never prints the secret value" 0 message_hides_value
+
+# The corpus guard: a weaker script must not pass by deleting cases, and an old bash gets a clear message.
+guard_copy="$tmp/guard"
+mkdir -p "$guard_copy"
+cp -r "$corpus"/. "$guard_copy/"
+: >"$guard_copy/must_flag/lines.txt"
+expect "a must_flag set with deleted cases fails the runner" 1 bash "$here/corpus_check.sh" "$here/check_secrets.sh" "$guard_copy/must_flag" flag
+rm -rf "$guard_copy/must_flag"
+expect "a missing must_flag set fails the runner" 1 bash "$here/corpus_check.sh" "$here/check_secrets.sh" "$guard_copy/must_flag" flag
+old_bash() {
+	local out
+	out="$(CHECK_SECRETS_BASH_MAJOR=3 bash "$here/check_secrets.sh" 2>&1 || true)"
+	[[ "$out" == *"needs bash 4 or newer"* ]]
+}
+expect "bash older than 4 gets a clear message" 0 old_bash
+expect "bash older than 4 exits with 2" 2 env CHECK_SECRETS_BASH_MAJOR=3 bash "$here/check_secrets.sh"
+
 # Things only a git repository shows: names git quotes (non-ASCII, newline), and upper-case key-file names.
 mutate "a keystore with a non-ASCII name" secrets 'echo x > "Ã¼pload.jks"'
 mutate "a keystore with a newline in its name" secrets 'echo x > "up

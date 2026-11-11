@@ -4,4 +4,7 @@ a.p12	x
 b.pfx	x
 export_credentials.cfg	x
 sub/export_credentials.cfg	x
-crlf.sh	GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=hunter2hunter2\r\n
+crlf.sh	@@PW@@=hunter2hunter2\r\n
+tools/android/secrets_corpus/leak.txt	@@PW@@=hunter2hunter2\n
+secrets_corpus_x/leak.txt	@@PW@@=hunter2hunter2\n
+tools/android/secrets_corpus/leak2.txt	keytool @@SP@@ hunter2hunter2\n

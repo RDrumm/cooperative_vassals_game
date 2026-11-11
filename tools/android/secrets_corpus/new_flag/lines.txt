@@ -1,17 +1,22 @@
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD = hunter2hunter2
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD =hunter2hunter2
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: hunter2hunter2
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: "hunter2hunter2"
-{"GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD": "hunter2hunter2"}
-$env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD = "hunter2hunter2"
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$3cret-pass
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=(hunter2)
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=~hunter2
-GODOT_ANDROID_KEYSTORE_RELEASE_USER = upload
-keytool -storepass $3cret-pass
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$(pass show android)
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$(pass show android)"
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=${PW:-hunter2hunter2}
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$PW-hunter2
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.PW }}
-GODOT_ANDROID_KEYSTORE_RELEASE_USER=$U GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$(pass show android)
+@@PW@@ = hunter2hunter2
+@@PW@@ =hunter2hunter2
+@@PW@@: hunter2hunter2
+@@PW@@: "hunter2hunter2"
+{"@@PW@@": "hunter2hunter2"}
+$env:@@PW@@ = "hunter2hunter2"
+@@PW@@=$3cret-pass
+@@PW@@=(hunter2)
+@@PW@@=~hunter2
+@@USER@@ = upload
+keytool @@SP@@ $3cret-pass
+@@PW@@=$(pass show android)
+@@PW@@="$(pass show android)"
+@@PW@@=${PW:-hunter2hunter2}
+@@PW@@=$PW-hunter2
+@@USER@@=$U @@PW@@=$(pass show android)
+@@PW@@=$X"literal"
+@@PW@@="$X"literal
+@@PW@@=${X}literal
+@@PW@@=$X;literal
+@@PW@@: ${{ secrets.PW }}literal
+@@PW@@: ${{ secrets.A.B }}

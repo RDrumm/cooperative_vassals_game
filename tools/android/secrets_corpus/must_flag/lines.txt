@@ -1,14 +1,15 @@
-export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=hunter2hunter2
-GODOT_ANDROID_KEYSTORE_RELEASE_USER=upload
-GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="hunter2hunter2"
-GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD='hunter2hunter2'
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=Abc123!@#
-GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=ABC$def
-keytool -storepass hunter2hunter2
-keytool -keypass hunter2hunter2
-keytool -storepass=hunter2hunter2
-keytool -storepass "hunter2hunter2"
-keytool -storepass 'hunter2hunter2' -keypass hunter2hunter2
-GODOT_ANDROID_KEYSTORE_RELEASE_USER=$U GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=hunter2hunter2
-env GODOT_ANDROID_KEYSTORE_RELEASE_USER=$U GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=hunter2hunter2 cmd
-keytool -storepass $PW -keypass hunter2hunter2
+export @@PW@@=hunter2hunter2
+@@USER@@=upload
+@@DBGPW@@="hunter2hunter2"
+@@DBGPW@@='hunter2hunter2'
+@@PW@@=Abc123!@#
+@@PW@@=ABC$def
+keytool @@SP@@ hunter2hunter2
+keytool @@KP@@ hunter2hunter2
+keytool @@SP@@=hunter2hunter2
+keytool @@SP@@ "hunter2hunter2"
+keytool @@SP@@ 'hunter2hunter2' @@KP@@ hunter2hunter2
+@@USER@@=$U @@PW@@=hunter2hunter2
+env @@USER@@=$U @@PW@@=hunter2hunter2 cmd
+keytool @@SP@@ $PW @@KP@@ hunter2hunter2
+@@PW@@: ${{ secrets.PW }} @@USER@@=hunter2hunter2
