@@ -4,8 +4,10 @@
  * the sending then runs on its own connection with no game lock held, so a slow or failing push service can never
  * delay, fail or roll back a settle. Rows are claimed one at a time and a row is deleted when it is claimed, so a
  * delivery is pushed at most once and a database error or crash while sending loses only that one row; the rows
- * behind it stay queued for the next `notify()` or start. Push is best effort: a failed send is logged (never with
- * the token) and not retried.
+ * behind it stay queued. After a database error the dispatcher retries on a timer (1 s, doubling, capped at 60 s,
+ * forever until a pass finishes with no database error), so the queue drains without waiting for the next `notify()`
+ * or a restart (#137). Push is best effort: a failed send to the push service is logged (never with the token) and
+ * not retried.
  */
 import type pg from "pg";
 import { messageReceivedPush } from "./notification.ts";
@@ -15,6 +17,40 @@ export interface PushLog {
   warn: (fields: Record<string, unknown>, message: string) => void;
 }
 
+/** A pending retry; `cancel()` makes sure it never runs. */
+export interface ScheduledRetry {
+  cancel(): void;
+}
+
+/** Runs a callback once after a delay. Tests pass a manual one so they never wait on real time. */
+export interface RetryScheduler {
+  schedule(run: () => void, delayMs: number): ScheduledRetry;
+}
+
+/** Real timers. The timer is unref'd so a waiting retry never keeps the process alive. */
+export const systemRetryScheduler: RetryScheduler = {
+  schedule(run: () => void, delayMs: number): ScheduledRetry {
+    const timer = setTimeout(run, delayMs);
+    timer.unref();
+    return {
+      cancel: (): void => {
+        clearTimeout(timer);
+      },
+    };
+  },
+};
+
+export interface PushDispatcherOptions {
+  /** Delay before the first retry after a database error. Each further failure doubles it. Default 1 s. */
+  retryFirstMs?: number;
+  /** The longest delay between retries; retries go on at this delay until a pass succeeds. Default 60 s. */
+  retryCapMs?: number;
+  scheduler?: RetryScheduler;
+}
+
+export const RETRY_FIRST_MS = 1_000;
+export const RETRY_CAP_MS = 60_000;
+
 export class PushDispatcher {
   private readonly pool: pg.Pool;
   private readonly sender: PushSender;
@@ -22,15 +58,29 @@ export class PushDispatcher {
   private running: Promise<void> | null = null;
   private again = false;
   private stopped = false;
+  private readonly retryFirstMs: number;
+  private readonly retryCapMs: number;
+  private readonly scheduler: RetryScheduler;
+  /** Database failures since the last pass that finished cleanly; sets the next retry delay. */
+  private failures = 0;
+  private retry: ScheduledRetry | null = null;
 
-  constructor(pool: pg.Pool, sender: PushSender, log: PushLog) {
+  constructor(pool: pg.Pool, sender: PushSender, log: PushLog, options: PushDispatcherOptions = {}) {
     this.pool = pool;
     this.sender = sender;
     this.log = log;
+    this.retryFirstMs = options.retryFirstMs ?? RETRY_FIRST_MS;
+    this.retryCapMs = options.retryCapMs ?? RETRY_CAP_MS;
+    this.scheduler = options.scheduler ?? systemRetryScheduler;
   }
 
-  /** Called after a settle commits. Never throws and never waits for the push service. */
+  /** Called after a settle commits. Never throws and never waits for the push service. A waiting retry is cancelled: the drain runs now instead. */
   notify(): void {
+    this.cancelRetry();
+    this.start();
+  }
+
+  private start(): void {
     if (this.stopped) {
       return;
     }
@@ -43,30 +93,63 @@ export class PushDispatcher {
     });
   }
 
-  /** Resolves when nothing is being sent. Used by shutdown and tests. */
+  private cancelRetry(): void {
+    this.retry?.cancel();
+    this.retry = null;
+  }
+
+  /** Resolves when nothing is being sent. A waiting retry timer does not count, so this never waits for one. Used by shutdown and tests. */
   async idle(): Promise<void> {
     while (this.running !== null) {
       await this.running;
     }
   }
 
-  /** Stops accepting work and waits for the one row being sent (at most one 5 s send timeout). Rows still queued are sent at the next start. */
+  /** Stops accepting work, cancels a waiting retry and waits for the one row being sent (at most one 5 s send timeout). Rows still queued are sent at the next start. */
   async stop(): Promise<void> {
     this.stopped = true;
+    this.cancelRetry();
     await this.idle();
   }
 
   private async drainLoop(): Promise<void> {
+    let failed: boolean;
     do {
       this.again = false;
+      failed = false;
       try {
         while (!this.stopped && (await this.flushOne())) {
           // Keep going until the outbox is empty.
         }
       } catch (error) {
-        this.log.warn({ err: error instanceof Error ? error.message : "unknown" }, "push dispatch failed");
+        failed = true;
+        this.failures += 1;
+        this.log.warn(
+          { err: error instanceof Error ? error.message : "unknown", attempt: this.failures, retryInMs: this.retryDelayMs() },
+          "push dispatch failed",
+        );
+      }
+      if (!failed && !this.stopped) {
+        this.failures = 0;
       }
     } while (this.shouldRunAgain());
+    if (failed && !this.stopped) {
+      this.scheduleRetry();
+    }
+  }
+
+  /** The delay after the current run of failures: first, doubling, capped. */
+  private retryDelayMs(): number {
+    const doublings = Math.min(this.failures - 1, 30);
+    return Math.min(this.retryCapMs, this.retryFirstMs * 2 ** doublings);
+  }
+
+  private scheduleRetry(): void {
+    this.cancelRetry();
+    this.retry = this.scheduler.schedule(() => {
+      this.retry = null;
+      this.start();
+    }, this.retryDelayMs());
   }
 
   /** True when `notify()` was called during the last pass. A method, so the check is not narrowed away. */
