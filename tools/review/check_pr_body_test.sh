@@ -115,6 +115,72 @@ check "CRLF line endings: a placeholder line is still caught" fail "$tmp/crlf.md
 body "$tmp/crlf2.md" "$good"
 sed -i "s/\$/$cr/" "$tmp/crlf2.md"
 check "CRLF line endings: a good body passes" pass "$tmp/crlf2.md"
+# Broken tables (#159). GitHub ends a table at a line that does not start with "|" or at a blank line, and a raw CR
+# inside a line is a line break to it, so the rows after it render as plain text while the raw lines still look fine.
+# crs <file> <expected count>: guards that a fixture really holds the carriage returns the case is about.
+crs() {
+	local n
+	n="$(tr -cd '\r' < "$1" | wc -c | tr -d ' ')"
+	if [[ "$n" != "$2" ]]; then echo "FAIL: fixture $1 has $n carriage return(s), expected $2"; fail=1; fi
+}
+pcr="$(printf '\r')"
+body "$tmp/crcell.md" "${good//Corrected in 4f2a9c1./Corrected${pcr} in 4f2a9c1.}"
+crs "$tmp/crcell.md" 1
+check "a raw CR inside a table cell fails" fail "$tmp/crcell.md"
+body "$tmp/crtext.md" "$good
+- **Not verified:** one${pcr}two."
+crs "$tmp/crtext.md" 1
+check "a raw CR inside a line outside the table fails" fail "$tmp/crtext.md"
+# CRLF throughout is how GitHub stores a body edited in the browser and renders fine: a CR right before the line
+# feed is allowed, a CR anywhere else in the line is not.
+body "$tmp/crlf3.md" "$good"
+sed -i "s/\$/$pcr/" "$tmp/crlf3.md"
+crs "$tmp/crlf3.md" "$(wc -l < "$tmp/crlf3.md" | tr -d ' ')"
+check "CRLF line endings throughout pass" pass "$tmp/crlf3.md"
+body "$tmp/crlf4.md" "${good//Corrected in 4f2a9c1./Corrected${pcr} in 4f2a9c1.}"
+sed -i "s/\$/$pcr/" "$tmp/crlf4.md"
+crs "$tmp/crlf4.md" "$(($(wc -l < "$tmp/crlf4.md" | tr -d ' ') + 1))"
+check "CRLF line endings with a CR inside a cell fail" fail "$tmp/crlf4.md"
+body "$tmp/crcr.md" "$good"
+sed -i "s/^| 1 .*/&$pcr$pcr/" "$tmp/crcr.md"
+crs "$tmp/crcr.md" 2
+check "two CRs before a line feed fail (the first is a line break)" fail "$tmp/crcr.md"
+body "$tmp/split.md" "${good//Corrected in 4f2a9c2./Corrected
+in 4f2a9c2.}"
+check "a row split over two lines fails" fail "$tmp/split.md"
+body "$tmp/split2.md" "${good//Corrected in 4f2a9c2. |/Corrected
+| in 4f2a9c2. |}"
+check "a row split over two lines that both start with a pipe fails" fail "$tmp/split2.md"
+body "$tmp/blank.md" "${good//
+| 3 |/
+
+| 3 |}"
+check "a blank line inside a table fails" fail "$tmp/blank.md"
+body "$tmp/short.md" "${good//| a.md:2 | Wrong. |/| Wrong. |}"
+check "a row with a missing cell fails" fail "$tmp/short.md"
+body "$tmp/long.md" "${good//| a.md:2 | Wrong. |/| a.md:2 | Wrong. | Extra. |}"
+check "a row with an extra cell fails" fail "$tmp/long.md"
+body "$tmp/sep.md" "${good//|---|----------|/|---|}"
+check "a separator row with fewer cells than the header fails" fail "$tmp/sep.md"
+body "$tmp/esc.md" "${good//Wrong. | Corrected in 4f2a9c1./A \\| B and \`a \\| b\` were mixed up. | Corrected in 4f2a9c1.}"
+check "an escaped pipe (also inside backticks) does not split a cell" pass "$tmp/esc.md"
+body "$tmp/tick.md" "${good//Wrong. | Corrected in 4f2a9c1./\`a | b\` was wrong. | Corrected in 4f2a9c1.}"
+check "an unescaped pipe inside backticks splits the cell, as on GitHub, and fails" fail "$tmp/tick.md"
+body "$tmp/notrail.md" "${good//Corrected in 4f2a9c1. |/Corrected in 4f2a9c1.}"
+check "a row without the closing pipe passes" pass "$tmp/notrail.md"
+body "$tmp/head.md" "$good"
+sed -i 's/^- \*\*Ran:\*\* lint\.$/### Security review (independent session, at abc1234)\n**Verdict: no findings.**\n\nNo findings./' "$tmp/head.md"
+sed -i '/^| 3 /{n;d}' "$tmp/head.md"
+check "a heading right after a table ends it" pass "$tmp/head.md"
+# The template in the skill is a real example; with its Open row settled it must pass.
+skill="$here/../../.claude/skills/auto-implement/SKILL.md"
+awk '/Copy this template/ {t = 1; next} t && /^```markdown/ {p = 1; next} p && /^```/ {exit} p' "$skill" > "$tmp/tpl.txt"
+if ! grep -q '^| 2 | low | Open |' "$tmp/tpl.txt"; then echo "FAIL: skill template not found or changed"; fail=1; fi
+tpl="$(sed -e 's/^| 2 | low | Open |\(.*\)| |$/| 2 | low | Fixed |\1| Test added. |/' \
+	-e 's/^Outcome: 1 fixed, 1 deferred (#126), 1 open, 0 dropped\.$/Outcome: 2 fixed, 1 deferred (#126), 0 dropped./' "$tmp/tpl.txt")"
+body "$tmp/tpl.md" "$tpl"
+check "the skill's template (Open row settled) passes" pass "$tmp/tpl.md"
+
 # stdin
 if bash "$script" < "$tmp/good.md" > /dev/null 2>&1; then echo "ok: reads stdin"; else echo "FAIL: stdin"; fail=1; fi
 
