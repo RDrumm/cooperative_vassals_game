@@ -252,6 +252,8 @@ MECHANICAL CHECK
 `tools/review/check_pr_body.sh [--security-sensitive] [body file]` checks the PR body's `## Review` section: a review
 block exists, no line that is only "Not yet reviewed" (the phrase quoted in a finding or sentence is fine), no `Open`
 row, each "Outcome:" line matches its table, and a security review block exists when `--security-sensitive` is given.
+It also fails where GitHub would break a table: a CR inside a line (CRLF endings are fine), a row split over two
+lines, a blank line inside a table, or a row whose cell count differs from the header (write `\|` for a pipe in a cell).
 It ignores any example block outside the `## Review` section. The `PR body review check` workflow runs it when the
 body or labels change, so it is red while a review is in progress; that is intended. To re-check after a fix, edit the
 body or push a commit; do not use "Re-run" on a finished job, because a re-run reuses the old event payload (the old
