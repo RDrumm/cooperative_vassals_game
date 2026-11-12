@@ -23,9 +23,16 @@ only `type: message_received` and the `game_id`, so the app can open that game's
   delay, fail or roll back a settle. Delivery is best effort: a failed send is logged (without the token) and **not
   retried**. **Designer's design choice (2026-11-09): at-most-once.** A row is deleted when it is claimed, so a crash or database error
   between the claim and the send loses that one push; the message itself is still in the inbox. At-least-once (delete after
-  a successful send) would risk duplicate pushes and was not chosen. The rows behind a lost one stay queued and are sent at
-  the next settle or start; `stop()` waits only for the row being sent (one 5 s send timeout at most). A bounded retry after
-  a database error is tracked as #137.
+  a successful send) would risk duplicate pushes and was not chosen. The rows behind a lost one stay queued; `stop()` waits
+  only for the row being sent (one 5 s send timeout at most).
+- **Retry after a database error** (#137, *server*; **designer's choice 2026-11-11**). When a pass fails on the database
+  (the claim or the token lookup), the dispatcher retries on a timer: 1 s, doubling per failure, capped at 60 s, and
+  retrying at the cap until a pass finishes with no database error, which resets the delay to 1 s. A settle's notify while
+  a retry waits cancels the timer and drains at once; the delay keeps growing until a pass succeeds. Each failure logs one
+  `warn` ("push dispatch failed") with the error message, the attempt number and the next delay, never a token or row
+  contents. `stop()` cancels a waiting retry; `idle()` does not wait for one; the timer is unref'd. The retry only re-runs
+  the drain, so at-most-once and delete-on-claim are unchanged: a row lost to the error is not resent. A failed send to
+  the push service is still not retried.
 - **Sender interface** (`server/src/push/sender.ts`): `PushSender`, with `FakePushSender` (tests), `NullPushSender` (no key
   configured: pushes are dropped and the server says so at start) and `FirebasePushSender` (FCM HTTP v1 through a
   service-account key, 5 s timeouts).
