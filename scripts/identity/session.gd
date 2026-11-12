@@ -85,15 +85,18 @@ func request(method: String, path: String, body: Dictionary = { }) -> ApiResult:
 	return result
 
 
-## Signs out on purpose. While the credentials still work, removes this device's push token from
-## the account (`DELETE /devices`, best effort: one try, never retried, the answer is ignored), then
-## forgets the identity whatever happened and emits `identity_cleared`. Nothing is sent for an empty
-## token or when no account is saved. Returns the DELETE result (a local failure when none was sent).
+## Signs out on purpose. While the credentials still work, removes this device's push token
+## from the account (`DELETE /devices`, best effort: one try, never retried, the answer is
+## ignored), then forgets the identity whatever happened and emits `identity_cleared`. Nothing
+## is sent for an empty token or when no account is saved. Returns the DELETE result (a local
+## failure when none was sent).
 func sign_out(device_token: String = "") -> ApiResult:
 	if not is_registered():
 		return ApiResult.failure(0, "not_registered", "No account on this device.")
 	var sent_token := token
-	var result := ApiResult.failure(0, "no_token", "There is no device token.", ApiResult.KIND_LOCAL)
+	var result := ApiResult.failure(
+		0, "no_token", "There is no device token.", ApiResult.KIND_LOCAL
+	)
 	if not device_token.is_empty():
 		result = await _api.send("DELETE", "/devices", { "token": device_token }, sent_token)
 	if sent_token == token:
