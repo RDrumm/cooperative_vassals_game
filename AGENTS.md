@@ -22,7 +22,7 @@ Run these with bash (Git Bash on Windows).
 | Check a PR body's review section (no `Open` rows, summary matches, security block; CI runs it on PR edits and it is red by design while a review is in progress; `bash tools/review/check_pr_body.sh [--security-sensitive] <body file>`) | `gh pr view <N> --json body -q .body > /tmp/body.md && bash tools/review/check_pr_body.sh /tmp/body.md` |
 | Self-test that check (a good body and a failing body per rule) | `bash tools/review/check_pr_body_test.sh` |
 | Self-test the main-branch guard hook | `bash tools/git/guard_main_test.sh` |
-| Print the size and shape snapshot (counts by area, tests, tools; one file per milestone in `docs/stats/`; self-test `bash tools/stats/snapshot_test.sh`) | `bash tools/stats/snapshot.sh > docs/stats/milestone-<N>.md` |
+| Print the size and shape snapshot (counts by area, tests, tools; one file per milestone in `docs/stats/`; self-test `bash tools/stats/snapshot_test.sh`) | `bash tools/stats/snapshot.sh --title "Milestone <N>" > docs/stats/milestone-<N>.md` |
 | Start everything locally: clean database, server, N signed-in Godot windows (`--players` 1 to 3, default 2) | `bash tools/local/dev.sh up [--players N]` |
 | Stop the windows, server and database | `bash tools/local/dev.sh down` |
 | QA CLI against the local server (current game id filled in) | `bash tools/local/dev.sh qa <command>` (`qa --help` lists them) |

@@ -4,9 +4,10 @@
 # Counts only: no thresholds, nothing fails on growth. The milestone close-out in docs/roadmap.md keeps one
 # snapshot per milestone in docs/stats/.
 #
-# Usage: bash tools/stats/snapshot.sh [--no-gh] [repo dir]
-#   --no-gh   skip the issue counts (the self-test uses it; the section then says "skipped").
-#   repo dir  the git repository to measure (default: the current directory).
+# Usage: bash tools/stats/snapshot.sh [--no-gh] [--title TEXT] [repo dir]
+#   --no-gh       skip the issue counts (the self-test uses it; the section then says "skipped").
+#   --title TEXT  added to the heading, for example "Milestone 3" (default: no label).
+#   repo dir      the git repository to measure (default: the current directory).
 #
 # Method, so two snapshots compare like with like:
 # - Only files committed at HEAD count (git ls-tree). Ignored, untracked and uncommitted files never count, so a
@@ -19,10 +20,15 @@
 set -euo pipefail
 
 use_gh=1
-if [[ "${1:-}" == "--no-gh" ]]; then
-	use_gh=0
+title=""
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+		--no-gh) use_gh=0 ;;
+		--title) title=": ${2:?--title needs a value}"; shift ;;
+		*) break ;;
+	esac
 	shift
-fi
+done
 cd "${1:-.}"
 
 empty_tree="$(git hash-object -t tree /dev/null)"
@@ -47,7 +53,7 @@ count_lines() {
 commit="$(git rev-parse --short=7 HEAD)"
 commit_date="$(git log -1 --format=%cs HEAD)"
 
-echo "# Repository snapshot"
+echo "# Repository snapshot$title"
 echo
 echo "Commit $commit ($commit_date). Method: \`tools/stats/snapshot.sh\` header. Files committed at HEAD only."
 echo

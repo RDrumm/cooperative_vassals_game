@@ -121,6 +121,12 @@ else
 	echo "FAIL: expected 20 table lines, got $(grep -c '^|' <<< "$out")"
 	fail=1
 fi
+if [[ "$(bash "$script" --no-gh --title "Milestone 9" "$repo" 2>&1 | head -n 1)" == "# Repository snapshot: Milestone 9" ]]; then
+	echo "ok: --title labels the heading"
+else
+	echo "FAIL: --title does not label the heading"
+	fail=1
+fi
 if [[ "$(bash "$script" --no-gh "$repo" 2>&1)" == "$out" ]]; then
 	echo "ok: a second run prints the same snapshot"
 else

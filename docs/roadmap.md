@@ -99,13 +99,13 @@ visible.
    pass): in a PR of its own that names the finding. Otherwise open an issue in the next milestone, titled for the
    finding, same rules as any issue. Always record every finding, and what was done with it, in the milestone's
    tracking issue, even when it was removed at once. Nothing found is also recorded ("hygiene sweep: nothing").
-9. **Size and shape snapshot** (a few minutes; decision 2026-11-09, #145). Take the snapshot and commit it as
-   `docs/stats/milestone-<N>.md`: `bash tools/stats/snapshot.sh > docs/stats/milestone-<N>.md`. Compare it with the
-   previous milestone's file (`git diff --no-index docs/stats/milestone-<N-1>.md docs/stats/milestone-<N>.md`) and
-   explain any area that grew sharply, in one line each, in the tracking issue. Counts only: there is no threshold
-   and nothing fails. *Why:* growth that no single PR shows becomes visible as a trend. The method (what counts,
-   how tests are counted) is in the script's header; `docs/stats/milestone-2.md` is the first, the Milestone 2
-   baseline.
+9. **Size and shape snapshot** (a few minutes; decision 2026-11-09, #145). On a branch cut from an up-to-date `main`
+   (the script counts the files committed at HEAD), take the snapshot and commit it as `docs/stats/milestone-<N>.md`:
+   `bash tools/stats/snapshot.sh --title "Milestone <N>" > docs/stats/milestone-<N>.md`. Compare it with the previous
+   milestone's file (`git diff --no-index docs/stats/milestone-<N-1>.md docs/stats/milestone-<N>.md`) and explain any
+   area that grew sharply, in one line each, in the tracking issue. Counts only: there is no threshold and nothing
+   fails. *Why:* growth that no single PR shows becomes visible as a trend. The method (what counts, how tests are
+   counted) is in the script's header. `docs/stats/milestone-2.md` is the first, the Milestone 2 baseline.
 
 Then the close-out steps we already practise: triage leftover Should and review-item issues (do, move to a later
 milestone, or drop, keeping their names), tick the tracking issue, and close the tracking issue and the GitHub
