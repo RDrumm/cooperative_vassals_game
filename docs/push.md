@@ -29,8 +29,11 @@ only `type: message_received` and the `game_id`, so the app can open that game's
   (the claim or the token lookup), the dispatcher retries on a timer: 1 s, doubling per failure, capped at 60 s, and
   retrying at the cap until a pass finishes with no database error, which resets the delay to 1 s. A settle's notify while
   a retry waits cancels the timer and drains at once; the delay keeps growing until a pass succeeds. Each failure logs one
-  `warn` ("push dispatch failed") with the error message, the attempt number and the next delay, never a token or row
-  contents. `stop()` cancels a waiting retry; `idle()` does not wait for one; the timer is unref'd. The retry only re-runs
+  `warn` ("push dispatch failed") with the error message and the attempt number, plus the next delay (`retryInMs`) only when
+  a retry is actually waited (not when a notify re-runs the drain at once or the dispatcher is stopping); never a token or
+  row contents. `stop()` cancels a waiting retry; `idle()` does not wait for one; the timer is unref'd. The delays
+  (`retryFirstMs`, `retryCapMs`) must be whole milliseconds from 1 to 2147483647 with first <= cap, or the constructor
+  throws. The retry only re-runs
   the drain, so at-most-once and delete-on-claim are unchanged: a row lost to the error is not resent. A failed send to
   the push service is still not retried.
 - **Sender interface** (`server/src/push/sender.ts`): `PushSender`, with `FakePushSender` (tests), `NullPushSender` (no key
