@@ -128,3 +128,17 @@ func test_registration_skips_an_empty_token() -> void:
 	assert_false(result.ok)
 	assert_eq(api.calls.size(), 0)
 	store.clear()
+
+
+## Guards registration only for a signed-in account (#128 regression): without a saved identity
+## nothing is sent, so a signed-out device never registers its token.
+func test_registration_needs_a_signed_in_account() -> void:
+	var store := SessionStore.new(STORE_PATH)
+	store.clear()
+	var api := FakeApiClient.new()
+	var session := Session.new(api, store)
+	session.load_saved()
+	var result := await DeviceRegistration.register(session, "device-token-0123456789")
+	assert_false(result.ok)
+	assert_eq(result.error_code, "not_registered")
+	assert_eq(api.calls.size(), 0)
