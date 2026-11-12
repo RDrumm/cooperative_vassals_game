@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Prints a Markdown size and shape snapshot of the repository at HEAD: files and lines by area, declared test
+# counts, the number of scripts under tools/ and, when gh works, open review-item and tracking issues (#145).
+# Counts only: no thresholds, nothing fails on growth. The milestone close-out in docs/roadmap.md keeps one
+# snapshot per milestone in docs/stats/.
+#
+# Usage: bash tools/stats/snapshot.sh [--no-gh] [repo dir]
+#   --no-gh   skip the issue counts (the self-test uses it; the section then says "skipped").
+#   repo dir  the git repository to measure (default: the current directory).
+#
+# Method, so two snapshots compare like with like:
+# - Only files committed at HEAD count (git ls-tree). Ignored, untracked and uncommitted files never count, so a
+#   build cache or an uncommitted edit cannot change the numbers.
+# - Lines are every line of a text file (blank and comment lines too), from git's own numstat against the empty
+#   tree. A binary file counts as a file with 0 lines.
+# - addons/ (vendored GUT) gets its own row and is left out of the total, so a GUT upgrade does not look like growth.
+# - Tests are counted from the sources, not by running them: GUT tests are lines starting "func test_" in
+#   tests/*.gd; server tests are it( or test( calls (with .skip/.only/.todo) in server/test/*.test.ts.
+set -euo pipefail
+
+use_gh=1
+if [[ "${1:-}" == "--no-gh" ]]; then
+	use_gh=0
+	shift
+fi
+cd "${1:-.}"
+
+empty_tree="$(git hash-object -t tree /dev/null)"
+# One "added<TAB>deleted<TAB>path" line per file committed at HEAD; binary files show "-" for the counts.
+numstat="$(git -c core.quotepath=off diff --numstat --no-renames "$empty_tree" HEAD)"
+
+# area_row <label> <awk regex on the path> [exclude regex]: prints "| label | files | lines |".
+area_row() {
+	local label="$1" include="$2" exclude="${3:-^$}"
+	awk -F'\t' -v inc="$include" -v exc="$exclude" -v label="$label" '
+		$3 ~ inc && $3 !~ exc { files++; if ($1 != "-") lines += $1 }
+		END { printf "| %s | %d | %d |\n", label, files, lines }' <<< "$numstat"
+}
+
+# count_lines <extended regex> <pathspec...>: number of matching lines in files committed at HEAD.
+count_lines() {
+	local pattern="$1"
+	shift
+	{ git grep -h -c -E "$pattern" HEAD -- "$@" || true; } | awk '{ n += $1 } END { print n + 0 }'
+}
+
+commit="$(git rev-parse --short=7 HEAD)"
+commit_date="$(git log -1 --format=%cs HEAD)"
+
+echo "# Repository snapshot"
+echo
+echo "Commit $commit ($commit_date). Method: \`tools/stats/snapshot.sh\` header. Files committed at HEAD only."
+echo
+echo "## Size by area"
+echo
+echo "| Area | Files | Lines |"
+echo "|------|------:|------:|"
+area_row '`scripts/` (GDScript)' '^scripts/.*[.]gd$'
+area_row '`tests/`' '^tests/'
+area_row '`server/src/`' '^server/src/'
+area_row '`server/test/`' '^server/test/'
+area_row '`tools/`' '^tools/'
+area_row '`docs/`' '^docs/'
+area_row '`.claude/skills/`' '^[.]claude/skills/'
+area_row '`.github/workflows/`' '^[.]github/workflows/'
+area_row 'All tracked files except `addons/`' '.' '^addons/'
+area_row '`addons/` (vendored, not in the total)' '^addons/'
+echo
+echo "## Tests (declared in the sources, not run)"
+echo
+echo "| Kind | Count |"
+echo "|------|------:|"
+echo "| GUT test functions | $(count_lines '^func test_' 'tests/*.gd') |"
+echo "| Server test cases | $(count_lines '^[[:space:]]*(it|test)(\.(skip|only|todo))?\(' 'server/test/*.test.ts') |"
+echo
+echo "## Tools"
+echo
+echo "| Kind | Count |"
+echo "|------|------:|"
+tool_scripts="$(git ls-tree -r --name-only HEAD -- tools | grep -E '\.(sh|py)$' || true)"
+echo "| Scripts under \`tools/\` (\`.sh\`, \`.py\`) | $(grep -c . <<< "$tool_scripts" || true) |"
+echo "| of which self-tests (\`*_test.sh\`) | $(grep -c '_test\.sh$' <<< "$tool_scripts" || true) |"
+echo
+echo "## Open issues"
+echo
+issue_count() {
+	gh issue list --label "$1" --state open --limit 1000 --json number --jq length 2> /dev/null
+}
+if [[ $use_gh -eq 1 ]] && command -v gh > /dev/null 2>&1 \
+	&& review_items="$(issue_count review-item)" && tracking="$(issue_count tracking)"; then
+	echo "| Label | Open |"
+	echo "|-------|-----:|"
+	echo "| \`review-item\` | $review_items |"
+	echo "| \`tracking\` | $tracking |"
+else
+	echo "Skipped: gh not available, not signed in, or --no-gh."
+fi
