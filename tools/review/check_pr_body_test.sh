@@ -172,6 +172,37 @@ body "$tmp/head.md" "$good"
 sed -i 's/^- \*\*Ran:\*\* lint\.$/### Security review (independent session, at abc1234)\n**Verdict: no findings.**\n\nNo findings./' "$tmp/head.md"
 sed -i '/^| 3 /{n;d}' "$tmp/head.md"
 check "a heading right after a table ends it" pass "$tmp/head.md"
+# after_table <file> <line>: the good body with <line> in place of the blank line after the table's last row.
+after_table() {
+	local l prev=""
+	body "$1.in" "$good"
+	while IFS= read -r l; do
+		if [[ "$prev" == "| 3 |"* && -z "$l" ]]; then l="$2"; fi
+		printf '%s\n' "$l"
+		prev="$l"
+	done < "$1.in" > "$1"
+	grep -qxF -- "$2" "$1" || { echo "FAIL: fixture $1 lacks the line $2"; fail=1; }
+}
+# GitHub ends a table cleanly at the start of another block, with no blank line needed.
+i=0
+for start in '- item' '* item' '+ item' '1. item' '1) item' '> quote' '```' '~~~' '---' '***' '___' '# Heading'; do
+	i=$((i + 1))
+	after_table "$tmp/blk$i.md" "$start"
+	check "a block start right after a table ends it: $start" pass "$tmp/blk$i.md"
+done
+after_table "$tmp/plain.md" "Plain text."
+check "plain text right after a table fails (GitHub makes it a junk row)" fail "$tmp/plain.md"
+after_table "$tmp/tag.md" "#tag is not a heading"
+check "a hash with no space after a table is plain text and fails" fail "$tmp/tag.md"
+# Only a backslash-pipe pair is an escape: in "\\|" the pipe stays in its cell on GitHub.
+body "$tmp/dbl.in" "$good"
+printf -v dbl '| 1 | low | Fixed | a.md:1 | A %s B. | Corrected in 4f2a9c1. |' '\\|'
+while IFS= read -r l; do
+	if [[ "$l" == "| 1 |"* ]]; then l="$dbl"; fi
+	printf '%s\n' "$l"
+done < "$tmp/dbl.in" > "$tmp/dbl.md"
+grep -qF 'A \\| B.' "$tmp/dbl.md" || { echo "FAIL: fixture dbl.md lacks a double backslash"; fail=1; }
+check "a double backslash before a pipe keeps the pipe in its cell" pass "$tmp/dbl.md"
 # The template in the skill is a real example; with its Open row settled it must pass.
 skill="$here/../../.claude/skills/auto-implement/SKILL.md"
 awk '/Copy this template/ {t = 1; next} t && /^```markdown/ {p = 1; next} p && /^```/ {exit} p' "$skill" > "$tmp/tpl.txt"

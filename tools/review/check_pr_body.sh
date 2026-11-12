@@ -6,11 +6,15 @@
 # Exits 1 and prints every problem when the section is missing, has a line that is only "Not yet reviewed", has
 # an `Open` row, has a summary line ("Outcome: ...") that does not match its table, or (with --security-sensitive)
 # has no block headed "Security review". The body is untrusted text: it is only read, never evaluated.
-# It also fails, naming the block and the body line, where GitHub would render a table broken (rows split, or
-# shown as plain text): a carriage return inside a line (CRLF line endings are fine; a CR anywhere else is a line
-# break to GitHub), a non-blank line between a table's header and the first blank line after it that does not start
-# with "|", a row or separator whose cell count differs from the header's, or a "|" line that is in no table. Cells
-# are counted as GitHub splits them: "\|" stays in its cell, but a bare "|" splits it even inside backticks.
+# It also fails, naming the block and the body line, where GitHub would render a table wrong: a carriage return
+# inside a line (CRLF line endings are fine; any other CR is a line break to GitHub, so the rest of the line becomes
+# a junk table row or plain text), a plain text line right after a table's rows (only a blank line or the start of
+# another block - list item, quote, code fence, rule, heading - ends a table; GitHub turns a plain line into an extra
+# junk row), a row or separator whose cell count differs from the header's, or a "|" line that is in no table (a
+# blank line splitting a table). Cells are counted as GitHub splits them: "\|" stays in its cell, but a bare "|"
+# splits it even inside backticks.
+# Limit: code blocks are not recognised, so a "|" line inside a fenced or indented code block in the review section
+# fails as "not in a table".
 set -uo pipefail
 
 security=0
@@ -32,6 +36,9 @@ fi
 sp=$' 	'
 placeholder="^[$sp*_>]*not yet reviewed([$sp]*\([^)]*\))?[$sp.*_]*\$"
 sep_row='^:?-+:?$'
+# A line (leading spaces trimmed) that starts another block and so ends a table without a blank line: a list item,
+# a quote, a code fence, a thematic break or a heading.
+block_start='^([-*+]([[:space:]]|$)|[0-9]{1,9}[.)]([[:space:]]|$)|>|```|~~~|#{1,6}([[:space:]]|$)|(\*[[:space:]]*){3,}$|(-[[:space:]]*){3,}$|(_[[:space:]]*){3,}$)'
 
 problems=()
 in_section=0
@@ -49,9 +56,10 @@ head_line=0
 head_where=""
 
 # count_cells <row>: sets cells to the number of cells GitHub sees in a table row (leading spaces already trimmed).
-# A backslash escapes the next character, so "\|" does not split; one leading and one trailing "|" are borders.
+# As on GitHub, only a backslash-pipe pair is an escape ("\|" and "\\|" both keep the pipe in its cell); one
+# leading and one trailing "|" are borders.
 count_cells() {
-	local s="${1//\\?/}" pipes
+	local s="${1//\\|/}" pipes
 	s="${s%"${s##*[![:space:]]}"}"
 	s="${s#|}"
 	s="${s%|}"
@@ -74,8 +82,9 @@ check_table_line() {
 	if [[ "$trimmed" != \|* ]]; then
 		if [[ -z "$trimmed" ]]; then
 			end_table
-		elif ((table_cols)); then
-			problems+=("$where: body line $lineno is inside a table but does not start with \"|\" (a row split over two lines?); GitHub breaks the table there")
+		elif ((table_cols)) && ! [[ "$trimmed" =~ $block_start ]]; then
+			rest="$where: body line $lineno is plain text right after a table's rows (a row split over two lines?);"
+			problems+=("$rest GitHub adds it to the table as an extra junk row (end a table with a blank line)")
 		else
 			end_table
 		fi
@@ -145,7 +154,8 @@ while IFS= read -r line || [[ -n "$line" ]]; do
 	fi
 	((in_section)) || continue
 	if [[ "$line" == *$'\r'* ]]; then
-		problems+=("${block_title:-the review section}: body line $lineno has a carriage return inside the line (GitHub breaks the line, and any table, there)")
+		cr_msg="${block_title:-the review section}: body line $lineno has a carriage return inside the line (GitHub"
+		problems+=("$cr_msg starts a new line there; in a table the rest becomes a junk row)")
 	fi
 	# The placeholder is a line that is only the phrase (optional bold or quote marks, an optional parenthetical,
 	# a full stop). The phrase quoted inside a finding or a table row does not count. Only spaces and tabs are
