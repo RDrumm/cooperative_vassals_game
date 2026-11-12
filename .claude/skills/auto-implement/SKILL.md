@@ -98,10 +98,10 @@ that must never switch the branch in the master chat's folder), name `review-$is
 and also check the PR against issue #$issue's Must / Should / Out-of-scope lists, and that the PR does only that issue's
 items (extras belong in the task's `-S` issue), and what the PR leaves behind ("What the PR leaves behind" in
 `/review-pr`: dead code, unused files, stale docs, a replaced thing still present, a stopgap without `Remove when:`);
-change no code and push nothing. For security-control work it also
-checks that regression tests for the old behaviour exist (see "SECURITY-CONTROL WORK"). Label every finding
-"fix in this PR" or "candidate review item". The reviewer, not the implementer or this chat, records the review, in
-the format under "REVIEW NOTE FORMAT" below. Its last two actions are:
+change no code and push nothing. For security-control work it also checks that regression tests for the old
+behaviour exist (see "SECURITY-CONTROL WORK"). Label every finding "fix in this PR" or "candidate review item". The
+reviewer, not the implementer or this chat, records the review, in the format under "REVIEW NOTE FORMAT" below. Its
+last two actions are:
 `gh pr comment <pr> --body-file <file>` for the full report,
 then `gh pr edit <pr> --body-file <file>` for the short block (read the body with `gh pr view <pr> --json body`,
 change only its own block, replace "not yet reviewed" if present). If the edit or the comment is refused, it puts
@@ -115,8 +115,8 @@ If the issue has the `security-sensitive` label, start a second session the same
 and runs `/security-review`; its brief also asks what the PR leaves behind (the same check as the code review, for
 security code: an old check, route or filter still reachable next to its replacement, leftover test keys or tokens).
 For security-control work its brief also carries the finding split and the regression check from "SECURITY-CONTROL
-WORK". It also records its result the same way: its own block in the PR body's review
-section (it edits only that section) and a full-report comment.
+WORK". It also records its result the same way: its own block in the PR body's review section (it edits only that
+section) and a full-report comment.
 
 Announce "ready for merge" only after you have read the PR body's review block yourself (step 6 lists what to confirm).
 
@@ -256,7 +256,8 @@ Example of the implementer's bullets:
 ```
 
 A PR that replaces something names it in that bullet, for example (PR 158): "Removed: `godot_export` no longer writes
-its log to the system temp folder (now `build/android/tmp/`, cleaned by the next build). Left on purpose: none."
+its log to the system temp folder; it is now in `build/android/tmp/`, a run deletes its own log and the next build
+deletes one a hard kill left. Left on purpose: none."
 
 MECHANICAL CHECK
 `tools/review/check_pr_body.sh [--security-sensitive] [body file]` checks the PR body's `## Review` section: a review
