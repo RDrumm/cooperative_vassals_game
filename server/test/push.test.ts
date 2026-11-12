@@ -1,4 +1,4 @@
-/** Covers push notifications (issue #57) against a real Postgres and a fake sender, so nothing touches the network: the device-token routes (authentication, own tokens only, uniqueness, the per-account cap, tokens never logged or returned), exactly one push per delivery to the recipient seat's devices only and none at send time or for the sender, the fixed generic payload, that a failing or slow push service never fails or delays a settle, that no push is sent while the game lock is held, and the Firebase sender's request shape. */
+/** Covers push notifications (issue #57) against a real Postgres and a fake sender, so nothing touches the network: the device-token routes (authentication, own tokens only, uniqueness, the per-account cap, tokens never logged or returned), exactly one push per delivery to the recipient seat's devices only and none at send time or for the sender, the fixed generic payload, that a failing or slow push service never fails or delays a settle, that no push is sent while the game lock is held, the retry with backoff after a database error (#137), and the Firebase sender's request shape. */
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -6,6 +6,7 @@ import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { buildApp } from "../src/app.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { PushDispatcher } from "../src/push/dispatcher.ts";
+import type { RetryScheduler, ScheduledRetry } from "../src/push/dispatcher.ts";
 import {
   messageReceivedPush,
   NOTIFICATION_CHANNEL_ID,
@@ -40,6 +41,46 @@ async function lockIsFree(db: TestDatabase, gameId: string): Promise<boolean> {
     return result.rows[0]?.free === true;
   } finally {
     client.release();
+  }
+}
+
+interface PendingRetry {
+  run: () => void;
+  delayMs: number;
+  cancelled: boolean;
+  fired: boolean;
+}
+
+/** A retry scheduler the test fires by hand, so no test waits on real time. */
+class ManualScheduler implements RetryScheduler {
+  readonly scheduled: PendingRetry[] = [];
+  /** When set, called on each `schedule` call, after the retry is recorded. */
+  onSchedule: (() => void) | null = null;
+
+  schedule(run: () => void, delayMs: number): ScheduledRetry {
+    const pending: PendingRetry = { run, delayMs, cancelled: false, fired: false };
+    this.scheduled.push(pending);
+    this.onSchedule?.();
+    return {
+      cancel: (): void => {
+        pending.cancelled = true;
+      },
+    };
+  }
+
+  /** Retries scheduled and neither cancelled nor fired. */
+  live(): PendingRetry[] {
+    return this.scheduled.filter((retry) => !retry.cancelled && !retry.fired);
+  }
+
+  /** Fires the one live retry; fails the test if there is not exactly one. */
+  async fireOnly(): Promise<void> {
+    const live = this.live();
+    assert.equal(live.length, 1);
+    const retry = live[0] as PendingRetry;
+    retry.fired = true;
+    retry.run();
+    await Promise.resolve();
   }
 }
 
@@ -411,38 +452,320 @@ describe("push notifications", () => {
       }
     }
 
-    /** Guards RI1 (#126): a database error while sending one claimed row loses only that row. The rows behind it stay queued (claim one at a time) and the next notify sends them, each device once. */
-    it("keeps the rest of the queue when a database error hits one send", async () => {
-      await queueDeliveries();
-      let failures = 1;
-      const flakyPool = new Proxy(db.pool, {
+    /** Wraps the test pool so the next `failures` queries containing `match` reject (calling `onFail` first), and counts every query. */
+    function flakyPool(
+      match: string,
+      failures: number,
+      onFail: () => void = (): void => {},
+    ): { pool: typeof db.pool; failuresLeft: () => number; setFailures: (n: number) => void; queries: () => number } {
+      let left = failures;
+      let count = 0;
+      const pool = new Proxy(db.pool, {
         get(target, property, receiver): unknown {
           if (property !== "query") {
             return Reflect.get(target, property, receiver);
           }
           return (...args: unknown[]): Promise<unknown> => {
+            count += 1;
             const run = target.query.bind(target) as unknown as (...a: unknown[]) => Promise<unknown>;
-            if (failures > 0 && typeof args[0] === "string" && args[0].includes("FROM seats s JOIN device_tokens")) {
-              failures -= 1;
-              return Promise.reject(new Error("connection lost"));
+            if (left > 0 && typeof args[0] === "string" && args[0].includes(match)) {
+              left -= 1;
+              // Fails after an await, as a real query does, so the dispatcher is already running when `onFail` acts.
+              return Promise.resolve().then(() => {
+                onFail();
+                throw new Error("connection lost");
+              });
             }
             return run(...args);
           };
         },
       });
-      const flaky = new PushDispatcher(flakyPool, sender, { warn: (): void => {} });
+      return {
+        pool,
+        failuresLeft: (): number => left,
+        setFailures: (n: number): void => {
+          left = n;
+        },
+        queries: (): number => count,
+      };
+    }
+    const CLAIM = "DELETE FROM push_outbox";
+    const TOKEN_LOOKUP = "FROM seats s JOIN device_tokens";
+    const outboxRows = async (): Promise<number | null> => (await db.pool.query("SELECT 1 FROM push_outbox")).rowCount;
+
+    /** Guards RI1 (#126) and RI5 (#137): a database error while sending one claimed row loses only that row (at-most-once, never resent), and the retry timer sends the row behind it with no further notify, each device once. */
+    it("keeps the rest of the queue when a database error hits one send", async () => {
+      await queueDeliveries();
+      const flaky = flakyPool(TOKEN_LOOKUP, 1);
+      const scheduler = new ManualScheduler();
+      const dispatcher = new PushDispatcher(flaky.pool, sender, { warn: (): void => {} }, { scheduler });
       try {
-        flaky.notify();
-        await flaky.idle();
+        dispatcher.notify();
+        await dispatcher.idle();
         assert.equal(sender.sent.length, 0);
-        assert.equal((await db.pool.query("SELECT 1 FROM push_outbox")).rowCount, 1);
-        flaky.notify();
-        await flaky.idle();
+        assert.equal(await outboxRows(), 1);
+        await scheduler.fireOnly();
+        await dispatcher.idle();
         assert.equal(sender.sent.length, 2);
-        assert.equal((await db.pool.query("SELECT 1 FROM push_outbox")).rowCount, 0);
+        assert.equal(await outboxRows(), 0);
+        assert.equal(scheduler.live().length, 0);
       } finally {
-        await flaky.stop();
+        await dispatcher.stop();
       }
+    });
+
+    /** Guards RI5 (#137): after a failed claim the dispatcher schedules a retry by itself, 1 s by default, and the retry empties the queue without any new notify; each delivery reaches each device exactly once. */
+    it("retries a failed claim on its own and drains the queue", async () => {
+      await queueDeliveries();
+      const flaky = flakyPool(CLAIM, 1);
+      const scheduler = new ManualScheduler();
+      const dispatcher = new PushDispatcher(flaky.pool, sender, { warn: (): void => {} }, { scheduler });
+      try {
+        dispatcher.notify();
+        await dispatcher.idle();
+        assert.equal(sender.sent.length, 0);
+        assert.equal(await outboxRows(), 2);
+        assert.deepEqual(
+          scheduler.live().map((retry) => retry.delayMs),
+          [1_000],
+        );
+        await scheduler.fireOnly();
+        await dispatcher.idle();
+        assert.equal(sender.sent.length, 4);
+        assert.deepEqual(sender.sent.map((entry) => entry.token).sort(), [
+          token("bob-phone"),
+          token("bob-phone"),
+          token("bob-tablet"),
+          token("bob-tablet"),
+        ]);
+        assert.equal(await outboxRows(), 0);
+        assert.equal(scheduler.live().length, 0);
+      } finally {
+        await dispatcher.stop();
+      }
+    });
+
+    /** Guards RI5 (#137): the retry delay starts at 1 s, doubles per failure, stops at the 60 s cap and keeps retrying there; each failure logs one warning with the attempt number and next delay and no token; a clean pass resets the delay to 1 s. */
+    it("backs off to the cap, logs each failure without a token and resets after a success", async () => {
+      await queueDeliveries();
+      const flaky = flakyPool(CLAIM, 8);
+      const scheduler = new ManualScheduler();
+      const warnings: Record<string, unknown>[] = [];
+      const log = {
+        warn: (fields: Record<string, unknown>, message: string): void => {
+          warnings.push({ ...fields, msg: message });
+        },
+      };
+      const dispatcher = new PushDispatcher(flaky.pool, sender, log, { scheduler });
+      try {
+        const delays: number[] = [];
+        dispatcher.notify();
+        await dispatcher.idle();
+        while (flaky.failuresLeft() > 0) {
+          delays.push((scheduler.live()[0] as PendingRetry).delayMs);
+          await scheduler.fireOnly();
+          await dispatcher.idle();
+        }
+        delays.push((scheduler.live()[0] as PendingRetry).delayMs);
+        assert.deepEqual(delays, [1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 60_000, 60_000]);
+        assert.deepEqual(
+          warnings.map((warning) => [warning.msg, warning.attempt, warning.retryInMs, warning.err]),
+          delays.map((delay, index) => ["push dispatch failed", index + 1, delay, "connection lost"]),
+        );
+        assert.ok(!JSON.stringify(warnings).includes("-token-"));
+        await scheduler.fireOnly();
+        await dispatcher.idle();
+        assert.equal(sender.sent.length, 4);
+        assert.equal(scheduler.live().length, 0);
+        flaky.setFailures(1);
+        dispatcher.notify();
+        await dispatcher.idle();
+        assert.deepEqual(
+          scheduler.live().map((retry) => retry.delayMs),
+          [1_000],
+        );
+        assert.equal(warnings.at(-1)?.attempt, 1);
+      } finally {
+        await dispatcher.stop();
+      }
+    });
+
+    /** Guards RI5 (#137): a notify while a retry waits cancels the timer and drains at once; the delay keeps growing until a pass succeeds (a notify alone does not reset it), and the success leaves no timer behind. */
+    it("cancels a waiting retry when a notify arrives and drains at once", async () => {
+      await queueDeliveries();
+      const flaky = flakyPool(CLAIM, 2);
+      const scheduler = new ManualScheduler();
+      const dispatcher = new PushDispatcher(flaky.pool, sender, { warn: (): void => {} }, { scheduler });
+      try {
+        dispatcher.notify();
+        await dispatcher.idle();
+        const first = scheduler.live()[0] as PendingRetry;
+        assert.equal(first.delayMs, 1_000);
+        dispatcher.notify();
+        await dispatcher.idle();
+        assert.equal(first.cancelled, true);
+        assert.deepEqual(
+          scheduler.live().map((retry) => retry.delayMs),
+          [2_000],
+        );
+        dispatcher.notify();
+        await dispatcher.idle();
+        assert.equal(sender.sent.length, 4);
+        assert.equal(await outboxRows(), 0);
+        assert.equal(scheduler.live().length, 0);
+      } finally {
+        await dispatcher.stop();
+      }
+    });
+
+    /** Guards RI5 (#137): `stop()` cancels a waiting retry; even if the timer fired anyway, a stopped dispatcher runs no query, so the queued rows wait for the next start. */
+    it("cancels a waiting retry on stop and runs nothing after", async () => {
+      await queueDeliveries();
+      const flaky = flakyPool(CLAIM, 1);
+      const scheduler = new ManualScheduler();
+      const dispatcher = new PushDispatcher(flaky.pool, sender, { warn: (): void => {} }, { scheduler });
+      dispatcher.notify();
+      await dispatcher.idle();
+      const pending = scheduler.live()[0] as PendingRetry;
+      await dispatcher.stop();
+      assert.equal(pending.cancelled, true);
+      const before = flaky.queries();
+      pending.run();
+      await dispatcher.idle();
+      assert.equal(flaky.queries(), before);
+      assert.equal(sender.sent.length, 0);
+      assert.equal(await outboxRows(), 2);
+    });
+
+    /** Guards RI5 (#137) with real timers: the default scheduler fires the retries by itself and the queue drains with no further notify. */
+    it("retries on a real timer", async () => {
+      await queueDeliveries();
+      const flaky = flakyPool(CLAIM, 2);
+      const dispatcher = new PushDispatcher(flaky.pool, sender, { warn: (): void => {} }, { retryFirstMs: 5, retryCapMs: 20 });
+      try {
+        dispatcher.notify();
+        const deadline = Date.now() + 5_000;
+        while ((await outboxRows()) !== 0 && Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        await dispatcher.idle();
+        assert.equal(await outboxRows(), 0);
+        assert.equal(sender.sent.length, 4);
+      } finally {
+        await dispatcher.stop();
+      }
+    });
+
+    /** Guards review finding 1 on PR #163: a notify that lands after a failed pass has scheduled its retry but before the drain has finished (it cancels that retry and sets the re-run flag) still leads to a drain, so the queue never stalls. */
+    it("drains when a notify lands between scheduling a retry and the drain finishing", async () => {
+      await queueDeliveries();
+      const flaky = flakyPool(CLAIM, 1);
+      const scheduler = new ManualScheduler();
+      const dispatcher = new PushDispatcher(flaky.pool, sender, { warn: (): void => {} }, { scheduler });
+      scheduler.onSchedule = (): void => {
+        scheduler.onSchedule = null;
+        queueMicrotask(() => {
+          dispatcher.notify();
+        });
+      };
+      try {
+        dispatcher.notify();
+        await dispatcher.idle();
+        assert.equal(await outboxRows(), 0);
+        assert.equal(sender.sent.length, 4);
+        assert.equal(scheduler.live().length, 0);
+      } finally {
+        await dispatcher.stop();
+      }
+    });
+
+    /** Guards review findings 2 and 3 on PR #163: a notify during a failing pass re-runs the drain at once; when the re-run succeeds everything is sent and no retry is left, and the warning names no retry delay because none is waited. */
+    it("re-runs at once after a notify during a failing pass and leaves no retry", async () => {
+      await queueDeliveries();
+      const scheduler = new ManualScheduler();
+      const warnings: Record<string, unknown>[] = [];
+      let dispatcher: PushDispatcher | null = null;
+      const flaky = flakyPool(CLAIM, 1, () => {
+        dispatcher?.notify();
+      });
+      dispatcher = new PushDispatcher(flaky.pool, sender, { warn: (fields): void => void warnings.push(fields) }, { scheduler });
+      try {
+        dispatcher.notify();
+        await dispatcher.idle();
+        assert.equal(sender.sent.length, 4);
+        assert.equal(await outboxRows(), 0);
+        assert.equal(scheduler.scheduled.length, 0);
+        assert.deepEqual(warnings, [{ err: "connection lost", attempt: 1 }]);
+      } finally {
+        await dispatcher.stop();
+      }
+    });
+
+    /** Guards review findings 2 and 3 on PR #163: when the immediate re-run after a notify also fails, one retry waits at the second delay (2 s, attempt 2); only that warning names a retry delay. */
+    it("schedules one retry at the second delay when the re-run also fails", async () => {
+      await queueDeliveries();
+      const scheduler = new ManualScheduler();
+      const warnings: Record<string, unknown>[] = [];
+      let dispatcher: PushDispatcher | null = null;
+      let notified = false;
+      const flaky = flakyPool(CLAIM, 2, () => {
+        if (!notified) {
+          notified = true;
+          dispatcher?.notify();
+        }
+      });
+      dispatcher = new PushDispatcher(flaky.pool, sender, { warn: (fields): void => void warnings.push(fields) }, { scheduler });
+      try {
+        dispatcher.notify();
+        await dispatcher.idle();
+        assert.equal(sender.sent.length, 0);
+        assert.deepEqual(
+          scheduler.live().map((retry) => retry.delayMs),
+          [2_000],
+        );
+        assert.equal(scheduler.scheduled.length, 1);
+        assert.deepEqual(warnings, [
+          { err: "connection lost", attempt: 1 },
+          { err: "connection lost", attempt: 2, retryInMs: 2_000 },
+        ]);
+      } finally {
+        await dispatcher.stop();
+      }
+    });
+
+    /** Guards review finding 3 on PR #163: a pass that fails while the dispatcher is stopping logs no retry delay and schedules no retry. */
+    it("logs no retry delay and schedules none when a pass fails during stop", async () => {
+      await queueDeliveries();
+      const scheduler = new ManualScheduler();
+      const warnings: Record<string, unknown>[] = [];
+      let dispatcher: PushDispatcher | null = null;
+      let stopping: Promise<void> = Promise.resolve();
+      const flaky = flakyPool(CLAIM, 1, () => {
+        if (dispatcher !== null) {
+          stopping = dispatcher.stop();
+        }
+      });
+      dispatcher = new PushDispatcher(flaky.pool, sender, { warn: (fields): void => void warnings.push(fields) }, { scheduler });
+      dispatcher.notify();
+      await dispatcher.idle();
+      await stopping;
+      assert.equal(scheduler.scheduled.length, 0);
+      assert.deepEqual(warnings, [{ err: "connection lost", attempt: 1 }]);
+    });
+
+    /** Guards review finding 4 on PR #163: the retry delays must be whole milliseconds from 1 to 2147483647 with first <= cap; anything else throws in the constructor, and the bounds themselves are accepted. */
+    it("rejects retry delays a timer cannot wait", () => {
+      const build = (options: { retryFirstMs?: number; retryCapMs?: number }): PushDispatcher =>
+        new PushDispatcher(db.pool, sender, { warn: (): void => {} }, options);
+      for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2_147_483_648]) {
+        assert.throws(() => build({ retryFirstMs: bad, retryCapMs: 2_147_483_647 }), RangeError, `retryFirstMs ${bad.toString()}`);
+        assert.throws(() => build({ retryFirstMs: 1, retryCapMs: bad }), RangeError, `retryCapMs ${bad.toString()}`);
+      }
+      assert.throws(() => build({ retryFirstMs: 120_000 }), RangeError);
+      assert.throws(() => build({ retryFirstMs: 20, retryCapMs: 10 }), RangeError);
+      build({ retryFirstMs: 1, retryCapMs: 1 });
+      build({ retryFirstMs: 1, retryCapMs: 2_147_483_647 });
+      build({ retryFirstMs: 2_147_483_647, retryCapMs: 2_147_483_647 });
     });
 
     /** Guards RI1 (#126): `stop()` waits only for the row being sent, not a whole batch; rows still queued stay for the next start. */
