@@ -3,6 +3,8 @@ extends GutTest
 ## "message received" data with a well-formed game id, PushService is inert without the plugin and
 ## forwards the plugin's signals and calls when it is there, and DeviceRegistration posts the token
 ## to POST /devices with the account's bearer token (and sends nothing for an empty token).
+## Also covers #128: a sign-out removes the device token from the server before the identity is
+## forgotten (best effort, never blocking), and any identity clear deletes the token on the device.
 
 const GAME_ID := "c0006e02-d3d8-4fa0-ba65-f8e8910b2096"
 const STORE_PATH := "user://test_push.json"
@@ -24,6 +26,9 @@ class FakeBackend:
 
 	func get_token() -> void:
 		calls.append("get_token")
+
+	func delete_token() -> void:
+		calls.append("delete_token")
 
 
 class TapListener:
@@ -142,3 +147,108 @@ func test_registration_needs_a_signed_in_account() -> void:
 	assert_false(result.ok)
 	assert_eq(result.error_code, "not_registered")
 	assert_eq(api.calls.size(), 0)
+
+
+func _signed_in(api: FakeApiClient) -> Session:
+	var store := SessionStore.new(STORE_PATH)
+	store.write("acc-1", "tok-1")
+	var session := Session.new(api, store)
+	session.load_saved()
+	return session
+
+
+## Guards the sign-out order (#128): DELETE /devices with this device's token goes out with the
+## account's still-valid bearer token, and only then is the identity forgotten and cleared.
+func test_sign_out_deletes_the_device_token_first() -> void:
+	var api := FakeApiClient.new()
+	api.queue(ApiResult.success(204, { }))
+	var session := _signed_in(api)
+	watch_signals(session)
+	var result := await session.sign_out("device-token-0123456789")
+	assert_true(result.ok)
+	assert_eq(api.calls.size(), 1)
+	var call: Dictionary = api.calls[0]
+	assert_eq(call["method"], "DELETE")
+	assert_eq(call["path"], "/devices")
+	assert_eq(call["token"], "tok-1")
+	assert_eq(call["body"], { "token": "device-token-0123456789" })
+	assert_false(session.is_registered())
+	assert_true(SessionStore.new(STORE_PATH).read().is_empty(), "saved identity is removed")
+	assert_signal_emitted_with_parameters(session, "identity_cleared", [Session.SIGNED_OUT_MESSAGE])
+
+
+## Guards that sign-out never blocks (#128): a failed or timed-out DELETE is not retried and the
+## identity is forgotten anyway.
+func test_sign_out_forgets_the_identity_when_the_delete_fails() -> void:
+	for failed: ApiResult in [ApiResult.timeout_failure(), ApiResult.failure(500, "internal", "x")]:
+		var api := FakeApiClient.new()
+		api.queue(failed)
+		var session := _signed_in(api)
+		var result := await session.sign_out("device-token-0123456789")
+		assert_false(result.ok)
+		assert_eq(api.calls.size(), 1, "one try, no retry")
+		assert_false(session.is_registered())
+		assert_true(SessionStore.new(STORE_PATH).read().is_empty())
+
+
+## Guards the sign-out exemptions (#128): with no device token nothing is sent but the identity is
+## still forgotten; with no account nothing is sent at all.
+func test_sign_out_exemptions() -> void:
+	var api := FakeApiClient.new()
+	var session := _signed_in(api)
+	var result := await session.sign_out("")
+	assert_eq(result.error_code, "no_token")
+	assert_eq(api.calls.size(), 0)
+	assert_false(session.is_registered())
+	var again := await session.sign_out("device-token-0123456789")
+	assert_eq(again.error_code, "not_registered")
+	assert_eq(api.calls.size(), 0)
+
+
+## Guards the token memory (#128): the service keeps the last token the plugin gave, so a sign-out
+## can name it, and forgets it when deleted.
+func test_service_remembers_the_device_token() -> void:
+	var backend := FakeBackend.new()
+	var service := PushService.new(backend)
+	assert_eq(service.device_token(), "")
+	backend.messaging_token_received.emit("device-token-0123456789")
+	assert_eq(service.device_token(), "device-token-0123456789")
+	service.delete_token()
+	assert_eq(service.device_token(), "")
+	assert_eq(backend.calls, ["delete_token"] as Array[String])
+	backend.free()
+
+
+## Guards the rejected-identity path (#128): after a 401 the old credentials cannot remove the
+## token from the server, so the plugin is asked to delete it on the device.
+func test_identity_rejected_deletes_the_token_on_the_device() -> void:
+	var backend := FakeBackend.new()
+	var service := PushService.new(backend)
+	backend.messaging_token_received.emit("device-token-0123456789")
+	var api := FakeApiClient.new()
+	api.queue(ApiResult.from_response(401, { "error": { "code": "unauthorized", "message": "x" } }))
+	var session := _signed_in(api)
+	service.forget_token_on_clear(session)
+	await session.request("GET", "/games")
+	assert_false(session.is_registered())
+	assert_eq(backend.calls, ["delete_token"] as Array[String])
+	assert_eq(service.device_token(), "")
+	backend.free()
+
+
+## Guards the sign-out path end to end (#128): the server DELETE names the remembered token, then
+## the token is also deleted on the device.
+func test_sign_out_deletes_the_token_on_server_and_device() -> void:
+	var backend := FakeBackend.new()
+	var service := PushService.new(backend)
+	backend.messaging_token_received.emit("device-token-0123456789")
+	var api := FakeApiClient.new()
+	api.queue(ApiResult.success(204, { }))
+	var session := _signed_in(api)
+	service.forget_token_on_clear(session)
+	await session.sign_out(service.device_token())
+	var call: Dictionary = api.calls[0]
+	assert_eq(call["body"], { "token": "device-token-0123456789" })
+	assert_eq(backend.calls, ["delete_token"] as Array[String])
+	assert_eq(service.device_token(), "")
+	backend.free()

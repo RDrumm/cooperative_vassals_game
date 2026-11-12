@@ -1,6 +1,7 @@
 extends GutTest
 ## Smoke-tests the two game screens against the fake API client: the picker lists the account's
-## games and reports the choice, and the game screen polls, shows the inbox, and sends a message
+## games and reports the choice (with a "Sign out" button only when asked for, as debug builds do,
+## #128), and the game screen polls, shows the inbox, and sends a message
 ## with an idempotency key while a refresh leaves a half-typed draft alone.
 
 const STORE_PATH := "user://test_game_screens.json"
@@ -129,3 +130,37 @@ func test_game_screen_polls_sends_and_keeps_draft() -> void:
 	assert_eq(body["body"], "draft in progress")
 	assert_true(str(body["idempotencyKey"]).length() == 36)
 	assert_eq(edit.text, "", "an accepted send clears the box")
+
+
+func _sign_out_buttons(picker: GamePickerScreen) -> Array[Button]:
+	var found: Array[Button] = []
+	for node in picker.find_children("*", "Button", true, false):
+		var button: Button = node as Button
+		if button != null and button.text == GamePickerScreen.SIGN_OUT_TEXT:
+			found.append(button)
+	return found
+
+
+## Guards the debug-only sign-out (#128): by default (a release build) the picker has no sign-out
+## button; when shown it emits sign_out_requested once and disables itself against a double press.
+func test_picker_sign_out_button_only_when_shown() -> void:
+	var api := FakeApiClient.new()
+	api.queue(ApiResult.success(200, { "games": [] }))
+	api.queue(ApiResult.success(200, { "games": [] }))
+	var release := GamePickerScreen.new()
+	release.service = _service(api)
+	add_child_autofree(release)
+	await wait_process_frames(2)
+	assert_eq(_sign_out_buttons(release).size(), 0, "no sign-out by default")
+
+	var debug := GamePickerScreen.new()
+	debug.service = _service(api)
+	debug.show_sign_out = true
+	add_child_autofree(debug)
+	watch_signals(debug)
+	await wait_process_frames(2)
+	var buttons := _sign_out_buttons(debug)
+	assert_eq(buttons.size(), 1)
+	buttons[0].pressed.emit()
+	assert_signal_emit_count(debug, "sign_out_requested", 1)
+	assert_true(buttons[0].disabled)

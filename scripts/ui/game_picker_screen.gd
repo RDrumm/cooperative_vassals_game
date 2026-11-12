@@ -4,8 +4,15 @@ extends Control
 ## `GameService`.
 
 signal game_selected(entry: GameEntry)
+## The debug-only "Sign out" button was pressed.
+signal sign_out_requested
+
+const SIGN_OUT_TEXT := "Sign out (debug)"
 
 var service: GameService
+## Shows the "Sign out" button. Only debug builds set it (`main.gd`); a release build never shows
+## it, because a sign-out cannot be undone until account recovery exists (Milestone 10).
+var show_sign_out: bool = false
 
 var _list: VBoxContainer
 var _status_label: Label
@@ -36,7 +43,18 @@ func _ready() -> void:
 	reload.text = "Reload"
 	reload.pressed.connect(load_games)
 	column.add_child(reload)
+
+	if show_sign_out:
+		var sign_out := Button.new()
+		sign_out.text = SIGN_OUT_TEXT
+		sign_out.pressed.connect(_on_sign_out_pressed.bind(sign_out))
+		column.add_child(sign_out)
 	load_games()
+
+
+func _on_sign_out_pressed(button: Button) -> void:
+	button.disabled = true
+	sign_out_requested.emit()
 
 
 func load_games() -> void:
