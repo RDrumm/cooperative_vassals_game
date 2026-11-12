@@ -252,3 +252,43 @@ func test_sign_out_deletes_the_token_on_server_and_device() -> void:
 	assert_eq(backend.calls, ["delete_token"] as Array[String])
 	assert_eq(service.device_token(), "")
 	backend.free()
+
+
+## Stands in for the server while a sign-out's DELETE is in flight: before answering, the old
+## identity is gone and a new account has been registered on this device.
+class ReregisteringApiClient:
+	extends ApiClient
+	var session: Session
+	var calls: int = 0
+
+	func send(
+			_method: String,
+			_path: String,
+			_body: Dictionary = { },
+			_token: String = "",
+	) -> ApiResult:
+		calls += 1
+		session.token = "tok-new"
+		session.account_id = "acc-new"
+		SessionStore.new(STORE_PATH).write("acc-new", "tok-new")
+		return ApiResult.success(204, { })
+
+
+## Guards the stale-answer rule of sign-out (#128 review): when a new identity replaced the old one
+## while the DELETE was in flight, the late answer must not forget the new identity or emit
+## identity_cleared again.
+func test_late_sign_out_answer_keeps_a_new_identity() -> void:
+	var store := SessionStore.new(STORE_PATH)
+	store.write("acc-1", "tok-1")
+	var api := ReregisteringApiClient.new()
+	var session := Session.new(api, store)
+	api.session = session
+	session.load_saved()
+	watch_signals(session)
+	await session.sign_out("device-token-0123456789")
+	assert_eq(api.calls, 1)
+	assert_eq(session.token, "tok-new")
+	assert_eq(session.account_id, "acc-new")
+	assert_eq(store.read().get("token", ""), "tok-new", "the new saved identity is kept")
+	assert_signal_not_emitted(session, "identity_cleared")
+	store.clear()
