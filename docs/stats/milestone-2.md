@@ -1,6 +1,6 @@
-# Repository snapshot
+# Repository snapshot: Milestone 2 baseline
 
-Commit 27c3796 (2026-11-11). Method: `tools/stats/snapshot.sh` header. Files committed at HEAD only.
+Commit ef69da6 (2026-11-11). Method: `tools/stats/snapshot.sh` header. Files committed at HEAD only.
 
 ## Size by area
 
@@ -10,11 +10,11 @@ Commit 27c3796 (2026-11-11). Method: `tools/stats/snapshot.sh` header. Files com
 | `tests/` | 38 | 2234 |
 | `server/src/` | 30 | 3644 |
 | `server/test/` | 17 | 4644 |
-| `tools/` | 40 | 4115 |
-| `docs/` | 7 | 1593 |
+| `tools/` | 40 | 4127 |
+| `docs/` | 8 | 1632 |
 | `.claude/skills/` | 2 | 333 |
 | `.github/workflows/` | 2 | 115 |
-| All tracked files except `addons/` | 223 | 21605 |
+| All tracked files except `addons/` | 224 | 21656 |
 | `addons/` (vendored, not in the total) | 259 | 22867 |
 
 ## Tests (declared in the sources, not run)
