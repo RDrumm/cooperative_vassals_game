@@ -25,6 +25,10 @@ git -C "$repo" config core.autocrlf false
 lines scripts/main.gd 10
 lines scripts/main.gd.uid 1
 lines scripts/notes.txt 4
+# A .gd outside tests/ with test-like lines: a GUT count wider than tests/*.gd would count them.
+printf 'func test_not_a_gut_test() -> void:
+	pass
+' > "$repo/scripts/helper_test.gd"
 mkdir -p "$repo/tests/unit"
 printf 'extends GutTest\nfunc test_one() -> void:\n\tpass\nfunc test_two() -> void:\n\tpass\n' \
 	> "$repo/tests/unit/test_a.gd"
@@ -46,7 +50,10 @@ lines .claude/skills/s/SKILL.md 8
 lines .github/workflows/ci.yml 9
 lines addons/gut/gut.gd 100
 printf '\000\001\002\n\000' > "$repo/icon.png"
-echo "ignored.log" > "$repo/.gitignore"
+# Lockfiles: their own row, not in the total.
+lines server/package-lock.json 30
+lines yarn.lock 2
+echo "*.log" > "$repo/.gitignore"
 git -C "$repo" add -A
 GIT_COMMITTER_DATE=2020-01-02T03:04:05Z git -C "$repo" -c user.name=t -c user.email=t@example.invalid -c core.hooksPath=/dev/null \
 	commit -q -m fixture --date=2020-01-02T03:04:05Z
@@ -55,6 +62,12 @@ GIT_COMMITTER_DATE=2020-01-02T03:04:05Z git -C "$repo" -c user.name=t -c user.em
 lines ignored.log 50
 lines scripts/untracked.gd 50
 lines docs/design.md 70
+# Under tools/: a staged but uncommitted script (git ls-files would count it), an untracked one and an
+# ignored one (a working-tree count would count them).
+lines tools/x/staged_test.sh 3
+git -C "$repo" add tools/x/staged_test.sh
+lines tools/x/untracked_test.sh 3
+lines tools/x/build.log 3
 
 out="$(bash "$script" --no-gh "$repo" 2>&1)"
 status=$?
@@ -79,22 +92,23 @@ expect() {
 	fi
 }
 
-# Lines: 1 in .gitignore, 10 + 1 + 4 scripts, 9 + 3 tests, 20 + 7 server, 5 + 6 + 2 + 1 tools, 7 docs, 8 skills,
+# Lines: 1 in .gitignore, 10 + 1 + 4 + 2 scripts, 9 + 3 tests, 20 + 7 server, 5 + 6 + 2 + 1 tools, 7 docs, 8 skills,
 # 9 workflows, 0 for the binary icon.png.
-expect "scripts row counts .gd files only" '| `scripts/` (GDScript) | 1 | 10 |'
+expect "scripts row counts .gd files only" '| `scripts/` (GDScript) | 2 | 12 |'
 expect "tests row counts every file under tests/" '| `tests/` | 2 | 12 |'
 expect "server/src row" '| `server/src/` | 1 | 20 |'
 expect "server/test row" '| `server/test/` | 2 | 7 |'
-expect "tools row" '| `tools/` | 4 | 14 |'
+expect "tools row counts committed files only" '| `tools/` | 4 | 14 |'
 expect "docs row ignores the uncommitted edit" '| `docs/` | 1 | 7 |'
 expect ".claude/skills row" '| `.claude/skills/` | 1 | 8 |'
 expect "workflows row" '| `.github/workflows/` | 1 | 9 |'
-expect "total leaves out addons, ignored and untracked files" '| All tracked files except `addons/` | 17 | 93 |'
+expect "total leaves out addons, ignored and untracked files" '| All tracked files except `addons/` and lockfiles | 18 | 95 |'
 expect "addons row" '| `addons/` (vendored, not in the total) | 1 | 100 |'
-expect "GUT count: func test_ at line start only" '| GUT test functions | 2 |'
+expect "lockfiles row" '| Lockfiles (`package-lock.json`, `*.lock`; not in the total) | 2 | 32 |'
+expect "GUT count: func test_ at line start in tests/*.gd only" '| GUT test functions | 2 |'
 expect "server count: it, it.skip and test in *.test.ts only" '| Server test cases | 3 |'
-expect "tools scripts: .sh and .py" '| Scripts under `tools/` (`.sh`, `.py`) | 3 |'
-expect "tools self-tests" '| of which self-tests (`*_test.sh`) | 1 |'
+expect "tools scripts: committed .sh and .py only" '| Scripts under `tools/` (`.sh`, `.py`) | 3 |'
+expect "tools self-tests: committed only" '| of which self-tests (`*_test.sh`) | 1 |'
 expect "issues skipped with --no-gh" 'Skipped: gh not available, not signed in, or --no-gh.'
 expect "commit line" "Commit $(git -C "$repo" rev-parse --short=7 HEAD) (2020-01-02). Method: \`tools/stats/snapshot.sh\` header. Files committed at HEAD only."
 
@@ -106,7 +120,7 @@ want_shape='# Repository snapshot
 | Kind | Count |
 ## Tools
 | Kind | Count |
-## Open issues'
+## Open issues (live when the script runs, not at the commit)'
 got_shape="$(grep -E '^(#|\| (Area|Kind|Label) \|)' <<< "$out")"
 if [[ "$got_shape" == "$want_shape" ]]; then
 	echo "ok: headings in order"
@@ -115,10 +129,10 @@ else
 	diff <(echo "$want_shape") <(echo "$got_shape")
 	fail=1
 fi
-if [[ "$(grep -c '^|' <<< "$out")" -eq 20 ]]; then
-	echo "ok: 20 table lines"
+if [[ "$(grep -c '^|' <<< "$out")" -eq 21 ]]; then
+	echo "ok: 21 table lines"
 else
-	echo "FAIL: expected 20 table lines, got $(grep -c '^|' <<< "$out")"
+	echo "FAIL: expected 21 table lines, got $(grep -c '^|' <<< "$out")"
 	fail=1
 fi
 if [[ "$(bash "$script" --no-gh --title "Milestone 9" "$repo" 2>&1 | head -n 1)" == "# Repository snapshot: Milestone 9" ]]; then
@@ -133,6 +147,53 @@ else
 	echo "FAIL: a second run differs"
 	fail=1
 fi
+
+# Issue counts with a fake gh on PATH (no network): the section says they are live and gives the run date (UTC).
+mkdir -p "$tmp/bin"
+printf '#!/usr/bin/env bash
+echo 3
+' > "$tmp/bin/gh"
+chmod +x "$tmp/bin/gh"
+before="$(date -u +%Y-%m-%d)"
+gh_out="$(PATH="$tmp/bin:$PATH" bash "$script" "$repo" 2>&1)"
+after="$(date -u +%Y-%m-%d)"
+if grep -Fxq "Counted on $before (UTC)." <<< "$gh_out" || grep -Fxq "Counted on $after (UTC)." <<< "$gh_out"; then
+	echo "ok: issue counts carry the run date (UTC)"
+else
+	echo "FAIL: no \"Counted on <today> (UTC).\" line"
+	fail=1
+fi
+if grep -Fxq '| `review-item` | 3 |' <<< "$gh_out" && grep -Fxq '| `tracking` | 3 |' <<< "$gh_out"; then
+	echo "ok: issue counts come from gh"
+else
+	echo "FAIL: issue count rows missing"
+	fail=1
+fi
+
+# Arguments: options in any order, the repo dir anywhere; anything else is a usage error (exit 2).
+if [[ "$(bash "$script" "$repo" --no-gh 2>&1)" == "$out" ]]; then
+	echo "ok: options after the repo dir are read"
+else
+	echo "FAIL: options after the repo dir are ignored or misread"
+	fail=1
+fi
+# usage_error <label> <args...>: the script exits 2 and prints the usage line on stderr.
+usage_error() {
+	local label="$1" err code
+	shift
+	err="$(bash "$script" "$@" 2>&1 > /dev/null)"
+	code=$?
+	if [[ $code -eq 2 && "$err" == usage:* ]]; then
+		echo "ok: $label"
+	else
+		echo "FAIL: $label: exit $code, stderr \"$err\""
+		fail=1
+	fi
+}
+usage_error "unknown option is refused" --no-gh --bogus "$repo"
+usage_error "unknown option after the repo dir is refused" "$repo" --bogus
+usage_error "second repo dir is refused" --no-gh "$repo" "$repo"
+usage_error "--title without a value is refused" --no-gh "$repo" --title
 
 if [[ $fail -ne 0 ]]; then
 	echo "snapshot self-test FAILED"
