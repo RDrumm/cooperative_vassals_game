@@ -16,6 +16,18 @@ only `type: message_received` and the `game_id`, so the app can open that game's
   registers the caller's token; `DELETE /devices` `{token}` removes the caller's own. A token is unique: registering one
   another account holds moves it (only the device itself knows its token). At most 10 per account; the oldest is dropped.
   Tokens are never returned and never logged. Both routes use the ordinary per-account write rate limit.
+- **Sign-out and identity clear** (#128, *client*; **designer's choice 2026-11-12**). The client keeps the last device token in
+  memory only. `Session.sign_out()` sends `DELETE /devices` `{token}` with the still-valid credentials **before** forgetting
+  the identity; it is best effort (one try, no retry, no pending delete) and never blocks: the identity is forgotten
+  whatever the answer. Every identity clear (a sign-out, or a 401 after which the old credentials can no longer reach the
+  server) also asks the plugin to delete the token on the device (`PushService.delete_token()`, a no-op until #125 names the
+  plugin call). The only sign-out control is a "Sign out (debug)" button on the game picker in **debug builds**; release
+  builds have none, because a sign-out cannot be undone before account recovery (Milestone 10). A token left on the server
+  (offline sign-out, or a 401) stays with the old account until another account registers it (the takeover rule) or #58
+  prunes it when FCM reports it unregistered.
+- **Rule for re-issued secrets** (#128, *not built yet*). Whatever invalidates an account's device secret on the server
+  (the admin re-issue command in the roadmap, a future account deletion) must delete that account's `device_tokens` rows
+  in the same transaction: the old device can no longer authenticate a `DELETE /devices`, so the server must do it.
 - **Push on delivery** (*server*). The delivery step writes one `push_outbox` row (primary key = message id, so at most
   one per delivery) **inside the settle's transaction**. After the transaction commits, the settle calls the dispatcher,
   which returns at once; the dispatcher claims outbox rows **one at a time** (deleting the row it claims), finds the recipient seat's account's tokens

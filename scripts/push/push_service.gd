@@ -17,6 +17,9 @@ signal inbox_requested(game_id: String)
 const PLUGIN_SINGLETON := "GodotxFirebaseMessaging"
 
 var _backend: Object
+## The last token the plugin gave, in memory only (never saved, printed or logged), so a sign-out
+## can ask the server to forget it.
+var _device_token: String = ""
 
 
 ## `backend` is the plugin singleton, or a test double with the same signals and methods.
@@ -55,6 +58,26 @@ func request_token() -> void:
 	_call_backend("get_token")
 
 
+## The device token this service last received, or "" (none yet, or deleted).
+func device_token() -> String:
+	return _device_token
+
+
+## Forgets the device token here and asks the plugin to delete it, so this device stops receiving
+## pushes for an account that is no longer signed in (#128). A no-op on the plugin side until the
+## spike confirms the plugin's delete call. Remove when: the spike names the plugin's
+## delete-token call and this calls it (#125).
+func delete_token() -> void:
+	_device_token = ""
+	_call_backend("delete_token")
+
+
+## Deletes the device token whenever `session` clears its identity: a sign-out, or a 401 after
+## which the old credentials can no longer remove the token from the server.
+func forget_token_on_clear(session: Session) -> void:
+	session.identity_cleared.connect(_on_identity_cleared)
+
+
 ## Entry point for the data of a tapped notification. Only a well-formed "message received" tap
 ## raises `inbox_requested`.
 func handle_tap_data(data: Dictionary) -> void:
@@ -81,5 +104,10 @@ func _on_permission_denied() -> void:
 	permission_result.emit(false)
 
 
-func _on_token_received(device_token: String) -> void:
-	token_received.emit(device_token)
+func _on_token_received(p_device_token: String) -> void:
+	_device_token = p_device_token
+	token_received.emit(p_device_token)
+
+
+func _on_identity_cleared(_message: String) -> void:
+	delete_token()

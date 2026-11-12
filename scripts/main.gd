@@ -31,6 +31,7 @@ func _ready() -> void:
 	_push = PushService.for_device()
 	_push.token_received.connect(_register_device)
 	_push.inbox_requested.connect(_open_inbox)
+	_push.forget_token_on_clear(_session)
 	if _session.is_registered():
 		_start_push()
 		_show_picker()
@@ -94,7 +95,15 @@ func _show_picker() -> void:
 	var screen := GamePickerScreen.new()
 	screen.service = _service
 	screen.game_selected.connect(_show_game)
+	screen.show_sign_out = OS.is_debug_build()
+	screen.sign_out_requested.connect(_sign_out)
 	_swap_to(screen)
+
+
+## Debug-only sign-out: the server forgets this device's push token (best effort) before the
+## identity is forgotten; `identity_cleared` then shows the first-run screen.
+func _sign_out() -> void:
+	await _session.sign_out(_push.device_token())
 
 
 func _show_game(entry: GameEntry) -> void:
