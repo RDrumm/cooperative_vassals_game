@@ -50,6 +50,16 @@ export interface PushDispatcherOptions {
 
 export const RETRY_FIRST_MS = 1_000;
 export const RETRY_CAP_MS = 60_000;
+/** The longest delay `setTimeout` honours; a larger one fires at once. */
+export const MAX_TIMER_MS = 2_147_483_647;
+
+/** Throws when a retry delay is not a whole number of milliseconds a timer can wait. */
+function checkDelay(name: string, value: number): number {
+  if (!Number.isInteger(value) || value < 1 || value > MAX_TIMER_MS) {
+    throw new RangeError(`${name} must be an integer from 1 to ${MAX_TIMER_MS.toString()} ms`);
+  }
+  return value;
+}
 
 export class PushDispatcher {
   private readonly pool: pg.Pool;
@@ -69,8 +79,11 @@ export class PushDispatcher {
     this.pool = pool;
     this.sender = sender;
     this.log = log;
-    this.retryFirstMs = options.retryFirstMs ?? RETRY_FIRST_MS;
-    this.retryCapMs = options.retryCapMs ?? RETRY_CAP_MS;
+    this.retryFirstMs = checkDelay("retryFirstMs", options.retryFirstMs ?? RETRY_FIRST_MS);
+    this.retryCapMs = checkDelay("retryCapMs", options.retryCapMs ?? RETRY_CAP_MS);
+    if (this.retryFirstMs > this.retryCapMs) {
+      throw new RangeError("retryFirstMs must not be larger than retryCapMs");
+    }
     this.scheduler = options.scheduler ?? systemRetryScheduler;
   }
 
@@ -88,8 +101,14 @@ export class PushDispatcher {
       this.again = true;
       return;
     }
+    // A drain starting now supersedes any waiting retry.
+    this.cancelRetry();
     this.running = this.drainLoop().finally(() => {
       this.running = null;
+      // A notify that landed after the loop's last check (it may also have cancelled the retry just scheduled) is not lost.
+      if (this.shouldRunAgain()) {
+        this.start();
+      }
     });
   }
 
@@ -117,6 +136,7 @@ export class PushDispatcher {
     do {
       this.again = false;
       failed = false;
+      let err = "";
       try {
         while (!this.stopped && (await this.flushOne())) {
           // Keep going until the outbox is empty.
@@ -124,13 +144,17 @@ export class PushDispatcher {
       } catch (error) {
         failed = true;
         this.failures += 1;
-        this.log.warn(
-          { err: error instanceof Error ? error.message : "unknown", attempt: this.failures, retryInMs: this.retryDelayMs() },
-          "push dispatch failed",
-        );
+        err = error instanceof Error ? error.message : "unknown";
       }
-      if (!failed && !this.stopped) {
-        this.failures = 0;
+      if (!failed) {
+        if (!this.stopped) {
+          this.failures = 0;
+        }
+      } else if (this.shouldRunAgain() || this.stopped) {
+        // The pass re-runs at once (a notify came in) or the dispatcher is stopping: no retry delay to report.
+        this.log.warn({ err, attempt: this.failures }, "push dispatch failed");
+      } else {
+        this.log.warn({ err, attempt: this.failures, retryInMs: this.retryDelayMs() }, "push dispatch failed");
       }
     } while (this.shouldRunAgain());
     if (failed && !this.stopped) {

@@ -54,10 +54,13 @@ interface PendingRetry {
 /** A retry scheduler the test fires by hand, so no test waits on real time. */
 class ManualScheduler implements RetryScheduler {
   readonly scheduled: PendingRetry[] = [];
+  /** When set, called on each `schedule` call, after the retry is recorded. */
+  onSchedule: (() => void) | null = null;
 
   schedule(run: () => void, delayMs: number): ScheduledRetry {
     const pending: PendingRetry = { run, delayMs, cancelled: false, fired: false };
     this.scheduled.push(pending);
+    this.onSchedule?.();
     return {
       cancel: (): void => {
         pending.cancelled = true;
@@ -449,10 +452,11 @@ describe("push notifications", () => {
       }
     }
 
-    /** Wraps the test pool so the next `failures` queries containing `match` reject, and counts every query. */
+    /** Wraps the test pool so the next `failures` queries containing `match` reject (calling `onFail` first), and counts every query. */
     function flakyPool(
       match: string,
       failures: number,
+      onFail: () => void = (): void => {},
     ): { pool: typeof db.pool; failuresLeft: () => number; setFailures: (n: number) => void; queries: () => number } {
       let left = failures;
       let count = 0;
@@ -466,7 +470,11 @@ describe("push notifications", () => {
             const run = target.query.bind(target) as unknown as (...a: unknown[]) => Promise<unknown>;
             if (left > 0 && typeof args[0] === "string" && args[0].includes(match)) {
               left -= 1;
-              return Promise.reject(new Error("connection lost"));
+              // Fails after an await, as a real query does, so the dispatcher is already running when `onFail` acts.
+              return Promise.resolve().then(() => {
+                onFail();
+                throw new Error("connection lost");
+              });
             }
             return run(...args);
           };
@@ -646,6 +654,118 @@ describe("push notifications", () => {
       } finally {
         await dispatcher.stop();
       }
+    });
+
+    /** Guards review finding 1 on PR #163: a notify that lands after a failed pass has scheduled its retry but before the drain has finished (it cancels that retry and sets the re-run flag) still leads to a drain, so the queue never stalls. */
+    it("drains when a notify lands between scheduling a retry and the drain finishing", async () => {
+      await queueDeliveries();
+      const flaky = flakyPool(CLAIM, 1);
+      const scheduler = new ManualScheduler();
+      const dispatcher = new PushDispatcher(flaky.pool, sender, { warn: (): void => {} }, { scheduler });
+      scheduler.onSchedule = (): void => {
+        scheduler.onSchedule = null;
+        queueMicrotask(() => {
+          dispatcher.notify();
+        });
+      };
+      try {
+        dispatcher.notify();
+        await dispatcher.idle();
+        assert.equal(await outboxRows(), 0);
+        assert.equal(sender.sent.length, 4);
+        assert.equal(scheduler.live().length, 0);
+      } finally {
+        await dispatcher.stop();
+      }
+    });
+
+    /** Guards review findings 2 and 3 on PR #163: a notify during a failing pass re-runs the drain at once; when the re-run succeeds everything is sent and no retry is left, and the warning names no retry delay because none is waited. */
+    it("re-runs at once after a notify during a failing pass and leaves no retry", async () => {
+      await queueDeliveries();
+      const scheduler = new ManualScheduler();
+      const warnings: Record<string, unknown>[] = [];
+      let dispatcher: PushDispatcher | null = null;
+      const flaky = flakyPool(CLAIM, 1, () => {
+        dispatcher?.notify();
+      });
+      dispatcher = new PushDispatcher(flaky.pool, sender, { warn: (fields): void => void warnings.push(fields) }, { scheduler });
+      try {
+        dispatcher.notify();
+        await dispatcher.idle();
+        assert.equal(sender.sent.length, 4);
+        assert.equal(await outboxRows(), 0);
+        assert.equal(scheduler.scheduled.length, 0);
+        assert.deepEqual(warnings, [{ err: "connection lost", attempt: 1 }]);
+      } finally {
+        await dispatcher.stop();
+      }
+    });
+
+    /** Guards review findings 2 and 3 on PR #163: when the immediate re-run after a notify also fails, one retry waits at the second delay (2 s, attempt 2); only that warning names a retry delay. */
+    it("schedules one retry at the second delay when the re-run also fails", async () => {
+      await queueDeliveries();
+      const scheduler = new ManualScheduler();
+      const warnings: Record<string, unknown>[] = [];
+      let dispatcher: PushDispatcher | null = null;
+      let notified = false;
+      const flaky = flakyPool(CLAIM, 2, () => {
+        if (!notified) {
+          notified = true;
+          dispatcher?.notify();
+        }
+      });
+      dispatcher = new PushDispatcher(flaky.pool, sender, { warn: (fields): void => void warnings.push(fields) }, { scheduler });
+      try {
+        dispatcher.notify();
+        await dispatcher.idle();
+        assert.equal(sender.sent.length, 0);
+        assert.deepEqual(
+          scheduler.live().map((retry) => retry.delayMs),
+          [2_000],
+        );
+        assert.equal(scheduler.scheduled.length, 1);
+        assert.deepEqual(warnings, [
+          { err: "connection lost", attempt: 1 },
+          { err: "connection lost", attempt: 2, retryInMs: 2_000 },
+        ]);
+      } finally {
+        await dispatcher.stop();
+      }
+    });
+
+    /** Guards review finding 3 on PR #163: a pass that fails while the dispatcher is stopping logs no retry delay and schedules no retry. */
+    it("logs no retry delay and schedules none when a pass fails during stop", async () => {
+      await queueDeliveries();
+      const scheduler = new ManualScheduler();
+      const warnings: Record<string, unknown>[] = [];
+      let dispatcher: PushDispatcher | null = null;
+      let stopping: Promise<void> = Promise.resolve();
+      const flaky = flakyPool(CLAIM, 1, () => {
+        if (dispatcher !== null) {
+          stopping = dispatcher.stop();
+        }
+      });
+      dispatcher = new PushDispatcher(flaky.pool, sender, { warn: (fields): void => void warnings.push(fields) }, { scheduler });
+      dispatcher.notify();
+      await dispatcher.idle();
+      await stopping;
+      assert.equal(scheduler.scheduled.length, 0);
+      assert.deepEqual(warnings, [{ err: "connection lost", attempt: 1 }]);
+    });
+
+    /** Guards review finding 4 on PR #163: the retry delays must be whole milliseconds from 1 to 2147483647 with first <= cap; anything else throws in the constructor, and the bounds themselves are accepted. */
+    it("rejects retry delays a timer cannot wait", () => {
+      const build = (options: { retryFirstMs?: number; retryCapMs?: number }): PushDispatcher =>
+        new PushDispatcher(db.pool, sender, { warn: (): void => {} }, options);
+      for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2_147_483_648]) {
+        assert.throws(() => build({ retryFirstMs: bad, retryCapMs: 2_147_483_647 }), RangeError, `retryFirstMs ${bad.toString()}`);
+        assert.throws(() => build({ retryFirstMs: 1, retryCapMs: bad }), RangeError, `retryCapMs ${bad.toString()}`);
+      }
+      assert.throws(() => build({ retryFirstMs: 120_000 }), RangeError);
+      assert.throws(() => build({ retryFirstMs: 20, retryCapMs: 10 }), RangeError);
+      build({ retryFirstMs: 1, retryCapMs: 1 });
+      build({ retryFirstMs: 1, retryCapMs: 2_147_483_647 });
+      build({ retryFirstMs: 2_147_483_647, retryCapMs: 2_147_483_647 });
     });
 
     /** Guards RI1 (#126): `stop()` waits only for the row being sent, not a whole batch; rows still queued stay for the next start. */
