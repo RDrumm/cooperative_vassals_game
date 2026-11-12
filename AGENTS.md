@@ -101,6 +101,9 @@ The server reads the Firebase service-account key path from `FCM_SERVICE_ACCOUNT
   Record each review in the PR body as a short block (verdict, outcome line,
   findings table with Handling and Outcome columns, three one-liners) and post the full
   report as a PR comment, using the template under "REVIEW NOTE FORMAT" in `.claude/skills/auto-implement/SKILL.md`.
+- **A PR removes what it replaces.** Its "What changed" has a `Removed:` bullet (what went, and anything left on
+  purpose with why), and reviews check what the PR leaves behind ("What the PR leaves behind" in
+  `.claude/skills/review-pr/SKILL.md`).
 - **Stopgaps carry a "Remove when" line.** Any temporary solution, workaround or compatibility shim has a
   `Remove when: <condition> (#issue if one exists)` line in the comment or doc next to it (the condition is
   required, the issue only when removal needs real work). A PR that adds one names it in its `Design:` bullet with
