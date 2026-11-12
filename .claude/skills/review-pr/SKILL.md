@@ -39,6 +39,13 @@ Claims versus evidence
 - Docs or comments that state something as done, verified or tested. Is there output or a test
   that shows it? Flag "optional", "to be checked", "TODO" and stale statements the PR made untrue.
 - The PR description's own "verified" and "not verified" lists: is every item on the first list true?
+What the PR leaves behind
+- Dead code, duplicates, unused files, orphaned scripts or fixtures, stale docs or temporary artifacts the PR adds
+  or leaves.
+- Something the PR replaces while the old one stays (an old function, script, doc section or test next to the new).
+- A stopgap without its `Remove when:` line (the rule is in AGENTS.md, "Stopgaps carry a 'Remove when' line").
+- Compare with the PR body's `Removed:` bullet: is everything it names gone, and is each "left on purpose" item
+  justified? Report these like any other finding (file:line, severity, label).
 Correctness and safety
 - Inputs from users, URLs, headers, files or arguments that reach a shell, a file path, a query
   string or a URL. Quoting, injection, path traversal.
