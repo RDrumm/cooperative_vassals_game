@@ -128,7 +128,8 @@ Its brief says:
   `origin` fetched: it reviews the current branch's diff against the default branch. It runs inline in the session,
   not forked, so nothing but the brief stops it editing: change no code and push nothing.
 - If the Skill call is refused or the skill is not listed, stop: end the turn with `QUESTION:`, quoting the refusal.
-  Never review by hand instead.
+  Never review by hand instead. The master chat then asks the designer to type `/security-review` in that session,
+  and the session carries on from that report with the steps below.
 - The skill leaves out some kinds of finding on purpose (for example rate limits and denial of service, docs, and
   test-only files). Where the issue's Musts touch one of those, check it yourself and say so in the report.
 - Also check what the PR leaves behind (the same check as the code review, for security code: an old check, route or
@@ -136,7 +137,8 @@ Its brief says:
 - For security-control work, also carry the finding split and the regression check from "SECURITY-CONTROL WORK".
 - Record the result the same way: its own block in the PR body's review section (it edits only that section, and the
   `Ran:` line starts with "`/security-review` (skill)") and a full-report comment.
-Check its report says the skill ran, as for the code review.
+Check its report says the skill ran, as for the code review; on a refusal, ask the designer to type
+`/security-review` in that session.
 
 Announce "ready for merge" only after you have read the PR body's review block yourself (step 6 lists what to confirm).
 
