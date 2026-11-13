@@ -14,7 +14,9 @@
 #   10 behind        as above but behind origin/main; it can fast-forward (the line gives the command)
 #   11 off-main      on another branch, or detached HEAD
 #   12 dirty         uncommitted changes to tracked files (untracked files are fine)
-#   13 cannot-fetch  `git fetch origin` failed
+#   13 cannot-fetch  `git fetch origin` failed or timed out. The fetch never prompts for credentials (no terminal,
+#                    askpass or Git Credential Manager prompt; stored credentials still work) and, when `timeout`
+#                    is available, is stopped after MAIN_FOLDER_CHECK_FETCH_TIMEOUT seconds (default 60).
 #   14 diverged      main has commits origin/main does not have, so it cannot fast-forward
 #   2  error         bad usage, not a git folder, git status failed, or no origin/main
 # Every status line, `error` included, goes to stdout.
@@ -59,9 +61,22 @@ if [[ -n "$changes" ]]; then
 	echo "dirty: $folder has uncommitted changes to tracked files; commit, stash or discard them yourself"
 	exit 12
 fi
-if [[ "$fetch" == 1 ]] && ! GIT_TERMINAL_PROMPT=0 g fetch --quiet origin > /dev/null 2>&1; then
-	echo "cannot-fetch: git fetch origin failed in $folder (offline or no access)"
-	exit 13
+if [[ "$fetch" == 1 ]]; then
+	# No credential prompts: an empty GIT_ASKPASS also hides core.askPass and SSH_ASKPASS from git.
+	no_prompt=(env GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never GIT_ASKPASS=)
+	wait_limit="${MAIN_FOLDER_CHECK_FETCH_TIMEOUT:-60}"
+	[[ "$wait_limit" =~ ^[1-9][0-9]*$ ]] || err "MAIN_FOLDER_CHECK_FETCH_TIMEOUT must be a whole number of seconds"
+	bound=()
+	command -v timeout > /dev/null 2>&1 && bound=(timeout "$wait_limit")
+	"${bound[@]}" "${no_prompt[@]}" git -C "$folder" fetch --quiet origin > /dev/null 2>&1
+	code=$?
+	if [[ "$code" == 124 && "${#bound[@]}" != 0 ]]; then
+		echo "cannot-fetch: git fetch origin in $folder timed out after ${wait_limit}s"
+		exit 13
+	elif [[ "$code" != 0 ]]; then
+		echo "cannot-fetch: git fetch origin failed in $folder (offline, no access, or credentials needed)"
+		exit 13
+	fi
 fi
 g rev-parse --verify --quiet refs/remotes/origin/main > /dev/null \
 	|| err "$folder has no origin/main"

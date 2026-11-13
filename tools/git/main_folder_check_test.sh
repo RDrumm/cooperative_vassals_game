@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Self-test for tools/git/main_folder_check.sh (#169): builds a temp origin and clones, puts the main folder in each
 # state (up to date, behind, dirty, untracked only, off main, detached, diverged, cannot fetch, no origin/main, broken
-# index) and checks the status word and exit code. Also checks that the script never moves HEAD or touches files, that
+# index, a fetch that needs credentials or hangs) and checks the status word and exit code. Also checks that the script never moves HEAD or touches files, that
 # every status goes to stdout, and that run from a linked worktree with no argument it reports the primary checkout.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -90,6 +90,53 @@ setup
 q "$tmp/main" remote set-url origin "$tmp/missing.git"
 expect "origin unreachable" cannot-fetch 13 "$tmp/main"
 expect "origin unreachable, --no-fetch" up-to-date 0 --no-fetch "$tmp/main"
+
+# Fake remote helpers (git runs git-remote-<name> for a <name>::<url> origin): "slow" hangs, "cred" asks for
+# credentials. The askpass stub stands in for a GUI prompt: it leaves a marker, then waits.
+mkdir -p "$tmp/bin"
+cat > "$tmp/bin/git-remote-slow" << 'EOF'
+#!/bin/sh
+exec sleep 30
+EOF
+cat > "$tmp/bin/git-remote-cred" << 'EOF'
+#!/bin/sh
+printf 'protocol=https\nhost=example.invalid\n\n' | git credential fill > /dev/null
+exit 1
+EOF
+cat > "$tmp/bin/askpass" << EOF
+#!/bin/sh
+touch "$tmp/asked"
+sleep 30
+echo secret
+EOF
+chmod +x "$tmp/bin/"*
+export PATH="$tmp/bin:$PATH"
+
+# Control: with no guard, the fake prompt really is asked (so the next test means something).
+rm -f "$tmp/asked"
+printf 'protocol=https\nhost=example.invalid\n\n' \
+	| GIT_ASKPASS="$tmp/bin/askpass" timeout 3 git credential fill > /dev/null 2>&1
+[[ -e "$tmp/asked" ]] && echo "ok: control: the fake credential prompt is asked without the guard" \
+	|| { echo "FAIL: control: the fake credential prompt was not asked"; fail=1; }
+
+setup
+q "$tmp/main" remote set-url origin "cred::x"
+rm -f "$tmp/asked"
+start=$SECONDS
+GIT_ASKPASS="$tmp/bin/askpass" SSH_ASKPASS="$tmp/bin/askpass" MAIN_FOLDER_CHECK_FETCH_TIMEOUT=20 \
+	expect "a fetch that needs credentials" cannot-fetch 13 "$tmp/main"
+[[ ! -e "$tmp/asked" && $((SECONDS - start)) -lt 10 ]] && echo "ok: no credential prompt, no wait" \
+	|| { echo "FAIL: the check asked for credentials or waited $((SECONDS - start))s"; fail=1; }
+
+q "$tmp/main" remote set-url origin "slow::x"
+start=$SECONDS
+MAIN_FOLDER_CHECK_FETCH_TIMEOUT=2 expect "a fetch that hangs times out" cannot-fetch 13 "$tmp/main"
+[[ $((SECONDS - start)) -lt 10 ]] && echo "ok: the hanging fetch is stopped" \
+	|| { echo "FAIL: the hanging fetch took $((SECONDS - start))s"; fail=1; }
+out="$(MAIN_FOLDER_CHECK_FETCH_TIMEOUT=1 bash "$check" "$tmp/main")"
+[[ "$out" == *"timed out after 1s"* ]] && echo "ok: the timeout is named" \
+	|| { echo "FAIL: timeout line: $out"; fail=1; }
+MAIN_FOLDER_CHECK_FETCH_TIMEOUT=soon expect "a bad timeout value" error 2 "$tmp/main"
 
 setup
 q "$tmp/main" worktree add -b feature/wt "$tmp/wt"
