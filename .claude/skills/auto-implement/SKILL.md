@@ -74,7 +74,8 @@ and one sentence. The brief must say:
   only when removal needs real work. Do not remove existing ones unless the issue says so.
 - Only for security-control work (see "SECURITY-CONTROL WORK" below), add its two rules to the brief: the approach
   note before any code, and never weaken. Do not add them to an ordinary issue.
-- Do not merge, do not enable auto-merge, and do not review your own PR; an independent review is started separately.
+- Do not merge, do not enable auto-merge, and do not review your own PR (do not run `/review-pr` or
+  `/security-review` on it); an independent review is started separately.
 - If you are blocked or need a decision, end your turn with a message that begins `QUESTION:` followed by the
   question and the options you see, and do nothing else until answered.
 - When finished, end with `DONE:` and the PR link, CI status, and anything left undone or unverified.
@@ -94,14 +95,21 @@ Also read the PR diff yourself (`gh pr diff`) and check the changed files agains
 lists. This is a sanity check on the brief and the implementer's report; it does not count as the independent review.
 You never edit a PR body yourself: a wrong or stale one goes back to the reviewer or implementer.
 Then start a review session: fresh, `use_worktree` true (it must check out the PR branch to run lint and tests, and
-that must never switch the branch in the master chat's folder), name `review-$issue`. Its brief: run `/review-pr <pr>`,
-and also check the PR against issue #$issue's Must / Should / Out-of-scope lists, and that the PR does only that issue's
-items (extras belong in the task's `-S` issue), and what the PR leaves behind ("What the PR leaves behind" in
-`/review-pr`: dead code, unused files, stale docs, a replaced thing still present, a stopgap without `Remove when:`);
-change no code and push nothing. For security-control work it also checks that regression tests for the old
-behaviour exist (see "SECURITY-CONTROL WORK"). Label every finding "fix in this PR" or "candidate review item". The
-reviewer, not the implementer or this chat, records the review, in the format under "REVIEW NOTE FORMAT" below. Its
-last two actions are:
+that must never switch the branch in the master chat's folder), name `review-$issue`. Its brief says:
+- Invoke the `review-pr` skill with the Skill tool (skill `review-pr`, args `<pr>`). It runs forked as the read-only
+  `pr-reviewer` agent and returns its report; it does not post anything.
+- If the Skill call is refused, or its result does not say "forked execution", stop: end the turn with `QUESTION:`,
+  quoting the refusal or the result's first line. Never review by hand instead. The master chat then asks the
+  designer to type `/review-pr <pr>` in that session; typed use still runs forked as `pr-reviewer`, so it counts, and
+  the session carries on from that report with the steps below.
+- Then do the checks the skill's own prompt does not: the PR against issue #$issue's Must / Should / Out-of-scope
+  lists, and that the PR does only that issue's items (extras belong in the task's `-S` issue). For security-control
+  work, also check that regression tests for the old behaviour exist (see "SECURITY-CONTROL WORK"). The skill already
+  checks what the PR leaves behind; add anything it missed.
+- Change no code and push nothing. Label every finding "fix in this PR" or "candidate review item".
+- Record the review from the skill's report plus its own checks, in the format under "REVIEW NOTE FORMAT" below. The
+  block's `Ran:` line starts with "`/review-pr` (forked pr-reviewer)".
+The reviewer, not the implementer or this chat, records the review. Its last two actions are:
 `gh pr comment <pr> --body-file <file>` for the full report,
 then `gh pr edit <pr> --body-file <file>` for the short block (read the body with `gh pr view <pr> --json body`,
 change only its own block, replace "not yet reviewed" if present). If the edit or the comment is refused, it puts
@@ -109,14 +117,28 @@ that text in its report instead. It edits nothing else in the description, chang
 `/review-pr` itself stays read-only and does not post this; the review session does, after `/review-pr` reports.
 Each reviewer re-reads the PR body immediately before `gh pr edit` and adds or edits only its own block,
 keeping the other reviewer's text, because the two sessions may run at the same time.
-When a review session finishes, read the PR body's review block yourself (`gh pr view <pr> --json body`; do not just
-search for the word "review") and check it matches the report; if it still says "not yet reviewed", send it back.
-If the issue has the `security-sensitive` label, start a second session the same way that checks out the PR branch
-and runs `/security-review`; its brief also asks what the PR leaves behind (the same check as the code review, for
-security code: an old check, route or filter still reachable next to its replacement, leftover test keys or tokens).
-For security-control work its brief also carries the finding split and the regression check from "SECURITY-CONTROL
-WORK". It also records its result the same way: its own block in the PR body's review section (it edits only that
-section) and a full-report comment.
+When a review session finishes, check that its report says the skill ran (forked, for `/review-pr`). A report that
+says it was refused or reviewed by hand is not a review: do not count it. On a refusal, ask the designer to type
+`/review-pr <pr>` in that review session, and check its next report the same way. Then read the PR
+body's review block yourself (`gh pr view <pr> --json body`; do not just search for the word "review") and check it
+matches the report; if it still says "not yet reviewed", send it back.
+If the issue has the `security-sensitive` label, start a second session the same way that checks out the PR branch.
+Its brief says:
+- Invoke the built-in `security-review` skill with the Skill tool (no args), with the worktree on the PR branch and
+  `origin` fetched: it reviews the current branch's diff against the default branch. It runs inline in the session,
+  not forked, so nothing but the brief stops it editing: change no code and push nothing.
+- If the Skill call is refused or the skill is not listed, stop: end the turn with `QUESTION:`, quoting the refusal.
+  Never review by hand instead. The master chat then asks the designer to type `/security-review` in that session,
+  and the session carries on from that report with the steps below.
+- The skill leaves out some kinds of finding on purpose (for example rate limits and denial of service, docs, and
+  test-only files). Where the issue's Musts touch one of those, check it yourself and say so in the report.
+- Also check what the PR leaves behind (the same check as the code review, for security code: an old check, route or
+  filter still reachable next to its replacement, leftover test keys or tokens).
+- For security-control work, also carry the finding split and the regression check from "SECURITY-CONTROL WORK".
+- Record the result the same way: its own block in the PR body's review section (it edits only that section, and the
+  `Ran:` line starts with "`/security-review` (skill)") and a full-report comment.
+Check its report says the skill ran, as for the code review; on a refusal, ask the designer to type
+`/security-review` in that session.
 
 Announce "ready for merge" only after you have read the PR body's review block yourself (step 6 lists what to confirm).
 
@@ -140,9 +162,10 @@ STEP 6 - STOP
 Never merge and never enable auto-merge. Read the PR body's review blocks with `gh pr view` (do not just search for
 the word "review"): they must say the review happened, no row may still be `Open`, and every Handling and Outcome cell
 and the summary line must match what was done. Confirm all of these yourself before saying "ready for merge": no
-`Open` rows, the summary line matches the table, no "Not yet reviewed", and the security review block exists when the
-issue is `security-sensitive`. Then run `bash tools/review/check_pr_body.sh [--security-sensitive] <body file>` on
-`gh pr view <pr> --json body -q .body`; it must pass. If a block still says "not yet reviewed" or is stale, send it
+`Open` rows, the summary line matches the table, no "Not yet reviewed", each block's `Ran:` line names the skill that
+ran, and the security review block exists when the issue is `security-sensitive`. Then run
+`bash tools/review/check_pr_body.sh [--security-sensitive] <body file>` on `gh pr view <pr> --json body -q .body`; it
+must pass. If a block still says "not yet reviewed" or is stale, send it
 back to the reviewer or implementer. End by telling the designer: the PR link, CI status, what the PR body's review
 blocks say, the review findings and how each was handled (the same "Outcome: ..." summary line as the blocks), and
 anything unverified. At "ready for merge" also post that outcome line on the issue. The merge is the designer's
@@ -225,7 +248,7 @@ Outcome: 1 fixed, 1 deferred (#126), 1 open, 0 dropped.
 | 2 | low | Open | server/src/push/dispatcher.ts:88 | No test covers a notify arriving during a drain. Fix in this PR. | |
 | 3 | low | Deferred | server/src/push/dispatcher.ts:140 | A database error loses the rest of a batch. Candidate review item. | Tracked as #126; out of scope here (designer). |
 
-- **Ran:** lint, server tests (218) and the full GUT suite; all pass.
+- **Ran:** `/review-pr` (forked pr-reviewer), lint, server tests (218) and the full GUT suite; all pass.
 - **Not verified:** real FCM and device behaviour.
 - **Checked and sound:** push goes to the recipient only; nothing fires at send time.
 
