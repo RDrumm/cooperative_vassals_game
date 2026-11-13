@@ -26,6 +26,7 @@ gdscript/warnings/unsafe_method_access=2
 
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/handheld/orientation=1
 
 [editor_plugins]
 

@@ -352,6 +352,14 @@ client offers every other seat index as a recipient, labelled "Seat N") and `POS
 body, idempotencyKey}`; the sender seat comes from the account's seat, never the request, and a non-member gets the same
 `game_not_found` 404 as an unknown game). A command retry after a timeout reuses its idempotency key.
 
+**Phone layout (decided 2026-11-12, issue #59).** On a phone one UI unit is one Android dp: `main.gd` sets the window's
+content scale size to the window size divided by `dpi / 160` (`scripts/ui/touch_layout.gd`). PC windows keep the
+`project.godot` stretch settings (`canvas_items`, `expand`). Handhelds run in portrait. Each frame on a phone the screens
+are inset away from the display safe area (camera cutout, system bars) and the on-screen keyboard height. Buttons and
+text boxes are at least 48 dp in both directions. The game screen puts the composer in the bottom row, so it sits just
+above the keyboard. The debug server check is a top strip above the screens. Later touch UI (Milestone 3) builds on
+these dp units.
+
 ## 9. Server stack
 
 ### G1. TypeScript on Node (two-way)

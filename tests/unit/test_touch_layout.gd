@@ -1,0 +1,329 @@
+extends GutTest
+## Covers the portrait phone layout (#59) headless: the dp scaling and inset maths in
+## `TouchLayout`, the portrait setting that leaves the PC stretch settings alone, touch-sized
+## controls and a fit at a 360x740 dp phone on every skeleton screen, and the composer (and the
+## first-run name box) staying above an on-screen keyboard once the screen is inset by its height.
+
+const STORE_PATH := "user://test_touch_layout.json"
+const PHONE := Vector2(360, 740)
+const KEYBOARD := 320.0
+## A typical Android status bar inset, in dp.
+const STATUS_BAR := 24.0
+## Allowed rounding in layout positions.
+const SLACK := 0.5
+
+var _store: SessionStore
+
+
+func before_each() -> void:
+	_store = SessionStore.new(STORE_PATH)
+	_store.write("acc-1", "tok-1")
+
+
+func after_each() -> void:
+	_store.clear()
+	DirAccess.remove_absolute(STORE_PATH + ".tmp")
+
+
+## A phone-sized frame laid out like `main.gd`: an outer control of `PHONE` size and an inner
+## full-rect control the screens go in, which `TouchLayout.apply_insets` shrinks.
+func _frame() -> Control:
+	var outer := Control.new()
+	outer.position = Vector2.ZERO
+	outer.size = PHONE
+	add_child_autofree(outer)
+	var inner := Control.new()
+	outer.add_child(inner)
+	inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return inner
+
+
+func _service(api: ApiClient) -> GameService:
+	var session := Session.new(api, _store)
+	session.load_saved()
+	return GameService.new(session)
+
+
+func _game_screen(frame: Control) -> GameScreen:
+	var api := FakeApiClient.new()
+	api.queue(ApiResult.success(200, {
+		"serverTime": 1000,
+		"revision": 1,
+		"seat": 0,
+		"map": { "spaces": ["A_hold", "B_hold"], "edges": [] },
+		"units": { "bearers": [], "others": [] },
+		"messages": [],
+	}))
+	var entry := GameEntry.new()
+	entry.game_id = "g1"
+	entry.seat = 0
+	entry.seat_count = 3
+	var screen := GameScreen.new()
+	screen.service = _service(api)
+	screen.entry = entry
+	frame.add_child(screen)
+	return screen
+
+
+func _picker(frame: Control) -> GamePickerScreen:
+	var api := FakeApiClient.new()
+	api.queue(ApiResult.success(200, {
+		"games": [
+			{ "gameId": "abcdef123456", "seat": 1, "seatCount": 3 },
+			{ "gameId": "fedcba654321", "seat": 2, "seatCount": 3 },
+		],
+	}))
+	var picker := GamePickerScreen.new()
+	picker.service = _service(api)
+	picker.show_sign_out = true
+	frame.add_child(picker)
+	return picker
+
+
+func _first_run(frame: Control) -> FirstRunScreen:
+	var screen := FirstRunScreen.new()
+	screen.session = Session.new(FakeApiClient.new(), _store)
+	screen.notice = "A notice long enough to wrap onto a second line on a narrow phone screen."
+	frame.add_child(screen)
+	return screen
+
+
+func _interactive(root: Node) -> Array[Control]:
+	var found: Array[Control] = []
+	for node in root.find_children("*", "Control", true, false):
+		var control := node as Control
+		if control != null and control.is_visible_in_tree() and (
+				control is BaseButton or control is LineEdit):
+			found.append(control)
+	return found
+
+
+## Every visible control sits inside the phone width, and every button and text box is at least
+## the minimum touch size in both directions.
+func _assert_fits_phone(root: Control, what: String) -> void:
+	var controls := _interactive(root)
+	assert_gt(controls.size(), 0, "%s has controls to tap" % what)
+	for control in controls:
+		var rect := control.get_global_rect()
+		var label := "%s %s '%s'" % [what, control.get_class(), _caption(control)]
+		var least := TouchLayout.MIN_TOUCH_SIZE - SLACK
+		assert_true(rect.size.x >= least, "%s wide enough: %s" % [label, rect])
+		assert_true(rect.size.y >= least, "%s tall enough: %s" % [label, rect])
+		assert_true(rect.end.y <= PHONE.y + SLACK, "%s on screen: %s" % [label, rect])
+	for node in root.find_children("*", "Control", true, false):
+		var control := node as Control
+		if control == null or not control.is_visible_in_tree():
+			continue
+		var rect := control.get_global_rect()
+		var label := "%s %s" % [what, control.get_class()]
+		assert_true(rect.position.x >= -SLACK, "%s inside the left edge: %s" % [label, rect])
+		assert_true(rect.end.x <= PHONE.x + SLACK, "%s inside the right edge: %s" % [label, rect])
+
+
+func _caption(control: Control) -> String:
+	var button := control as Button
+	if button != null:
+		return button.text
+	var edit := control as LineEdit
+	if edit != null:
+		return edit.placeholder_text
+	return ""
+
+
+func _message_box(screen: GameScreen) -> LineEdit:
+	for node in screen.find_children("*", "LineEdit", true, false):
+		var edit := node as LineEdit
+		if edit != null and edit.placeholder_text == "Message":
+			return edit
+	return null
+
+
+func _send_button(screen: GameScreen) -> Button:
+	for node in screen.find_children("*", "Button", true, false):
+		var button := node as Button
+		if button != null and button.text == "Send":
+			return button
+	return null
+
+
+## dp scaling: a 1080x2400 window at 420 dpi becomes 411x914 units; an unknown or low dpi leaves
+## the size alone, so the scale never shrinks the UI.
+func test_phone_content_size_is_window_in_dp() -> void:
+	assert_eq(TouchLayout.density(160), 1.0)
+	assert_almost_eq(TouchLayout.density(420), 2.625, 0.001)
+	assert_eq(TouchLayout.phone_content_size(Vector2i(1080, 2400), 420), Vector2i(411, 914))
+	assert_eq(TouchLayout.phone_content_size(Vector2i(1080, 2400), 0), Vector2i(1080, 2400))
+	assert_eq(TouchLayout.phone_content_size(Vector2i(800, 1280), 120), Vector2i(800, 1280))
+
+
+## Insets: a top cutout and the keyboard become UI units by the window-to-viewport ratio; the
+## larger of the bottom system bar and the keyboard wins; an empty safe area is ignored.
+func test_insets_clear_cutout_and_keyboard() -> void:
+	var window := Rect2i(0, 0, 1080, 2400)
+	var ui := Vector2(411, 914)
+	var ratio := 914.0 / 2400.0
+	var safe := Rect2i(0, 120, 1080, 2400 - 120 - 60)
+	var clear := TouchLayout.insets(window, safe, 0, ui)
+	assert_almost_eq(clear.y, 120.0 * ratio, 0.01, "top cutout")
+	assert_almost_eq(clear.w, 60.0 * ratio, 0.01, "bottom bar without keyboard")
+	assert_eq(clear.x, 0.0)
+	assert_eq(clear.z, 0.0)
+	var typing := TouchLayout.insets(window, safe, 900, ui)
+	assert_almost_eq(typing.w, 900.0 * ratio, 0.01, "keyboard taller than the bar wins")
+	assert_almost_eq(typing.y, 120.0 * ratio, 0.01, "cutout kept while typing")
+	var unknown := TouchLayout.insets(window, Rect2i(), 600, ui)
+	assert_eq(unknown.y, 0.0, "empty safe area ignored")
+	assert_almost_eq(unknown.w, 600.0 * ratio, 0.01)
+	assert_eq(TouchLayout.insets(Rect2i(), safe, 600, ui), Vector4.ZERO, "no window, no insets")
+
+
+## The handheld orientation is portrait, and the PC stretch settings are unchanged by #59.
+func test_portrait_on_handhelds_and_pc_stretch_unchanged() -> void:
+	assert_eq(
+		ProjectSettings.get_setting("display/window/handheld/orientation"),
+		DisplayServer.SCREEN_PORTRAIT,
+	)
+	assert_eq(ProjectSettings.get_setting("display/window/stretch/mode"), "canvas_items")
+	assert_eq(ProjectSettings.get_setting("display/window/stretch/aspect"), "expand")
+
+
+
+## The safe area is read once and again only on a window change, while the keyboard height passed
+## in each frame still changes the bottom inset straight away (review row 4 on PR 166).
+func test_screen_insets_cache_safe_area() -> void:
+	var reads: Array[int] = [0]
+	var areas: Array[Rect2i] = [Rect2i(0, 100, 1000, 1900)]
+	var reader := func() -> Rect2i:
+		reads[0] += 1
+		return areas[0]
+	var insets := ScreenInsets.new(reader)
+	var window := Rect2i(0, 0, 1000, 2000)
+	var ui := Vector2(1000, 2000)
+	assert_eq(reads[0], 1, "read once at start")
+	assert_eq(insets.current(window, 0, ui), Vector4(0, 100, 0, 0))
+	assert_eq(insets.current(window, 700, ui), Vector4(0, 100, 0, 700), "keyboard every frame")
+	areas[0] = Rect2i(0, 50, 1000, 1950)
+	assert_eq(insets.current(window, 0, ui).y, 100.0, "cached until the window changes")
+	assert_eq(reads[0], 1, "frames do not read the safe area")
+	insets.window_changed()
+	assert_eq(reads[0], 2)
+	assert_eq(insets.current(window, 0, ui).y, 50.0, "re-read after a window change")
+
+
+## touch_sized raises a small minimum size to the touch size and keeps a larger one.
+func test_touch_sized_keeps_larger_minimum() -> void:
+	var small := Button.new()
+	assert_eq(TouchLayout.touch_sized(small).custom_minimum_size, Vector2(48, 48))
+	var wide := Button.new()
+	wide.custom_minimum_size = Vector2(200, 10)
+	assert_eq(TouchLayout.touch_sized(wide).custom_minimum_size, Vector2(200, 48))
+	small.free()
+	wide.free()
+
+
+## The first-run screen fits a 360x740 phone with touch-sized controls.
+func test_first_run_fits_phone() -> void:
+	var frame := _frame()
+	_first_run(frame)
+	await wait_process_frames(3)
+	_assert_fits_phone(frame, "first run")
+
+
+## The game picker fits a 360x740 phone, game buttons, reload and sign-out all touch-sized.
+func test_picker_fits_phone() -> void:
+	var frame := _frame()
+	var picker := _picker(frame)
+	await wait_process_frames(3)
+	var games := 0
+	for control in _interactive(picker):
+		var button := control as Button
+		if button != null and button.text.begins_with("Game "):
+			games += 1
+	assert_eq(games, 2, "both games listed")
+	_assert_fits_phone(frame, "picker")
+
+
+## The game screen (header, map, inbox, composer) fits a 360x740 phone with touch-sized controls,
+## and the composer is the bottom row.
+func test_game_screen_fits_phone() -> void:
+	var frame := _frame()
+	var screen := _game_screen(frame)
+	await wait_process_frames(3)
+	_assert_fits_phone(frame, "game screen")
+	var edit := _message_box(screen)
+	assert_not_null(edit)
+	assert_almost_eq(edit.get_global_rect().end.y, PHONE.y, 1.0, "composer at the bottom")
+
+
+## The debug overlay is a top strip with a touch-sized button, and does not reach the composer.
+func test_overlay_is_touch_sized_top_strip() -> void:
+	var frame := _frame()
+	var overlay := ServerCheckOverlay.new()
+	frame.add_child(overlay)
+	await wait_process_frames(2)
+	var rect := overlay.get_global_rect()
+	assert_eq(rect.position.y, 0.0, "at the top")
+	assert_almost_eq(rect.size.x, PHONE.x, SLACK, "full width")
+	assert_lt(rect.size.y, 100.0, "a thin strip")
+	_assert_fits_phone(overlay, "overlay")
+
+
+## With the screen inset as `main.gd` does on a debug phone build (a status bar at the top, the
+## keyboard at the bottom, the server check strip showing a report), the message box and Send
+## button sit fully between the strip and the keyboard, and come back down when it closes.
+func test_composer_stays_above_keyboard() -> void:
+	var frame := _frame()
+	var screen := _game_screen(frame)
+	var overlay := ServerCheckOverlay.new()
+	overlay.check = ServerCheck.new(FakeApiClient.new(), "http://192.168.1.20:3000", "debug 0.1.0")
+	frame.add_child(overlay)
+	overlay.resized.connect(TouchLayout.below_strip.bind(screen, overlay))
+	TouchLayout.below_strip(screen, overlay)
+	await overlay.run_check()
+	await wait_process_frames(3)
+	assert_gt(overlay.size.y, TouchLayout.MIN_TOUCH_SIZE, "the report makes the strip taller")
+	TouchLayout.apply_insets(frame, Vector4(0, STATUS_BAR, 0, KEYBOARD))
+	await wait_process_frames(3)
+	var strip_bottom := overlay.get_global_rect().end.y
+	assert_almost_eq(screen.get_global_rect().position.y, strip_bottom, SLACK, "below the strip")
+	var keyboard_top := PHONE.y - KEYBOARD
+	for control: Control in [_message_box(screen), _send_button(screen)]:
+		var rect := control.get_global_rect()
+		assert_true(rect.end.y <= keyboard_top + SLACK, "above the keyboard: %s" % rect)
+		assert_true(rect.position.y >= strip_bottom - SLACK, "below the strip: %s" % rect)
+	TouchLayout.apply_insets(frame, Vector4(0, STATUS_BAR, 0, 0))
+	await wait_process_frames(3)
+	var edit := _message_box(screen)
+	assert_almost_eq(edit.get_global_rect().end.y, PHONE.y, 1.0, "back at the bottom")
+
+
+## The recipient dropdown's list items are at least the touch size tall, like the buttons.
+func test_recipient_popup_items_touch_sized() -> void:
+	var frame := _frame()
+	var screen := _game_screen(frame)
+	await wait_process_frames(3)
+	var picker: OptionButton = null
+	for node in screen.find_children("*", "OptionButton", true, false):
+		picker = node as OptionButton
+	assert_not_null(picker)
+	var popup := picker.get_popup()
+	assert_gt(popup.item_count, 1, "several recipients to choose from")
+	var panel := popup.get_theme_stylebox("panel")
+	var content := popup.get_contents_minimum_size().y - panel.get_minimum_size().y
+	var item_height := content / popup.item_count
+	assert_true(
+		item_height >= TouchLayout.MIN_TOUCH_SIZE - SLACK,
+		"popup item %.1f tall" % item_height,
+	)
+
+
+## The first-run name box stays above the keyboard too (its column recentres in the inset area).
+func test_first_run_name_box_above_keyboard() -> void:
+	var frame := _frame()
+	var screen := _first_run(frame)
+	await wait_process_frames(3)
+	TouchLayout.apply_insets(frame, Vector4(0, 0, 0, KEYBOARD))
+	await wait_process_frames(2)
+	for control in _interactive(screen):
+		var rect := control.get_global_rect()
+		assert_true(rect.end.y <= PHONE.y - KEYBOARD + SLACK, "above the keyboard: %s" % rect)

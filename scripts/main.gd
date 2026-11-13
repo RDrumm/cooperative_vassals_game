@@ -2,17 +2,25 @@ extends Control
 ## Entry scene: first-run screen until this device has an account, then the game picker and the
 ## game screen. The server address comes from `ServerConfig`. `--check-server` (after `--` on a
 ## desktop run) only calls `/health`, prints the result and exits; debug builds also show an
-## on-screen check in a corner.
+## on-screen check in a strip along the top. On a phone (#59) one UI unit is one dp and the screens
+## are kept clear of the camera cutout, system bars and on-screen keyboard (`TouchLayout`).
 
 var _session: Session
 var _service: GameService
 var _current: Control
 var _overlay: Control
 var _push: PushService
+var _insets: ScreenInsets
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if TouchLayout.is_phone():
+		_insets = ScreenInsets.new()
+		_fit_phone_window()
+		get_window().size_changed.connect(_fit_phone_window)
+	else:
+		set_process(false)
 	var url := ServerConfig.resolve()
 	var client := _new_client(url)
 	var check := ServerCheck.new(client, url, ServerConfig.build_label())
@@ -42,6 +50,32 @@ func _ready() -> void:
 		overlay.check = check
 		add_child(overlay)
 		_overlay = overlay
+		overlay.resized.connect(_fit_screen)
+		_fit_screen()
+
+
+## Phone only, at start and on each window size change: dp scaling and a fresh safe area.
+func _fit_phone_window() -> void:
+	TouchLayout.fit_phone_window(get_window())
+	_insets.window_changed()
+
+
+## Phone only: keeps every screen clear of the cutout, system bars and on-screen keyboard. The
+## keyboard has no signal, so its height is read each frame; the safe area is cached.
+func _process(_delta: float) -> void:
+	var window := get_window()
+	var clear := _insets.current(
+		Rect2i(window.position, window.size),
+		DisplayServer.virtual_keyboard_get_height(),
+		get_viewport_rect().size,
+	)
+	TouchLayout.apply_insets(self, clear)
+
+
+## Puts the current screen below the debug overlay strip, so the strip never covers a button.
+func _fit_screen() -> void:
+	if _current != null and _overlay != null:
+		TouchLayout.below_strip(_current, _overlay)
 
 
 ## Plain http to a non-local host is allowed only in a debug build (a phone on the home network); a
@@ -121,3 +155,4 @@ func _swap_to(next: Control) -> void:
 	add_child(next)
 	if _overlay != null:
 		move_child(_overlay, -1)
+	_fit_screen()

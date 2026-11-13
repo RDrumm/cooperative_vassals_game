@@ -87,7 +87,7 @@ bash tools/android/install.sh                                              # ins
 - `build_debug.sh` installs the Gradle build template into `android/build` (git-ignored), builds with the editor's debug
   keystore, and checks the APK's manifest with `aapt2`.
 - The app starts at "Choose your name" (a new account on your server). A debug build shows a **Check server** button in
-  the bottom-right corner: it calls `/health` on the baked-in URL and shows the build label, the server URL and the
+  a strip along the top, above the screens: it calls `/health` on the baked-in URL and shows the build label, the server URL and the
   result. From the PC, the same check works against any build or URL:
 
   ```bash
