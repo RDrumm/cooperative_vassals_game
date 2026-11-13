@@ -21,6 +21,7 @@ Run these with bash (Git Bash on Windows).
 | Lint | `bash tools/lint/run.sh` |
 | Check a PR body's review section (no `Open` rows, summary matches, security block, no broken table: raw CR, split row, wrong cell count; CI runs it on PR edits and it is red by design while a review is in progress; `bash tools/review/check_pr_body.sh [--security-sensitive] <body file>`) | `gh pr view <N> --json body -q .body > /tmp/body.md && bash tools/review/check_pr_body.sh /tmp/body.md` |
 | Self-test that check (a good body and a failing body per rule) | `bash tools/review/check_pr_body_test.sh` |
+| Check sessions can call `/review-pr` (no `disable-model-invocation`, still forked as `pr-reviewer`; self-tests too) | `bash tools/review/skill_frontmatter_test.sh` |
 | Self-test the main-branch guard hook | `bash tools/git/guard_main_test.sh` |
 | Print the size and shape snapshot (counts by area, tests, tools; one file per milestone in `docs/stats/`; self-test `bash tools/stats/snapshot_test.sh`) | `bash tools/stats/snapshot.sh --title "Milestone <N>" > docs/stats/milestone-<N>.md` |
 | Start everything locally: clean database, server, N signed-in Godot windows (`--players` 1 to 3, default 2) | `bash tools/local/dev.sh up [--players N]` |
@@ -42,7 +43,7 @@ Run these with bash (Git Bash on Windows).
 
 A Claude Code SessionStart hook (`.claude/settings.json`) runs both `ensure.sh` scripts.
 `/review-pr <N>` runs an independent, read-only review of pull request N
-(`.claude/skills/review-pr/`).
+(`.claude/skills/review-pr/`); the designer types it, and review sessions call it with the Skill tool.
 `/auto-implement <issue>` (master chat only) starts an implementer session for an issue, relays its questions, then starts
 independent review sessions (`.claude/skills/auto-implement/`). It never merges.
 

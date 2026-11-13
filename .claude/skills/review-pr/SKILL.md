@@ -3,7 +3,6 @@ name: review-pr
 description: Independent, read-only review of a pull request in this repository. Reads the diff, runs lint and tests, and reports findings by severity.
 argument-hint: "<pr-number>"
 arguments: [pr]
-disable-model-invocation: true
 context: fork
 agent: pr-reviewer
 background: false
