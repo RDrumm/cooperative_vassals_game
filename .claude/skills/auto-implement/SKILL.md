@@ -99,7 +99,9 @@ that must never switch the branch in the master chat's folder), name `review-$is
 - Invoke the `review-pr` skill with the Skill tool (skill `review-pr`, args `<pr>`). It runs forked as the read-only
   `pr-reviewer` agent and returns its report; it does not post anything.
 - If the Skill call is refused, or its result does not say "forked execution", stop: end the turn with `QUESTION:`,
-  quoting the refusal or the result's first line. Never review by hand instead.
+  quoting the refusal or the result's first line. Never review by hand instead. The master chat then asks the
+  designer to type `/review-pr <pr>` in that session; typed use still runs forked as `pr-reviewer`, so it counts, and
+  the session carries on from that report with the steps below.
 - Then do the checks the skill's own prompt does not: the PR against issue #$issue's Must / Should / Out-of-scope
   lists, and that the PR does only that issue's items (extras belong in the task's `-S` issue). For security-control
   work, also check that regression tests for the old behaviour exist (see "SECURITY-CONTROL WORK"). The skill already
@@ -116,7 +118,8 @@ that text in its report instead. It edits nothing else in the description, chang
 Each reviewer re-reads the PR body immediately before `gh pr edit` and adds or edits only its own block,
 keeping the other reviewer's text, because the two sessions may run at the same time.
 When a review session finishes, check that its report says the skill ran (forked, for `/review-pr`). A report that
-says it was refused or reviewed by hand is not a review: tell the designer and do not count it. Then read the PR
+says it was refused or reviewed by hand is not a review: do not count it. On a refusal, ask the designer to type
+`/review-pr <pr>` in that review session, and check its next report the same way. Then read the PR
 body's review block yourself (`gh pr view <pr> --json body`; do not just search for the word "review") and check it
 matches the report; if it still says "not yet reviewed", send it back.
 If the issue has the `security-sensitive` label, start a second session the same way that checks out the PR branch.
