@@ -72,7 +72,7 @@ func _process(_delta: float) -> void:
 ## Puts the current screen below the debug overlay strip, so the strip never covers a button.
 func _fit_screen() -> void:
 	if _current != null and _overlay != null:
-		_current.offset_top = _overlay.size.y
+		TouchLayout.below_strip(_current, _overlay)
 
 
 ## Plain http to a non-local host is allowed only in a debug build (a phone on the home network); a

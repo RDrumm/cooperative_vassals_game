@@ -5,14 +5,11 @@ extends Control
 ## built once and never rebuilt by a refresh, so a refresh cannot overwrite a draft.
 ## Portrait phone layout (#59): the header wraps, the inbox is one scroll (Received above Sent) and
 ## the composer sits at the bottom, so it stays just above the on-screen keyboard when `main.gd`
-## insets the screen. Buttons and the text box are touch-sized.
+## insets the screen. The map and inbox have no minimum height, so while the keyboard is open they
+## shrink and only the header and composer keep their height. Buttons, the text box and the
+## recipient list are touch-sized.
 
 signal back_requested
-
-## The map's minimum height, small enough that the composer fits above a phone keyboard.
-const MAP_MIN_HEIGHT := 120.0
-## The inbox's minimum height.
-const INBOX_MIN_HEIGHT := 96.0
 
 var service: GameService
 var entry: GameEntry
@@ -89,12 +86,11 @@ func _build() -> void:
 
 	_map = MapView.new()
 	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_map.custom_minimum_size = Vector2(0, MAP_MIN_HEIGHT)
+	_map.clip_contents = true
 	root.add_child(_map)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size = Vector2(0, INBOX_MIN_HEIGHT)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	root.add_child(scroll)
 	var lists := VBoxContainer.new()
@@ -107,6 +103,7 @@ func _build() -> void:
 	root.add_child(composer)
 	_recipient_button = OptionButton.new()
 	_recipient_button.item_selected.connect(_on_recipient_selected)
+	TouchLayout.touch_sized_popup(_recipient_button.get_popup())
 	composer.add_child(TouchLayout.touch_sized(_recipient_button))
 	_text_edit = LineEdit.new()
 	_text_edit.placeholder_text = "Message"

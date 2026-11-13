@@ -77,3 +77,19 @@ static func touch_sized(control: Control) -> Control:
 		maxf(control.custom_minimum_size.y, MIN_TOUCH_SIZE),
 	)
 	return control
+
+
+## Makes each item of a dropdown's list at least the minimum touch size tall, by raising the
+## popup's vertical separation (an item is one line of text plus the separation).
+static func touch_sized_popup(popup: PopupMenu) -> void:
+	var font := popup.get_theme_font("font")
+	var text_height := font.get_height(popup.get_theme_font_size("font_size"))
+	var needed := ceili(MIN_TOUCH_SIZE - text_height)
+	var separation := maxi(popup.get_theme_constant("v_separation"), needed)
+	popup.add_theme_constant_override("v_separation", separation)
+
+
+## Puts a full-rect `screen` just below a top `strip` (the debug server check), so the strip covers
+## nothing on it.
+static func below_strip(screen: Control, strip: Control) -> void:
+	screen.offset_top = strip.size.y

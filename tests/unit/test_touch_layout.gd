@@ -7,6 +7,8 @@ extends GutTest
 const STORE_PATH := "user://test_touch_layout.json"
 const PHONE := Vector2(360, 740)
 const KEYBOARD := 320.0
+## A typical Android status bar inset, in dp.
+const STATUS_BAR := 24.0
 ## Allowed rounding in layout positions.
 const SLACK := 0.5
 
@@ -243,24 +245,53 @@ func test_overlay_is_touch_sized_top_strip() -> void:
 	_assert_fits_phone(overlay, "overlay")
 
 
-## With the screen inset by a keyboard's height (as `main.gd` does on a phone), the message box
-## and Send button sit fully above the keyboard, and come back down when it closes.
+## With the screen inset as `main.gd` does on a debug phone build (a status bar at the top, the
+## keyboard at the bottom, the server check strip showing a report), the message box and Send
+## button sit fully between the strip and the keyboard, and come back down when it closes.
 func test_composer_stays_above_keyboard() -> void:
 	var frame := _frame()
 	var screen := _game_screen(frame)
+	var overlay := ServerCheckOverlay.new()
+	overlay.check = ServerCheck.new(FakeApiClient.new(), "http://192.168.1.20:3000", "debug 0.1.0")
+	frame.add_child(overlay)
+	overlay.resized.connect(TouchLayout.below_strip.bind(screen, overlay))
+	TouchLayout.below_strip(screen, overlay)
+	await overlay.run_check()
 	await wait_process_frames(3)
-	TouchLayout.apply_insets(frame, Vector4(0, 0, 0, KEYBOARD))
-	await wait_process_frames(2)
+	assert_gt(overlay.size.y, TouchLayout.MIN_TOUCH_SIZE, "the report makes the strip taller")
+	TouchLayout.apply_insets(frame, Vector4(0, STATUS_BAR, 0, KEYBOARD))
+	await wait_process_frames(3)
+	var strip_bottom := overlay.get_global_rect().end.y
+	assert_almost_eq(screen.get_global_rect().position.y, strip_bottom, SLACK, "below the strip")
 	var keyboard_top := PHONE.y - KEYBOARD
-	var edit := _message_box(screen)
-	var send := _send_button(screen)
-	for control: Control in [edit, send]:
+	for control: Control in [_message_box(screen), _send_button(screen)]:
 		var rect := control.get_global_rect()
 		assert_true(rect.end.y <= keyboard_top + SLACK, "above the keyboard: %s" % rect)
-		assert_true(rect.position.y >= 0.0, "still on screen: %s" % rect)
-	TouchLayout.apply_insets(frame, Vector4.ZERO)
-	await wait_process_frames(2)
+		assert_true(rect.position.y >= strip_bottom - SLACK, "below the strip: %s" % rect)
+	TouchLayout.apply_insets(frame, Vector4(0, STATUS_BAR, 0, 0))
+	await wait_process_frames(3)
+	var edit := _message_box(screen)
 	assert_almost_eq(edit.get_global_rect().end.y, PHONE.y, 1.0, "back at the bottom")
+
+
+## The recipient dropdown's list items are at least the touch size tall, like the buttons.
+func test_recipient_popup_items_touch_sized() -> void:
+	var frame := _frame()
+	var screen := _game_screen(frame)
+	await wait_process_frames(3)
+	var picker: OptionButton = null
+	for node in screen.find_children("*", "OptionButton", true, false):
+		picker = node as OptionButton
+	assert_not_null(picker)
+	var popup := picker.get_popup()
+	assert_gt(popup.item_count, 1, "several recipients to choose from")
+	var panel := popup.get_theme_stylebox("panel")
+	var content := popup.get_contents_minimum_size().y - panel.get_minimum_size().y
+	var item_height := content / popup.item_count
+	assert_true(
+		item_height >= TouchLayout.MIN_TOUCH_SIZE - SLACK,
+		"popup item %.1f tall" % item_height,
+	)
 
 
 ## The first-run name box stays above the keyboard too (its column recentres in the inset area).
