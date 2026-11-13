@@ -1,7 +1,8 @@
 class_name GamePickerScreen
 extends Control
 ## Lists the games this account has a seat in. The UI is built in code; the loading lives in
-## `GameService`.
+## `GameService`. The column fits a 360-unit (dp) wide phone in portrait, with touch-sized buttons
+## (#59).
 
 signal game_selected(entry: GameEntry)
 ## The debug-only "Sign out" button was pressed.
@@ -24,7 +25,7 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var column := VBoxContainer.new()
-	column.custom_minimum_size = Vector2(360, 0)
+	column.custom_minimum_size = Vector2(320, 0)
 	center.add_child(column)
 
 	var title := Label.new()
@@ -42,13 +43,13 @@ func _ready() -> void:
 	var reload := Button.new()
 	reload.text = "Reload"
 	reload.pressed.connect(load_games)
-	column.add_child(reload)
+	column.add_child(TouchLayout.touch_sized(reload))
 
 	if show_sign_out:
 		var sign_out := Button.new()
 		sign_out.text = SIGN_OUT_TEXT
 		sign_out.pressed.connect(_on_sign_out_pressed.bind(sign_out))
-		column.add_child(sign_out)
+		column.add_child(TouchLayout.touch_sized(sign_out))
 	load_games()
 
 
@@ -75,4 +76,4 @@ func load_games() -> void:
 		var button := Button.new()
 		button.text = "Game %s - %s" % [entry.game_id.substr(0, 8), GameEntry.seat_label(entry.seat)]
 		button.pressed.connect(game_selected.emit.bind(entry))
-		_list.add_child(button)
+		_list.add_child(TouchLayout.touch_sized(button))

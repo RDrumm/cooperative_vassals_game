@@ -3,8 +3,16 @@ extends Control
 ## The game screen: map, message composer and inbox. It polls while open. It only wires the
 ## logic classes (`ViewPoller`, `MessageDraft`, `Inbox`, `GameService`) to nodes. The composer is
 ## built once and never rebuilt by a refresh, so a refresh cannot overwrite a draft.
+## Portrait phone layout (#59): the header wraps, the inbox is one scroll (Received above Sent) and
+## the composer sits at the bottom, so it stays just above the on-screen keyboard when `main.gd`
+## insets the screen. Buttons and the text box are touch-sized.
 
 signal back_requested
+
+## The map's minimum height, small enough that the composer fits above a phone keyboard.
+const MAP_MIN_HEIGHT := 120.0
+## The inbox's minimum height.
+const INBOX_MIN_HEIGHT := 96.0
 
 var service: GameService
 var entry: GameEntry
@@ -54,57 +62,70 @@ func _build() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(root)
 
-	var header := HBoxContainer.new()
+	var header := HFlowContainer.new()
 	root.add_child(header)
 	var back := Button.new()
 	back.text = "Games"
 	back.pressed.connect(back_requested.emit)
-	header.add_child(back)
+	header.add_child(TouchLayout.touch_sized(back))
 	var title := Label.new()
 	title.text = "You are %s" % GameEntry.seat_label(entry.seat)
-	header.add_child(title)
+	_add_header_label(header, title)
 	_time_label = Label.new()
-	header.add_child(_time_label)
+	_add_header_label(header, _time_label)
 	# Interim element: idle bearers are not drawn on the map; replaced by the real UI later.
 	# Remove when: the map draws idle bearers (Milestone 3 task 6, client map and fog rendering,
 	# docs/roadmap.md; no issue yet).
 	_hold_label = Label.new()
-	header.add_child(_hold_label)
-	_status_label = Label.new()
-	header.add_child(_status_label)
+	_add_header_label(header, _hold_label)
 	var progress_toggle := CheckBox.new()
 	progress_toggle.text = "Progress markers"
 	progress_toggle.button_pressed = true
 	progress_toggle.toggled.connect(_on_progress_toggled)
-	header.add_child(progress_toggle)
+	header.add_child(TouchLayout.touch_sized(progress_toggle))
+	_status_label = Label.new()
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	root.add_child(_status_label)
 
 	_map = MapView.new()
 	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_map.custom_minimum_size = Vector2(0, 260)
+	_map.custom_minimum_size = Vector2(0, MAP_MIN_HEIGHT)
 	root.add_child(_map)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size = Vector2(0, INBOX_MIN_HEIGHT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(scroll)
+	var lists := VBoxContainer.new()
+	lists.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(lists)
+	_received_box = _add_list(lists, "Received")
+	_sent_box = _add_list(lists, "Sent")
 
 	var composer := HBoxContainer.new()
 	root.add_child(composer)
 	_recipient_button = OptionButton.new()
 	_recipient_button.item_selected.connect(_on_recipient_selected)
-	composer.add_child(_recipient_button)
+	composer.add_child(TouchLayout.touch_sized(_recipient_button))
 	_text_edit = LineEdit.new()
 	_text_edit.placeholder_text = "Message"
 	_text_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_text_edit.text_changed.connect(_on_text_changed)
 	_text_edit.text_submitted.connect(_on_text_submitted)
-	composer.add_child(_text_edit)
+	composer.add_child(TouchLayout.touch_sized(_text_edit))
 	_send_button = Button.new()
 	_send_button.text = "Send"
 	_send_button.disabled = true
 	_send_button.pressed.connect(send)
-	composer.add_child(_send_button)
+	composer.add_child(TouchLayout.touch_sized(_send_button))
 
-	var lists := HBoxContainer.new()
-	lists.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_child(lists)
-	_received_box = _add_list(lists, "Received")
-	_sent_box = _add_list(lists, "Sent")
+
+## Header labels are as tall as the touch-sized buttons beside them and centred on them.
+func _add_header_label(header: Container, label: Label) -> void:
+	label.custom_minimum_size = Vector2(0, TouchLayout.MIN_TOUCH_SIZE)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	header.add_child(label)
 
 
 func _on_progress_toggled(pressed: bool) -> void:
@@ -112,13 +133,9 @@ func _on_progress_toggled(pressed: bool) -> void:
 
 
 func _add_list(parent: Control, heading: String) -> VBoxContainer:
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	parent.add_child(scroll)
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(box)
+	parent.add_child(box)
 	var label := Label.new()
 	label.text = heading
 	box.add_child(label)

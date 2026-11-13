@@ -1,6 +1,7 @@
 class_name FirstRunScreen
 extends Control
 ## Asks for a display name and registers. The UI is built in code; the logic lives in `Session`.
+## The column fits a 360-unit (dp) wide phone in portrait, with touch-sized controls (#59).
 
 signal registered
 
@@ -30,12 +31,12 @@ func _ready() -> void:
 	_name_edit.placeholder_text = "Display name"
 	_name_edit.max_length = NameRules.MAX_LENGTH
 	_name_edit.text_submitted.connect(_on_text_submitted)
-	column.add_child(_name_edit)
+	column.add_child(TouchLayout.touch_sized(_name_edit))
 
 	_start_button = Button.new()
 	_start_button.text = "Start"
 	_start_button.pressed.connect(submit)
-	column.add_child(_start_button)
+	column.add_child(TouchLayout.touch_sized(_start_button))
 
 	_status_label = Label.new()
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
