@@ -187,6 +187,29 @@ func test_portrait_on_handhelds_and_pc_stretch_unchanged() -> void:
 	assert_eq(ProjectSettings.get_setting("display/window/stretch/aspect"), "expand")
 
 
+
+## The safe area is read once and again only on a window change, while the keyboard height passed
+## in each frame still changes the bottom inset straight away (review row 4 on PR 166).
+func test_screen_insets_cache_safe_area() -> void:
+	var reads: Array[int] = [0]
+	var areas: Array[Rect2i] = [Rect2i(0, 100, 1000, 1900)]
+	var reader := func() -> Rect2i:
+		reads[0] += 1
+		return areas[0]
+	var insets := ScreenInsets.new(reader)
+	var window := Rect2i(0, 0, 1000, 2000)
+	var ui := Vector2(1000, 2000)
+	assert_eq(reads[0], 1, "read once at start")
+	assert_eq(insets.current(window, 0, ui), Vector4(0, 100, 0, 0))
+	assert_eq(insets.current(window, 700, ui), Vector4(0, 100, 0, 700), "keyboard every frame")
+	areas[0] = Rect2i(0, 50, 1000, 1950)
+	assert_eq(insets.current(window, 0, ui).y, 100.0, "cached until the window changes")
+	assert_eq(reads[0], 1, "frames do not read the safe area")
+	insets.window_changed()
+	assert_eq(reads[0], 2)
+	assert_eq(insets.current(window, 0, ui).y, 50.0, "re-read after a window change")
+
+
 ## touch_sized raises a small minimum size to the touch size and keeps a larger one.
 func test_touch_sized_keeps_larger_minimum() -> void:
 	var small := Button.new()

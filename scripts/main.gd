@@ -10,11 +10,13 @@ var _service: GameService
 var _current: Control
 var _overlay: Control
 var _push: PushService
+var _insets: ScreenInsets
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if TouchLayout.is_phone():
+		_insets = ScreenInsets.new()
 		_fit_phone_window()
 		get_window().size_changed.connect(_fit_phone_window)
 	else:
@@ -52,17 +54,18 @@ func _ready() -> void:
 		_fit_screen()
 
 
+## Phone only, at start and on each window size change: dp scaling and a fresh safe area.
 func _fit_phone_window() -> void:
 	TouchLayout.fit_phone_window(get_window())
+	_insets.window_changed()
 
 
 ## Phone only: keeps every screen clear of the cutout, system bars and on-screen keyboard. The
-## keyboard has no signal, so its height is read each frame.
+## keyboard has no signal, so its height is read each frame; the safe area is cached.
 func _process(_delta: float) -> void:
 	var window := get_window()
-	var clear := TouchLayout.insets(
+	var clear := _insets.current(
 		Rect2i(window.position, window.size),
-		DisplayServer.get_display_safe_area(),
 		DisplayServer.virtual_keyboard_get_height(),
 		get_viewport_rect().size,
 	)
