@@ -37,13 +37,14 @@ this check at the start of every run (before step 1) and again before every `sta
 `git worktree list`), and prints one line starting with the status; it never switches, stashes, discards or merges.
 - `up-to-date` (exit 0): carry on.
 - `behind` (exit 10): the folder is on `main`, clean, and only behind `origin/main`. Fast-forward it with the command
-  the line gives (`git -C <folder> merge --ff-only origin/main`), say so in one line, and carry on.
+  the line gives (`git -C <folder> merge --ff-only origin/main`), say so in one line, and carry on. If that merge
+  fails, stop and ask the designer, quoting its output; do not retry another way.
 - `off-main`, `dirty`, `diverged`, `cannot-fetch` or `error` (any other exit): stop and ask the designer, quoting the
   line. Never switch branches, stash, discard or reset the folder yourself. Untracked files such as `.vscode/` do not
   count as dirty.
 
 STEP 1 - CHECK THE ISSUE IS STARTABLE
-Run `gh issue view $issue --json number,title,state,labels,body` and `gh pr list --state all --search "Closes #$issue"`.
+Run the FRESHNESS CHECK above first. Then run `gh issue view $issue --json number,title,state,labels,body` and `gh pr list --state all --search "Closes #$issue"`.
 Refuse, and tell the designer why in one or two lines, if any of these hold:
 - the issue is closed, or has the `tracking` label;
 - the issue is an `-S` (Should), `-RI` (review item) or Later item, or has the `should` or `review-item` label (only

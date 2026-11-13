@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Self-test for tools/git/main_folder_check.sh (#169): builds a temp origin and clones, puts the main folder in each
-# state (up to date, behind, dirty, untracked only, off main, detached, diverged, cannot fetch) and checks the status
-# word and exit code. Also checks that the script never moves HEAD or touches files, and that run from a linked
-# worktree with no argument it reports the primary checkout, not the worktree.
+# state (up to date, behind, dirty, untracked only, off main, detached, diverged, cannot fetch, no origin/main, broken
+# index) and checks the status word and exit code. Also checks that the script never moves HEAD or touches files, that
+# every status goes to stdout, and that run from a linked worktree with no argument it reports the primary checkout.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 check="$here/main_folder_check.sh"
@@ -18,11 +18,11 @@ q() { git -C "$1" "${@:2}" > /dev/null 2>&1; }
 # commit <repo> <file>: writes and commits a file.
 commit() { echo "$2" > "$1/$2" && q "$1" add "$2" && q "$1" commit -m "$2"; }
 
-# expect <description> <status word> <exit code> <check args...>
+# expect <description> <status word> <exit code> <check args...>; reads stdout only, where every status goes.
 expect() {
 	local desc="$1" word="$2" code="$3" out got
 	shift 3
-	out="$(bash "$check" "$@" 2>&1)"
+	out="$(bash "$check" "$@" 2> /dev/null)"
 	got=$?
 	if [[ "$got" == "$code" && "$out" == "$word"* ]]; then
 		echo "ok: $desc"
@@ -103,9 +103,16 @@ expect "the worktree itself, given as the folder, is off main" off-main 11 "$tmp
 expect "not a git folder" error 2 "$tmp"
 expect "unknown option" error 2 --bogus "$tmp/main"
 expect "two folders" error 2 "$tmp/main" "$tmp/other"
-out="$(cd "$tmp" && bash "$check" 2>&1)"
+expect "empty folder argument" error 2 ""
+expect "empty folder argument with --no-fetch" error 2 --no-fetch ""
+q "$tmp/main" update-ref -d refs/remotes/origin/main
+expect "no origin/main" error 2 --no-fetch "$tmp/main"
+q "$tmp/main" fetch origin
+printf 'not an index' > "$tmp/main/.git/index"
+expect "git status fails on a broken index" error 2 --no-fetch "$tmp/main"
+out="$(cd "$tmp" && bash "$check" 2> /dev/null)"
 code=$?
-[[ "$code" == 2 ]] && echo "ok: no argument outside a repository" \
+[[ "$code" == 2 && "$out" == error* ]] && echo "ok: no argument outside a repository" \
 	|| { echo "FAIL: no argument outside a repository: $code $out"; fail=1; }
 
 exit $fail

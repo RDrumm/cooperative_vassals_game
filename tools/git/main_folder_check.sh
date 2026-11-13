@@ -16,29 +16,36 @@
 #   12 dirty         uncommitted changes to tracked files (untracked files are fine)
 #   13 cannot-fetch  `git fetch origin` failed
 #   14 diverged      main has commits origin/main does not have, so it cannot fast-forward
-#   2  error         bad usage, not a git folder, or no origin/main
+#   2  error         bad usage, not a git folder, git status failed, or no origin/main
+# Every status line, `error` included, goes to stdout.
 set -u
 
 fetch=1
 folder=""
+folder_given=0
+
+# err <message>: prints the error status line and exits 2.
+err() { echo "error: $1"; exit 2; }
 for arg in "$@"; do
 	case "$arg" in
 		--no-fetch) fetch=0 ;;
 		-h | --help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0 ;;
-		-*) echo "error: unknown option $arg" >&2; exit 2 ;;
+		-*) err "unknown option $arg" ;;
 		*)
-			[[ -z "$folder" ]] || { echo "error: more than one folder given" >&2; exit 2; }
+			[[ "$folder_given" == 0 ]] || err "more than one folder given"
+			[[ -n "$arg" ]] || err "the folder argument is empty"
 			folder="$arg"
+			folder_given=1
 			;;
 	esac
 done
 
-if [[ -z "$folder" ]]; then
+if [[ "$folder_given" == 0 ]]; then
 	folder="$(git worktree list --porcelain 2> /dev/null | sed -n '1s/^worktree //p')"
-	[[ -n "$folder" ]] || { echo "error: not inside a git repository; pass the main folder" >&2; exit 2; }
+	[[ -n "$folder" ]] || err "not inside a git repository; pass the main folder"
 fi
-[[ -d "$folder" ]] || { echo "error: $folder is not a folder" >&2; exit 2; }
-git -C "$folder" rev-parse --git-dir > /dev/null 2>&1 || { echo "error: $folder is not a git folder" >&2; exit 2; }
+[[ -d "$folder" ]] || err "$folder is not a folder"
+git -C "$folder" rev-parse --git-dir > /dev/null 2>&1 || err "$folder is not a git folder"
 
 g() { git -C "$folder" "$@"; }
 
@@ -47,7 +54,8 @@ if [[ "$branch" != "main" ]]; then
 	echo "off-main: $folder is on ${branch:-a detached HEAD}, not main; switch it yourself (the check never does)"
 	exit 11
 fi
-if [[ -n "$(g status --porcelain --untracked-files=no 2> /dev/null)" ]]; then
+changes="$(g status --porcelain --untracked-files=no 2> /dev/null)" || err "git status failed in $folder (broken index?)"
+if [[ -n "$changes" ]]; then
 	echo "dirty: $folder has uncommitted changes to tracked files; commit, stash or discard them yourself"
 	exit 12
 fi
@@ -56,7 +64,7 @@ if [[ "$fetch" == 1 ]] && ! GIT_TERMINAL_PROMPT=0 g fetch --quiet origin > /dev/
 	exit 13
 fi
 g rev-parse --verify --quiet refs/remotes/origin/main > /dev/null \
-	|| { echo "error: $folder has no origin/main" >&2; exit 2; }
+	|| err "$folder has no origin/main"
 
 behind="$(g rev-list --count main..origin/main)"
 ahead="$(g rev-list --count origin/main..main)"
