@@ -81,6 +81,8 @@ expect_silent "no fetch: a new origin commit is not seen until a fetch" "$tmp/ma
 q "$tmp/main" fetch origin
 before="$(git -C "$tmp/main" rev-parse HEAD)"
 expect_warn "behind warns with the fast-forward command" "merge --ff-only origin/main" "$tmp/main"
+expect_warn "behind says the commands are for the designer" "for the designer to run, not for Claude" "$tmp/main"
+expect_warn "behind tells Claude not to change the main folder" "never switch, stash, discard" "$tmp/main"
 expect_warn "behind names the status" "behind:" "$tmp/main"
 [[ "$(git -C "$tmp/main" rev-parse HEAD)" == "$before" ]] && ok "the hook does not move HEAD" \
 	|| bad "the hook moved HEAD"
@@ -93,7 +95,8 @@ q "$tmp/main" merge --ff-only origin/main
 expect_silent "silent again after the fast-forward" "$tmp/main"
 
 q "$tmp/main" switch -c feature/x
-expect_warn "off main warns with the switch command" "git switch main" "$tmp/main"
+expect_warn "off main gives the designer the switch command" "The designer can commit or set aside that work, then run git switch main" "$tmp/main"
+expect_warn "off main tells Claude to tell the designer" "Claude: tell the designer" "$tmp/main"
 expect_warn "off main names the branch" "feature/x" "$tmp/main"
 [[ "$(git -C "$tmp/main" symbolic-ref --short HEAD)" == feature/x ]] && ok "off-main does not switch" \
 	|| bad "the hook switched branches"
@@ -106,11 +109,28 @@ q "$tmp/main" checkout -- a
 
 commit "$tmp/main" local
 expect_warn "diverged warns" "diverged:" "$tmp/main"
+expect_warn "diverged gives the designer the fix" "The designer can move those commits to a feature branch, then reset main to origin/main" "$tmp/main"
 
 setup
 q "$tmp/main" update-ref -d refs/remotes/origin/main
-expect_warn "a check error still exits 0 and says so" "could not be checked" "$tmp/main"
-expect_warn "a folder that is not a git folder" "could not be checked" "$tmp"
+expect_warn "a check error still exits 0 and says so" "Warning: could not check whether the main folder" "$tmp/main"
+expect_warn "an error does not claim the folder is stale" "error:" "$tmp/main"
+out="$(bash "$hook" "$tmp/main")"
+[[ "$out" != *"is not on an up-to-date main"* ]] && ok "the error headline is not the stale headline" \n	|| bad "error uses the stale headline: $out"
+expect_warn "a folder that is not a git folder" "Warning: could not check" "$tmp"
+out="$(bash "$hook" --help)"
+code=$?
+[[ "$code" == 0 && "$out" == *"Usage: main_folder_warn.sh"* ]] && ok "--help prints the usage" || bad "--help: $code $out"
+
+# A slow git (a fake one on PATH that hangs) is stopped within the limit, and the hook still warns and exits 0.
+mkdir -p "$tmp/slowbin"
+printf '#!/bin/sh
+exec sleep 30
+' > "$tmp/slowbin/git"
+chmod +x "$tmp/slowbin/git"
+start=$SECONDS
+PATH="$tmp/slowbin:$PATH" MAIN_FOLDER_WARN_TIMEOUT=2 expect_warn "a slow git times out with a warning" "timed-out:" "$tmp/main"
+[[ $((SECONDS - start)) -lt 8 ]] && ok "the slow check is stopped in time" || bad "the slow check took $((SECONDS - start))s"
 
 # A double quote and a backslash in the folder path must still give valid JSON. Windows file names cannot hold a
 # double quote, so this case runs only where they can (CI's Linux runner).

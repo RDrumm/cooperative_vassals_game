@@ -70,6 +70,16 @@ echo staged > "$tmp/main/a" && q "$tmp/main" add a
 expect "staged change" dirty 12 "$tmp/main"
 q "$tmp/main" reset --hard
 
+# An old mtime makes the index stat data stale; a plain `git status` would then rewrite the index (control), and the
+# check must not (it runs at every session start in a folder others may be using).
+touch -d '2001-01-01' "$tmp/main/a"
+idx() { cksum < "$tmp/main/.git/index"; }
+before="$(idx)"
+expect "stale stat data, clean content" up-to-date 0 --no-fetch "$tmp/main"
+[[ "$(idx)" == "$before" ]] && echo "ok: the check does not rewrite the index" 	|| { echo "FAIL: the check rewrote the index"; fail=1; }
+q "$tmp/main" status
+[[ "$(idx)" != "$before" ]] && echo "ok: control: a plain git status rewrites the index" 	|| { echo "FAIL: control: a plain git status left the index alone"; fail=1; }
+
 q "$tmp/main" switch -c feature/x
 expect "on another branch" off-main 11 "$tmp/main"
 [[ "$(git -C "$tmp/main" symbolic-ref --short HEAD)" == feature/x ]] && echo "ok: off-main does not switch" \

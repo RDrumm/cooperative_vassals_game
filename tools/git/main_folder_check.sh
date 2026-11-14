@@ -49,7 +49,9 @@ fi
 [[ -d "$folder" ]] || err "$folder is not a folder"
 git -C "$folder" rev-parse --git-dir > /dev/null 2>&1 || err "$folder is not a git folder"
 
-g() { git -C "$folder" "$@"; }
+# --no-optional-locks: `git status` must not take the index lock or rewrite the index in the main folder, where
+# the designer or another session may be working (it runs at every session start through main_folder_warn.sh).
+g() { git --no-optional-locks -C "$folder" "$@"; }
 
 branch="$(g symbolic-ref --quiet --short HEAD 2> /dev/null)"
 if [[ "$branch" != "main" ]]; then
