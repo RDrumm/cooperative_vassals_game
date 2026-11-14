@@ -13,6 +13,7 @@
 # The check is stopped after MAIN_FOLDER_WARN_TIMEOUT seconds (default 8, under the hook's 15 s timeout) when
 # `timeout` is available; then it warns that the check timed out. Always exits 0, so session start is never blocked.
 # Never switches, stashes, discards or merges anything.
+# Limit: a folder path with bytes that are not valid UTF-8 can give invalid JSON; normal Windows paths cannot.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
