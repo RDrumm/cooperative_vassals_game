@@ -19,6 +19,11 @@
             "type": "command",
             "command": "cd \"$CLAUDE_PROJECT_DIR\" && bash tools/godot/ensure.sh && bash tools/lint/ensure.sh",
             "timeout": 600
+          },
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && bash tools/git/main_folder_warn.sh",
+            "timeout": 15
           }
         ]
       }

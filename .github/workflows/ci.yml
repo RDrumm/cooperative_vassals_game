@@ -18,6 +18,7 @@ jobs:
       - run: bash tools/lint/run.sh
       - run: bash tools/git/guard_main_test.sh
       - run: bash tools/git/main_folder_check_test.sh
+      - run: bash tools/git/main_folder_warn_test.sh
       - run: bash tools/local/local_test.sh
       - run: bash tools/android/check.sh
       - run: bash tools/android/android_test.sh
