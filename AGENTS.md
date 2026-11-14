@@ -25,6 +25,8 @@ Run these with bash (Git Bash on Windows).
 | Self-test the main-branch guard hook | `bash tools/git/guard_main_test.sh` |
 | Check the main folder (primary checkout) is on an up-to-date `main`: prints `up-to-date`, `behind`, `off-main`, `dirty`, `diverged`, `cannot-fetch` or `error`; runs `git fetch origin` but never switches, stashes, discards or fast-forwards; `--no-fetch` to skip the fetch (offline) | `bash tools/git/main_folder_check.sh [--no-fetch] [<folder>]` |
 | Self-test that check (temp repos in each state) | `bash tools/git/main_folder_check_test.sh` |
+| SessionStart warning (#170; `.claude/settings.json` runs it): silent when the main folder is on an up-to-date `main`, otherwise one line saying what is wrong, the designer's fix, and that Claude must tell the designer and never change the main folder itself (JSON `systemMessage` for the user, `additionalContext` for the model); uses `main_folder_check.sh --no-fetch` (offline), stopped after `MAIN_FOLDER_WARN_TIMEOUT` seconds (default 8); always exits 0 | `bash tools/git/main_folder_warn.sh [<folder>]` |
+| Self-test that warning (temp repos in each state; needs Python for the JSON check) | `bash tools/git/main_folder_warn_test.sh` |
 | Print the size and shape snapshot (counts by area, tests, tools; one file per milestone in `docs/stats/`; self-test `bash tools/stats/snapshot_test.sh`) | `bash tools/stats/snapshot.sh --title "Milestone <N>" > docs/stats/milestone-<N>.md` |
 | Start everything locally: clean database, server, N signed-in Godot windows (`--players` 1 to 3, default 2) | `bash tools/local/dev.sh up [--players N]` |
 | Stop the windows, server and database | `bash tools/local/dev.sh down` |
@@ -43,7 +45,8 @@ Run these with bash (Git Bash on Windows).
 | Lint the server (`tsc --noEmit` for strict types, then ESLint) | `cd server && npm run lint` |
 | Run the server tests (needs a real Postgres in `TEST_DATABASE_URL`; fails if a `server/test/*.test.ts` file runs zero tests) | `cd server && npm test` |
 
-A Claude Code SessionStart hook (`.claude/settings.json`) runs both `ensure.sh` scripts.
+A Claude Code SessionStart hook (`.claude/settings.json`) runs both `ensure.sh` scripts, and a second one warns
+when the main folder is off `main` or behind (`tools/git/main_folder_warn.sh`).
 `/review-pr <N>` runs an independent, read-only review of pull request N
 (`.claude/skills/review-pr/`); the designer types it, and review sessions call it with the Skill tool.
 `/auto-implement <issue>` (master chat only) starts an implementer session for an issue, relays its questions, then starts
