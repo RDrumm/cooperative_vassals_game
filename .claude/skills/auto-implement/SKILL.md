@@ -30,8 +30,21 @@ issue and the PR in its title, in one fixed format, so the designer can tell at 
 - Do not create sidebar groups; the title alone carries the grouping, and sorting by title keeps a run together.
 Renaming is for tidiness and must never block the work: if it fails, say so and carry on.
 
+FRESHNESS CHECK. Every session reads the project's skills from the main folder (the repository's primary checkout,
+where this chat runs), not from its own worktree, so a stale main folder means stale skills for every session. Run
+this check at the start of every run (before step 1) and again before every `start_session` call:
+`bash tools/git/main_folder_check.sh`. It fetches `origin`, finds the primary checkout itself (the first entry of
+`git worktree list`), and prints one line starting with the status; it never switches, stashes, discards or merges.
+- `up-to-date` (exit 0): carry on.
+- `behind` (exit 10): the folder is on `main`, clean, and only behind `origin/main`. Fast-forward it with the command
+  the line gives (`git -C <folder> merge --ff-only origin/main`), say so in one line, and carry on. If that merge
+  fails, stop and ask the designer, quoting its output; do not retry another way.
+- `off-main`, `dirty`, `diverged`, `cannot-fetch` or `error` (any other exit): stop and ask the designer, quoting the
+  line. Never switch branches, stash, discard or reset the folder yourself. Untracked files such as `.vscode/` do not
+  count as dirty.
+
 STEP 1 - CHECK THE ISSUE IS STARTABLE
-Run `gh issue view $issue --json number,title,state,labels,body` and `gh pr list --state all --search "Closes #$issue"`.
+Run the FRESHNESS CHECK above first. Then run `gh issue view $issue --json number,title,state,labels,body` and `gh pr list --state all --search "Closes #$issue"`.
 Refuse, and tell the designer why in one or two lines, if any of these hold:
 - the issue is closed, or has the `tracking` label;
 - the issue is an `-S` (Should), `-RI` (review item) or Later item, or has the `should` or `review-item` label (only
@@ -54,7 +67,7 @@ work (see "SECURITY-CONTROL WORK" below), so the designer can see it and correct
 (no, a different number, no answer) cancels: say that nothing was started and stop.
 
 STEP 2 - START THE IMPLEMENTER
-Call `mcp__ccd_session__start_session` (load it with ToolSearch first if needed): initiation `user_asked`, context
+Run the FRESHNESS CHECK above. Then call `mcp__ccd_session__start_session` (load it with ToolSearch first if needed): initiation `user_asked`, context
 `fresh`, `use_worktree` true, name `impl-$issue`, `wake_when_done` true. Before the call write a bold title line
 and one sentence. The brief must say:
 - Read AGENTS.md, then the sections of docs/design.md and docs/architecture.md the issue names.
@@ -94,7 +107,7 @@ decides those. A report is not proof. If CI is red or pending, send it back to t
 Also read the PR diff yourself (`gh pr diff`) and check the changed files against the issue's Must and Out-of-scope
 lists. This is a sanity check on the brief and the implementer's report; it does not count as the independent review.
 You never edit a PR body yourself: a wrong or stale one goes back to the reviewer or implementer.
-Then start a review session: fresh, `use_worktree` true (it must check out the PR branch to run lint and tests, and
+Then run the FRESHNESS CHECK and start a review session: fresh, `use_worktree` true (it must check out the PR branch to run lint and tests, and
 that must never switch the branch in the master chat's folder), name `review-$issue`. Its brief says:
 - Invoke the `review-pr` skill with the Skill tool (skill `review-pr`, args `<pr>`). It runs forked as the read-only
   `pr-reviewer` agent and returns its report; it does not post anything.
@@ -122,7 +135,8 @@ says it was refused or reviewed by hand is not a review: do not count it. On a r
 `/review-pr <pr>` in that review session, and check its next report the same way. Then read the PR
 body's review block yourself (`gh pr view <pr> --json body`; do not just search for the word "review") and check it
 matches the report; if it still says "not yet reviewed", send it back.
-If the issue has the `security-sensitive` label, start a second session the same way that checks out the PR branch.
+If the issue has the `security-sensitive` label, start a second session the same way (FRESHNESS CHECK first) that
+checks out the PR branch.
 Its brief says:
 - Invoke the built-in `security-review` skill with the Skill tool (no args), with the worktree on the PR branch and
   `origin` fetched: it reviews the current branch's diff against the default branch. It runs inline in the session,

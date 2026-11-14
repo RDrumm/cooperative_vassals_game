@@ -23,6 +23,8 @@ Run these with bash (Git Bash on Windows).
 | Self-test that check (a good body and a failing body per rule) | `bash tools/review/check_pr_body_test.sh` |
 | Check sessions can call `/review-pr` (no `disable-model-invocation`, still forked as `pr-reviewer`; self-tests too) | `bash tools/review/skill_frontmatter_test.sh` |
 | Self-test the main-branch guard hook | `bash tools/git/guard_main_test.sh` |
+| Check the main folder (primary checkout) is on an up-to-date `main`: prints `up-to-date`, `behind`, `off-main`, `dirty`, `diverged`, `cannot-fetch` or `error`; runs `git fetch origin` but never switches, stashes, discards or fast-forwards; `--no-fetch` to skip the fetch (offline) | `bash tools/git/main_folder_check.sh [--no-fetch] [<folder>]` |
+| Self-test that check (temp repos in each state) | `bash tools/git/main_folder_check_test.sh` |
 | Print the size and shape snapshot (counts by area, tests, tools; one file per milestone in `docs/stats/`; self-test `bash tools/stats/snapshot_test.sh`) | `bash tools/stats/snapshot.sh --title "Milestone <N>" > docs/stats/milestone-<N>.md` |
 | Start everything locally: clean database, server, N signed-in Godot windows (`--players` 1 to 3, default 2) | `bash tools/local/dev.sh up [--players N]` |
 | Stop the windows, server and database | `bash tools/local/dev.sh down` |
@@ -76,6 +78,8 @@ The server reads the Firebase service-account key path from `FCM_SERVICE_ACCOUNT
 ## Workflow rules
 
 - **Every change gets tests.** Add or update GUT tests in the same PR as the code change.
+- **The main folder stays on an up-to-date `main`,** because every session reads project skills from it (the primary
+  checkout), not from its own worktree; `/auto-implement` checks it with `tools/git/main_folder_check.sh`.
 - **Track work in GitHub issues.** Open one issue per task before starting.
 - **Use GitHub Milestones, not labels, for roadmap milestones.** Every issue gets the GitHub milestone of its
   roadmap milestone (for example "Milestone 1 – Walking skeleton"); there are no `milestone-N` labels. An issue
