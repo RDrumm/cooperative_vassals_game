@@ -72,7 +72,7 @@ func _picker(frame: Control, game_count: int = 2) -> GamePickerScreen:
 		{ "gameId": "fedcba654321", "seat": 2, "seatCount": 3 },
 	]
 	for i in range(games.size(), game_count):
-		games.append({ "gameId": "game%08d" % i, "seat": i % 3, "seatCount": 3 })
+		games.append({ "gameId": "%08dgame" % i, "seat": i % 3, "seatCount": 3 })
 	var api := FakeApiClient.new()
 	api.queue(ApiResult.success(200, { "games": games }))
 	var picker := GamePickerScreen.new()
@@ -246,8 +246,8 @@ func test_picker_fits_phone() -> void:
 
 
 ## With more games than fit a 360x740 phone, the list scrolls: Reload and Sign out stay on screen,
-## the list area ends above them, and every game button can be scrolled fully into view there and
-## pressed (#165).
+## the list area ends above them, and every game button can be scrolled fully into view there,
+## passes a drag on to the scroll (mouse filter Pass) and can be pressed (#165).
 func test_picker_long_list_scrolls_on_phone() -> void:
 	var frame := _frame()
 	var picker := _picker(frame, 30)
@@ -287,6 +287,10 @@ func test_picker_long_list_scrolls_on_phone() -> void:
 			view.encloses(rect.grow(-SLACK)), "'%s' scrolls into view: %s" % [button.text, rect],
 		)
 		assert_true(rect.size.x <= PHONE.x, "'%s' fits the width" % button.text)
+		assert_eq(
+			button.mouse_filter, Control.MOUSE_FILTER_PASS,
+			"'%s' passes a drag on to the scroll" % button.text,
+		)
 	games[games.size() - 1].pressed.emit()
 	assert_signal_emitted(picker, "game_selected", "the last game can be chosen")
 
