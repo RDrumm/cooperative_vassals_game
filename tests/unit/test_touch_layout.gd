@@ -1,7 +1,8 @@
 extends GutTest
 ## Covers the portrait phone layout (#59) headless: the dp scaling and inset maths in
 ## `TouchLayout`, the portrait setting that leaves the PC stretch settings alone, touch-sized
-## controls and a fit at a 360x740 dp phone on every skeleton screen, and the composer (and the
+## controls and a fit at a 360x740 dp phone on every skeleton screen, a game list taller than the
+## phone scrolling with Reload and Sign out still on screen (#165), and the composer (and the
 ## first-run name box) staying above an on-screen keyboard once the screen is inset by its height.
 
 const STORE_PATH := "user://test_touch_layout.json"
@@ -65,14 +66,15 @@ func _game_screen(frame: Control) -> GameScreen:
 	return screen
 
 
-func _picker(frame: Control) -> GamePickerScreen:
+func _picker(frame: Control, game_count: int = 2) -> GamePickerScreen:
+	var games: Array[Dictionary] = [
+		{ "gameId": "abcdef123456", "seat": 1, "seatCount": 3 },
+		{ "gameId": "fedcba654321", "seat": 2, "seatCount": 3 },
+	]
+	for i in range(games.size(), game_count):
+		games.append({ "gameId": "game%08d" % i, "seat": i % 3, "seatCount": 3 })
 	var api := FakeApiClient.new()
-	api.queue(ApiResult.success(200, {
-		"games": [
-			{ "gameId": "abcdef123456", "seat": 1, "seatCount": 3 },
-			{ "gameId": "fedcba654321", "seat": 2, "seatCount": 3 },
-		],
-	}))
+	api.queue(ApiResult.success(200, { "games": games }))
 	var picker := GamePickerScreen.new()
 	picker.service = _service(api)
 	picker.show_sign_out = true
@@ -241,6 +243,52 @@ func test_picker_fits_phone() -> void:
 			games += 1
 	assert_eq(games, 2, "both games listed")
 	_assert_fits_phone(frame, "picker")
+
+
+## With more games than fit a 360x740 phone, the list scrolls: Reload and Sign out stay on screen,
+## the list area ends above them, and every game button can be scrolled fully into view there and
+## pressed (#165).
+func test_picker_long_list_scrolls_on_phone() -> void:
+	var frame := _frame()
+	var picker := _picker(frame, 30)
+	watch_signals(picker)
+	await wait_process_frames(3)
+	var games: Array[Button] = []
+	var bottom: Array[Button] = []
+	for node in picker.find_children("*", "Button", true, false):
+		var button := node as Button
+		if button == null:
+			continue
+		if button.text.begins_with("Game "):
+			games.append(button)
+		elif button.text == "Reload" or button.text == GamePickerScreen.SIGN_OUT_TEXT:
+			bottom.append(button)
+	assert_eq(games.size(), 30, "every game listed")
+	assert_eq(bottom.size(), 2, "Reload and Sign out shown")
+	var scrolls := picker.find_children("*", "ScrollContainer", true, false)
+	assert_eq(scrolls.size(), 1, "one scrolling list")
+	var scroll := scrolls[0] as ScrollContainer
+	var view := scroll.get_global_rect()
+	assert_true(view.position.y >= -SLACK, "list starts on screen: %s" % view)
+	for button in bottom:
+		var rect := button.get_global_rect()
+		var least := TouchLayout.MIN_TOUCH_SIZE - SLACK
+		assert_true(rect.size.y >= least, "'%s' touch-sized: %s" % [button.text, rect])
+		assert_true(rect.end.y <= PHONE.y + SLACK, "'%s' on screen: %s" % [button.text, rect])
+		assert_true(rect.position.y >= view.end.y - SLACK, "'%s' below the list" % button.text)
+	assert_gt(
+		games[games.size() - 1].get_global_rect().end.y, PHONE.y, "the list is taller than the phone",
+	)
+	for button in games:
+		scroll.ensure_control_visible(button)
+		await wait_process_frames(1)
+		var rect := button.get_global_rect()
+		assert_true(
+			view.encloses(rect.grow(-SLACK)), "'%s' scrolls into view: %s" % [button.text, rect],
+		)
+		assert_true(rect.size.x <= PHONE.x, "'%s' fits the width" % button.text)
+	games[games.size() - 1].pressed.emit()
+	assert_signal_emitted(picker, "game_selected", "the last game can be chosen")
 
 
 ## The game screen (header, map, inbox, composer) fits a 360x740 phone with touch-sized controls,
