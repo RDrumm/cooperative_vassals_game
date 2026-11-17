@@ -1,8 +1,8 @@
 extends GutTest
 ## Covers the network-loss banner (#42) against the fake API client: which failures count as lost
-## connection, the game screen showing it while polls or a send fail and hiding it once a poll gets
-## through, the poller carrying on after a failure, and the picker reloading by itself until the
-## server answers.
+## connection, the game screen showing it while polls fail and hiding it once the server answers,
+## a failed send saying it was not sent, the poller carrying on after a failure, and the picker
+## reloading by itself until the server answers.
 
 const STORE_PATH := "user://test_connection_banner.json"
 
@@ -65,8 +65,9 @@ func _has_label(screen: Control, text: String) -> bool:
 	return false
 
 
-## Network, timeout and 5xx failures show the banner with the error text; a bad answer, a 4xx or a
-## 401 leave it alone (they are not network loss), and any success hides it.
+## Network, timeout and 5xx failures show the banner with the error text. Any other server answer
+## (a success, bad JSON, a 4xx, a 401) proves the server was reached and hides it, so the banner
+## never says "Retrying" while nothing retries (review finding 1); a local refusal leaves it alone.
 func test_banner_kinds() -> void:
 	var banner := ConnectionBanner.new()
 	add_child_autofree(banner)
@@ -82,11 +83,18 @@ func test_banner_kinds() -> void:
 	banner.recovered()
 	assert_false(banner.visible)
 	assert_true(banner.observe(ApiResult.failure(503, "unavailable", "Down.")))
-	banner.recovered()
 	assert_false(banner.observe(ApiResult.bad_json_failure(200)))
+	assert_false(banner.visible, "bad JSON came from the server, so it hides it")
+	banner.observe(ApiResult.network_failure())
 	assert_false(banner.observe(ApiResult.failure(404, "game_not_found", "No such game.")))
+	assert_false(banner.visible, "a 4xx hides it")
+	banner.observe(ApiResult.network_failure())
 	assert_false(banner.observe(ApiResult.failure(401, "unauthorized", "Sign in again.")))
-	assert_false(banner.visible, "non-network failures never show it")
+	assert_false(banner.visible, "a 401 hides it")
+	banner.observe(ApiResult.network_failure())
+	var busy := ApiResult.failure(0, "busy", "Busy.", ApiResult.KIND_LOCAL)
+	assert_false(banner.observe(busy))
+	assert_true(banner.visible, "a local refusal sent nothing, so it proves nothing")
 
 
 ## A failed poll keeps the poller polling at its normal interval, so the next tick asks again and
@@ -136,9 +144,9 @@ func test_game_screen_banner_shows_and_clears() -> void:
 	assert_false(banner.visible, "hidden once a poll gets through")
 
 
-## A send that cannot reach the server shows the banner and keeps its own error in the status
-## line (the draft was not sent); the next accepted poll hides the banner. A poll failure that is
-## not network loss goes to the status line and leaves the banner hidden.
+## A send that cannot reach the server is never resent by itself, so it says "Message not sent" in
+## the status line and does not show the "Retrying" banner (review finding 2); the draft is kept. A
+## poll failure that is not network loss goes to the status line and leaves the banner hidden.
 func test_game_screen_send_failure_and_other_errors() -> void:
 	var api := FakeApiClient.new()
 	api.queue(_view(1))
@@ -152,14 +160,10 @@ func test_game_screen_send_failure_and_other_errors() -> void:
 	edit.text_changed.emit("hello")
 	api.queue(ApiResult.network_failure())
 	await screen.send()
-	assert_true(banner.visible, "a send that cannot get through shows it")
-	assert_true(_has_label(screen, "Could not reach the server."), "the send error stays")
+	assert_false(banner.visible, "a failed send does not claim to retry")
+	var not_sent := GameScreen.SEND_LOST_TEXT % "Could not reach the server."
+	assert_true(_has_label(screen, not_sent), "the send says it was not sent")
 	assert_eq(edit.text, "hello", "the draft is kept")
-
-	api.queue(_view(1))
-	screen.refresh_now()
-	await wait_process_frames(2)
-	assert_false(banner.visible)
 
 	api.queue(ApiResult.failure(404, "game_not_found", "No such game."))
 	screen.refresh_now()
@@ -212,3 +216,53 @@ func test_picker_does_not_retry_other_failures() -> void:
 	assert_true(_has_label(picker, "Bad request."))
 	await wait_seconds(0.2)
 	assert_eq(api.calls.size(), 1, "no automatic reload")
+
+
+## After polls lose the connection, a poll answered with a 4xx or with bad JSON proves the server is
+## reachable: the banner hides and the error goes to the status line (review finding 1).
+func test_game_screen_http_error_after_loss_hides_banner() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view(1))
+	var screen := _game_screen(api)
+	await wait_process_frames(3)
+	var banner := _banner(screen)
+	var answers: Array[ApiResult] = [
+		ApiResult.failure(404, "game_not_found", "No such game."),
+		ApiResult.bad_json_failure(200),
+	]
+	for answer in answers:
+		api.queue(ApiResult.network_failure())
+		screen.refresh_now()
+		await wait_process_frames(2)
+		assert_true(banner.visible, "shown after the network failure")
+		api.queue(answer)
+		screen.refresh_now()
+		await wait_process_frames(2)
+		assert_false(banner.visible, "hidden by a %s answer" % answer.kind)
+		assert_true(_has_label(screen, answer.error_message), "error in the status line")
+
+
+## After the picker loses the connection, a reload answered with a 4xx or with bad JSON hides the
+## banner, shows the error and stops the automatic reloads (review finding 1).
+func test_picker_http_error_after_loss_hides_banner() -> void:
+	var answers: Array[ApiResult] = [
+		ApiResult.failure(400, "bad_request", "Bad request."),
+		ApiResult.bad_json_failure(200),
+	]
+	for answer in answers:
+		var api := FakeApiClient.new()
+		api.queue(ApiResult.network_failure())
+		api.queue(answer)
+		var picker := GamePickerScreen.new()
+		picker.service = _service(api)
+		picker.retry_interval = 0.05
+		add_child_autofree(picker)
+		await wait_process_frames(2)
+		var banner := _banner(picker)
+		assert_true(banner.visible, "shown after the network failure")
+		await wait_until(func() -> bool: return api.calls.size() >= 2, 2.0)
+		await wait_process_frames(2)
+		assert_false(banner.visible, "hidden by a %s answer" % answer.kind)
+		assert_true(_has_label(picker, answer.error_message), "error in the status line")
+		await wait_seconds(0.2)
+		assert_eq(api.calls.size(), 2, "no more automatic reloads")

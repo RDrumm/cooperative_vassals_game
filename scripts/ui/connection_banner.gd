@@ -2,9 +2,10 @@ class_name ConnectionBanner
 extends PanelContainer
 ## A strip that says the server cannot be reached (#42). Screens feed it every request result:
 ## a connection failure (network, timeout or a 5xx, the kinds `ApiResult.is_retryable` names)
-## shows it; any success hides it again. Other failures (bad JSON, 4xx, 401) leave it alone, since
-## they are not network loss and the screen reports them itself. The banner never retries; the
-## screen keeps asking and the next success clears it, so the player never has to restart.
+## shows it. Any other answer from the server (a success, bad JSON, a 4xx, a 401) proves it can be
+## reached and hides it; the screen reports those failures itself. A local refusal (nothing was
+## sent) leaves it as it is. The banner never retries; the screen keeps asking and the next answer
+## clears it, so the player never has to restart.
 
 const PREFIX := "No connection"
 const SUFFIX := "Retrying automatically..."
@@ -32,10 +33,9 @@ static func is_connection_failure(result: ApiResult) -> bool:
 ## Shows or hides the banner for one request result. Returns true when the result was a connection
 ## failure (and so is now shown by the banner).
 func observe(result: ApiResult) -> bool:
-	if result.ok:
-		visible = false
-		return false
 	if not is_connection_failure(result):
+		if result.kind != ApiResult.KIND_LOCAL:
+			visible = false
 		return false
 	_label.text = "%s: %s %s" % [PREFIX, result.error_message, SUFFIX]
 	visible = true

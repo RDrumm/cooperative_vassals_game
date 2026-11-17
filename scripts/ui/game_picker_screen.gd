@@ -19,8 +19,9 @@ var service: GameService
 ## Shows the "Sign out" button. Only debug builds set it (`main.gd`); a release build never shows
 ## it, because a sign-out cannot be undone until account recovery exists (Milestone 10).
 var show_sign_out: bool = false
-## Seconds between automatic reloads while the server cannot be reached; the game screen's poll
-## interval, so an outage costs the server no more requests than an open game does.
+## Seconds between automatic reloads while the server cannot be reached: the client's default poll
+## interval, so an outage costs the server no more requests than a game screen polling at that
+## default does.
 var retry_interval: float = ClientConfig.refresh_interval_sec()
 
 var _list: VBoxContainer
