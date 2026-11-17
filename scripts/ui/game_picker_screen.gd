@@ -2,7 +2,9 @@ class_name GamePickerScreen
 extends Control
 ## Lists the games this account has a seat in. The UI is built in code; the loading lives in
 ## `GameService`. The column fits a 360-unit (dp) wide phone in portrait, with touch-sized buttons
-## (#59).
+## (#59). The column fills the screen height: the game list scrolls in the space between the title
+## and the bottom buttons, so every game, Reload and the debug Sign out stay reachable however many
+## games there are (#165).
 
 signal game_selected(entry: GameEntry)
 ## The debug-only "Sign out" button was pressed.
@@ -21,20 +23,28 @@ var _status_label: Label
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
+	# Centres the column across the width and gives it the full height.
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	add_child(row)
 	var column := VBoxContainer.new()
 	column.custom_minimum_size = Vector2(320, 0)
-	center.add_child(column)
+	row.add_child(column)
 
 	var title := Label.new()
 	title.text = "Your games"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
 
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.follow_focus = true
+	column.add_child(scroll)
 	_list = VBoxContainer.new()
-	column.add_child(_list)
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_list)
 
 	_status_label = Label.new()
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -76,4 +86,6 @@ func load_games() -> void:
 		var button := Button.new()
 		button.text = "Game %s - %s" % [entry.game_id.substr(0, 8), GameEntry.seat_label(entry.seat)]
 		button.pressed.connect(game_selected.emit.bind(entry))
+		# Lets a drag that starts on a game button reach the scroll, so a finger can scroll the list.
+		button.mouse_filter = Control.MOUSE_FILTER_PASS
 		_list.add_child(TouchLayout.touch_sized(button))
