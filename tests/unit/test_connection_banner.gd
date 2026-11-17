@@ -2,7 +2,7 @@ extends GutTest
 ## Covers the network-loss banner (#42) against the fake API client: which failures count as lost
 ## connection, the game screen showing it while polls fail and hiding it once the server answers,
 ## a failed send saying it was not sent, the poller carrying on after a failure, and the picker
-## reloading by itself until the server answers.
+## reloading by itself until the server answers, keeping its last list and dropping stale answers.
 
 const STORE_PATH := "user://test_connection_banner.json"
 
@@ -266,3 +266,73 @@ func test_picker_http_error_after_loss_hides_banner() -> void:
 		assert_true(_has_label(picker, answer.error_message), "error in the status line")
 		await wait_seconds(0.2)
 		assert_eq(api.calls.size(), 2, "no more automatic reloads")
+
+
+func _games(count: int) -> ApiResult:
+	var games: Array = []
+	for index in count:
+		games.append({ "gameId": "game%08d" % index, "seat": 0, "seatCount": 2 })
+	return ApiResult.success(200, { "games": games })
+
+
+func _game_button_count(picker: GamePickerScreen) -> int:
+	var count := 0
+	for node in picker.find_children("*", "Button", true, false):
+		var button: Button = node as Button
+		if button != null and button.text.begins_with("Game ") and not button.is_queued_for_deletion():
+			count += 1
+	return count
+
+
+## While offline the picker keeps the last list it loaded, and an automatic reload does not flash
+## "Loading..." (review finding 5); the next successful load replaces the list and hides the banner.
+func test_picker_keeps_list_while_offline() -> void:
+	var api := DeferredApiClient.new()
+	var picker := GamePickerScreen.new()
+	picker.service = _service(api)
+	picker.retry_interval = 0.05
+	add_child_autofree(picker)
+	await wait_process_frames(1)
+	api.answer(0, _games(1))
+	await wait_process_frames(1)
+	assert_eq(_game_button_count(picker), 1)
+
+	picker.load_games()
+	await wait_process_frames(1)
+	api.answer(1, ApiResult.network_failure())
+	await wait_process_frames(1)
+	var banner := _banner(picker)
+	assert_true(banner.visible)
+	assert_eq(_game_button_count(picker), 1, "the last list stays while offline")
+	await wait_until(func() -> bool: return api.calls.size() >= 3, 2.0)
+	assert_eq(api.calls.size(), 3, "an automatic reload is in flight")
+	assert_false(_has_label(picker, "Loading..."), "automatic reloads do not flash Loading...")
+	assert_eq(_game_button_count(picker), 1, "the list stays during the automatic reload")
+
+	api.answer(2, _games(2))
+	await wait_process_frames(2)
+	assert_false(banner.visible)
+	assert_eq(_game_button_count(picker), 2, "a successful load replaces the list")
+
+
+## When a Reload overlaps an earlier load, only the newest load's answer counts: a stale network
+## failure arriving after a fresh list neither wipes it, shows the banner nor starts automatic
+## reloads (review finding 3).
+func test_picker_drops_stale_answer() -> void:
+	var api := DeferredApiClient.new()
+	var picker := GamePickerScreen.new()
+	picker.service = _service(api)
+	picker.retry_interval = 0.05
+	add_child_autofree(picker)
+	await wait_process_frames(1)
+	picker.load_games()
+	await wait_process_frames(1)
+	assert_eq(api.calls.size(), 2, "the first load and the Reload are both in flight")
+	api.answer(1, _games(2))
+	await wait_process_frames(1)
+	api.answer(0, ApiResult.network_failure())
+	await wait_process_frames(2)
+	assert_false(_banner(picker).visible, "the stale failure is dropped")
+	assert_eq(_game_button_count(picker), 2, "the fresh list stays")
+	await wait_seconds(0.2)
+	assert_eq(api.calls.size(), 2, "no automatic reload from a stale failure")
