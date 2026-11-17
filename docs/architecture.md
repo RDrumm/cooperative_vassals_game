@@ -352,6 +352,14 @@ client offers every other seat index as a recipient, labelled "Seat N") and `POS
 body, idempotencyKey}`; the sender seat comes from the account's seat, never the request, and a non-member gets the same
 `game_not_found` 404 as an unknown game). A command retry after a timeout reuses its idempotency key.
 
+**Network loss (issue #42).** A red `ConnectionBanner` (`scripts/ui/connection_banner.gd`) at the top of the picker and the
+game screen shows while requests fail with a network, timeout or 5xx result and hides on the next success; other failures
+stay in the screen's status line. The game screen keeps polling at its normal interval; the picker reloads the game list
+at the client's default poll interval while the server cannot be reached. Neither backs off; the picker's reloads cost the
+server no more than a game screen polling at that default. Any other server answer (bad JSON, 4xx, 401) hides the banner,
+since the server was reached. A send is never resent by itself, so a send that cannot get through says "Message not sent"
+in the status line instead of showing the banner.
+
 **Phone layout (decided 2026-11-12, issue #59).** On a phone one UI unit is one Android dp: `main.gd` sets the window's
 content scale size to the window size divided by `dpi / 160` (`scripts/ui/touch_layout.gd`). PC windows keep the
 `project.godot` stretch settings (`canvas_items`, `expand`). Handhelds run in portrait. Each frame on a phone the screens

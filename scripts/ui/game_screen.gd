@@ -8,8 +8,15 @@ extends Control
 ## insets the screen. The map and inbox have no minimum height, so while the keyboard is open they
 ## shrink and only the header and composer keep their height. Buttons, the text box and the
 ## recipient list are touch-sized.
+## Network loss (#42): a `ConnectionBanner` at the top shows while polls cannot reach the server.
+## The poller keeps polling at its normal interval, and the next answer from the server hides it. A
+## send is never resent by itself, so a send that cannot get through says so in the status line
+## instead (press Send again); its answer still hides the banner when the server replied.
 
 signal back_requested
+
+## Status text for a send that could not reach the server; nothing resends it by itself.
+const SEND_LOST_TEXT := "Message not sent: %s Press Send again."
 
 var service: GameService
 var entry: GameEntry
@@ -19,6 +26,7 @@ var _draft := MessageDraft.new()
 var _map: MapView
 var _time_label: Label
 var _status_label: Label
+var _banner: ConnectionBanner
 var _hold_label: Label
 var _poll_error_shown: bool = false
 var _recipient_button: OptionButton
@@ -58,6 +66,9 @@ func _build() -> void:
 	var root := VBoxContainer.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(root)
+
+	_banner = ConnectionBanner.new()
+	root.add_child(_banner)
 
 	var header := HFlowContainer.new()
 	root.add_child(header)
@@ -175,11 +186,16 @@ func send() -> void:
 	var result := await service.send_message(entry.game_id, _draft.recipient, _draft.text)
 	if not is_inside_tree():
 		return
+	var lost := ConnectionBanner.is_connection_failure(result)
+	if not lost:
+		_banner.observe(result)
 	if result.ok:
 		_draft.clear_text()
 		_text_edit.text = ""
 		_status_label.text = ""
 		refresh_now()
+	elif lost:
+		_status_label.text = SEND_LOST_TEXT % result.error_message
 	else:
 		_status_label.text = result.error_message
 	_update_send_button()
@@ -192,13 +208,22 @@ func _on_view_changed(view: GameView) -> void:
 	_rebuild_list(_sent_box, "Sent", Inbox.sent(view), true)
 
 
+## A connection failure goes to the banner (dropping an older poll error text); any other poll
+## failure is shown in the status line.
 func _on_refresh_failed(result: ApiResult) -> void:
+	if _banner.observe(result):
+		if _poll_error_shown:
+			_poll_error_shown = false
+			_status_label.text = ""
+		return
 	_poll_error_shown = true
 	_status_label.text = result.error_message
 
 
-## A poll was accepted: drop the poll error text, but leave a send message alone.
+## A poll was accepted: hide the banner and drop the poll error text, but leave a send message
+## alone.
 func _on_refresh_accepted() -> void:
+	_banner.recovered()
 	if _poll_error_shown:
 		_poll_error_shown = false
 		_status_label.text = ""
