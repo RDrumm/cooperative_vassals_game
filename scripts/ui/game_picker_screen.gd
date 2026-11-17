@@ -5,6 +5,9 @@ extends Control
 ## (#59). The column fills the screen height: the game list scrolls in the space between the title
 ## and the bottom buttons, so every game, Reload and the debug Sign out stay reachable however many
 ## games there are (#165).
+## Network loss (#42): when the list cannot be loaded because the server cannot be reached, a
+## `ConnectionBanner` shows and the picker asks again every `retry_interval` seconds until a load
+## gets through, which hides the banner. Reload still works at any time.
 
 signal game_selected(entry: GameEntry)
 ## The debug-only "Sign out" button was pressed.
@@ -16,9 +19,16 @@ var service: GameService
 ## Shows the "Sign out" button. Only debug builds set it (`main.gd`); a release build never shows
 ## it, because a sign-out cannot be undone until account recovery exists (Milestone 10).
 var show_sign_out: bool = false
+## Seconds between automatic reloads while the server cannot be reached; the game screen's poll
+## interval, so an outage costs the server no more requests than an open game does.
+var retry_interval: float = ClientConfig.refresh_interval_sec()
 
 var _list: VBoxContainer
 var _status_label: Label
+var _banner: ConnectionBanner
+var _loading: bool = false
+var _retry_pending: bool = false
+var _retry_elapsed: float = 0.0
 
 
 func _ready() -> void:
@@ -36,6 +46,9 @@ func _ready() -> void:
 	title.text = "Your games"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
+
+	_banner = ConnectionBanner.new()
+	column.add_child(_banner)
 
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -68,14 +81,31 @@ func _on_sign_out_pressed(button: Button) -> void:
 	sign_out_requested.emit()
 
 
+## Counts down to the next automatic reload while one is pending.
+func _process(delta: float) -> void:
+	if not _retry_pending or _loading:
+		return
+	_retry_elapsed += delta
+	if _retry_elapsed >= retry_interval:
+		load_games()
+
+
 func load_games() -> void:
+	_retry_pending = false
+	_retry_elapsed = 0.0
+	_loading = true
 	_status_label.text = "Loading..."
 	var answer := await service.list_games()
+	_loading = false
 	if not is_inside_tree():
 		return
 	var result: ApiResult = answer["result"]
 	for child in _list.get_children():
 		child.queue_free()
+	if _banner.observe(result):
+		_status_label.text = ""
+		_retry_pending = true
+		return
 	if not result.ok:
 		_status_label.text = result.error_message
 		return

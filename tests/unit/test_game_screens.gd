@@ -101,14 +101,15 @@ func test_game_screen_polls_sends_and_keeps_draft() -> void:
 	await wait_process_frames(2)
 	assert_eq(edit.text, "draft in progress", "a refresh must not overwrite the draft")
 
-	# A failed poll shows its error; the next accepted poll (same revision) clears it.
-	api.queue(ApiResult.timeout_failure())
+	# A failed poll that is not network loss shows its error in the status line (network loss goes
+	# to the banner, test_connection_banner.gd); the next accepted poll (same revision) clears it.
+	api.queue(ApiResult.bad_json_failure(200))
 	screen.refresh_now()
 	await wait_process_frames(2)
 	var status: Label = null
 	for node in screen.find_children("*", "Label", true, false):
 		var candidate: Label = node as Label
-		if candidate != null and candidate.text == "The server took too long to answer.":
+		if candidate != null and candidate.text == "The server answer was unusable.":
 			status = candidate
 	assert_not_null(status, "poll failure is shown")
 	api.queue(_view(2, [delivered]))
