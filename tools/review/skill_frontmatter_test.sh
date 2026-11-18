@@ -62,8 +62,8 @@ check_models() {
 			k == r { v = $3; gsub(/[ `]/, "", v); print v; exit }')"
 		[[ -n "$val" ]] || { echo "  role '$role' missing or its model is blank"; return 1; }
 	done
-	# A model id may appear only in a table row; steps and notes point at the table instead.
-	if tr -d '' < "$f" | grep -v '^|' | grep -Eq 'claude-(sonnet|opus|haiku|fable)-[0-9]'; then
+	# A model id or alias (lowercase, as passed to start_session) may appear only in a table row; steps and notes point at the table instead.
+	if tr -d '' < "$f" | grep -v '^|' | grep -Eq 'claude-[a-z]+-[0-9]|\b(opus|sonnet|haiku|fable)\b'; then
 		echo "  a model id is named outside the table"; return 1
 	fi
 	return 0
@@ -86,5 +86,8 @@ expect_models "empty model value" fail "$tmp/empty.md"
 sed 's/model per the implementer row of SESSION/model claude-sonnet-5-5 (SESSION/' "$auto" > "$tmp/named.md"
 grep -q 'model claude-sonnet-5-5 (SESSION' "$tmp/named.md" || { echo "FAIL: fixture named.md"; fail=1; }
 expect_models "a step names a model id" fail "$tmp/named.md"
+sed 's/model per the implementer row of SESSION/model `sonnet` (SESSION/' "$auto" > "$tmp/alias.md"
+grep -q 'model `sonnet` (SESSION' "$tmp/alias.md" || { echo "FAIL: fixture alias.md"; fail=1; }
+expect_models "a step names a model alias" fail "$tmp/alias.md"
 
 exit $fail
