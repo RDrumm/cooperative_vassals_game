@@ -105,7 +105,7 @@ func test_tap_opens_the_inbox_only_for_message_taps() -> void:
 ## Guards registration: the token goes to POST /devices with platform android and the account's
 ## bearer token.
 func test_registration_posts_the_token() -> void:
-	var store := SessionStore.new(STORE_PATH)
+	var store := SessionStore.new(ServerConfig.DEFAULT_URL, STORE_PATH)
 	store.write("acc-1", "tok-1")
 	var api := FakeApiClient.new()
 	api.queue(ApiResult.success(204, { }))
@@ -124,7 +124,7 @@ func test_registration_posts_the_token() -> void:
 
 ## Guards the empty-token case: nothing is sent and the result is a local failure.
 func test_registration_skips_an_empty_token() -> void:
-	var store := SessionStore.new(STORE_PATH)
+	var store := SessionStore.new(ServerConfig.DEFAULT_URL, STORE_PATH)
 	store.write("acc-1", "tok-1")
 	var api := FakeApiClient.new()
 	var session := Session.new(api, store)
@@ -138,7 +138,7 @@ func test_registration_skips_an_empty_token() -> void:
 ## Guards registration only for a signed-in account (#128 regression): without a saved identity
 ## nothing is sent, so a signed-out device never registers its token.
 func test_registration_needs_a_signed_in_account() -> void:
-	var store := SessionStore.new(STORE_PATH)
+	var store := SessionStore.new(ServerConfig.DEFAULT_URL, STORE_PATH)
 	store.clear()
 	var api := FakeApiClient.new()
 	var session := Session.new(api, store)
@@ -150,7 +150,7 @@ func test_registration_needs_a_signed_in_account() -> void:
 
 
 func _signed_in(api: FakeApiClient) -> Session:
-	var store := SessionStore.new(STORE_PATH)
+	var store := SessionStore.new(ServerConfig.DEFAULT_URL, STORE_PATH)
 	store.write("acc-1", "tok-1")
 	var session := Session.new(api, store)
 	session.load_saved()
@@ -173,7 +173,10 @@ func test_sign_out_deletes_the_device_token_first() -> void:
 	assert_eq(call["token"], "tok-1")
 	assert_eq(call["body"], { "token": "device-token-0123456789" })
 	assert_false(session.is_registered())
-	assert_true(SessionStore.new(STORE_PATH).read().is_empty(), "saved identity is removed")
+	assert_true(
+		SessionStore.new(ServerConfig.DEFAULT_URL, STORE_PATH).read().is_empty(),
+		"saved identity is removed",
+	)
 	assert_signal_emitted_with_parameters(session, "identity_cleared", [Session.SIGNED_OUT_MESSAGE])
 
 
@@ -188,7 +191,7 @@ func test_sign_out_forgets_the_identity_when_the_delete_fails() -> void:
 		assert_false(result.ok)
 		assert_eq(api.calls.size(), 1, "one try, no retry")
 		assert_false(session.is_registered())
-		assert_true(SessionStore.new(STORE_PATH).read().is_empty())
+		assert_true(SessionStore.new(ServerConfig.DEFAULT_URL, STORE_PATH).read().is_empty())
 
 
 ## Guards the sign-out exemptions (#128): with no device token nothing is sent but the identity is
@@ -270,7 +273,7 @@ class ReregisteringApiClient:
 		calls += 1
 		session.token = "tok-new"
 		session.account_id = "acc-new"
-		SessionStore.new(STORE_PATH).write("acc-new", "tok-new")
+		SessionStore.new(ServerConfig.DEFAULT_URL, STORE_PATH).write("acc-new", "tok-new")
 		return ApiResult.success(204, { })
 
 
@@ -278,7 +281,7 @@ class ReregisteringApiClient:
 ## while the DELETE was in flight, the late answer must not forget the new identity or emit
 ## identity_cleared again.
 func test_late_sign_out_answer_keeps_a_new_identity() -> void:
-	var store := SessionStore.new(STORE_PATH)
+	var store := SessionStore.new(ServerConfig.DEFAULT_URL, STORE_PATH)
 	store.write("acc-1", "tok-1")
 	var api := ReregisteringApiClient.new()
 	var session := Session.new(api, store)

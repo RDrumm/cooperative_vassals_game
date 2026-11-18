@@ -251,6 +251,9 @@ rm -rf "$tmp"
 project_name="$(sed -n 's/^config\/name="\(.*\)"$/\1/p' project.godot)"
 [[ "$CV_CLIENT_SESSION_SUBPATH" == "Godot/app_userdata/$project_name/session.json" ]] || { echo "FAIL: client session sub-path does not match config/name '$project_name'"; fail=1; }
 
+# Seeded sessions record the server the windows use; the client ignores an identity saved for another server (#61).
+grep -q '"server_url": "%s"}'"'"' "$2" "$3" "$CV_SERVER_URL"' tools/local/dev.sh || { echo "FAIL: write_session does not save server_url"; fail=1; }
+
 # The compose file pins a major Postgres version, binds to loopback only and keeps data in a named volume.
 grep -Eq '^[[:space:]]+image: postgres:[0-9]+$' docker-compose.yml || { echo "FAIL: postgres image is not pinned to a major version"; fail=1; }
 grep -q '"127.0.0.1:' docker-compose.yml || { echo "FAIL: database port is not bound to 127.0.0.1"; fail=1; }

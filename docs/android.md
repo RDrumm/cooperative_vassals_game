@@ -42,7 +42,10 @@ The server listens on `127.0.0.1` only, by default. For the phone it must listen
 
 1. **Find your PC's LAN address** (`ipconfig`, the IPv4 address of your wifi or Ethernet adapter, for example
    `192.168.1.50`). It can change when the router hands out a new one, so **give the PC a DHCP reservation in your
-   router** (a fixed address for its MAC address). Otherwise the build you installed stops working.
+   router** (a fixed address for its MAC address). Otherwise the build you installed stops working. A build with a new
+   `--server-url` also means a new account, even for the same server (a new LAN address, `localhost` instead of
+   `127.0.0.1`, a hostname instead of the IP): the app shows first run, and registering again replaces the old account
+   on the phone (#61). Keep the address stable.
 2. **Allow the port in the Windows firewall, Private network profile only** (PowerShell as administrator):
 
    ```powershell

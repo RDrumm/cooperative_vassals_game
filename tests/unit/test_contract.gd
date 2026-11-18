@@ -13,7 +13,7 @@ var _store: SessionStore
 
 
 func before_each() -> void:
-	_store = SessionStore.new(STORE_PATH)
+	_store = SessionStore.new(ServerConfig.DEFAULT_URL, STORE_PATH)
 	_store.write("acc-1", "tok-1")
 
 
