@@ -57,13 +57,13 @@ auto="$here/../../.claude/skills/auto-implement/SKILL.md"
 check_models() {
 	local f="$1" role val
 	for role in implementer 'code review' 'security review'; do
-		val="$(tr -d '' < "$f" | awk -F'|' -v r="$role" '
+		val="$(tr -d '\r' < "$f" | awk -F'|' -v r="$role" '
 			{ k = $2; gsub(/^ +| +$/, "", k) }
 			k == r { v = $3; gsub(/[ `]/, "", v); print v; exit }')"
 		[[ -n "$val" ]] || { echo "  role '$role' missing or its model is blank"; return 1; }
 	done
 	# A model id or alias (lowercase, as passed to start_session) may appear only in a table row; steps and notes point at the table instead.
-	if tr -d '' < "$f" | grep -v '^|' | grep -Eq 'claude-[a-z]+-[0-9]|\b(opus|sonnet|haiku|fable)\b'; then
+	if tr -d '\r' < "$f" | grep -v '^|' | grep -Eq 'claude-[a-z]+-[0-9]|\b(opus|sonnet|haiku|fable)\b'; then
 		echo "  a model id is named outside the table"; return 1
 	fi
 	return 0
