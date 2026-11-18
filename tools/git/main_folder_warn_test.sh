@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Self-test for tools/git/main_folder_warn.sh, the SessionStart hook (#170): builds a temp origin and clones, puts
 # the main folder in each state and checks that the hook stays silent when up to date and otherwise prints one line
-# of valid JSON whose systemMessage and additionalContext name the status and the fix. Also checks that it always
-# exits 0, never contacts the remote (an unreachable origin still works), never moves HEAD, reports the primary
-# checkout when run from a linked worktree, and that .claude/settings.json runs it at SessionStart.
+# of valid JSON whose systemMessage and additionalContext name the status and the fix. Checks both wordings for
+# Claude: `behind` lets Claude fast-forward and say so (#176); every other state says to tell the designer. Also
+# checks that it always exits 0, never contacts the remote (an unreachable origin still works), never moves HEAD,
+# reports the primary checkout when run from a linked worktree, and that .claude/settings.json runs it at SessionStart.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 hook="$here/main_folder_warn.sh"
@@ -81,8 +82,11 @@ expect_silent "no fetch: a new origin commit is not seen until a fetch" "$tmp/ma
 q "$tmp/main" fetch origin
 before="$(git -C "$tmp/main" rev-parse HEAD)"
 expect_warn "behind warns with the fast-forward command" "merge --ff-only origin/main" "$tmp/main"
-expect_warn "behind says the commands are for the designer" "for the designer to run, not for Claude" "$tmp/main"
-expect_warn "behind tells Claude not to change the main folder" "never switch, stash, discard" "$tmp/main"
+expect_warn "behind lets Claude fast-forward and say so" "Claude: you may fast-forward the main folder yourself" "$tmp/main"
+expect_warn "behind asks for a one-line note" "say so in one line" "$tmp/main"
+expect_warn "behind still forbids other changes" "never switch, stash, discard, commit or reset in the main folder." "$tmp/main"
+out="$(bash "$hook" "$tmp/main")"
+[[ "$out" != *"Claude: tell the designer"* && "$out" != *"not for Claude"* && "$out" != *"or merge in the main folder"* ]] 	&& ok "behind drops the tell-the-designer wording" || bad "behind still has the never-merge wording: $out"
 expect_warn "behind names the status" "behind:" "$tmp/main"
 [[ "$(git -C "$tmp/main" rev-parse HEAD)" == "$before" ]] && ok "the hook does not move HEAD" \
 	|| bad "the hook moved HEAD"
@@ -98,23 +102,29 @@ q "$tmp/main" switch -c feature/x
 expect_warn "off main gives the designer the switch command" "The designer can commit or set aside that work, then run git switch main" "$tmp/main"
 expect_warn "off main tells Claude to tell the designer" "Claude: tell the designer" "$tmp/main"
 expect_warn "off main names the branch" "feature/x" "$tmp/main"
+expect_warn "off main keeps the never-merge wording" "never switch, stash, discard, commit, reset or merge in the main folder yourself" "$tmp/main"
+out="$(bash "$hook" "$tmp/main")"
+[[ "$out" != *"you may fast-forward"* ]] && ok "off main does not let Claude fast-forward" || bad "off main: $out"
 [[ "$(git -C "$tmp/main" symbolic-ref --short HEAD)" == feature/x ]] && ok "off-main does not switch" \
 	|| bad "the hook switched branches"
 q "$tmp/main" switch main
 
 echo changed > "$tmp/main/a"
 expect_warn "dirty warns" "dirty:" "$tmp/main"
+expect_warn "dirty tells Claude to tell the designer" "Claude: tell the designer; never switch" "$tmp/main"
 [[ "$(cat "$tmp/main/a")" == changed ]] && ok "dirty keeps the change" || bad "the hook discarded a change"
 q "$tmp/main" checkout -- a
 
 commit "$tmp/main" local
 expect_warn "diverged warns" "diverged:" "$tmp/main"
+expect_warn "diverged tells Claude to tell the designer" "Claude: tell the designer; never switch" "$tmp/main"
 expect_warn "diverged gives the designer the fix" "The designer can move those commits to a feature branch, then reset main to origin/main" "$tmp/main"
 
 setup
 q "$tmp/main" update-ref -d refs/remotes/origin/main
 expect_warn "a check error still exits 0 and says so" "Warning: could not check whether the main folder" "$tmp/main"
 expect_warn "an error does not claim the folder is stale" "error:" "$tmp/main"
+expect_warn "an error tells Claude to tell the designer" "Claude: tell the designer; never switch" "$tmp/main"
 out="$(bash "$hook" "$tmp/main")"
 [[ "$out" != *"is not on an up-to-date main"* ]] && ok "the error headline is not the stale headline" \n	|| bad "error uses the stale headline: $out"
 expect_warn "a folder that is not a git folder" "Warning: could not check" "$tmp"
@@ -130,7 +140,8 @@ exec sleep 30
 chmod +x "$tmp/slowbin/git"
 start=$SECONDS
 PATH="$tmp/slowbin:$PATH" MAIN_FOLDER_WARN_TIMEOUT=2 expect_warn "a slow git times out with a warning" "timed-out:" "$tmp/main"
-[[ $((SECONDS - start)) -lt 8 ]] && ok "the slow check is stopped in time" || bad "the slow check took $((SECONDS - start))s"
+PATH="$tmp/slowbin:$PATH" MAIN_FOLDER_WARN_TIMEOUT=2 expect_warn "a time-out tells Claude to tell the designer" "Claude: tell the designer; never switch" "$tmp/main"
+[[ $((SECONDS - start)) -lt 14 ]] && ok "the slow checks are stopped in time" || bad "the slow check took $((SECONDS - start))s"
 
 # A double quote and a backslash in the folder path must still give valid JSON. Windows file names cannot hold a
 # double quote, so this case runs only where they can (CI's Linux runner).

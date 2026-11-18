@@ -8,11 +8,14 @@
 # Usage: main_folder_warn.sh [<folder>]   (<folder> as for main_folder_check.sh; default: the primary checkout)
 #
 # Silent on `up-to-date`. Otherwise prints one JSON object for Claude Code: `systemMessage` shows the warning to the
-# user, and `hookSpecificOutput.additionalContext` puts the same line in the model's context. The text tells the model
-# to tell the designer and never to change the main folder itself; any commands in it are for the designer.
+# user, and `hookSpecificOutput.additionalContext` puts the same line in the model's context. In the `behind` state
+# only, the text lets Claude fast-forward the main folder (`git -C <folder> merge --ff-only origin/main`) and say so in
+# one line, still never switching, stashing, discarding, committing or resetting there (#176). In every other state
+# (and on a timeout) it tells the model to tell the designer and never to change the main folder itself; any commands
+# in it are for the designer.
 # The check is stopped after MAIN_FOLDER_WARN_TIMEOUT seconds (default 8, under the hook's 15 s timeout) when
 # `timeout` is available; then it warns that the check timed out. Always exits 0, so session start is never blocked.
-# Never switches, stashes, discards or merges anything.
+# The hook itself never switches, stashes, discards or merges anything.
 # Limit: a folder path with bytes that are not valid UTF-8 can give invalid JSON; normal Windows paths cannot.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -56,7 +59,8 @@ fi
 designer=" Commands above are for the designer to run, not for Claude."
 case "$code" in
 	0) exit 0 ;;
-	10 | 12) hint="$designer" ;;
+	10) hint="" ;;
+	12) hint="$designer" ;;
 	11) hint=" The designer can commit or set aside that work, then run git switch main and git merge --ff-only origin/main.$designer" ;;
 	14) hint=" The designer can move those commits to a feature branch, then reset main to origin/main.$designer" ;;
 	*) hint="" ;;
@@ -65,7 +69,12 @@ case "$code" in
 	10 | 11 | 12 | 14) head="Warning: the main folder is not on an up-to-date main, so sessions may read stale project skills (#169)." ;;
 	*) head="Warning: could not check whether the main folder is on an up-to-date main (#169)." ;;
 esac
-tell=" Claude: tell the designer; never switch, stash, discard, commit, reset or merge in the main folder yourself."
+if [[ "$code" == 10 ]]; then
+	tell=" Claude: you may fast-forward the main folder yourself with the command above (merge --ff-only origin/main)"
+	tell+=" and say so in one line; never switch, stash, discard, commit or reset in the main folder."
+else
+	tell=" Claude: tell the designer; never switch, stash, discard, commit, reset or merge in the main folder yourself."
+fi
 message="$head Status: $line.$hint$tell"
 printf '{"systemMessage": %s, "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": %s}}\n' \
 	"$(json_string "$message")" "$(json_string "$message")"
