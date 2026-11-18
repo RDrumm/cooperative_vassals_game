@@ -31,11 +31,12 @@ register() {
 	printf '%s %s\n' "$(json_get account_id <<<"$reply")" "$(json_get token <<<"$reply")"
 }
 
-# write_session <dir> <account id> <token>: saves the sign-in the client reads from its own user-data folder.
+# write_session <dir> <account id> <token>: saves the sign-in the client reads from its own user-data folder,
+# with the server it belongs to (the client ignores an identity saved for another server, #61).
 write_session() {
 	local file="$1/$CV_CLIENT_SESSION_SUBPATH"
 	mkdir -p "$(dirname "$file")"
-	printf '{"account_id": "%s", "token": "%s"}' "$2" "$3" >"$file"
+	printf '{"account_id": "%s", "token": "%s", "server_url": "%s"}' "$2" "$3" "$CV_SERVER_URL" >"$file"
 	echo "$file" >>"$CV_SESSIONS_FILE"
 }
 

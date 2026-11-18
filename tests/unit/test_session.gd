@@ -10,7 +10,7 @@ var _store: SessionStore
 
 func before_each() -> void:
 	_api = FakeApiClient.new()
-	_store = SessionStore.new(STORE_PATH)
+	_store = SessionStore.new(ServerConfig.DEFAULT_URL, STORE_PATH)
 	_store.clear()
 
 
@@ -231,6 +231,6 @@ class SwappingApiClient:
 	) -> ApiResult:
 		session.token = "tok-new"
 		session.account_id = "id-new"
-		var store := SessionStore.new(STORE_PATH)
+		var store := SessionStore.new(ServerConfig.DEFAULT_URL, STORE_PATH)
 		store.write("id-new", "tok-new")
 		return result

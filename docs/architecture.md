@@ -239,6 +239,10 @@ would then look like an inactive player and be kicked permanently. An account mu
   secret only; lose the device and that account is gone. The way back is social: register a new profile, have allies
   kick the old one (vote or inactivity timer, milestone 4), and take over its frozen seat with an invite code. An
   admin command that re-issues a device secret also exists for known testers. This must be stated to any early tester.
+- **The saved identity belongs to one server (#61, decided 2026-11-17).** `SessionStore` saves the server URL with
+  the account. A build whose server URL differs (ignoring a trailing `/`) sees no account and shows first run; nothing
+  is sent. The old file stays until the new first run replaces it (one identity per device, not one per server).
+  An identity saved before #61 has no URL and is adopted for the current build's server on first read.
 - **Milestone 10:** email becomes required at sign-up, and a new device signs in through a one-time link sent to
   that address. The real email provider and sending domain are chosen then, after checking current pricing and
   terms. Mail goes through a small mailer interface with a console implementation for development and tests.

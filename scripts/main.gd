@@ -32,7 +32,7 @@ func _ready() -> void:
 		print(report)
 		get_tree().quit(ServerCheck.exit_code(ok))
 		return
-	_session = Session.new(client, SessionStore.new())
+	_session = Session.new(client, SessionStore.new(url))
 	_service = GameService.new(_session)
 	_session.identity_cleared.connect(_show_first_run)
 	_session.load_saved()
