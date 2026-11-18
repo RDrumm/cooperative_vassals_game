@@ -240,8 +240,11 @@ would then look like an inactive player and be kicked permanently. An account mu
   kick the old one (vote or inactivity timer, milestone 4), and take over its frozen seat with an invite code. An
   admin command that re-issues a device secret also exists for known testers. This must be stated to any early tester.
 - **The saved identity belongs to one server (#61, decided 2026-11-17).** `SessionStore` saves the server URL with
-  the account. A build whose server URL differs (ignoring a trailing `/`) sees no account and shows first run; nothing
-  is sent. The old file stays until the new first run replaces it (one identity per device, not one per server).
+  the account. The URLs are compared as exact, case-sensitive text after trimming surrounding spaces and trailing `/`.
+  A build whose server URL differs sees no account and shows first run; nothing is sent. The old file stays until the
+  new first run replaces it (one identity per device, not one per server). So a new server URL means a new account,
+  even for the same server (a new LAN address, `localhost` vs `127.0.0.1`, hostname vs IP): keep the LAN address
+  stable with a DHCP reservation (`docs/android.md`).
   An identity saved before #61 has no URL and is adopted for the current build's server on first read.
 - **Milestone 10:** email becomes required at sign-up, and a new device signs in through a one-time link sent to
   that address. The real email provider and sending domain are chosen then, after checking current pricing and
