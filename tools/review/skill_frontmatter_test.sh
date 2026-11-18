@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks that review sessions can call /review-pr with the Skill tool (#167): the skill's frontmatter must not set
-# disable-model-invocation, and must keep the fork into the read-only pr-reviewer agent. Also checks the check itself
-# by feeding it broken copies, which must fail.
+# disable-model-invocation, and must keep the fork into the read-only pr-reviewer agent. Also checks that the
+# auto-implement skill keeps its SESSION MODELS table complete and names no model id outside it (#179). Also checks
+# the checks themselves by feeding them broken copies, which must fail.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 skill="$here/../../.claude/skills/review-pr/SKILL.md"
@@ -48,5 +49,42 @@ printf '%s\ndisable-model-invocation: true\n' "$(cat "$skill")" > "$tmp/body.md"
 expect "the words in the prompt body only" pass "$tmp/body.md"
 printf 'no frontmatter\n' > "$tmp/none.md"
 expect "no frontmatter" fail "$tmp/none.md"
+
+# --- auto-implement SESSION MODELS table (#179) ---
+auto="$here/../../.claude/skills/auto-implement/SKILL.md"
+
+# Returns 0 when the skill has a row with a non-blank model for each role, and no model id outside the table rows.
+check_models() {
+	local f="$1" role val
+	for role in implementer 'code review' 'security review'; do
+		val="$(tr -d '' < "$f" | awk -F'|' -v r="$role" '
+			{ k = $2; gsub(/^ +| +$/, "", k) }
+			k == r { v = $3; gsub(/[ `]/, "", v); print v; exit }')"
+		[[ -n "$val" ]] || { echo "  role '$role' missing or its model is blank"; return 1; }
+	done
+	# A model id may appear only in a table row; steps and notes point at the table instead.
+	if tr -d '' < "$f" | grep -v '^|' | grep -Eq 'claude-(sonnet|opus|haiku|fable)-[0-9]'; then
+		echo "  a model id is named outside the table"; return 1
+	fi
+	return 0
+}
+
+expect_models() { # expect_models <description> <pass|fail> <file>
+	local out
+	if out="$(check_models "$3")"; then got=pass; else got=fail; fi
+	if [[ "$got" == "$2" ]]; then echo "ok: $1"; else echo "FAIL: $1 (expected $2, got $got)$out"; fail=1; fi
+}
+
+expect_models "the real auto-implement skill" pass "$auto"
+grep -q '^| implementer |' "$auto" || { echo "FAIL: fixture: no implementer row"; fail=1; }
+sed '/^| security review |/d' "$auto" > "$tmp/norole.md"
+expect_models "security review row removed" fail "$tmp/norole.md"
+sed 's/^| code review | .*$/| code review |  |/' "$auto" > "$tmp/blank.md"
+expect_models "blank model value" fail "$tmp/blank.md"
+sed 's/^| implementer | .*$/| implementer | `` |/' "$auto" > "$tmp/empty.md"
+expect_models "empty model value" fail "$tmp/empty.md"
+sed 's/model per the implementer row of SESSION/model claude-sonnet-5-5 (SESSION/' "$auto" > "$tmp/named.md"
+grep -q 'model claude-sonnet-5-5 (SESSION' "$tmp/named.md" || { echo "FAIL: fixture named.md"; fail=1; }
+expect_models "a step names a model id" fail "$tmp/named.md"
 
 exit $fail
