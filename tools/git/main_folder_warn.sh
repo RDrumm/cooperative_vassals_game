@@ -72,6 +72,7 @@ esac
 if [[ "$code" == 10 ]]; then
 	tell=" Claude: you may fast-forward the main folder yourself with the command above (merge --ff-only origin/main)"
 	tell+=" and say so in one line; never switch, stash, discard, commit or reset in the main folder."
+	tell+=" If it fails, tell the designer and quote the output; do not retry another way."
 else
 	tell=" Claude: tell the designer; never switch, stash, discard, commit, reset or merge in the main folder yourself."
 fi

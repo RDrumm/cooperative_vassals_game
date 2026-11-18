@@ -84,9 +84,11 @@ before="$(git -C "$tmp/main" rev-parse HEAD)"
 expect_warn "behind warns with the fast-forward command" "merge --ff-only origin/main" "$tmp/main"
 expect_warn "behind lets Claude fast-forward and say so" "Claude: you may fast-forward the main folder yourself" "$tmp/main"
 expect_warn "behind asks for a one-line note" "say so in one line" "$tmp/main"
+expect_warn "behind says what to do if the fast-forward fails" "If it fails, tell the designer and quote the output; do not retry another way" "$tmp/main"
 expect_warn "behind still forbids other changes" "never switch, stash, discard, commit or reset in the main folder." "$tmp/main"
 out="$(bash "$hook" "$tmp/main")"
-[[ "$out" != *"Claude: tell the designer"* && "$out" != *"not for Claude"* && "$out" != *"or merge in the main folder"* ]] 	&& ok "behind drops the tell-the-designer wording" || bad "behind still has the never-merge wording: $out"
+[[ "$out" != *"Claude: tell the designer"* && "$out" != *"not for Claude"* && "$out" != *"or merge in the main folder"* ]] \
+	&& ok "behind drops the tell-the-designer wording" || bad "behind still has the never-merge wording: $out"
 expect_warn "behind names the status" "behind:" "$tmp/main"
 [[ "$(git -C "$tmp/main" rev-parse HEAD)" == "$before" ]] && ok "the hook does not move HEAD" \
 	|| bad "the hook moved HEAD"
