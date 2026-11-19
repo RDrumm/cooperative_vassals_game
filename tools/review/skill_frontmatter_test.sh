@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks that review sessions can call /review-pr with the Skill tool (#167): the skill's frontmatter must not set
-# disable-model-invocation, and must keep the fork into the read-only pr-reviewer agent. Also checks the check itself
-# by feeding it broken copies, which must fail.
+# disable-model-invocation, and must keep the fork into the read-only pr-reviewer agent. Also checks that the
+# auto-implement skill keeps its SESSION MODELS table complete and names no model id outside it (#179). Also checks
+# the checks themselves by feeding them broken copies, which must fail.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 skill="$here/../../.claude/skills/review-pr/SKILL.md"
@@ -48,5 +49,70 @@ printf '%s\ndisable-model-invocation: true\n' "$(cat "$skill")" > "$tmp/body.md"
 expect "the words in the prompt body only" pass "$tmp/body.md"
 printf 'no frontmatter\n' > "$tmp/none.md"
 expect "no frontmatter" fail "$tmp/none.md"
+
+# --- auto-implement SESSION MODELS table (#179) ---
+auto="$here/../../.claude/skills/auto-implement/SKILL.md"
+
+# Prints the SESSION MODELS table rows: the "|" lines from the "SESSION MODELS." heading up to the first blank line
+# after the table. mode "in" prints those rows, mode "out" prints every other line of the file. CRs are stripped.
+models_table() { # models_table <in|out> <file>
+	tr -d '\r' < "$2" | awk -v mode="$1" '
+		/^SESSION MODELS\./ { s = 1 }
+		s && /^\|/ { t = 1; if (mode == "in") print; next }
+		s && t && /^$/ { s = 0; t = 0 }
+		mode == "out" { print }'
+}
+
+# Returns 0 when the SESSION MODELS table has a valid model for each role, and no model id or alias appears anywhere
+# else in the file (including in other tables).
+check_models() {
+	local f="$1" role val
+	for role in implementer 'code review' 'security review'; do
+		val="$(models_table in "$f" | awk -F'|' -v r="$role" '
+			{ k = $2; gsub(/^ +| +$/, "", k) }
+			k == r { v = $3; gsub(/[ `]/, "", v); print v; exit }')"
+		[[ -n "$val" ]] || { echo "  role '$role' missing from the table or its model is blank"; return 1; }
+		# Only `inherit`, a model id (claude-<name>-<digits>[-<digits>]) or a lowercase alias is valid.
+		grep -Eq '^(inherit|claude-[a-z]+-[0-9]+(-[0-9]+)?|opus|sonnet|haiku|fable)$' <<< "$val" ||
+			{ echo "  role '$role' has an invalid model '$val'"; return 1; }
+	done
+	# A model id or alias (lowercase, as passed to start_session) may appear only in the table; steps, notes and other
+	# tables point at it instead.
+	if models_table out "$f" | grep -Eq 'claude-[a-z]+-[0-9]|\b(opus|sonnet|haiku|fable)\b'; then
+		echo "  a model id or alias is named outside the SESSION MODELS table"; return 1
+	fi
+	return 0
+}
+
+expect_models() { # expect_models <description> <pass|fail> <file>
+	local out
+	if out="$(check_models "$3")"; then got=pass; else got=fail; fi
+	if [[ "$got" == "$2" ]]; then echo "ok: $1"; else echo "FAIL: $1 (expected $2, got $got)$out"; fail=1; fi
+}
+
+expect_models "the real auto-implement skill" pass "$auto"
+grep -q '^| implementer |' "$auto" || { echo "FAIL: fixture: no implementer row"; fail=1; }
+sed '/^| security review |/d' "$auto" > "$tmp/norole.md"
+expect_models "security review row removed" fail "$tmp/norole.md"
+sed 's/^| code review | .*$/| code review |  |/' "$auto" > "$tmp/blank.md"
+expect_models "blank model value" fail "$tmp/blank.md"
+sed 's/^| implementer | .*$/| implementer | `` |/' "$auto" > "$tmp/empty.md"
+expect_models "empty model value" fail "$tmp/empty.md"
+sed 's/model per the implementer row of SESSION/model claude-sonnet-5-5 (SESSION/' "$auto" > "$tmp/named.md"
+grep -q 'model claude-sonnet-5-5 (SESSION' "$tmp/named.md" || { echo "FAIL: fixture named.md"; fail=1; }
+expect_models "a step names a model id" fail "$tmp/named.md"
+sed 's/model per the implementer row of SESSION/model `sonnet` (SESSION/' "$auto" > "$tmp/alias.md"
+grep -q 'model `sonnet` (SESSION' "$tmp/alias.md" || { echo "FAIL: fixture alias.md"; fail=1; }
+expect_models "a step names a model alias" fail "$tmp/alias.md"
+# An id in some other table (for example a REVIEW NOTE FORMAT example row) is not the SESSION MODELS table.
+{ cat "$auto"; echo; echo '| other | `claude-opus-5-5` |'; } > "$tmp/othertable.md"
+expect_models "a model id in another table" fail "$tmp/othertable.md"
+# A role row moved out of the section no longer counts.
+{ grep -v '^| security review |' "$auto"; echo; echo '| security review | `inherit` |'; } > "$tmp/moved.md"
+expect_models "a role row moved out of the section" fail "$tmp/moved.md"
+sed 's/^| code review | .*$/| code review | `TBD` |/' "$auto" > "$tmp/tbd.md"
+expect_models "model value TBD" fail "$tmp/tbd.md"
+sed 's/^| security review | .*$/| security review | `inheirt` |/' "$auto" > "$tmp/typo.md"
+expect_models "misspelled inherit" fail "$tmp/typo.md"
 
 exit $fail

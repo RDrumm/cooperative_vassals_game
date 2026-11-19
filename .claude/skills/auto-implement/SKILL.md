@@ -12,6 +12,24 @@ designer's manual process still works; this skill only saves them from driving e
 
 Read AGENTS.md first. Its workflow rules apply to every session you start.
 
+SESSION MODELS. The model of every session you start comes from this table, one row per role. To change a role's
+model, edit its row and nothing else; the steps below only point here and never name a model.
+
+| Role | Model |
+|------|-------|
+| implementer | `claude-sonnet-5-5` |
+| code review | `inherit` |
+| security review | `inherit` |
+
+- A model id or alias: pass it as `model` on `start_session` for that role.
+- `inherit`: pass no `model`, so the session runs on this chat's model.
+- A pin cannot go above this chat's own model: a pin stronger than the master chat's is ignored and the session
+  inherits.
+- `/review-pr` runs its forked `pr-reviewer` on the review session's model, unless `.claude/agents/pr-reviewer.md`
+  sets one. So the code review row sets the review session's model, not necessarily the reviewer's.
+- Current choice (designer decision, 2026-11-18): implementers on Sonnet to cut token usage; reviewers and this
+  chat stay on this chat's model (`inherit`).
+
 PROGRESS NOTES. This chat may be compacted or closed, so keep the process resumable: at each stage below, post one
 short comment on issue #$issue with `gh issue comment` (stage reached, the session ids and names, the PR link).
 Stages: started, question asked or answered, PR opened, review started, findings forwarded, ready for merge. Before
@@ -68,7 +86,8 @@ work (see "SECURITY-CONTROL WORK" below), so the designer can see it and correct
 
 STEP 2 - START THE IMPLEMENTER
 Run the FRESHNESS CHECK above. Then call `mcp__ccd_session__start_session` (load it with ToolSearch first if needed): initiation `user_asked`, context
-`fresh`, `use_worktree` true, name `impl-$issue`, `wake_when_done` true. Before the call write a bold title line
+`fresh`, `use_worktree` true, name `impl-$issue`, `wake_when_done` true, model per the implementer row of SESSION
+MODELS. Before the call write a bold title line
 and one sentence. The brief must say:
 - Read AGENTS.md, then the sections of docs/design.md and docs/architecture.md the issue names.
 - Implement issue #$issue: do the Must items and stop. No Should items, nothing out of scope. Do not guess at open
@@ -108,7 +127,8 @@ Also read the PR diff yourself (`gh pr diff`) and check the changed files agains
 lists. This is a sanity check on the brief and the implementer's report; it does not count as the independent review.
 You never edit a PR body yourself: a wrong or stale one goes back to the reviewer or implementer.
 Then run the FRESHNESS CHECK and start a review session: fresh, `use_worktree` true (it must check out the PR branch to run lint and tests, and
-that must never switch the branch in the master chat's folder), name `review-$issue`. Its brief says:
+that must never switch the branch in the master chat's folder), name `review-$issue`, model per the code review row
+of SESSION MODELS. Its brief says:
 - Invoke the `review-pr` skill with the Skill tool (skill `review-pr`, args `<pr>`). It runs forked as the read-only
   `pr-reviewer` agent and returns its report; it does not post anything.
 - If the Skill call is refused, or its result does not say "forked execution", stop: end the turn with `QUESTION:`,
@@ -136,7 +156,7 @@ says it was refused or reviewed by hand is not a review: do not count it. On a r
 body's review block yourself (`gh pr view <pr> --json body`; do not just search for the word "review") and check it
 matches the report; if it still says "not yet reviewed", send it back.
 If the issue has the `security-sensitive` label, start a second session the same way (FRESHNESS CHECK first) that
-checks out the PR branch.
+checks out the PR branch, name `secreview-$issue`, model per the security review row of SESSION MODELS.
 Its brief says:
 - Invoke the built-in `security-review` skill with the Skill tool (no args), with the worktree on the PR branch and
   `origin` fetched: it reviews the current branch's diff against the default branch. It runs inline in the session,
