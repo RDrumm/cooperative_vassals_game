@@ -53,18 +53,33 @@ expect "no frontmatter" fail "$tmp/none.md"
 # --- auto-implement SESSION MODELS table (#179) ---
 auto="$here/../../.claude/skills/auto-implement/SKILL.md"
 
-# Returns 0 when the skill has a row with a non-blank model for each role, and no model id outside the table rows.
+# Prints the SESSION MODELS table rows: the "|" lines from the "SESSION MODELS." heading up to the first blank line
+# after the table. mode "in" prints those rows, mode "out" prints every other line of the file. CRs are stripped.
+models_table() { # models_table <in|out> <file>
+	tr -d '\r' < "$2" | awk -v mode="$1" '
+		/^SESSION MODELS\./ { s = 1 }
+		s && /^\|/ { t = 1; if (mode == "in") print; next }
+		s && t && /^$/ { s = 0; t = 0 }
+		mode == "out" { print }'
+}
+
+# Returns 0 when the SESSION MODELS table has a valid model for each role, and no model id or alias appears anywhere
+# else in the file (including in other tables).
 check_models() {
 	local f="$1" role val
 	for role in implementer 'code review' 'security review'; do
-		val="$(tr -d '\r' < "$f" | awk -F'|' -v r="$role" '
+		val="$(models_table in "$f" | awk -F'|' -v r="$role" '
 			{ k = $2; gsub(/^ +| +$/, "", k) }
 			k == r { v = $3; gsub(/[ `]/, "", v); print v; exit }')"
-		[[ -n "$val" ]] || { echo "  role '$role' missing or its model is blank"; return 1; }
+		[[ -n "$val" ]] || { echo "  role '$role' missing from the table or its model is blank"; return 1; }
+		# Only `inherit`, a model id (claude-<name>-<digits>[-<digits>]) or a lowercase alias is valid.
+		grep -Eq '^(inherit|claude-[a-z]+-[0-9]+(-[0-9]+)?|opus|sonnet|haiku|fable)$' <<< "$val" ||
+			{ echo "  role '$role' has an invalid model '$val'"; return 1; }
 	done
-	# A model id or alias (lowercase, as passed to start_session) may appear only in a table row; steps and notes point at the table instead.
-	if tr -d '\r' < "$f" | grep -v '^|' | grep -Eq 'claude-[a-z]+-[0-9]|\b(opus|sonnet|haiku|fable)\b'; then
-		echo "  a model id is named outside the table"; return 1
+	# A model id or alias (lowercase, as passed to start_session) may appear only in the table; steps, notes and other
+	# tables point at it instead.
+	if models_table out "$f" | grep -Eq 'claude-[a-z]+-[0-9]|\b(opus|sonnet|haiku|fable)\b'; then
+		echo "  a model id or alias is named outside the SESSION MODELS table"; return 1
 	fi
 	return 0
 }
@@ -89,5 +104,15 @@ expect_models "a step names a model id" fail "$tmp/named.md"
 sed 's/model per the implementer row of SESSION/model `sonnet` (SESSION/' "$auto" > "$tmp/alias.md"
 grep -q 'model `sonnet` (SESSION' "$tmp/alias.md" || { echo "FAIL: fixture alias.md"; fail=1; }
 expect_models "a step names a model alias" fail "$tmp/alias.md"
+# An id in some other table (for example a REVIEW NOTE FORMAT example row) is not the SESSION MODELS table.
+{ cat "$auto"; echo; echo '| other | `claude-opus-5-5` |'; } > "$tmp/othertable.md"
+expect_models "a model id in another table" fail "$tmp/othertable.md"
+# A role row moved out of the section no longer counts.
+{ grep -v '^| security review |' "$auto"; echo; echo '| security review | `inherit` |'; } > "$tmp/moved.md"
+expect_models "a role row moved out of the section" fail "$tmp/moved.md"
+sed 's/^| code review | .*$/| code review | `TBD` |/' "$auto" > "$tmp/tbd.md"
+expect_models "model value TBD" fail "$tmp/tbd.md"
+sed 's/^| security review | .*$/| security review | `inheirt` |/' "$auto" > "$tmp/typo.md"
+expect_models "misspelled inherit" fail "$tmp/typo.md"
 
 exit $fail
