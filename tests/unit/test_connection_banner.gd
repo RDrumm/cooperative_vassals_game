@@ -22,10 +22,12 @@ func after_each() -> void:
 
 ## Makes the picker's automatic reload fire only when `_tick_retry` says so: the interval is far
 ## longer than any test runs and the picker's own per-frame countdown is off, so no real timer or
-## frame count decides when a reload happens. Call before adding the picker to the tree.
+## frame count decides when a reload happens. Call right after adding the picker to the tree
+## (Godot turns processing back on at READY) and before the first await.
 func _manual_retry(picker: GamePickerScreen) -> void:
 	picker.retry_interval = MANUAL_RETRY_INTERVAL
 	picker.set_process(false)
+	assert_false(picker.is_processing(), "the picker's own countdown is off")
 
 
 ## Runs the picker's retry countdown for one full interval, which starts the pending reload.
@@ -196,8 +198,8 @@ func test_picker_retries_until_server_answers() -> void:
 	api.queue(ApiResult.success(200, listed))
 	var picker := GamePickerScreen.new()
 	picker.service = _service(api)
-	_manual_retry(picker)
 	add_child_autofree(picker)
+	_manual_retry(picker)
 	await wait_process_frames(2)
 	var banner := _banner(picker)
 	assert_eq(api.calls.size(), 1)
@@ -228,8 +230,8 @@ func test_picker_does_not_retry_other_failures() -> void:
 	api.queue(ApiResult.failure(400, "bad_request", "Bad request."))
 	var picker := GamePickerScreen.new()
 	picker.service = _service(api)
-	_manual_retry(picker)
 	add_child_autofree(picker)
+	_manual_retry(picker)
 	await wait_process_frames(2)
 	assert_false(_banner(picker).visible)
 	assert_true(_has_label(picker, "Bad request."))
@@ -275,8 +277,8 @@ func test_picker_http_error_after_loss_hides_banner() -> void:
 		api.queue(answer)
 		var picker := GamePickerScreen.new()
 		picker.service = _service(api)
-		_manual_retry(picker)
 		add_child_autofree(picker)
+		_manual_retry(picker)
 		await wait_process_frames(2)
 		var banner := _banner(picker)
 		assert_true(banner.visible, "shown after the network failure")
@@ -312,8 +314,8 @@ func test_picker_keeps_list_while_offline() -> void:
 	var api := DeferredApiClient.new()
 	var picker := GamePickerScreen.new()
 	picker.service = _service(api)
-	_manual_retry(picker)
 	add_child_autofree(picker)
+	_manual_retry(picker)
 	await wait_process_frames(1)
 	api.answer(0, _games(1))
 	await wait_process_frames(1)
@@ -345,8 +347,8 @@ func test_picker_drops_stale_answer() -> void:
 	var api := DeferredApiClient.new()
 	var picker := GamePickerScreen.new()
 	picker.service = _service(api)
-	_manual_retry(picker)
 	add_child_autofree(picker)
+	_manual_retry(picker)
 	await wait_process_frames(1)
 	picker.load_games()
 	await wait_process_frames(1)
