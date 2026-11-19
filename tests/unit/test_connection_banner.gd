@@ -6,6 +6,8 @@ extends GutTest
 
 const STORE_PATH := "user://test_connection_banner.json"
 
+const MANUAL_RETRY_INTERVAL := 3600.0
+
 var _store: SessionStore
 
 
@@ -17,6 +19,20 @@ func before_each() -> void:
 func after_each() -> void:
 	_store.clear()
 	DirAccess.remove_absolute(STORE_PATH + ".tmp")
+
+## Makes the picker's automatic reload fire only when `_tick_retry` says so: the interval is far
+## longer than any test runs and the picker's own per-frame countdown is off, so no real timer or
+## frame count decides when a reload happens. Call right after adding the picker to the tree
+## (Godot turns processing back on at READY) and before the first await.
+func _manual_retry(picker: GamePickerScreen) -> void:
+	picker.retry_interval = MANUAL_RETRY_INTERVAL
+	picker.set_process(false)
+	assert_false(picker.is_processing(), "the picker's own countdown is off")
+
+
+## Runs the picker's retry countdown for one full interval, which starts the pending reload.
+func _tick_retry(picker: GamePickerScreen) -> void:
+	picker._process(picker.retry_interval)
 
 
 func _service(api: ApiClient) -> GameService:
@@ -182,13 +198,17 @@ func test_picker_retries_until_server_answers() -> void:
 	api.queue(ApiResult.success(200, listed))
 	var picker := GamePickerScreen.new()
 	picker.service = _service(api)
-	picker.retry_interval = 0.05
 	add_child_autofree(picker)
+	_manual_retry(picker)
 	await wait_process_frames(2)
 	var banner := _banner(picker)
 	assert_eq(api.calls.size(), 1)
 	assert_true(banner.visible, "shown while the list cannot be loaded")
-	await wait_until(func() -> bool: return api.calls.size() >= 3, 2.0)
+	_tick_retry(picker)
+	await wait_process_frames(2)
+	assert_eq(api.calls.size(), 2, "reloaded by itself after the first failure")
+	assert_true(banner.visible, "still shown while the reload fails")
+	_tick_retry(picker)
 	await wait_process_frames(2)
 	assert_eq(api.calls.size(), 3, "reloaded by itself until it got through")
 	assert_false(banner.visible, "hidden once the list loads")
@@ -198,7 +218,8 @@ func test_picker_retries_until_server_answers() -> void:
 		if button != null and button.text.begins_with("Game "):
 			game_buttons += 1
 	assert_eq(game_buttons, 1)
-	await wait_seconds(0.2)
+	_tick_retry(picker)
+	await wait_process_frames(2)
 	assert_eq(api.calls.size(), 3, "no more automatic reloads after a success")
 
 
@@ -209,12 +230,13 @@ func test_picker_does_not_retry_other_failures() -> void:
 	api.queue(ApiResult.failure(400, "bad_request", "Bad request."))
 	var picker := GamePickerScreen.new()
 	picker.service = _service(api)
-	picker.retry_interval = 0.05
 	add_child_autofree(picker)
+	_manual_retry(picker)
 	await wait_process_frames(2)
 	assert_false(_banner(picker).visible)
 	assert_true(_has_label(picker, "Bad request."))
-	await wait_seconds(0.2)
+	_tick_retry(picker)
+	await wait_process_frames(2)
 	assert_eq(api.calls.size(), 1, "no automatic reload")
 
 
@@ -255,16 +277,18 @@ func test_picker_http_error_after_loss_hides_banner() -> void:
 		api.queue(answer)
 		var picker := GamePickerScreen.new()
 		picker.service = _service(api)
-		picker.retry_interval = 0.05
 		add_child_autofree(picker)
+		_manual_retry(picker)
 		await wait_process_frames(2)
 		var banner := _banner(picker)
 		assert_true(banner.visible, "shown after the network failure")
-		await wait_until(func() -> bool: return api.calls.size() >= 2, 2.0)
+		_tick_retry(picker)
 		await wait_process_frames(2)
+		assert_eq(api.calls.size(), 2, "reloaded once")
 		assert_false(banner.visible, "hidden by a %s answer" % answer.kind)
 		assert_true(_has_label(picker, answer.error_message), "error in the status line")
-		await wait_seconds(0.2)
+		_tick_retry(picker)
+		await wait_process_frames(2)
 		assert_eq(api.calls.size(), 2, "no more automatic reloads")
 
 
@@ -290,8 +314,8 @@ func test_picker_keeps_list_while_offline() -> void:
 	var api := DeferredApiClient.new()
 	var picker := GamePickerScreen.new()
 	picker.service = _service(api)
-	picker.retry_interval = 0.05
 	add_child_autofree(picker)
+	_manual_retry(picker)
 	await wait_process_frames(1)
 	api.answer(0, _games(1))
 	await wait_process_frames(1)
@@ -304,7 +328,8 @@ func test_picker_keeps_list_while_offline() -> void:
 	var banner := _banner(picker)
 	assert_true(banner.visible)
 	assert_eq(_game_button_count(picker), 1, "the last list stays while offline")
-	await wait_until(func() -> bool: return api.calls.size() >= 3, 2.0)
+	_tick_retry(picker)
+	await wait_process_frames(1)
 	assert_eq(api.calls.size(), 3, "an automatic reload is in flight")
 	assert_false(_has_label(picker, "Loading..."), "automatic reloads do not flash Loading...")
 	assert_eq(_game_button_count(picker), 1, "the list stays during the automatic reload")
@@ -322,8 +347,8 @@ func test_picker_drops_stale_answer() -> void:
 	var api := DeferredApiClient.new()
 	var picker := GamePickerScreen.new()
 	picker.service = _service(api)
-	picker.retry_interval = 0.05
 	add_child_autofree(picker)
+	_manual_retry(picker)
 	await wait_process_frames(1)
 	picker.load_games()
 	await wait_process_frames(1)
@@ -334,5 +359,6 @@ func test_picker_drops_stale_answer() -> void:
 	await wait_process_frames(2)
 	assert_false(_banner(picker).visible, "the stale failure is dropped")
 	assert_eq(_game_button_count(picker), 2, "the fresh list stays")
-	await wait_seconds(0.2)
+	_tick_retry(picker)
+	await wait_process_frames(2)
 	assert_eq(api.calls.size(), 2, "no automatic reload from a stale failure")
