@@ -2,6 +2,8 @@ name: Push plugin watch
 
 # Weekly early warning that the third-party push plugin may be abandoned (#62; docs/push.md, "Watching the plugin").
 # It reads a public repository through the GitHub API with the default read-only token: no other secrets.
+# After this workflow first merges to main, run it once by hand (`gh workflow run plugin-watch.yml`) and check it is
+# green: only that proves the default token can read the plugin's repository.
 on:
   schedule:
     - cron: "17 6 * * 1" # Mondays, 06:17 UTC

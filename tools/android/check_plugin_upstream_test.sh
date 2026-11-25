@@ -68,6 +68,18 @@ check "release without a version" 2 false " $recent" "CANNOT CHECK"
 check "unreadable date" 2 false "9.8.7 yesterday" "CANNOT CHECK"
 check "impossible date" 2 false "9.8.7 2026-13-45T00:00:00Z" "CANNOT CHECK"
 
+# Arguments are refused, so an imagined option never gets a default-based answer. A healthy fake shows the refusal
+# comes from the argument alone.
+out="$(PATH="$tmp/bin:$PATH" FAKE_ARCHIVED=false FAKE_RELEASE="9.8.7 $recent" bash "$script" --bogus 2>&1)"
+got=$?
+if [[ "$got" == 2 && "$out" == "Usage:"* && "$out" != *"OK:"* ]]; then
+	echo "ok: refuses arguments"
+else
+	echo "FAIL: refuses arguments (expected exit 2 with usage only, got $got)"
+	echo "$out"
+	fail=1
+fi
+
 # The pinned version is read from the common.sh next to the script, not written into the script.
 mkdir -p "$tmp/copy"
 cp "$script" "$tmp/copy/"

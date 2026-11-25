@@ -6,8 +6,13 @@
 # and no Android tooling.
 #
 # Exit 0: not archived and recently released. Exit 1: archived or stale. Exit 2: could not check (API error, no
-# release, an unreadable answer or no pinned version); never reported as healthy.
+# release, an unreadable answer or no pinned version) or arguments were given; never reported as healthy.
 set -uo pipefail
+
+if (($# > 0)); then
+	echo "Usage: bash tools/android/check_plugin_upstream.sh (takes no arguments)" >&2
+	exit 2
+fi
 
 PLUGIN_REPO="godot-x/firebase"
 MAX_RELEASE_AGE_MONTHS=6

@@ -129,8 +129,15 @@ older than 6 months (`MAX_RELEASE_AGE_MONTHS` in the script), and also when it c
 
 A failure is a prompt to look, not a build break: the vendored copy keeps building. Check the repository, then keep the
 pin, upgrade it (checklist below) or plan the fallback. A quiet but working plugin keeps the run red until it releases
-again or the threshold is raised. GitHub turns scheduled workflows off after 60 days without repository activity; turn
-it on again in the Actions tab.
+again or the threshold is raised.
+
+**Who hears about it.** By GitHub's default, a failed scheduled run notifies the user who last edited the workflow's
+`cron` line, by email or web notification according to their notification settings. With those off, look in the Actions
+tab. (GitHub turns scheduled workflows off after 60 days without activity in **public** repositories only; this
+repository is private. If it becomes public, turn the workflow on again in the Actions tab when that happens.)
+
+**Once, after the workflow first reaches `main`,** run it by hand (`gh workflow run plugin-watch.yml`, or the Actions
+tab) and check that it is green: only that proves the default token can read the plugin's repository.
 
 ## Upgrade Godot or the plugin
 
