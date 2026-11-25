@@ -94,8 +94,10 @@ Known gaps:
   3. each message `onMessageReceived` gets (the app in the foreground): sender id, data payload (`type`, `game_id`) and
      notification text (the fixed generic one).
 
-  The `get_token()` line was accepted for the Milestone 2 debug builds (designer, 2026-11-25); #186. A fix for #186 has
-  to cover both token lines.
+  Accepted for the Milestone 2 debug builds (designer, 2026-11-25). All three log calls are tracked in #186, which must
+  remove or silence them before any release build.
+- A push that arrives while the app is **in the foreground** shows nothing: Android displays it only when the app is closed
+  or in the background. In-app notices are later work.
 - If the server cannot be reached when a tap opens the app, the app shows the game list with the connection banner and
   the tap is **not** retried.
 - Not tried on the phone: a refused permission, sign-out deleting the token in Firebase, a release build, and wifi.
