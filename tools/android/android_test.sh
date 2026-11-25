@@ -286,7 +286,11 @@ done
 prepare_fixture() {
 	fixture "$1"
 	mkdir -p "$1/tools/godot" "$1/zipsrc/src/main"
-	echo 'plugins {}' >"$1/zipsrc/build.gradle"
+	printf "plugins {\n    id 'com.android.application'\n}\n" >"$1/zipsrc/build.gradle"
+	mkdir -p "$1/third_party"
+	cp -r "$repo/third_party/godotx-firebase" "$1/third_party/"
+	mkdir -p "$1/addons"
+	cp -r "$repo/addons/godotx_firebase" "$1/addons/"
 	cp "$repo/.godot-version" "$1/"
 	cp "$repo/tools/godot/common.sh" "$1/tools/godot/"
 	echo '<manifest><application/></manifest>' >"$1/zipsrc/src/main/AndroidManifest.xml"
@@ -361,7 +365,63 @@ else
 	prepare_fixture "$place_none"
 	sed -i '/overlay\/standardDebug/d' "$place_none/tools/android/prepare_template.sh"
 	expect "a prepare_template.sh that drops the overlay is caught" 1 placed "$place_none"
+
+	# What push needs (docs/push.md): the google-services Gradle plugin exactly once, both vendored modules in android/,
+	# no google-services.json left from an earlier build, and a refusal when the vendored files or the template are wrong.
+	pushed() {
+		prepare "$1" || return 1
+		echo stale >"$1/android/build/google-services.json"
+		prepare "$1" || return 1
+		[[ "$(grep -c "id 'com.google.gms.google-services' version" "$1/android/build/build.gradle")" == 1 ]] || {
+			echo "the google-services plugin line is not there exactly once"
+			return 1
+		}
+		[[ ! -e "$1/android/build/google-services.json" ]] || {
+			echo "a stale google-services.json was kept"
+			return 1
+		}
+		local module variant
+		for module in firebase_core firebase_messaging; do
+			for variant in debug release; do
+				[[ -s "$1/android/$module/$module.$variant.aar" ]] || {
+					echo "missing $module.$variant.aar"
+					return 1
+				}
+			done
+		done
+		[[ ! -e "$1/android/firebase_analytics" && ! -e "$1/android/firebase_crashlytics" ]]
+	}
+	push_ok="$tmp/push-ok"
+	prepare_fixture "$push_ok"
+	expect "prepare_template.sh adds the push plugin and libraries, also on a second run" 0 pushed "$push_ok"
+	push_changed="$tmp/push-changed"
+	prepare_fixture "$push_changed"
+	echo changed >>"$push_changed/third_party/godotx-firebase/3.1.0/android/firebase_messaging/firebase_messaging.debug.aar"
+	expect "a vendored library that does not match its checksum is refused" 1 prepare "$push_changed"
+	for script in export_plugin.gd plugin.cfg; do
+		push_script="$tmp/push-$script"
+		prepare_fixture "$push_script"
+		echo "# changed" >>"$push_script/addons/godotx_firebase/$script"
+		expect "a changed vendored $script is refused" 1 prepare "$push_script"
+	done
+	push_noplugins="$tmp/push-noplugins"
+	prepare_fixture "$push_noplugins"
+	# The template zip is already built, so break the installed copy after a first run.
+	prepare "$push_noplugins" >/dev/null 2>&1
+	echo 'apply plugin: "x"' >"$push_noplugins/android/build/build.gradle"
+	expect "a build.gradle with no plugins block is refused" 1 prepare "$push_noplugins"
 fi
+
+# --- The Firebase config an Android build needs ---------------------------------------------------------------------------
+firebase_config() {
+	bash -c 'source "$1/tools/android/common.sh"; FIREBASE_CONFIG="$2"; require_firebase_config' _ "$repo" "$1"
+}
+echo '{}' >"$tmp/google-services.json"
+expect "a present google-services.json passes" 0 firebase_config "$tmp/google-services.json"
+expect "a missing google-services.json stops the build" 1 firebase_config "$tmp/absent.json"
+for script in build_debug.sh build_release.sh; do
+	expect "$script requires the Firebase config" 0 grep -q '^require_firebase_config || exit 1$' "$here/$script"
+done
 
 # --- A built APK's manifest ---------------------------------------------------------------------------------------------
 # The stub stands in for `aapt2 dump xmltree` and prints the manifest text from the file named in STUB_MANIFEST.

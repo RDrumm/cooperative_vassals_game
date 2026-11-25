@@ -52,7 +52,8 @@ when the main folder is off `main` or behind (`tools/git/main_folder_warn.sh`).
 `/auto-implement <issue>` (master chat only) starts an implementer session for an issue, relays its questions, then starts
 independent review sessions (`.claude/skills/auto-implement/`). It never merges.
 
-Push notifications (issue #57): `docs/push.md` has the design, the designer's Firebase steps and the on-device spike.
+Push notifications (issues #57, #125): `docs/push.md` has the design, the designer's Firebase steps, the plugin pin
+and the on-device results. An Android build needs the git-ignored `google-services.json` in the project root.
 The server reads the Firebase service-account key path from `FCM_SERVICE_ACCOUNT_FILE`; neither that key nor
 `google-services.json` is ever committed (`.gitignore` covers them).
 
@@ -66,6 +67,9 @@ The server reads the Firebase service-account key path from `FCM_SERVICE_ACCOUNT
 - `tests/` - GUT tests. Files are named `test_*.gd`. `tests/contract/` holds golden JSON written by the server test.
 - `tools/` - setup, lint, test and local-run scripts (see Commands). `docker-compose.yml` is the local Postgres.
 - `addons/gut/` - vendored GUT; do not edit, and it is excluded from lint.
+- `addons/godotx_firebase/` - the vendored push plugin's export script; do not edit, and it is excluded from lint.
+- `third_party/` - other vendored files (the push plugin's Android libraries, licence and `SHA256SUMS`, which also
+  covers `addons/godotx_firebase/`); do not edit. Godot ignores the folder (`.gdignore`).
 - After adding a `class_name` script, run `bash tools/godot/ensure.sh` to refresh the class cache
   before running tests.
 

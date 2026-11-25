@@ -333,10 +333,17 @@ service (Firebase Cloud Messaging for Android). The notification text must revea
 
 **Push implementation (decided 2026-11-07 for Android, issue #57; details in `docs/push.md`).** Sent through FCM HTTP v1
 from the server. The settle writes a `push_outbox` row in its own transaction and a dispatcher sends after the commit,
-outside the game lock, so a slow push service never delays a settle. The client plugin is godot-x/firebase (MIT; Core
-and Messaging only), pinned to an exact release at the on-device spike (**pin not yet chosen**) and kept behind
-`scripts/push/push_service.gd`; the fallback is a thin custom Android plugin (about 100 to 250 lines of Kotlin). The push
-goes to the recipient seat only, when the message is received, with fixed generic text.
+outside the game lock, so a slow push service never delays a settle. The push goes to the recipient seat only, when the
+message is received, with fixed generic text.
+
+**Push client plugin (issue #125).** godot-x/firebase **3.1.0** (MIT; commit `188d9ed`), Core and Messaging only
+(Analytics and Crashlytics off), kept behind `scripts/push/push_service.gd`. The Android parts are vendored
+(`third_party/godotx-firebase/3.1.0/` and `addons/godotx_firebase/`, pin and checksums in `docs/push.md`), so a build
+does not need the upstream repository; Google's Firebase libraries still come from Maven. The plugin does not pass tap
+data to GDScript, create a notification channel or delete the token, so `push_service.gd` does those through Godot's
+`AndroidRuntime` and `JavaClassWrapper`, with no native code of ours (designer's choice 2026-11-25). Known gap,
+accepted for the Milestone 2 debug builds: the plugin writes the device token to logcat (#186). **Fallback** if the
+plugin stops working: a thin custom Android plugin (about 100 to 250 lines of Kotlin), changing only that one script.
 
 ### F2. Commands with idempotency keys (one-way)
 

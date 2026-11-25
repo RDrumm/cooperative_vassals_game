@@ -4,10 +4,12 @@ Milestone 2. The phone runs a **debug** build of the client and talks to the ser
 home wifi** (decision in `docs/architecture.md`, E2). Nothing is hosted. Run every command in Git Bash (Windows), from
 the repository root.
 
-> **What has and has not been run.** The export, the checks and the tests were run on a PC, and a debug APK was built.
-> Installing it on a phone, the phone reaching the PC over wifi, the firewall rule, the router settings and a signed
-> release APK were **never run on a real device or with a real key** by whoever wrote this. Treat those steps as
-> untested until you have done them once.
+> **What has and has not been run.** The export, the checks and the tests run on a PC. On 2026-11-25 (issue #125) a
+> debug APK was installed on a Pixel 10 Pro and reached the server on the PC over **USB port forwarding** (`adb reverse`,
+> server URL `http://localhost:3000`); push notifications worked there (`docs/push.md`). The phone reaching the PC
+> **over wifi** with the firewall rule and router settings below, and a **signed release APK**, have not been verified on a
+> real device or with a real key. Treat those steps as untested until you have done them once. (A debug install and
+> *Check server* are also reported to have worked on that phone on 2026-11-21; the network path used is not recorded.)
 
 ## One-time setup on Windows
 
@@ -35,6 +37,8 @@ Versions matter: the 4.7.2 export templates ask for exactly these.
    turn on *USB debugging*. Plug it in with a data cable, unlock it and accept "Allow USB debugging". Check from Git Bash:
    `"$ANDROID_HOME/platform-tools/adb.exe" devices` must list it as `device` (not `unauthorized` or empty).
 7. `bash tools/godot/ensure.sh` (pinned engine for the scripts and tests).
+8. **`google-services.json`** from your Firebase project, in the project root (git-ignored; each git worktree needs its
+   own copy). The build stops without it (`docs/push.md`, "Designer steps").
 
 ## Let the phone reach the server on your PC
 
@@ -87,7 +91,8 @@ bash tools/android/install.sh                                              # ins
   script deletes again after the export). It is the **only** per-environment value: an `https://` URL works the same.
   If a build is killed hard the file stays behind, so the next build deletes it at its start, and `dev.sh up` and a
   desktop run (without `CV_SERVER_URL`) warn when they find it.
-- `build_debug.sh` installs the Gradle build template into `android/build` (git-ignored), builds with the editor's debug
+- `build_debug.sh` installs the Gradle build template into `android/build` (git-ignored), adds the push plugin's
+  libraries and Google's `google-services` Gradle plugin (`docs/push.md`), builds with the editor's debug
   keystore, and checks the APK's manifest with `aapt2`.
 - The app starts at "Choose your name" (a new account on your server). A debug build shows a **Check server** button in
   a strip along the top, above the screens: it calls `/health` on the baked-in URL and shows the build label, the server URL and the

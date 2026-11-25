@@ -54,6 +54,14 @@ func _ready() -> void:
 		_fit_screen()
 
 
+## A notification tapped while the app was in the background is read when the app comes back. The
+## read is deferred: while the tree is still sending this notification no node can be added, so the
+## game could neither be requested nor shown (found on the phone, #125).
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED and _push != null and _session.is_registered():
+		_push.check_tap.call_deferred()
+
+
 ## Phone only, at start and on each window size change: dp scaling and a fresh safe area.
 func _fit_phone_window() -> void:
 	TouchLayout.fit_phone_window(get_window())
@@ -98,13 +106,10 @@ func _on_registered() -> void:
 	_show_picker()
 
 
-## Starts push once an account exists: permission first, then the token (sent to the server).
+## Starts push once an account exists: the service asks for the permission and, once granted, hands
+## over the token (sent to the server).
 func _start_push() -> void:
-	if not _push.is_available():
-		return
 	_push.start()
-	_push.request_permission()
-	_push.request_token()
 
 
 func _register_device(device_token: String) -> void:

@@ -72,6 +72,7 @@ java_home="$(find_java_home)" || {
 }
 export JAVA_HOME="$java_home" ANDROID_HOME="$android_sdk"
 
+require_firebase_config || exit 1
 bash "$ANDROID_TOOLS_DIR/prepare_template.sh"
 bash "$ANDROID_TOOLS_DIR/check_cleartext.sh"
 

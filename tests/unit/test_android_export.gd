@@ -5,7 +5,11 @@ extends GutTest
 ## The shell checks in
 ## `tools/android/` cover the same ground (and the built APK); this keeps the guarantee inside the
 ## GUT suite too.
+## Also covers the push plugin's export setup (#125, `docs/push.md`): only Core and Messaging are
+## enabled, the Firebase config stays out of the packed files, and the vendored libraries match
+## their recorded checksums.
 
+const VENDOR_DIR := "res://third_party/godotx-firebase/3.1.0"
 const PRESETS_PATH := "res://export_presets.cfg"
 const DEBUG_OVERLAY := "res://tools/android/overlay/standardDebug/AndroidManifest.xml"
 
@@ -77,3 +81,42 @@ func test_cleartext_only_in_debug_overlay() -> void:
 		"no overlay besides the debug variant"
 	)
 	assert_false(FileAccess.get_file_as_string(PRESETS_PATH).contains("Cleartext"))
+
+
+## Both presets enable the Firebase Core and Messaging modules and leave Analytics and Crashlytics
+## off, and neither packs google-services.json as a game file.
+func test_presets_enable_only_core_and_messaging() -> void:
+	for index: int in [0, 1]:
+		assert_eq(_option(index, "firebase/enable_core"), true)
+		assert_eq(_option(index, "firebase/enable_messaging"), true)
+		assert_eq(_option(index, "firebase/enable_analytics"), false)
+		assert_eq(_option(index, "firebase/enable_crashlytics"), false)
+		var excluded: String = _presets().get_value("preset.%d" % index, "exclude_filter")
+		assert_true(excluded.contains("google-services.json"))
+
+
+## The push plugin's export script is enabled in the project; without it a build has no push.
+func test_push_plugin_is_enabled() -> void:
+	var enabled: PackedStringArray = ProjectSettings.get_setting("editor_plugins/enabled")
+	assert_true(enabled.has("res://addons/godotx_firebase/plugin.cfg"))
+
+
+## The vendored copy is what was pinned: every file in SHA256SUMS matches, the Core and Messaging
+## libraries and every addon file Godot loads are listed, and no other module is vendored.
+func test_vendored_plugin_matches_its_checksums() -> void:
+	var sums := FileAccess.get_file_as_string(VENDOR_DIR + "/SHA256SUMS").strip_edges()
+	var listed: Array[String] = []
+	for line: String in sums.split("\n"):
+		var parts := line.strip_edges().split(" *")
+		var path := (VENDOR_DIR + "/" + parts[1]).simplify_path()
+		assert_eq(FileAccess.get_sha256(path), parts[0], parts[1])
+		listed.append(parts[1])
+	for module: String in ["firebase_core", "firebase_messaging"]:
+		for variant: String in ["debug", "release"]:
+			assert_true(listed.has("android/%s/%s.%s.aar" % [module, module, variant]))
+	for file: String in DirAccess.get_files_at("res://addons/godotx_firebase"):
+		if not file.ends_with(".uid"):
+			assert_true(listed.has("../../../addons/godotx_firebase/" + file), file)
+	var modules := Array(DirAccess.open(VENDOR_DIR + "/android").get_directories())
+	modules.sort()
+	assert_eq(modules, ["firebase_core", "firebase_messaging"])
