@@ -4,10 +4,12 @@ Milestone 2. The phone runs a **debug** build of the client and talks to the ser
 home wifi** (decision in `docs/architecture.md`, E2). Nothing is hosted. Run every command in Git Bash (Windows), from
 the repository root.
 
-> **What has and has not been run.** The export, the checks and the tests were run on a PC, and a debug APK was built.
-> Installing it on a phone, the phone reaching the PC over wifi, the firewall rule, the router settings and a signed
-> release APK were **never run on a real device or with a real key** by whoever wrote this. Treat those steps as
-> untested until you have done them once.
+> **What has and has not been run.** The export, the checks and the tests run on a PC. On 2026-11-25 (issue #125) a
+> debug APK was installed on a Pixel 10 Pro and reached the server on the PC over **USB port forwarding** (`adb reverse`,
+> server URL `http://localhost:3000`); push notifications worked there (`docs/push.md`). The phone reaching the PC
+> **over wifi** with the firewall rule and router settings below, and a **signed release APK**, have not been verified on a
+> real device or with a real key. Treat those steps as untested until you have done them once. (A debug install and
+> *Check server* are also reported to have worked on that phone on 2026-11-21; the network path used is not recorded.)
 
 ## One-time setup on Windows
 

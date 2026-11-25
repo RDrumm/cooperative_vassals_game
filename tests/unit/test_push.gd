@@ -106,6 +106,22 @@ func test_service_forwards_plugin_signals() -> void:
 	backend.free()
 
 
+## Guards the plugin's error signal: it is connected, only warns, stores or forwards no token, and
+## the service keeps working afterwards.
+func test_plugin_error_only_warns() -> void:
+	var backend := FakePushBackend.new()
+	var service := PushService.new(backend)
+	watch_signals(service)
+	service.start()
+	backend.messaging_error.emit("firebase_not_initialized")
+	assert_push_warning("Push: firebase_not_initialized")
+	assert_eq(service.device_token(), "")
+	assert_signal_not_emitted(service, "token_received")
+	_grant(backend, "device-token-0123456789")
+	assert_eq(service.device_token(), "device-token-0123456789")
+	backend.free()
+
+
 ## Guards tap handling: a well-formed message tap raises inbox_requested with the game id, and
 ## other data raises nothing.
 func test_tap_opens_the_inbox_only_for_message_taps() -> void:

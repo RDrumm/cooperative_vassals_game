@@ -289,6 +289,8 @@ prepare_fixture() {
 	printf "plugins {\n    id 'com.android.application'\n}\n" >"$1/zipsrc/build.gradle"
 	mkdir -p "$1/third_party"
 	cp -r "$repo/third_party/godotx-firebase" "$1/third_party/"
+	mkdir -p "$1/addons"
+	cp -r "$repo/addons/godotx_firebase" "$1/addons/"
 	cp "$repo/.godot-version" "$1/"
 	cp "$repo/tools/godot/common.sh" "$1/tools/godot/"
 	echo '<manifest><application/></manifest>' >"$1/zipsrc/src/main/AndroidManifest.xml"
@@ -396,6 +398,12 @@ else
 	prepare_fixture "$push_changed"
 	echo changed >>"$push_changed/third_party/godotx-firebase/3.1.0/android/firebase_messaging/firebase_messaging.debug.aar"
 	expect "a vendored library that does not match its checksum is refused" 1 prepare "$push_changed"
+	for script in export_plugin.gd plugin.cfg; do
+		push_script="$tmp/push-$script"
+		prepare_fixture "$push_script"
+		echo "# changed" >>"$push_script/addons/godotx_firebase/$script"
+		expect "a changed vendored $script is refused" 1 prepare "$push_script"
+	done
 	push_noplugins="$tmp/push-noplugins"
 	prepare_fixture "$push_noplugins"
 	# The template zip is already built, so break the installed copy after a first run.

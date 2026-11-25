@@ -6,8 +6,9 @@
   https://github.com/godot-x/firebase/releases/download/3.1.0/godotx_firebase.zip
 - Copied unmodified: `LICENSE`, `android/firebase_core/`, `android/firebase_messaging/` (here, checksums in `SHA256SUMS`)
   and `addons/godotx_firebase/` (at the repository root, the only place Godot loads it).
-- Left out: iOS files, the Analytics and Crashlytics libraries, the README.
+- Left out: iOS files, the Analytics and Crashlytics libraries, the README, and the Crashlytics-only script
+  `firebase_crashlytics_helper.gd` (nothing references it).
 - Google's Firebase libraries are **not** vendored: Gradle downloads them from Maven at the versions the export script
   names (`firebase-common` 22.1.0, `firebase-messaging` 25.1.1), plus the `google-services` Gradle plugin 4.4.4.
-- Do not edit these files. `tools/android/prepare_template.sh` checks them and copies the libraries into the git-ignored
-  `android/`. How the game uses the plugin: `docs/push.md`.
+- Do not edit these files. `SHA256SUMS` covers the licence, the libraries and the addon's script and `plugin.cfg`;
+  `tools/android/prepare_template.sh` checks it and copies the libraries into the git-ignored `android/`. How the game uses the plugin: `docs/push.md`.

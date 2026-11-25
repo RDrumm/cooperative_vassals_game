@@ -5,6 +5,7 @@ extends Object
 signal messaging_permission_granted
 signal messaging_permission_denied
 signal messaging_token_received(token: String)
+signal messaging_error(message: String)
 var calls: Array[String] = []
 
 

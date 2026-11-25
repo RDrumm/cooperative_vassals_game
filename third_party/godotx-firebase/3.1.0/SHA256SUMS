@@ -3,3 +3,5 @@ f3ca8c3c4200d0e1e35236cd49a70f39fec94593cc1b8a73379bceabf53054f4 *android/fireba
 4f2a4c19f65a9ff473f91ea64994fe76c1ab3b898321ca58a02fd7a0ff209fbc *android/firebase_core/firebase_core.release.aar
 a3940cd19f7c04144566beae77fbea488fa2e324834a3abaab6f1397c76b12b4 *android/firebase_messaging/firebase_messaging.debug.aar
 230b04387eb0fb3e77a63d635d5a8f976d9d069f07c1527346bea518f6e1d527 *android/firebase_messaging/firebase_messaging.release.aar
+35f1259e909c8308c1b1d90f7efcb0dfbf214f33646543f7c5f007c5c795a886 *../../../addons/godotx_firebase/export_plugin.gd
+8703718e4dd0ab608bb4eb64df136d6165681a2a98f0b0ac8fc51fb6fa39fe86 *../../../addons/godotx_firebase/plugin.cfg

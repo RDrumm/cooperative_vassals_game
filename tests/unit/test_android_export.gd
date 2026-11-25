@@ -102,17 +102,21 @@ func test_push_plugin_is_enabled() -> void:
 
 
 ## The vendored copy is what was pinned: every file in SHA256SUMS matches, the Core and Messaging
-## libraries are all listed, and no other module is vendored.
+## libraries and every addon file Godot loads are listed, and no other module is vendored.
 func test_vendored_plugin_matches_its_checksums() -> void:
 	var sums := FileAccess.get_file_as_string(VENDOR_DIR + "/SHA256SUMS").strip_edges()
 	var listed: Array[String] = []
 	for line: String in sums.split("\n"):
 		var parts := line.strip_edges().split(" *")
-		assert_eq(FileAccess.get_sha256(VENDOR_DIR + "/" + parts[1]), parts[0], parts[1])
+		var path := (VENDOR_DIR + "/" + parts[1]).simplify_path()
+		assert_eq(FileAccess.get_sha256(path), parts[0], parts[1])
 		listed.append(parts[1])
 	for module: String in ["firebase_core", "firebase_messaging"]:
 		for variant: String in ["debug", "release"]:
 			assert_true(listed.has("android/%s/%s.%s.aar" % [module, module, variant]))
+	for file: String in DirAccess.get_files_at("res://addons/godotx_firebase"):
+		if not file.ends_with(".uid"):
+			assert_true(listed.has("../../../addons/godotx_firebase/" + file), file)
 	var modules := Array(DirAccess.open(VENDOR_DIR + "/android").get_directories())
 	modules.sort()
 	assert_eq(modules, ["firebase_core", "firebase_messaging"])

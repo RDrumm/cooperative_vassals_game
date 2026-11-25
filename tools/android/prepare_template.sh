@@ -49,7 +49,8 @@ if ! grep -q "com.google.gms.google-services" "$gradle"; then
 fi
 rm -f "$target/build/google-services.json"
 
-# The vendored push plugin libraries, checked against their recorded checksums, go where its export script looks.
+# The vendored push plugin (its libraries, and the export scripts in addons/godotx_firebase/ that run on every export) is
+# checked against its recorded checksums first; the libraries then go where the export script looks.
 vendor="$REPO_ROOT/third_party/godotx-firebase/$FIREBASE_PLUGIN_VERSION"
 (cd "$vendor" && sha256sum --check --quiet --strict SHA256SUMS) || {
 	echo "The vendored push plugin in $vendor does not match its SHA256SUMS." >&2

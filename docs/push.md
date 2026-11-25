@@ -87,8 +87,15 @@ Found on the phone and fixed:
 
 Known gaps:
 
-- The plugin writes the **device token to logcat** (`get_token()`), readable over USB debugging. Accepted for the
-  Milestone 2 debug builds (designer, 2026-11-25); #186.
+- The plugin writes to logcat, readable over USB debugging, in both its debug and release libraries:
+  1. the **device token** in `get_token()` ("FCM token: ...");
+  2. the **device token** again in `onNewToken` ("New FCM token: ..."), which Firebase calls on a new install and on
+     each token rotation, whether or not the game asked;
+  3. each message `onMessageReceived` gets (the app in the foreground): sender id, data payload (`type`, `game_id`) and
+     notification text (the fixed generic one).
+
+  The `get_token()` line was accepted for the Milestone 2 debug builds (designer, 2026-11-25); #186. A fix for #186 has
+  to cover both token lines.
 - If the server cannot be reached when a tap opens the app, the app shows the game list with the connection banner and
   the tap is **not** retried.
 - Not tried on the phone: a refused permission, sign-out deleting the token in Firebase, a release build, and wifi.
@@ -99,10 +106,12 @@ Known gaps:
 `godotx_firebase.zip`, SHA-256 `da7273def2ff744efacaab70e2ad863d65a4225ec401f5335de40a19df8170c1`. Only the Android
 **Core and Messaging** parts are vendored, unmodified, so a build works if the upstream repository disappears:
 
-- `third_party/godotx-firebase/3.1.0/`: the licence, the four AAR libraries and their `SHA256SUMS` (no
+- `third_party/godotx-firebase/3.1.0/`: the licence, the four AAR libraries and `SHA256SUMS` (no
   `google-services.json`). `tools/android/prepare_template.sh` checks the sums and copies the libraries into the
   git-ignored `android/`.
-- `addons/godotx_firebase/`: the export scripts, enabled in `project.godot`; they are not packed into the app.
+- `addons/godotx_firebase/`: the export script and `plugin.cfg`, enabled in `project.godot`; they run on every export,
+  are listed in the same `SHA256SUMS`, and are not packed into the app. The release's Crashlytics-only helper script is
+  left out.
 - Both export presets set `firebase/enable_core` and `firebase/enable_messaging` on, Analytics and Crashlytics off.
 - Google's own libraries come from Maven at build time (`firebase-common` 22.1.0, `firebase-messaging` 25.1.1, the
   `google-services` Gradle plugin 4.4.4).
