@@ -52,8 +52,9 @@ when the main folder is off `main` or behind (`tools/git/main_folder_warn.sh`).
 `/auto-implement <issue>` (master chat only) starts an implementer session for an issue, relays its questions, then starts
 independent review sessions (`.claude/skills/auto-implement/`). It never merges.
 
-Push notifications (issue #57): `docs/push.md` has the design, the designer's Firebase steps and the on-device spike.
-The server reads the Firebase service-account key path from `FCM_SERVICE_ACCOUNT_FILE`; neither that key nor
+Push notifications (issues #57, #125): `docs/push.md` has the design, the designer's Firebase steps, the plugin pin
+and the on-device results. An Android build needs the git-ignored `google-services.json` in the project root. The plugin
+in `addons/godotx_firebase/` and `third_party/` is vendored: do not edit it (excluded from lint). The server reads the Firebase service-account key path from `FCM_SERVICE_ACCOUNT_FILE`; neither that key nor
 `google-services.json` is ever committed (`.gitignore` covers them).
 
 ## Layout

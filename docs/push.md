@@ -1,14 +1,13 @@
-# Push notifications (Milestone 2, issue #57)
+# Push notifications (Milestone 2, issues #57 and #125)
 
 When a message **reaches its recipient** (the bearer arrives at the recipient's hold), the recipient seat's account gets one
 push on each of its registered Android devices, even with the app closed. The sender gets nothing, and nothing is sent
 when the message is sent. The text is fixed: title "Cooperative Vassals", body "A message has arrived". Tap data carries
 only `type: message_received` and the `game_id`, so the app can open that game's inbox. Other push types are not built.
 
-> **Verified status.** Everything marked *server* is covered by tests that need no phone and no network. The
-> **on-device spike** (steps 1 to 5 in issue #57), the plugin install and the designer's click-through (Must 6) have
-> **not been run**: no phone and no Firebase project existed when this was written. The client wrapper
-> (`scripts/push/push_service.gd`) is written against the plugin's documented API and is untested against the real plugin.
+> **Verified status.** Everything marked *server* is covered by tests that need no phone and no network. The on-device
+> spike and the designer's click-through ran on 2026-11-25 (see "On-device spike results"). What has only been tested
+> with doubles is listed there.
 
 ## How it works
 
@@ -20,8 +19,8 @@ only `type: message_received` and the `game_id`, so the app can open that game's
   memory only. `Session.sign_out()` sends `DELETE /devices` `{token}` with the still-valid credentials **before** forgetting
   the identity; it is best effort (one try, no retry, no pending delete) and never blocks: the identity is forgotten
   whatever the answer. Every identity clear (a sign-out, or a 401 after which the old credentials can no longer reach the
-  server) also asks the plugin to delete the token on the device (`PushService.delete_token()`, a no-op until #125 names the
-  plugin call). The only sign-out control is a "Sign out (debug)" button on the game picker in **debug builds**; release
+  server) also deletes the token on the device (`PushService.delete_token()` asks Firebase; best effort,
+  not awaited). The only sign-out control is a "Sign out (debug)" button on the game picker in **debug builds**; release
   builds have none, because a sign-out cannot be undone before account recovery (Milestone 10). A token left on the server
   (offline sign-out, or a 401) stays with the old account until another account registers it (the takeover rule) or #58
   prunes it when FCM reports it unregistered.
@@ -66,38 +65,67 @@ only `type: message_received` and the `game_id`, so the app can open that game's
    `docs/android.md`). Without it the server runs but sends no pushes.
 4. Tell the implementer the two paths, or put `google-services.json` in the project root yourself.
 
-## On-device spike (not yet run; needs the phone and step 1)
+## On-device spike results (2026-11-25, Pixel 10 Pro, Godot 4.7.2, godot-x/firebase 3.1.0)
 
-Prove on the phone, on Godot 4.7.2, with godot-x/firebase (MIT; documented singleton `GodotxFirebaseMessaging`):
+The server ran on the PC with the designer's Firebase project; the phone reached it over **USB port forwarding**
+(`adb reverse tcp:3000 tcp:3000`, build URL `http://localhost:3000`), not wifi. Pushes themselves go through Google.
 
-1. The plugin builds and finds `google-services.json` (Firebase Core and Messaging enabled in the export preset;
-   Analytics and Crashlytics left off).
-2. An FCM token arrives (`messaging_token_received`) and a test push shows while the app is closed.
-3. Tapping the notification opens the app and the tap data reaches GDScript. The plugin README documents no tap signal;
-   whatever gives the data must call `PushService.handle_tap_data(data)`.
-4. A vibrating notification channel exists. The server asks for channel id `messages` (`NOTIFICATION_CHANNEL_ID`); if the
-   plugin cannot create it, add that to the wrapper or the Android template.
-5. Which path shows the notification while the app is closed. The server sends an FCM **notification** payload (title and
-   body fixed by the server), which Android shows by itself when the app is closed.
+| # | Question | Result |
+| --- | --- | --- |
+| 1 | Plugin builds and finds `google-services.json` | **Works.** The build needs Google's `google-services` Gradle plugin, which `prepare_template.sh` adds to the generated `build.gradle`; the plugin's export script copies the file into `android/build`. Firebase initializes on the phone. |
+| 2 | Token arrives; a push shows with the app closed | **Works**, sent by `FirebasePushSender` through the real project. Nothing is shown at send time. |
+| 3 | Tapping opens the app and the data reaches GDScript | **The plugin does not pass the data** (its message signal has title and body only). The wrapper reads the activity intent's extras through Godot's `AndroidRuntime`. With the app closed, the tap opens that game's map. |
+| 4 | A vibrating channel `messages` | **The plugin creates none.** The wrapper creates it through `JavaClassWrapper` (high importance, vibration). The phone lists it and vibrated. |
+| 5 | Which path shows the notification when closed | The FCM **notification** payload: Android shows it by itself with the server's fixed title and text. |
 
-If any of 1 to 4 fails and cannot be fixed cheaply, stop and ask before switching to the thin custom plugin (fallback).
+Found on the phone and fixed:
 
-## Plugin pin and vendored copy (to fill in at the spike)
+- Godot's Android plugin object answers `has_method()` **false** for the plugin's Java methods, so the wrapper made no
+  plugin call at all (no permission prompt). It now calls without asking.
+- A screen cannot be changed while Godot is delivering `NOTIFICATION_APPLICATION_RESUMED`: a tap read there failed with
+  `add_child()` errors. `main.gd` now defers the read to the next idle frame.
 
-Pin one exact release of godot-x/firebase and record it here with its commit and the SHA-256 of the release ZIP. Keep a
-copy of the unpacked plugin files (`addons/`, `android/`) in `third_party/godotx-firebase/<version>/` (committed, without
-any `google-services.json`) so a build still works if the upstream repository disappears. **Pin: not chosen yet.**
-Maintenance (abandonment watch, upgrade checklist) is issue #62.
+Known gaps:
+
+- The plugin writes the **device token to logcat** (`get_token()`), readable over USB debugging. Accepted for the
+  Milestone 2 debug builds (designer, 2026-11-25); #186.
+- If the server cannot be reached when a tap opens the app, the app shows the game list with the connection banner and
+  the tap is **not** retried.
+- Not tried on the phone: a refused permission, sign-out deleting the token in Firebase, a release build, and wifi.
+
+## Plugin pin and vendored copy
+
+**Pin: godot-x/firebase `3.1.0`** (MIT, released 2026-07-22, commit `188d9ed07876acca4900c7d98a0013e5b2bcf321`), asset
+`godotx_firebase.zip`, SHA-256 `da7273def2ff744efacaab70e2ad863d65a4225ec401f5335de40a19df8170c1`. Only the Android
+**Core and Messaging** parts are vendored, unmodified, so a build works if the upstream repository disappears:
+
+- `third_party/godotx-firebase/3.1.0/`: the licence, the four AAR libraries and their `SHA256SUMS` (no
+  `google-services.json`). `tools/android/prepare_template.sh` checks the sums and copies the libraries into the
+  git-ignored `android/`.
+- `addons/godotx_firebase/`: the export scripts, enabled in `project.godot`; they are not packed into the app.
+- Both export presets set `firebase/enable_core` and `firebase/enable_messaging` on, Analytics and Crashlytics off.
+- Google's own libraries come from Maven at build time (`firebase-common` 22.1.0, `firebase-messaging` 25.1.1, the
+  `google-services` Gradle plugin 4.4.4).
+
+Fallback if the plugin stops working: a thin custom Android plugin (`docs/architecture.md`). Maintenance (abandonment
+watch, upgrade checklist) is issue #62.
 
 ## Client
 
-Only `scripts/push/push_service.gd` knows the plugin; swapping it touches that file. After sign-in `main.gd` starts the
-service, asks for the notification permission and the token, and sends the token with `DeviceRegistration`
-(`POST /devices`). A tap with a valid `message_received` payload opens that game (the inbox is the game screen). Without
-the plugin (desktop, tests) the service is inert.
+Only `scripts/push/push_service.gd` knows the plugin; swapping it touches that file. After sign-in (and at start when
+already signed in) `main.gd` calls `start()`: the service initializes the plugin, creates the `messages` channel, reads a
+waiting tap and asks for the notification permission. **Only when it is granted** does it ask for the token (#127); a
+token that arrives without it is ignored. `DeviceRegistration` sends the token (`POST /devices`; not retried). A tap
+with a valid `message_received` payload opens that game (the inbox is the game screen); taps are read at start and on
+resume, once per notification. What the plugin lacks (channel, tap data, token deletion) is `AndroidBridge` in the same
+file. Without the plugin (desktop, tests) the service is inert.
 
-## Click-through (the acceptance test, Must 6; not yet run)
+An Android build needs `google-services.json` in the project root (git-ignored); the build scripts stop without it.
 
-With the server on the network (`docs/android.md`), the key set and the APK installed: sign in on the phone, close the
-app, send a message to the phone's seat from another seat (`dev.sh qa` can deliver instantly), and check that the phone
-vibrates and shows "A message has arrived" when the bearer arrives (not when it is sent), and that tapping opens the game.
+## Click-through (the acceptance test, Must 6)
+
+With the server running with the key set (`docs/android.md` for the network; USB port forwarding also works) and the APK
+installed: sign in on the phone, allow notifications, close the app (swipe it out of the recent apps), send a message to
+the phone's seat from another seat (`dev.sh qa deliver` delivers at once), and check that the phone vibrates and shows
+"A message has arrived" when the bearer arrives (not when it is sent), and that tapping opens the game. **Passed on
+2026-11-25** (designer at the phone, over USB).

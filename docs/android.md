@@ -35,6 +35,8 @@ Versions matter: the 4.7.2 export templates ask for exactly these.
    turn on *USB debugging*. Plug it in with a data cable, unlock it and accept "Allow USB debugging". Check from Git Bash:
    `"$ANDROID_HOME/platform-tools/adb.exe" devices` must list it as `device` (not `unauthorized` or empty).
 7. `bash tools/godot/ensure.sh` (pinned engine for the scripts and tests).
+8. **`google-services.json`** from your Firebase project, in the project root (git-ignored; each git worktree needs its
+   own copy). The build stops without it (`docs/push.md`, "Designer steps").
 
 ## Let the phone reach the server on your PC
 
@@ -87,7 +89,8 @@ bash tools/android/install.sh                                              # ins
   script deletes again after the export). It is the **only** per-environment value: an `https://` URL works the same.
   If a build is killed hard the file stays behind, so the next build deletes it at its start, and `dev.sh up` and a
   desktop run (without `CV_SERVER_URL`) warn when they find it.
-- `build_debug.sh` installs the Gradle build template into `android/build` (git-ignored), builds with the editor's debug
+- `build_debug.sh` installs the Gradle build template into `android/build` (git-ignored), adds the push plugin's
+  libraries and Google's `google-services` Gradle plugin (`docs/push.md`), builds with the editor's debug
   keystore, and checks the APK's manifest with `aapt2`.
 - The app starts at "Choose your name" (a new account on your server). A debug build shows a **Check server** button in
   a strip along the top, above the screens: it calls `/health` on the baked-in URL and shows the build label, the server URL and the

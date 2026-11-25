@@ -1,2 +1,6 @@
 # Normalize EOL for all files that Git considers text files.
 * text=auto eol=lf
+
+# Vendored third-party files stay byte for byte (checksums in third_party/).
+third_party/** -text
+addons/godotx_firebase/** -text

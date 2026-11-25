@@ -3,40 +3,28 @@ extends GutTest
 ## "message received" data with a well-formed game id, PushService is inert without the plugin and
 ## forwards the plugin's signals and calls when it is there, and DeviceRegistration posts the token
 ## to POST /devices with the account's bearer token (and sends nothing for an empty token).
+## Covers #125 with doubles for the Android objects: the token is asked for and accepted only after
+## the permission is granted (#127), and the token is deleted on the device. The channel and tap
+## data tests are in `test_push_android.gd`.
 ## Also covers #128: a sign-out removes the device token from the server before the identity is
 ## forgotten (best effort, never blocking), and any identity clear deletes the token on the device.
 
 const GAME_ID := "c0006e02-d3d8-4fa0-ba65-f8e8910b2096"
 const STORE_PATH := "user://test_push.json"
 
-
-## A stand-in for the plugin singleton: the same signals, and methods that record their calls.
-class FakeBackend:
-	extends Object
-	signal messaging_permission_granted
-	signal messaging_permission_denied
-	signal messaging_token_received(token: String)
-	var calls: Array[String] = []
-
-	func initialize() -> void:
-		calls.append("initialize")
-
-	func request_permission() -> void:
-		calls.append("request_permission")
-
-	func get_token() -> void:
-		calls.append("get_token")
-
-	func delete_token() -> void:
-		calls.append("delete_token")
+## A `Callable` does not keep its object alive, so the Java doubles are held here.
+var _javas: Array[FakeAndroid.Java] = []
 
 
-class TapListener:
-	extends RefCounted
-	var game_ids: Array[String] = []
+func _bridge(runtime: FakeAndroid.Runtime, java: FakeAndroid.Java) -> PushService.AndroidBridge:
+	_javas.append(java)
+	return PushService.AndroidBridge.new(runtime, java.wrap)
 
-	func on_inbox(game_id: String) -> void:
-		game_ids.append(game_id)
+
+## The permission is granted and the plugin then hands over `device_token`.
+func _grant(backend: FakePushBackend, device_token: String) -> void:
+	backend.messaging_permission_granted.emit()
+	backend.messaging_token_received.emit(device_token)
 
 
 ## Guards the tap filter: only type message_received with a UUID game_id opens a game; a missing
@@ -57,36 +45,64 @@ func test_service_is_inert_without_the_plugin() -> void:
 	var service := PushService.new(null)
 	assert_false(service.is_available())
 	service.start()
-	service.request_permission()
-	service.request_token()
+	service.check_tap()
+	service.delete_token()
 	service.handle_tap_data({ "type": "message_received", "game_id": GAME_ID })
 	pass_test("no crash without a plugin")
 
 
-## Guards the wrapper's plugin calls: start, permission and token requests reach the plugin.
-func test_service_calls_the_plugin() -> void:
-	var backend := FakeBackend.new()
+## Guards the order (#127): start initializes and asks for the permission only; the token is asked
+## for when the permission is granted.
+func test_token_is_requested_only_after_the_permission_is_granted() -> void:
+	var backend := FakePushBackend.new()
 	var service := PushService.new(backend)
 	assert_true(service.is_available())
 	service.start()
-	service.request_permission()
-	service.request_token()
+	assert_eq(backend.calls, ["initialize", "request_permission"] as Array[String])
+	backend.messaging_permission_granted.emit()
 	var expected: Array[String] = ["initialize", "request_permission", "get_token"]
 	assert_eq(backend.calls, expected)
 	backend.free()
 
 
-## Guards the signal mapping: the plugin's token and permission signals become the wrapper's own.
-func test_service_forwards_plugin_signals() -> void:
-	var backend := FakeBackend.new()
+## Guards a refusal (#127): no token is asked for, and one Firebase sends anyway is neither kept
+## nor passed on, so nothing is registered.
+func test_denied_permission_requests_and_accepts_no_token() -> void:
+	var backend := FakePushBackend.new()
 	var service := PushService.new(backend)
 	watch_signals(service)
-	backend.messaging_token_received.emit("tok-123")
-	backend.messaging_permission_granted.emit()
+	service.start()
 	backend.messaging_permission_denied.emit()
+	backend.messaging_token_received.emit("device-token-0123456789")
+	assert_false(backend.calls.has("get_token"))
+	assert_eq(service.device_token(), "")
+	assert_signal_not_emitted(service, "token_received")
+	backend.free()
+
+
+## Guards the early token (#127): a token that arrives before the permission answer is ignored.
+func test_token_before_the_permission_answer_is_ignored() -> void:
+	var backend := FakePushBackend.new()
+	var service := PushService.new(backend)
+	watch_signals(service)
+	service.start()
+	backend.messaging_token_received.emit("device-token-0123456789")
+	assert_signal_not_emitted(service, "token_received")
+	assert_eq(service.device_token(), "")
+	backend.free()
+
+
+## Guards the signal mapping: the plugin's permission and token signals become the wrapper's own.
+func test_service_forwards_plugin_signals() -> void:
+	var backend := FakePushBackend.new()
+	var service := PushService.new(backend)
+	watch_signals(service)
+	backend.messaging_permission_denied.emit()
+	backend.messaging_permission_granted.emit()
+	backend.messaging_token_received.emit("tok-123")
 	assert_signal_emitted_with_parameters(service, "token_received", ["tok-123"])
 	assert_signal_emit_count(service, "permission_result", 2)
-	assert_signal_emitted_with_parameters(service, "permission_result", [false], 1)
+	assert_signal_emitted_with_parameters(service, "permission_result", [false], 0)
 	backend.free()
 
 
@@ -94,7 +110,7 @@ func test_service_forwards_plugin_signals() -> void:
 ## other data raises nothing.
 func test_tap_opens_the_inbox_only_for_message_taps() -> void:
 	var service := PushService.new(null)
-	var listener := TapListener.new()
+	var listener := FakeTapListener.new()
 	service.inbox_requested.connect(listener.on_inbox)
 	service.handle_tap_data({ "type": "message_received", "game_id": GAME_ID })
 	service.handle_tap_data({ "type": "message_received", "game_id": "nope" })
@@ -209,32 +225,38 @@ func test_sign_out_exemptions() -> void:
 
 
 ## Guards the token memory (#128): the service keeps the last token the plugin gave, so a sign-out
-## can name it, and forgets it when deleted.
+## can name it; deleting forgets it, deletes it on the device, and ignores later tokens until the
+## permission is granted again.
 func test_service_remembers_the_device_token() -> void:
-	var backend := FakeBackend.new()
-	var service := PushService.new(backend)
+	var backend := FakePushBackend.new()
+	var java := FakeAndroid.Java.new()
+	var service := PushService.new(backend, _bridge(FakeAndroid.Runtime.new(), java))
 	assert_eq(service.device_token(), "")
-	backend.messaging_token_received.emit("device-token-0123456789")
+	_grant(backend, "device-token-0123456789")
 	assert_eq(service.device_token(), "device-token-0123456789")
 	service.delete_token()
 	assert_eq(service.device_token(), "")
-	assert_eq(backend.calls, ["delete_token"] as Array[String])
+	assert_eq(java.deleted, 1)
+	assert_true(java.wrapped.has("com.google.firebase.messaging.FirebaseMessaging"))
+	backend.messaging_token_received.emit("device-token-new-0123456789")
+	assert_eq(service.device_token(), "")
 	backend.free()
 
 
 ## Guards the rejected-identity path (#128): after a 401 the old credentials cannot remove the
-## token from the server, so the plugin is asked to delete it on the device.
+## token from the server, so it is deleted on the device.
 func test_identity_rejected_deletes_the_token_on_the_device() -> void:
-	var backend := FakeBackend.new()
-	var service := PushService.new(backend)
-	backend.messaging_token_received.emit("device-token-0123456789")
+	var backend := FakePushBackend.new()
+	var java := FakeAndroid.Java.new()
+	var service := PushService.new(backend, _bridge(FakeAndroid.Runtime.new(), java))
+	_grant(backend, "device-token-0123456789")
 	var api := FakeApiClient.new()
 	api.queue(ApiResult.from_response(401, { "error": { "code": "unauthorized", "message": "x" } }))
 	var session := _signed_in(api)
 	service.forget_token_on_clear(session)
 	await session.request("GET", "/games")
 	assert_false(session.is_registered())
-	assert_eq(backend.calls, ["delete_token"] as Array[String])
+	assert_eq(java.deleted, 1)
 	assert_eq(service.device_token(), "")
 	backend.free()
 
@@ -242,9 +264,10 @@ func test_identity_rejected_deletes_the_token_on_the_device() -> void:
 ## Guards the sign-out path end to end (#128): the server DELETE names the remembered token, then
 ## the token is also deleted on the device.
 func test_sign_out_deletes_the_token_on_server_and_device() -> void:
-	var backend := FakeBackend.new()
-	var service := PushService.new(backend)
-	backend.messaging_token_received.emit("device-token-0123456789")
+	var backend := FakePushBackend.new()
+	var java := FakeAndroid.Java.new()
+	var service := PushService.new(backend, _bridge(FakeAndroid.Runtime.new(), java))
+	_grant(backend, "device-token-0123456789")
 	var api := FakeApiClient.new()
 	api.queue(ApiResult.success(204, { }))
 	var session := _signed_in(api)
@@ -252,7 +275,7 @@ func test_sign_out_deletes_the_token_on_server_and_device() -> void:
 	await session.sign_out(service.device_token())
 	var call: Dictionary = api.calls[0]
 	assert_eq(call["body"], { "token": "device-token-0123456789" })
-	assert_eq(backend.calls, ["delete_token"] as Array[String])
+	assert_eq(java.deleted, 1)
 	assert_eq(service.device_token(), "")
 	backend.free()
 
