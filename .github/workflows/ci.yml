@@ -22,6 +22,7 @@ jobs:
       - run: bash tools/local/local_test.sh
       - run: bash tools/android/check.sh
       - run: bash tools/android/android_test.sh
+      - run: bash tools/android/check_plugin_upstream_test.sh
       - run: bash tools/review/check_pr_body_test.sh
       - run: bash tools/review/skill_frontmatter_test.sh
       - run: bash tools/stats/snapshot_test.sh

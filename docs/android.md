@@ -133,6 +133,11 @@ Android's default and refuses cleartext, so a release build needs an `https://` 
   changes the target at build time (the APK check with aapt2 sees the final manifest; CI has no aapt2).
 - Game code adds one rule: the client sends your account token over plain HTTP to a non-local host only in a debug build.
 
+## Upgrading Godot or the push plugin
+
+Before merging a Godot upgrade or a push plugin version bump, export the Android build and run the app-closed push
+click-through: see [Upgrade Godot or the plugin](push.md#upgrade-godot-or-the-plugin) in `docs/push.md`.
+
 ## Release signing (later; Milestone 9 uses it)
 
 `bash tools/android/build_release.sh --server-url https://<hosted server>` builds a signed release APK. The signing key

@@ -118,8 +118,47 @@ Known gaps:
 - Google's own libraries come from Maven at build time (`firebase-common` 22.1.0, `firebase-messaging` 25.1.1, the
   `google-services` Gradle plugin 4.4.4).
 
-Fallback if the plugin stops working: a thin custom Android plugin (`docs/architecture.md`). Maintenance (abandonment
-watch, upgrade checklist) is issue #62.
+Fallback if the plugin stops working: a thin custom Android plugin (`docs/architecture.md`).
+
+## Watching the plugin
+
+`.github/workflows/plugin-watch.yml` runs every Monday (and on demand from the Actions tab) and calls
+`tools/android/check_plugin_upstream.sh`, which asks the GitHub API about `godot-x/firebase` and prints the pinned
+version, the latest release and its date. The run **fails** when the repository is archived or the latest release is
+older than 6 months (`MAX_RELEASE_AGE_MONTHS` in the script), and also when it cannot get an answer.
+
+A failure is a prompt to look, not a build break: the vendored copy keeps building. Check the repository, then keep the
+pin, upgrade it (checklist below) or plan the fallback. A quiet but working plugin keeps the run red until it releases
+again or the threshold is raised.
+
+**Who hears about it.** By GitHub's default, a failed scheduled run notifies the user who last edited the workflow's
+`cron` line, by email or web notification according to their notification settings. With those off, look in the Actions
+tab. (GitHub turns scheduled workflows off after 60 days without activity in **public** repositories only; this
+repository is private. If it becomes public, turn the workflow on again in the Actions tab when that happens.)
+
+**Once, after the workflow first reaches `main`,** run it by hand (`gh workflow run plugin-watch.yml`, or the Actions
+tab) and check that it is green: only that proves the default token can read the plugin's repository.
+
+## Upgrade Godot or the plugin
+
+Before merging a **Godot version upgrade** or a **plugin version bump** (CI does not build the Android export):
+
+1. Export the Android build from the branch: `bash tools/android/build_debug.sh --server-url <URL>` (`docs/android.md`;
+   a Godot upgrade needs the matching export templates, and see the target SDK bump rule there).
+2. Install it (`bash tools/android/install.sh`) and run the app-closed push [click-through](#click-through-the-acceptance-test-must-6)
+   below on the phone.
+3. Merge only when both pass, and say in the PR what was run.
+
+Where the plugin's pinned version and vendored files live (a plugin bump changes all of these):
+
+- `FIREBASE_PLUGIN_VERSION` in `tools/android/common.sh`: the version the build and the weekly watch read.
+- `third_party/godotx-firebase/<version>/`: the licence, the built AAR libraries, `README.md` (source and checksum of
+  the release) and `SHA256SUMS`.
+- `addons/godotx_firebase/`: the export script and `plugin.cfg` (also in `SHA256SUMS`). The export script names the
+  Maven versions of Google's libraries; `GOOGLE_SERVICES_PLUGIN_VERSION` in `tools/android/common.sh` is set by us.
+- The version is also written in `VENDOR_DIR` in `tests/unit/test_android_export.gd`, the pin section above,
+  `docs/architecture.md`, and the workaround comment in `scripts/push/push_service.gd` (check whether the new plugin
+  still needs that workaround).
 
 ## Client
 
