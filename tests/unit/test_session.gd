@@ -11,12 +11,21 @@ var _store: SessionStore
 func before_each() -> void:
 	_api = FakeApiClient.new()
 	_store = SessionStore.new(ServerConfig.DEFAULT_URL, STORE_PATH)
-	_store.clear()
+	_remove_saved_files()
 
 
 func after_each() -> void:
+	_remove_saved_files()
+
+
+## Removes the saved identity, the temp file and the folders a save-failure test puts in their
+## place. Also run before each test, so what a killed run left behind cannot break this one.
+func _remove_saved_files() -> void:
 	_store.clear()
 	DirAccess.remove_absolute(STORE_PATH + ".tmp")
+	if DirAccess.dir_exists_absolute(STORE_PATH):
+		DirAccess.remove_absolute(STORE_PATH + "/blocker")
+		DirAccess.remove_absolute(STORE_PATH)
 
 
 func _registered_result(account_id: String, token: String) -> ApiResult:
@@ -125,12 +134,9 @@ func test_failed_temp_write_keeps_the_old_identity() -> void:
 ## file, so no copy of the token is left behind.
 func test_failed_replace_reports_failure_and_removes_the_temp_file() -> void:
 	# A non-empty folder in the real file's place cannot be renamed over.
-	var blocker := STORE_PATH + "/blocker"
-	assert_eq(DirAccess.make_dir_recursive_absolute(blocker), OK)
+	assert_eq(DirAccess.make_dir_recursive_absolute(STORE_PATH + "/blocker"), OK)
 	assert_false(_store.write("a", "t1"))
 	assert_false(FileAccess.file_exists(STORE_PATH + ".tmp"), "temp file is removed")
-	DirAccess.remove_absolute(blocker)
-	DirAccess.remove_absolute(STORE_PATH)
 
 
 ## Clearing reports success both when it removes a saved identity and when there was none, and
@@ -202,11 +208,11 @@ func test_first_run_screen() -> void:
 	assert_eq(screen.status_text(), "Signed out.")
 	watch_signals(screen)
 
-	var invalid := await _new_session().register("")
 	screen.set_name_text("")
 	await screen.submit()
 	assert_signal_not_emitted(screen, "registered")
-	assert_eq(screen.status_text(), invalid.error_message, "why the name was refused")
+	var refusal := "The name must be 1 to 24 characters with no control characters."
+	assert_eq(screen.status_text(), refusal, "why the name was refused")
 	assert_false(screen.is_busy(), "the button is usable again after a failure")
 
 	_api.queue(ApiResult.failure(503, "registration_closed", "Registration is closed."))
