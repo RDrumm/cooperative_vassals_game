@@ -83,7 +83,7 @@ func _build() -> void:
 	_add_header_label(header, _time_label)
 	# Interim element: idle bearers are not drawn on the map; replaced by the real UI later.
 	# Remove when: the map draws idle bearers (Milestone 3 task 6, client map and fog rendering,
-	# docs/roadmap.md; no issue yet).
+	# docs/roadmap.md; #202).
 	_hold_label = Label.new()
 	_add_header_label(header, _hold_label)
 	var progress_toggle := CheckBox.new()

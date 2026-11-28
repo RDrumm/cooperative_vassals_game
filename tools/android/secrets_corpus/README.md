@@ -10,4 +10,4 @@ as its acceptance test. `tools/android/corpus_check.sh` runs each case in a scra
 
 Each set has `lines.txt` (one line of file content per case; blank lines and lines starting with `#` are ignored) and
 `names.txt` (`path<TAB>content`; content goes through `printf %b`, so `\n` and `\xHH` work).
-All values are fake. This folder is exempt from the scan itself.
+All values are fake. This folder is not exempt from the scan: the data is stored encoded and scanned like everything else.

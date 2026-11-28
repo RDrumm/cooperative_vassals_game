@@ -4,8 +4,8 @@ Last updated: 2026-10-31 | Status: draft for approval (step 3).
 
 This judges each module of the earlier project against **this** game's design (`docs/design.md`) and
 architecture (`docs/architecture.md`), never the other way around. The earlier project's
-`docs/design.md` was not read. Read for this inventory: `AGENTS.md`, `docs/lessons.md`,
-`docs/deploy.md`, and the code.
+`docs/design.md` was not read. Read for this inventory, all in the earlier project: `AGENTS.md`,
+`docs/lessons.md`, `docs/deploy.md`, and the code.
 
 **Verdicts.** *Keep* = copy with little change (apart from converting server code to TypeScript).
 *Adapt* = reuse the idea or part of the code, but the contents change. *Skip* = do not reuse.
@@ -13,7 +13,7 @@ architecture (`docs/architecture.md`), never the other way around. The earlier p
 **Depth of reading.** Read in full: the server infrastructure modules, the client API, session, countdown and
 polling classes, the tooling scripts, the Dockerfile, CI and Fly config. Skimmed: `lobbies.js`,
 `adjudicate.js`, `messages.js`, `schema.js` (design-specific). Not read: UI scenes and scripts, the individual
-tests, the playtest documents, `docs/export.md`. Those get judged when a task needs them.
+tests, the playtest documents, the earlier project's `docs/export.md`. Those get judged when a task needs them.
 
 **Already ported by Milestone 0** (not repeated here): pinned Godot install, gdlint, the GUT runner that fails
 on zero tests, the SessionStart hook, the lint and test CI jobs with PR comments, strict typing settings and the

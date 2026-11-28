@@ -308,7 +308,8 @@ export const bearerHandlers: EventHandlers = {
 
 /**
  * The messages a seat may see, oldest first: everything it sent, and what was sent to it only once delivered.
- * This is the only read of message bodies; the delivery filter lives in the query so no caller can skip it.
+ * Bodies are read through `queryVisibleMessages`, which this calls and the view calls directly; the delivery filter
+ * lives in its query so no caller can skip it.
  * It trusts the seat it is given: any route exposing it must first check that the logged-in account holds that seat,
  * as `GET /games/:id/view` does (`seatHeldBy`).
  */

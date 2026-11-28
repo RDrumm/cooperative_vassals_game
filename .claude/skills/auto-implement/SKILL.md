@@ -235,8 +235,8 @@ designer correct it. Then the implementer's brief (step 2) adds:
    pinned tool could do the job instead of new code; (b) the exact rules it will add or change, and every
    exemption; (c) what must still be caught or refused that the old version caught or refused; (d) what it
    deliberately does not cover. The master chat relays it to the designer with step 3, and the implementer builds
-   only after an answer. Example for a secrets check:
-   `Approach: extend check_secrets.sh; gitleaks (pinned) was considered and rejected because it cannot scan the APK.`
+   only after an answer. A made-up example (`check_keys.sh` and `keyscan` do not exist; it judges no real tool):
+   `Approach: extend check_keys.sh; keyscan (pinned) was considered and rejected because it cannot read zip files.`
    `Adds: flag any "*.jks" or "*.keystore" path; exempt tests/fixtures/ (fake keys only).`
    `Still caught: the old password-assignment pattern and the existing `*.jks` / `*.p12` path check.`
    `Not covered: secrets in git history; base64-encoded keys.`

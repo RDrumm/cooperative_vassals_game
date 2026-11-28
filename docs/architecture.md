@@ -182,7 +182,7 @@ progress and its departure and arrival times). `sendMessage` runs inside a settl
 free bearer, writes the `messages` row and queues the first `bearer_arrive` event; each arrival starts the next hop, so
 the delivery time is the sum of the hop times as they were computed at each hop's start. Idempotency keys are stored on
 the message row and are unique per sender seat (the command has no account yet), and a repeat is answered before the
-bearer check. `listMessages` is the only read of bodies and filters on `delivered_at` in its query.
+bearer check. `queryVisibleMessages` is the only read of bodies for a seat and filters on `delivered_at` in its query.
 
 **As built (M1-T5).** `GET /games/:id/view` (authenticated) first finds the seat the caller's account holds in the game
 (`seats.account_id`); an unknown game, a malformed id and a game without a seat for the caller all return the same 404
@@ -272,8 +272,8 @@ backups to storage off the host; an uptime alert.
 
 **When to deploy (decided 2026-10-31).** No paid hosting until it is needed: development and the early milestones run
 locally, and the first deployment is its own milestone before any outside player. HTTPS from Godot and a persistent
-volume stay on the risk list until then. To limit that risk cheaply, the server container image is built and
-smoke-tested in CI from the start.
+volume stay on the risk list until then. To limit that risk cheaply, the server container image is to be built and
+smoke-tested in CI before that milestone (not built yet: there is no Dockerfile or CI job for it; #43).
 
 ### E2. Phone to PC over the home network until hosting (two-way; decided 2026-11-07, issue #56)
 
@@ -390,7 +390,7 @@ Strict TypeScript for a simulation with many entity kinds, matching the strict-t
 Fastify for HTTP, `pg` (node-postgres) with plain SQL behind the storage module, and `node --test` plus an injected clock for tests. Decided in M1-T1 (2026-11-02): Node 24 (pinned in `.node-version`) runs the `.ts` files directly by
 stripping types, so there is no build step; `tsc --noEmit` in `npm run lint` and CI does the strict type-check.
 This limits TypeScript to erasable syntax (no `enum`) and needs `.ts` extensions in imports. Revisit if the Docker
-image (T8) or a dependency needs compiled output. The simulation core is a pure module
+image (#43) or a dependency needs compiled output. The simulation core is a pure module
 with no I/O: `(state, events, clock, rng) -> state`.
 
 ## 10. Testing and QA tooling
@@ -479,7 +479,7 @@ comes later.
 6. **Map generation by slices** for 4 to 12 players with the three-ring constraints.
 7. **Touch UI for a map with fog.** Not architecture, but the slowest to iterate on.
 
-## 12. Lessons checklist (from `docs/lessons.md`, used as pitfalls, not defaults)
+## 12. Lessons checklist (from the earlier project's `docs/lessons.md`, used as pitfalls, not defaults)
 
 | Lesson | Where it lands in this design |
 |--------|-------------------------------|
