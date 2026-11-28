@@ -299,6 +299,21 @@ describe("SettleTimer", () => {
     return { counted: { ...deps(), pool }, runs: () => runs };
   }
 
+  /** Guards `start()` on a timer that is already started: it begins no extra run and leaves the scheduled wake-up as it was. */
+  it("ignores a second start", async () => {
+    const { counted, runs } = countingDeps();
+    const timer = new SettleTimer(counted, { scheduler });
+    timer.start();
+    await timer.whenIdle();
+    const wakeUp = scheduler.pending;
+
+    timer.start();
+    // A run makes its query as soon as it starts, so an extra one is counted before start() returns.
+    assert.equal(runs(), 1);
+    assert.equal(scheduler.pending, wakeUp);
+    await timer.stop();
+  });
+
   /** Guards against overlapping runs: ticks that fire while a run is still in flight start no second run beside it; exactly one follow-up run happens after it finishes. */
   it("does not run twice at once when a tick fires during a run", async () => {
     const flags = { started: false };
