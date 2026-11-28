@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Self-test for server/scripts/run-tests.ts (the `npm test` wrapper): proves it fails when a test
-# file runs zero tests or no file matches, and passes on a good run. Needs Node only (no Postgres).
+# file runs zero tests or no file matches, that `--coverage` fails below each part of the coverage floor,
+# and passes on a good run. Needs Node only (no Postgres).
 # Exits 1 on any mismatch. Uses a throw-away directory that is removed on exit.
 set -uo pipefail
 
@@ -34,5 +35,51 @@ check "zero-test file fails" fail "$tmp/zero.test.ts"
 check "zero-test file among good ones fails" fail "$tmp/good.test.ts" "$tmp/zero.test.ts"
 check "failing test still fails" fail "$tmp/failing.test.ts"
 check "no matching file fails" fail "$tmp/nothing-*.test.ts"
+
+# Coverage floor. Each case leaves exactly one metric below it; the message must name that metric.
+# floor_case <metric> <library source> <test body>
+floor_case() {
+	local dir="$tmp/$1"
+	mkdir "$dir"
+	printf '%b' "$2" > "$dir/lib.ts"
+	printf 'import { test } from "node:test";
+import * as lib from "./lib.ts";
+test("t", () => { %s });
+' "$3" 		> "$dir/cov.test.ts"
+	check "below the $1 floor fails with --coverage" fail --coverage "$dir/cov.test.ts"
+	if [[ "$(node scripts/run-tests.ts --coverage "$dir/cov.test.ts" 2>&1)" != *"$1 coverage does not meet"* ]]; then
+		echo "FAIL: the $1 case did not report the $1 threshold"
+		fail=1
+	fi
+	check "the same $1 case passes without --coverage" pass "$dir/cov.test.ts"
+}
+
+# 20 uncovered lines inside the one function that is called, behind a branch that is never taken.
+long="$(printf '    n += 1;\n%.0s' {1..20})"
+floor_case line "export function a(x: boolean): number {
+  let n = 0;
+  if (x) {
+$long  }
+  return n;
+}
+" 'lib.a(false);'
+# Many one-line untaken branches: branch coverage drops, lines and functions stay complete.
+floor_case branch 'export function a(x: number): number {
+  return x === 1 ? 1 : x === 2 ? 2 : x === 3 ? 3 : 0;
+}
+' 'lib.a(1);'
+floor_case function 'export function a(): number { return 1; }
+export function b(): number { return 2; }
+' 'lib.a();'
+
+mkdir "$tmp/full"
+printf 'export function a(): number { return 1; }
+' > "$tmp/full/lib.ts"
+printf 'import { test } from "node:test";
+import { a } from "./lib.ts";
+test("t", () => { a(); });
+' > "$tmp/full/cov.test.ts"
+check "full coverage passes with --coverage" pass --coverage "$tmp/full/cov.test.ts"
+check "zero-test file still fails with --coverage" fail --coverage "$tmp/zero.test.ts"
 
 exit $fail

@@ -3,14 +3,22 @@
  * zero tests. Node counts a file that registers no tests as one passing "test" named after the file,
  * so `node --test` alone exits 0 for it. A JUnit report is written to a temp file alongside the spec
  * output, and the wrapper looks for files whose only entry is that file-level one.
- * Usage: node scripts/run-tests.ts [glob-or-file ...]  (default: test/**\/*.test.ts)
+ * With `--coverage` it also prints Node's coverage report and fails when the total is below the floor
+ * (`COVERAGE_FLOOR`; CI runs this as `npm run test:coverage`). Only files a test loads are counted.
+ * Usage: node scripts/run-tests.ts [--coverage] [glob-or-file ...]  (default: test/**\/*.test.ts)
  */
 import { spawnSync } from "node:child_process";
 import { globSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const patterns = process.argv.length > 2 ? process.argv.slice(2) : ["test/**/*.test.ts"];
+/** Minimum total coverage in percent (issue #195; set from the Milestone 1 test audit, #101). */
+const COVERAGE_FLOOR = { lines: 95, branches: 90, functions: 95 };
+
+const args = process.argv.slice(2);
+const coverage = args.includes("--coverage");
+const given = args.filter((a) => a !== "--coverage");
+const patterns = given.length > 0 ? given : ["test/**/*.test.ts"];
 const files = patterns.flatMap((p) => globSync(p)).map((f) => resolve(f));
 if (files.length === 0) {
   console.error(`FAIL: no test files match ${patterns.join(" ")}.`);
@@ -25,6 +33,14 @@ try {
     process.execPath,
     [
       "--test",
+      ...(coverage
+        ? [
+            "--experimental-test-coverage",
+            `--test-coverage-lines=${String(COVERAGE_FLOOR.lines)}`,
+            `--test-coverage-branches=${String(COVERAGE_FLOOR.branches)}`,
+            `--test-coverage-functions=${String(COVERAGE_FLOOR.functions)}`,
+          ]
+        : []),
       "--test-reporter=spec",
       "--test-reporter-destination=stdout",
       "--test-reporter=junit",
