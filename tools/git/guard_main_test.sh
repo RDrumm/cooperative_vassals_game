@@ -219,6 +219,51 @@ check_real 2 "$MAIN" 'sudo -u root git commit -m x'
 check_real 0 "$WT" 'sudo -u root git commit -m x'
 check_real 0 "$WT" 'sudo -u root git push origin HEAD:feature/x'
 
+# --- Milestone 2 close-out probes (#60) that are already blocked. The forms that get through are on #100. ---
+# eval, pushd and `builtin` / `command cd` are followed.
+check_real 2 "$MAIN" 'eval "git commit -m x"'
+check_real 2 "$WT" 'eval git push origin HEAD:main'
+check_real 2 "$WT" "pushd $MAIN && git commit -m x"
+check_real 2 "$WT" "pushd $MAIN >/dev/null && git commit -m x"
+check_real 2 "$WT" "builtin cd $MAIN && git commit -m x"
+check_real 2 "$WT" "command cd $MAIN && git commit -m x"
+# git named by path or as git.exe; quoting and a backslash inside the word.
+check_real 2 "$MAIN" 'git.exe commit -m x'
+# (`true;` first: Git Bash rewrites an argument that starts with `/` into a Windows path before the hook sees it.)
+check_real 2 "$MAIN" 'true; /usr/bin/git commit -m x'
+check_real 2 "$MAIN" '"C:/Program Files/Git/bin/git.exe" commit -m x'
+check_real 2 "$MAIN" '\git commit -m x'
+check_real 2 "$MAIN" 'g"i"t com"mit" -m x'
+check_real 2 "$MAIN" $'git \\\ncommit -m x'
+# Backticks, $(...), grouping, lists, `case` and functions.
+check_real 2 "$MAIN" 'echo `git commit -m x`'
+check_real 2 "$WT" 'x=`git push origin HEAD:main`'
+check_real 2 "$WT" 'x=$(git push origin HEAD:main)'
+check_real 2 "$WT" 'echo "`git push origin HEAD:main`"'
+check_real 2 "$MAIN" '(git commit -m x)'
+check_real 2 "$MAIN" '{ git commit -m x; }'
+check_real 2 "$MAIN" 'true || git commit -m x'
+check_real 2 "$MAIN" 'git commit -m x &'
+check_real 2 "$MAIN" 'case x in x) git commit -m x;; esac'
+check_real 2 "$MAIN" 'f() { git commit -m x; }; f'
+# Wrappers with `--`, and other spellings of a push to main.
+check_real 2 "$WT" 'sudo -- git push origin HEAD:main'
+check_real 2 "$WT" 'env -- git push origin HEAD:main'
+check_real 2 "$WT" 'nohup git push origin HEAD:main'
+check_real 2 "$WT" 'exec git push origin HEAD:main'
+for spec in '@:main' "'HEAD:main'" "\$'HEAD:main'" 'HEAD:ma\in' 'HEAD:main 2>&1' 'HEAD:main|cat' 'HEAD:main&'; do
+	check_real 2 "$WT" "git push origin $spec"
+done
+check_real 2 "$WT" 'git push -uf origin HEAD:main'
+check_real 2 "$WT" 'git push -ofoo origin HEAD:main'
+check_real 2 "$MAIN" "bash --norc -c 'git commit -m x'"
+check_real 2 "$MAIN" "true; /usr/bin/bash -c 'git commit -m x'"
+check_real 2 "$MAIN" "dash -c 'git commit -m x'"
+# NotebookEdit is judged like Edit (its path argument is notebook_path).
+notebook_in="{\"tool_name\":\"NotebookEdit\",\"tool_input\":{\"notebook_path\":\"$ROOT/x.ipynb\"}}"
+check 2 main "$notebook_in"
+check 0 feature/x "$notebook_in"
+
 # Edits inside the main checkout while it is on main are still blocked; elsewhere allowed.
 check_edit() {
 	local event="{\"tool_name\":\"$2\",\"tool_input\":{\"file_path\":\"$3\"}}"
