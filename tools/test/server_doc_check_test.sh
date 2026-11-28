@@ -55,6 +55,8 @@ check "modifier without a comment fails" fail '"only"' "$(case_file only 'it.onl
 
 printf 'import { check } from "./helpers.ts";\ncheck("x");\n' > "$tmp/unseen.test.ts"
 check "test file with no recognised test fails" fail "no node:test" "$tmp/unseen.test.ts"
+printf 'export const a = 1;\n' > "$tmp/helper.ts"
+check "no test found in any file fails" fail "no tests found" "$tmp/helper.ts"
 check "no matching file fails" fail "no files match" "$tmp/nothing-*.test.ts"
 
 exit $fail

@@ -36,7 +36,8 @@ check "zero-test file among good ones fails" fail "$tmp/good.test.ts" "$tmp/zero
 check "failing test still fails" fail "$tmp/failing.test.ts"
 check "no matching file fails" fail "$tmp/nothing-*.test.ts"
 
-# Coverage floor. Each case leaves exactly one metric below it; the message must name that metric.
+# Coverage floor. Each case leaves exactly one metric below it: the output must report that threshold and
+# neither of the other two, so the case fails only because of the floor it is named after.
 # floor_case <metric> <library source> <test body>
 floor_case() {
 	local dir="$tmp/$1"
@@ -47,22 +48,26 @@ import * as lib from "./lib.ts";
 test("t", () => { %s });
 ' "$3" 		> "$dir/cov.test.ts"
 	check "below the $1 floor fails with --coverage" fail --coverage "$dir/cov.test.ts"
-	if [[ "$(node scripts/run-tests.ts --coverage "$dir/cov.test.ts" 2>&1)" != *"$1 coverage does not meet"* ]]; then
-		echo "FAIL: the $1 case did not report the $1 threshold"
-		fail=1
-	fi
+	local out metric
+	out="$(node scripts/run-tests.ts --coverage "$dir/cov.test.ts" 2>&1)"
+	for metric in line branch function; do
+		if [[ "$metric" == "$1" && "$out" != *"$metric coverage does not meet"* ]]; then
+			echo "FAIL: the $1 case did not report the $metric threshold"
+			fail=1
+		elif [[ "$metric" != "$1" && "$out" == *"$metric coverage does not meet"* ]]; then
+			echo "FAIL: the $1 case is also below the $metric threshold"
+			fail=1
+		fi
+	done
 	check "the same $1 case passes without --coverage" pass "$dir/cov.test.ts"
 }
 
-# 20 uncovered lines inside the one function that is called, behind a branch that is never taken.
-long="$(printf '    n += 1;\n%.0s' {1..20})"
-floor_case line "export function a(x: boolean): number {
-  let n = 0;
-  if (x) {
-$long  }
-  return n;
-}
-" 'lib.a(false);'
+# One uncalled function of 22 lines fails lines; 20 called functions keep function coverage at 95.2% (20 of 21),
+# and there is no untaken branch.
+called="$(printf 'export function f%s(): number { return 1; }\n' {1..20})"
+untaken="$(printf '  n += 1;\n%.0s' {1..20})"
+calls="$(printf 'lib.f%s(); ' {1..20})"
+floor_case line "${called}\nexport function g(n: number): number {\n$untaken  return n;\n}\n" "$calls"
 # Many one-line untaken branches: branch coverage drops, lines and functions stay complete.
 floor_case branch 'export function a(x: number): number {
   return x === 1 ? 1 : x === 2 ? 2 : x === 3 ? 3 : 0;

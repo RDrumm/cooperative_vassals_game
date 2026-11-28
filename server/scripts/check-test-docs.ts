@@ -5,7 +5,8 @@
  * some text ends on the line before the call, or on the same line. It checks that the comment exists, not
  * what it says. Not seen: subtests made with a test context (`t.test(...)`) and tests registered through a
  * renamed copy (`const check = it`).
- * A `*.test.ts` file where no test call is recognised fails too, so a new style cannot slip past unchecked.
+ * A `*.test.ts` file where no test call is recognised fails too, so a new style cannot slip past unchecked,
+ * and so does a run that finds no test in any file.
  * GUT tests are checked by tools/test/check_doc_comments.sh.
  * Usage: node scripts/check-test-docs.ts [glob-or-file ...]  (default: test/**\/*.ts)
  */
@@ -108,6 +109,10 @@ if (missing.length > 0) {
 if (unseen.length > 0) {
   console.error("FAIL: no node:test `it` or `test` call found in these test files:");
   for (const f of unseen) console.error(`  ${f}`);
+  process.exitCode = 1;
+}
+if (count === 0) {
+  console.error(`FAIL: no tests found in ${patterns.join(" ")}.`);
   process.exitCode = 1;
 }
 if (process.exitCode === undefined) console.log(`ok: ${String(count)} server tests have a doc comment.`);
