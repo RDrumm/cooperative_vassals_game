@@ -229,7 +229,9 @@ check_real 2 "$WT" "builtin cd $MAIN && git commit -m x"
 check_real 2 "$WT" "command cd $MAIN && git commit -m x"
 # git named by path or as git.exe; quoting and a backslash inside the word.
 check_real 2 "$MAIN" 'git.exe commit -m x'
-# (`true;` first: Git Bash rewrites an argument that starts with `/` into a Windows path before the hook sees it.)
+# (`true;` first, here and in the `/usr/bin/bash` case below: Git Bash rewrites an argument that starts with `/` into
+# a Windows path before the hook sees it, so a leading `/usr/bin/git` is never tested on Windows.)
+# Remove when: check_real passes a command that starts with `/` to the hook unchanged on Git Bash.
 check_real 2 "$MAIN" 'true; /usr/bin/git commit -m x'
 check_real 2 "$MAIN" '"C:/Program Files/Git/bin/git.exe" commit -m x'
 check_real 2 "$MAIN" '\git commit -m x'
@@ -251,6 +253,8 @@ check_real 2 "$WT" 'sudo -- git push origin HEAD:main'
 check_real 2 "$WT" 'env -- git push origin HEAD:main'
 check_real 2 "$WT" 'nohup git push origin HEAD:main'
 check_real 2 "$WT" 'exec git push origin HEAD:main'
+# `$'HEAD:main'` blocks only because of its colon: the scanner does not read `$'...'` quoting, so it sees `$HEAD:main`,
+# whose destination happens to be `main`. `git push origin $'main'` gets through (a known limit, on #100).
 for spec in '@:main' "'HEAD:main'" "\$'HEAD:main'" 'HEAD:ma\in' 'HEAD:main 2>&1' 'HEAD:main|cat' 'HEAD:main&'; do
 	check_real 2 "$WT" "git push origin $spec"
 done
