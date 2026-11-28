@@ -91,13 +91,48 @@ func _required_cases() -> Array[Array]:
 	return cases
 
 
+## True when the golden view still has every entry the tables index, with each list non-empty.
+## Otherwise fails the test naming the first one missing.
+func _golden_shape_ok() -> bool:
+	var paths: Array[Array] = [["refreshIntervalMs"], OWN_TRAVEL]
+	for case: Array in _required_cases():
+		paths.append(case[0])
+	for list: Array in _arrays():
+		paths.append(list + [0])
+	var golden := _golden()
+	for path: Array in paths:
+		var node: Variant = golden
+		for depth in path.size():
+			var key: Variant = path[depth]
+			var found := false
+			if node is Dictionary:
+				var dict: Dictionary = node
+				found = dict.has(key)
+			elif node is Array and key is int:
+				var list: Array = node
+				var index: int = key
+				found = index < list.size()
+			if not found:
+				var walked := path.slice(0, depth + 1)
+				var parts := walked.map(func(part: Variant) -> String: return str(part))
+				var name := ".".join(parts)
+				fail_test("golden view shape changed: %s is missing" % name)
+				return false
+			node = node[key]
+	return true
+
+
 ## The unchanged golden view parses, so every rejection below comes from the one thing changed.
 func test_base_body_parses() -> void:
+	if not _golden_shape_ok():
+		return
 	assert_not_null(GameView.parse(_golden()))
 
 
 ## A body missing any one required field is rejected whole.
 func test_rejects_every_missing_required_field() -> void:
+	if not _golden_shape_ok():
+		return
 	assert_null(GameView.parse({ }), "empty body")
 	for case: Array in _required_cases():
 		var path: Array = case[0]
@@ -106,6 +141,8 @@ func test_rejects_every_missing_required_field() -> void:
 
 ## A body with any one required field of the wrong type (including null) is rejected whole.
 func test_rejects_every_mistyped_required_field() -> void:
+	if not _golden_shape_ok():
+		return
 	for case: Array in _required_cases():
 		var path: Array = case[0]
 		var bad_values: Array = case[1]
@@ -117,6 +154,8 @@ func test_rejects_every_mistyped_required_field() -> void:
 ## A bad entry anywhere in a list rejects the whole body, also when good entries come before it;
 ## it is never skipped.
 func test_rejects_a_bad_entry_in_any_list() -> void:
+	if not _golden_shape_ok():
+		return
 	var lists: Array[Array] = _arrays()
 	for path: Array in lists:
 		var entry_values: Array = [null, 5, true, "x", []]
@@ -138,6 +177,8 @@ func test_rejects_a_bad_entry_in_any_list() -> void:
 ## An own bearer's travel may be absent or null (it waits at the hold); anything else there must
 ## be a complete travel.
 func test_own_travel_is_optional_but_checked() -> void:
+	if not _golden_shape_ok():
+		return
 	for body: Dictionary in [_without(OWN_TRAVEL), _with(OWN_TRAVEL, null)]:
 		var view := GameView.parse(body)
 		assert_not_null(view)
@@ -150,6 +191,8 @@ func test_own_travel_is_optional_but_checked() -> void:
 ## refreshIntervalMs may be absent, null or a number; a value of another type rejects the body.
 ## The range 500 to 60000 includes both ends, and a number outside it is ignored.
 func test_refresh_interval_boundaries() -> void:
+	if not _golden_shape_ok():
+		return
 	for body: Dictionary in [_without(["refreshIntervalMs"]), _with(["refreshIntervalMs"], null)]:
 		var view := GameView.parse(body)
 		assert_not_null(view)
@@ -174,6 +217,8 @@ func test_refresh_interval_boundaries() -> void:
 ## Each checked field lands in its own place in the view: distinct values are sent and read back,
 ## so a swapped or dropped field shows.
 func test_copies_each_checked_field() -> void:
+	if not _golden_shape_ok():
+		return
 	var body := _golden()
 	body["serverTime"] = 11
 	body["revision"] = 12
