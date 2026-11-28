@@ -2,6 +2,8 @@ name: CI
 
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -16,6 +18,8 @@ jobs:
           python-version: "3.12"
       - run: bash tools/lint/ensure.sh
       - run: bash tools/lint/run.sh
+      - run: bash tools/test/check_doc_comments_test.sh
+      - run: bash tools/test/check_doc_comments.sh
       - run: bash tools/git/guard_main_test.sh
       - run: bash tools/git/main_folder_check_test.sh
       - run: bash tools/git/main_folder_warn_test.sh
@@ -82,4 +86,7 @@ jobs:
       - run: npm run lint
       - name: Self-test the server test wrapper
         run: bash ../tools/test/server_test_check_test.sh
-      - run: npm test
+      - name: Self-test the server doc-comment check
+        run: bash ../tools/test/server_doc_check_test.sh
+      - run: npm run check:test-docs
+      - run: npm run test:coverage

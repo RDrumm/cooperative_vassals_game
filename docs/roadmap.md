@@ -30,10 +30,10 @@ visible.
    `bash tools/local/local_test.sh` and `cd server && npm test`. Confirm the test counts match the file list with
    nothing skipped, and read any "Risky" or "pending" lines. *Why:* a suite that quietly runs less than it should
    looks green.
-2. **Server coverage.** Run `cd server && node --test --experimental-test-coverage "test/**/*.test.ts"` (the
-   `npm test` command plus coverage) with `TEST_DATABASE_URL` pointing at a throwaway Postgres (for example
-   `postgres://postgres:postgres@127.0.0.1:5432/postgres` from `docker-compose.yml`), and compare with the last milestone. *Why:* a drop shows code that shipped without
-   a test.
+2. **Server coverage.** Run `cd server && npm run test:coverage` with `TEST_DATABASE_URL` pointing at a throwaway
+   Postgres (for example `postgres://postgres:postgres@127.0.0.1:5432/postgres` from `docker-compose.yml`), and
+   compare with the last milestone. CI already fails below the floor (95% lines, 90% branches, 95% functions).
+   *Why:* a drop shows code that shipped without a test, even above the floor.
 3. **Mutation list.** Run the saved mutation list on the modules changed this milestone (hand-picked fog, auth, QA
    gating, validation, settle, parser and poller points). Add a test for every survivor that is not equivalent.
    *Why:* shows which rules no test would notice breaking. *Depends on the mutation script (separate follow-up);
@@ -41,7 +41,8 @@ visible.
 4. **Do the new tests bite?** For each test added this milestone, change the code it guards and confirm it fails.
    Look in the PR diffs for assertions that are already true before the action. *Why:* catches tests that pass
    without the behaviour.
-5. **Doc comments.** Check every new test has a doc comment that names the behaviour (and the negative case).
+5. **Doc comments.** CI checks that every test has a doc comment; read the new ones and check each names the
+   behaviour (and the negative case).
    *Why:* a reader can tell what a failure means.
 6. **Guard-hook probes.** Add a case to `tools/git/guard_main_test.sh` for each new bypass you can think of; each is
    blocked or recorded as a known limit (the known limits are in #100). A standalone probe list is not built yet,

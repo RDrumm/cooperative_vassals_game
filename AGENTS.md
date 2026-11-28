@@ -17,7 +17,11 @@ Run these with bash (Git Bash on Windows).
 | Run one test file (fails if it runs zero tests, has no `test_` function, or has a mistyped test name or a Risky no-assertion test) | `bash tools/test/run.sh tests/unit/<file>.gd` |
 | Run the full test suite (also fails on a test script GUT skipped for a parse error, if it ran fewer scripts than there are `test_*.gd` files, and for any `GutTest` script with no `test_` function, mistyped test name (`tets_`, `tset_`, `tes_`, `tst_`, `test` + letter) or Risky test; `GUT_TEST_DIR` overrides the test directory, for the self-test only) | `bash tools/test/run.sh` |
 | Self-test the test runner (breaks temp test files and expects `run.sh` to fail) | `bash tools/test/run_test.sh` |
-| Self-test the server test wrapper (zero-test files; needs Node only) | `bash tools/test/server_test_check_test.sh` |
+| Self-test the server test wrapper (zero-test files and the coverage floor; needs Node only) | `bash tools/test/server_test_check_test.sh` |
+| Check every GUT test function has a `##` doc comment directly above it (also run in CI) | `bash tools/test/check_doc_comments.sh` |
+| Self-test that check (a good file passes, each kind of missing comment fails) | `bash tools/test/check_doc_comments_test.sh` |
+| Check every server test (`it` / `test` from `node:test`) has a JSDoc comment directly above it (also run in CI; limits are in the script's header) | `cd server && npm run check:test-docs` |
+| Self-test that check (needs `npm ci`) | `bash tools/test/server_doc_check_test.sh` |
 | Lint | `bash tools/lint/run.sh` |
 | Check a PR body's review section (no `Open` rows, summary matches, security block, no broken table: raw CR, split row, wrong cell count; CI runs it on PR edits and it is red by design while a review is in progress; `bash tools/review/check_pr_body.sh [--security-sensitive] <body file>`) | `gh pr view <N> --json body -q .body > /tmp/body.md && bash tools/review/check_pr_body.sh /tmp/body.md` |
 | Self-test that check (a good body and a failing body per rule) | `bash tools/review/check_pr_body_test.sh` |
@@ -46,6 +50,7 @@ Run these with bash (Git Bash on Windows).
 | Regenerate the golden contract files in `tests/contract/` (server output the client tests also read; never hand-edit; review `tests/unit/test_contract.gd` too) | `cd server && UPDATE_CONTRACT=1 npm test -- test/contract.test.ts` |
 | Lint the server (`tsc --noEmit` for strict types, then ESLint) | `cd server && npm run lint` |
 | Run the server tests (needs a real Postgres in `TEST_DATABASE_URL`; fails if a `server/test/*.test.ts` file runs zero tests) | `cd server && npm test` |
+| Run the server tests with coverage, failing below 95% lines, 90% branches or 95% functions in total (CI runs this; only files a test loads are counted) | `cd server && npm run test:coverage` |
 
 A Claude Code SessionStart hook (`.claude/settings.json`) runs both `ensure.sh` scripts, and a second one warns
 when the main folder is off `main` or behind (`tools/git/main_folder_warn.sh`).
@@ -157,4 +162,5 @@ The server reads the Firebase service-account key path from `FCM_SERVICE_ACCOUNT
 - **Close each milestone with the checklist** in "Milestone close-out" in `docs/roadmap.md` (test health about 30
   minutes, plus a hygiene sweep about 30 more). Steps 3 (mutation list; no script issue exists yet) and 7 (golden
   fixtures, #104) depend on follow-ups not yet built: until they exist, do them by hand or skip them and say so.
-- CI runs gdlint and the full GUT suite on every PR and posts the GUT test results as a PR comment.
+- CI runs on every PR and on every push to `main`: gdlint, the full GUT suite, the server lint, tests and
+  coverage floor, and both doc-comment checks. On a PR it posts the GUT test results as a PR comment.
