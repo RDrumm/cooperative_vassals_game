@@ -108,7 +108,7 @@ visible.
    area that grew sharply, in one line each, in the tracking issue. Counts only: there is no threshold and nothing
    fails. *Why:* growth that no single PR shows becomes visible as a trend. The method (what counts, how tests are
    counted) is in the script's header. `docs/stats/milestone-2.md` is the first: the Milestone 2 close-out snapshot,
-   which replaced the baseline of 2026-11-11 (commit 6b225d3, in git history).
+   which replaced the baseline of 2026-11-11 (in git history: commit 8d5b4f2).
 
 Then the close-out steps we already practise: triage leftover Should and review-item issues (do, move to a later
 milestone, or drop, keeping their names), tick the tracking issue, and close the tracking issue and the GitHub
