@@ -36,7 +36,7 @@ visible.
    *Why:* a drop shows code that shipped without a test, even above the floor.
 3. **Mutation list.** Run the saved mutation list on the modules changed this milestone (hand-picked fog, auth, QA
    gating, validation, settle, parser and poller points). Add a test for every survivor that is not equivalent.
-   *Why:* shows which rules no test would notice breaking. *Depends on the mutation script (separate follow-up);
+   *Why:* shows which rules no test would notice breaking. *Depends on the mutation script (#194);
    until it exists, do a few of these by hand or skip the step and say so in the tracking issue.*
 4. **Do the new tests bite?** For each test added this milestone, change the code it guards and confirm it fails.
    Look in the PR diffs for assertions that are already true before the action. *Why:* catches tests that pass
@@ -48,9 +48,10 @@ visible.
    blocked or recorded as a known limit (the known limits are in #100). A standalone probe list is not built yet,
    so the cases in that script are the list. *Why:* the main-branch guard is only as good as the cases it has been tried against.
 7. **Contract drift.** Diff the golden contract fixtures against the server output and the duplicated constants
-   (refresh range, space ids, name rules). *Why:* client and server keep copies that can drift apart. *Depends on
-   the golden fixtures (separate follow-up); until they exist, compare by hand or skip the step and say so in the
-   tracking issue.*
+   (refresh range, space ids, name rules). *Why:* client and server keep copies that can drift apart. The golden
+   fixtures in `tests/contract/` are checked by both test suites (`server/test/contract.test.ts`,
+   `tests/unit/test_contract.gd`); compare by hand the copies they do not cover, such as the name rules (#206), or say
+   in the tracking issue that you skipped it.
 
 8. **Hygiene sweep** (about 30 minutes; decision 2026-11-09, from the designer's worry that leftovers and bloat pile
    up unnoticed). *Why:* steps 1 to 7 keep the tests honest but do not look for code, files or docs that should be
@@ -106,7 +107,8 @@ visible.
    milestone's file (`git diff --no-index docs/stats/milestone-<N-1>.md docs/stats/milestone-<N>.md`) and explain any
    area that grew sharply, in one line each, in the tracking issue. Counts only: there is no threshold and nothing
    fails. *Why:* growth that no single PR shows becomes visible as a trend. The method (what counts, how tests are
-   counted) is in the script's header. `docs/stats/milestone-2.md` is the first, the Milestone 2 baseline.
+   counted) is in the script's header. `docs/stats/milestone-2.md` is the first: the Milestone 2 close-out snapshot,
+   which replaced the baseline of 2026-11-11 (commit 6b225d3, in git history).
 
 Then the close-out steps we already practise: triage leftover Should and review-item issues (do, move to a later
 milestone, or drop, keeping their names), tick the tracking issue, and close the tracking issue and the GitHub

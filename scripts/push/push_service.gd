@@ -200,6 +200,7 @@ func _connect_backend(signal_name: String, handler: Callable) -> void:
 
 ## No `has_method` check: Godot's Android plugin singleton answers false for the plugin's Java
 ## methods, which would silently skip every call (found on the phone, #125).
+## Remove when: a pinned Godot's `has_method` answers true for the plugin's Java methods.
 func _call_backend(method: String) -> void:
 	if _backend != null:
 		_backend.call(method)
