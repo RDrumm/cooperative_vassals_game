@@ -28,6 +28,34 @@ func test_lookup_order() -> void:
 	assert_eq(ServerConfig.choose("", "", ""), ServerConfig.DEFAULT_URL)
 
 
+## With nothing else said, a run takes the server URL from the CV_SERVER_URL environment variable,
+## the name the local-run scripts export.
+func test_resolve_reads_the_server_url_environment_variable() -> void:
+	var env_name := "CV_SERVER_URL"
+	var had := OS.has_environment(env_name)
+	var before := OS.get_environment(env_name)
+	OS.set_environment(env_name, "https://from-env.test")
+	assert_eq(ServerConfig.resolve(), "https://from-env.test")
+	if had:
+		OS.set_environment(env_name, before)
+	else:
+		OS.unset_environment(env_name)
+
+
+## The last-resort URL reaches a local server as it ships: `127.0.0.1` (not `localhost`, which can
+## hang in Godot) on the server's default port, and allowed without cleartext permission.
+func test_default_url_reaches_the_local_server() -> void:
+	var config := FileAccess.get_file_as_string("res://server/src/config.ts")
+	var pattern := RegEx.create_from_string('numberSetting\\("PORT", (\\d+),')
+	var found := pattern.search(config)
+	assert_not_null(found, "the server's default port is declared in config.ts")
+	if found == null:
+		return
+	var url := ServerConfig.choose("", "", "")
+	assert_eq(url, "http://127.0.0.1:%s" % found.get_string(1))
+	assert_true(HttpApiClient.is_allowed_url(url))
+
+
 ## A URL is passed through untouched whatever it is: an http address on the home network and an
 ## https hosted address
 ## both come back exactly as written, with no port, scheme or address rewriting.

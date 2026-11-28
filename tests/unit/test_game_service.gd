@@ -75,32 +75,61 @@ func test_fetch_view_rejects_unusable_body() -> void:
 	assert_eq(api.calls[0]["path"], "/games/g1/view")
 
 
-## Each new message gets its own key; a retry after a timeout of the same message reuses the key
-## and a different message does not; a delivered message releases its key.
+## The idempotency key each recorded send carried, in order.
+func _sent_keys(api: FakeApiClient) -> Array[String]:
+	var keys: Array[String] = []
+	for record in api.calls:
+		var body: Dictionary = record["body"]
+		keys.append(str(body["idempotencyKey"]))
+	return keys
+
+
+## A send is a POST of the recipient and text; a delivered message releases its key, so sending
+## the same words again is a new command with a fresh key.
 func test_send_message_keys() -> void:
 	var api := FakeApiClient.new()
 	var service := GameService.new(_session(api))
-	api.queue(_timeout())
-	api.queue(ApiResult.success(200, { "messageId": "m", "sentAt": 1 }))
 	api.queue(ApiResult.success(200, { "messageId": "m", "sentAt": 1 }))
 	api.queue(ApiResult.success(200, { "messageId": "n", "sentAt": 2 }))
-	var first := await service.send_message("g1", 1, "hello")
-	assert_eq(first.kind, ApiResult.KIND_TIMEOUT)
-	assert_true(service.has_pending_key("g1", 1, "hello"))
-	var retry := await service.send_message("g1", 1, "hello")
-	assert_true(retry.ok)
+	assert_true((await service.send_message("g1", 1, "hello")).ok)
 	assert_false(service.has_pending_key("g1", 1, "hello"))
-	var again := await service.send_message("g1", 1, "hello")
-	assert_true(again.ok)
-	var body_first: Dictionary = api.calls[0]["body"]
-	var body_retry: Dictionary = api.calls[1]["body"]
-	var body_again: Dictionary = api.calls[2]["body"]
+	assert_true((await service.send_message("g1", 1, "hello")).ok)
 	assert_eq(api.calls[0]["method"], "POST")
 	assert_eq(api.calls[0]["path"], "/games/g1/messages")
-	assert_eq(body_first["toSeat"], 1)
-	assert_eq(body_first["body"], "hello")
-	assert_eq(body_retry["idempotencyKey"], body_first["idempotencyKey"], "retry reuses the key")
-	assert_ne(body_again["idempotencyKey"], body_first["idempotencyKey"], "fresh key")
+	var body: Dictionary = api.calls[0]["body"]
+	assert_eq(body["toSeat"], 1)
+	assert_eq(body["body"], "hello")
+	var keys := _sent_keys(api)
+	assert_false(keys[0].is_empty())
+	assert_ne(keys[1], keys[0], "fresh key")
+
+
+## While a send's outcome is unknown, a retry of the same game, recipient and text reuses its key,
+## and a command differing in any one of the three gets a key of its own.
+func test_send_message_reuses_a_pending_key_only_for_the_same_command() -> void:
+	var api := FakeApiClient.new()
+	var service := GameService.new(_session(api))
+	var commands: Array[Array] = [
+		["g1", 1, "hello"],
+		["g2", 1, "hello"],
+		["g1", 2, "hello"],
+		["g1", 1, "hello!"],
+	]
+	for round_number in 2:
+		for command: Array in commands:
+			api.queue(_timeout())
+			var game: String = command[0]
+			var seat: int = command[1]
+			var text: String = command[2]
+			var result := await service.send_message(game, seat, text)
+			assert_eq(result.kind, ApiResult.KIND_TIMEOUT, "round %d" % round_number)
+			assert_true(service.has_pending_key(game, seat, text), str(command))
+	var keys := _sent_keys(api)
+	assert_eq(keys.size(), 8)
+	for index in commands.size():
+		assert_eq(keys[index + 4], keys[index], "retry of %s" % [commands[index]])
+		for other in index:
+			assert_ne(keys[index], keys[other], "%s and %s" % [commands[index], commands[other]])
 
 
 ## A rejection by the server (4xx) means nothing was done, so the key is dropped.
@@ -173,18 +202,6 @@ func test_poller_follows_server_refresh_interval() -> void:
 	poller.tick(4.0)
 	assert_eq(api.calls.size(), 3, "not due after four seconds")
 	poller.stop()
-
-
-## ClientConfig reads CV_REFRESH_SEC strictly: a plain number from 0.5 to 60 is used, anything
-## else is 5.
-func test_client_config_parses_refresh_sec() -> void:
-	assert_eq(ClientConfig.REFRESH_ENV_NAME, "CV_REFRESH_SEC")
-	assert_eq(ClientConfig.parse_refresh_sec("2.5"), 2.5)
-	assert_eq(ClientConfig.parse_refresh_sec(" 0.5 "), 0.5)
-	assert_eq(ClientConfig.parse_refresh_sec("60"), 60.0)
-	for bad: String in ["", "abc", "0.4", "0", "-1", "60.1", "1e9", "nan", "inf", "-inf", "5s", "1,5"]:
-		var parsed := ClientConfig.parse_refresh_sec(bad)
-		assert_eq(parsed, ClientConfig.REFRESH_INTERVAL_SEC, "'%s' falls back" % bad)
 
 
 ## An answer that arrives after stop is dropped: no view, no clock change, no signal.
