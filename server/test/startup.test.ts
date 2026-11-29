@@ -16,6 +16,9 @@ import type { TestDatabase } from "./helpers.ts";
 
 const SERVER_DIR = fileURLToPath(new URL("..", import.meta.url));
 
+/** How long the started server gets to settle a due event; well inside the test's own timeout. */
+const SETTLE_WAIT_MS = 15_000;
+
 /**
  * Preloaded into the server process: a message from the test raises SIGTERM inside it. A real signal cannot be sent to
  * a child on Windows (`kill` ends it at once), and this runs the same handler on every platform. The channel is
@@ -129,11 +132,16 @@ describe("startup files", () => {
     assert.equal(health.version, "startup-test");
     assert.equal(health.database.migrationsApplied, (await listMigrationFiles(MIGRATIONS_DIR)).length);
 
-    // The timer's first run starts as the server does; wait for its commit (the test's own timeout bounds this).
+    // The timer's first run starts as the server does; wait for its commit.
+    const deadline = Date.now() + SETTLE_WAIT_MS;
     for (;;) {
       const logged = await db.pool.query("SELECT 1 FROM event_log WHERE game_id = $1", [gameId]);
       if (logged.rowCount === 1) break;
       assert.equal(server.child.exitCode, null, server.output());
+      assert.ok(
+        Date.now() < deadline,
+        `waited ${String(SETTLE_WAIT_MS)} ms for the settle timer to log the due event of game ${gameId}:\n${server.output()}`,
+      );
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
 
