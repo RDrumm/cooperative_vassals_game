@@ -9,7 +9,7 @@
  * check that the player's seat owns the unit.
  */
 import type pg from "pg";
-import { AppError } from "../errors.ts";
+import { AppError, gameNotFound } from "../errors.ts";
 import { scheduleEvent } from "./game.ts";
 import { SPACES, edgeBetween } from "./map.ts";
 import type { SpaceId } from "./map.ts";
@@ -44,7 +44,7 @@ async function command<T>(
     return { value: { value: outcome.value }, changed: outcome.changed };
   });
   if (done === null) {
-    throw new AppError(404, "game_not_found", "That game does not exist.");
+    throw gameNotFound();
   }
   return done.value;
 }

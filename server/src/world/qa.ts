@@ -5,12 +5,12 @@
  */
 import { randomInt } from "node:crypto";
 import type pg from "pg";
-import { AppError } from "../errors.ts";
+import { AppError, gameNotFound } from "../errors.ts";
 import { QA_DELIVER_NOW } from "./bearers.ts";
 import { createGame, loadGame, loadSeats, scheduleEvent } from "./game.ts";
 import type { GameStatus } from "./game.ts";
 import { SEAT_HOLDS } from "./map.ts";
-import { logQaAction, runCommand, runQaAction, settle } from "./settle.ts";
+import { logAction, runCommand, runQaAction, settle } from "./settle.ts";
 import type { EventHandlers, SettleResult, WorldDeps } from "./settle.ts";
 import { loadView } from "./view.ts";
 import type { SeatView } from "./view.ts";
@@ -51,10 +51,6 @@ export interface QaClockResult {
   gameNow: number;
   processedEvents: number;
   revision: number;
-}
-
-function gameNotFound(): AppError {
-  return new AppError(404, "game_not_found", "That game does not exist.");
 }
 
 /** A malformed id gets the same answer as an unknown one. */
@@ -227,7 +223,8 @@ export async function qaSetRefresh(
       throw new AppError(409, "game_finished", "The game is over.");
     }
     await client.query("UPDATE games SET refresh_interval_ms = $2 WHERE id = $1", [gameId, refreshIntervalMs]);
-    await logQaAction(client, gameId, { kind: "qa_set_refresh", payload: { refreshIntervalMs } }, now, { gameNow: now });
+    const record = { kind: "qa_set_refresh", payload: { refreshIntervalMs } };
+    await logAction(client, gameId, record, now, { gameNow: now }, "qa");
     return { value: { revision: game.revision + 1 }, changed: true };
   });
   if (outcome === null) {

@@ -6,7 +6,7 @@
  * the shortest path home.
  */
 import type pg from "pg";
-import { AppError } from "../errors.ts";
+import { AppError, gameNotFound } from "../errors.ts";
 import { edgeBetween, holdForSeat, shortestPath } from "./map.ts";
 import type { SpaceId } from "./map.ts";
 import { scheduleEvent } from "./game.ts";
@@ -195,7 +195,7 @@ export async function sendMessage(deps: WorldDeps, input: SendMessageInput): Pro
     return { value: { messageId, sentAt: now }, changed: true };
   });
   if (sent === null) {
-    throw new AppError(404, "game_not_found", "That game does not exist.");
+    throw gameNotFound();
   }
   return sent;
 }
@@ -410,7 +410,7 @@ export async function destroyBearer(deps: WorldDeps, input: DestroyBearerInput):
     return { value: true, changed: true };
   });
   if (done === null) {
-    throw new AppError(404, "game_not_found", "That game does not exist.");
+    throw gameNotFound();
   }
 }
 
@@ -462,7 +462,7 @@ export const bearerHandlers: EventHandlers = {
 export async function listMessages(deps: WorldDeps, gameId: string, seat: number): Promise<MessageView[]> {
   const result = await settle(deps, gameId);
   if (!result.found) {
-    throw new AppError(404, "game_not_found", "That game does not exist.");
+    throw gameNotFound();
   }
   const seats = Number.isSafeInteger(seat) && seat >= 0 && seat < 32_767
     ? await deps.pool.query("SELECT 1 FROM seats WHERE game_id = $1 AND index = $2", [gameId, seat])

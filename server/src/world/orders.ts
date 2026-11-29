@@ -10,9 +10,12 @@ import { pathBetween, startHop, takeFreeBearer } from "./bearers.ts";
 import { scheduleEvent } from "./game.ts";
 import { holdForSeat } from "./map.ts";
 import type { SpaceId } from "./map.ts";
-import { runCommand } from "./settle.ts";
+import { logAction, runCommand } from "./settle.ts";
 import type { WorldDeps } from "./settle.ts";
 import { isSpace, ownUnitSpace, receiveOrder } from "./units.ts";
+
+/** The event-log kind for an order handed over at send, which has no bearer arrival to record its outcome. */
+export const ORDER_AT_HOLD = "order_at_hold";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -94,7 +97,10 @@ export async function sendOrder(deps: WorldDeps, input: SendOrderInput): Promise
     const hold: SpaceId = holdForSeat(input.fromSeat);
     if (target === hold) {
       const received = { gameId: game.id, seat: input.fromSeat, unitId, destination, seq };
-      await receiveOrder(client, game.config, received, now, schedule);
+      const result = await receiveOrder(client, game.config, received, now, schedule);
+      const record = { kind: ORDER_AT_HOLD, payload: { seat: input.fromSeat, slot, orderId } };
+      const outcome = { seat: input.fromSeat, slot, at: hold, result };
+      await logAction(client, game.id, record, now, outcome, "system");
     } else {
       const route = pathBetween(hold, target);
       await startHop(

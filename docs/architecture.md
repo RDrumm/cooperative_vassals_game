@@ -260,7 +260,8 @@ per sender seat and a repeat answered before any other check. The sequence numbe
 the game time at send, or one more than the unit's last issued number when that is later (a paused clock). The unit
 stores the highest number received (`units.order_seq`). On arrival the order is checked again (the unit still exists
 and is the sender's) and applied, with M3-T1's mid-hop rule, only if its number is higher. The outcome (`applied`,
-`ignored`, `unit_gone`) goes to the event log only. `setUnitDestination`, which has no bearer, leaves `order_seq`
+`ignored`, `unit_gone`) goes to the event log only: in the `bearer_arrive` entry, or in an `order_at_hold` entry for an order
+handed over at send. `setUnitDestination`, which has no bearer, leaves `order_seq`
 alone.
 
 ## 6. Identity, accounts and seats

@@ -221,6 +221,25 @@ describe("orders through bearers", () => {
     assert.equal((await unit(id)).destination, "a2");
   });
 
+  /** Guards the record of an order handed over at send: with no bearer arrival, its outcome still reaches the event log once, even when the key is repeated. */
+  it("logs an order applied at send in the hold", async () => {
+    const id = await spawn("A_hold");
+    await advanceTo(1000);
+    const body = payload(id, "a2");
+    const orderId = (await post(tokens[0] as string, gameId, body)).body["orderId"];
+    await post(tokens[0] as string, gameId, body);
+    const log = await db.pool.query<{ due_at: string; payload: unknown; outcome: unknown; actor: string }>(
+      "SELECT due_at, payload, outcome, actor FROM event_log WHERE game_id = $1 AND kind = 'order_at_hold'",
+      [gameId],
+    );
+    assert.deepEqual(log.rows, [{
+      due_at: "1000",
+      payload: { seat: 0, slot: 0, orderId },
+      outcome: { seat: 0, slot: 0, at: "A_hold", result: "applied" },
+      actor: "system",
+    }]);
+  });
+
   /** Guards Q2: an order naming the space a moving unit is in when it arrives stops the unit there and cancels its hop. */
   it("stops a unit sent to the space it is in", async () => {
     const id = await spawn("a1");
