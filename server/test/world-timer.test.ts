@@ -6,7 +6,7 @@ import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame, scheduleEvent } from "../src/world/game.ts";
 import { pauseGame } from "../src/world/settle.ts";
 import type { EventHandlers, WorldDeps } from "../src/world/settle.ts";
-import { SettleTimer } from "../src/world/timer.ts";
+import { SettleTimer, systemScheduler } from "../src/world/timer.ts";
 import type { Scheduler } from "../src/world/timer.ts";
 import { createTestDatabase, defineHandlers, payloadText } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
@@ -280,36 +280,137 @@ describe("SettleTimer", () => {
     await timer.stop();
   });
 
-  /** Guards against overlapping runs: a wake-up that fires while a run is in flight does not start a second concurrent run; it queues exactly one follow-up. */
-  it("never overlaps runs", async () => {
-    let active = 0;
-    let maxActive = 0;
+  /**
+   * A pool that counts the timer's "which games are due" queries: one per run, made as soon as the run starts, so a
+   * second run beginning while one is in flight shows up at once. (Two overlapping settles of one game would not: the
+   * game lock serialises them.)
+   */
+  function countingDeps(): { counted: WorldDeps; runs: () => number } {
+    let runs = 0;
+    const pool = {
+      connect: () => db.pool.connect(),
+      query: (text: string, values?: unknown[]) => {
+        if (text.includes("FROM games WHERE status = 'running'")) {
+          runs += 1;
+        }
+        return db.pool.query(text, values);
+      },
+    } as unknown as WorldDeps["pool"];
+    return { counted: { ...deps(), pool }, runs: () => runs };
+  }
+
+  /** Guards the real scheduler the server runs on: a cancelled timeout never fires, so stopping or re-arming leaves no stale wake-up behind. */
+  it("cancels a timeout on the system scheduler", async () => {
+    let fired = false;
+    const handle = systemScheduler.setTimeout(() => {
+      fired = true;
+    }, 0);
+    systemScheduler.clearTimeout(handle);
+    // A later timeout fires after an earlier, shorter one, so by now the cancelled one would have run.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(fired, false);
+  });
+
+  /** Guards `start()` on a timer that is already started: it begins no extra run and leaves the scheduled wake-up as it was. */
+  it("ignores a second start", async () => {
+    const { counted, runs } = countingDeps();
+    const timer = new SettleTimer(counted, { scheduler });
+    timer.start();
+    await timer.whenIdle();
+    const wakeUp = scheduler.pending;
+
+    timer.start();
+    // A run makes its query as soon as it starts, so an extra one is counted before start() returns.
+    assert.equal(runs(), 1);
+    assert.equal(scheduler.pending, wakeUp);
+    await timer.stop();
+  });
+
+  /** Guards against overlapping runs: ticks that fire while a run is still in flight start no second run beside it; exactly one follow-up run happens after it finishes. */
+  it("does not run twice at once when a tick fires during a run", async () => {
+    const flags = { started: false };
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
     handlers = defineHandlers({
       slow: async () => {
-        active += 1;
-        maxActive = Math.max(maxActive, active);
+        flags.started = true;
         await gate;
-        active -= 1;
         return null;
       },
     });
     const id = await createGame(db.pool, wall, { seed: 1 });
-    await scheduleEvent(db.pool, id, "slow", 1);
-    wall.advance(10);
-    const timer = newTimer();
+    await scheduleEvent(db.pool, id, "slow", 5_000);
+    const { counted, runs } = countingDeps();
+    const timer = new SettleTimer(counted, { scheduler });
     timer.start();
-    // Wait until the handler is running, then fire extra wake-ups by starting again and via the scheduler.
-    while (active === 0) {
+    await timer.whenIdle();
+    // Kept so it can fire again, as a late or duplicated timeout would.
+    const tick = scheduler.pending?.callback;
+    assert.ok(tick !== undefined);
+
+    wall.advance(5_000);
+    scheduler.fire();
+    while (!flags.started) {
       await new Promise((resolve) => setImmediate(resolve));
     }
+    try {
+      assert.equal(runs(), 2);
+      tick();
+      tick();
+      assert.equal(runs(), 2, "no run starts while one is in flight");
+
+      release();
+      await timer.whenIdle();
+      assert.equal(runs(), 3, "the ticks are answered by exactly one follow-up run");
+    } finally {
+      // Also on a failure, so no run is left holding a connection while the database is dropped.
+      release();
+      await timer.stop();
+      await timer.whenIdle();
+    }
+  });
+
+  /** Guards the database-failure path: when the query listing the games fails, the failure is reported (for no game), the retry delay doubles from the first delay up to the cap, a recovered database is settled and returns to the normal sleep, and a later failure starts again from the first delay. */
+  it("backs off while the database fails and recovers", async () => {
+    const id = await createGame(db.pool, wall, { seed: 1 });
+    await scheduleEvent(db.pool, id, "note", 1, "after recovery");
+    wall.advance(10);
+    await db.pool.query("ALTER TABLE games RENAME TO games_away");
+    const failedGames: (string | null)[] = [];
+    const timer = new SettleTimer(deps(), {
+      scheduler,
+      initialBackoffMs: 1_000,
+      maxBackoffMs: 4_000,
+      onError: (_error, gameId): void => {
+        failedGames.push(gameId);
+      },
+    });
     timer.start();
-    release();
     await timer.whenIdle();
-    assert.equal(maxActive, 1);
+    assert.equal(pendingDelay(), 1_000);
+    for (const expected of [2_000, 4_000, 4_000]) {
+      wall.advance(pendingDelay() ?? 0);
+      scheduler.fire();
+      await timer.whenIdle();
+      assert.equal(pendingDelay(), expected);
+    }
+    assert.deepEqual(failedGames, [null, null, null, null]);
+    assert.deepEqual(seen, []);
+
+    await db.pool.query("ALTER TABLE games_away RENAME TO games");
+    wall.advance(4_000);
+    scheduler.fire();
+    await timer.whenIdle();
+    assert.deepEqual(seen, ["after recovery"]);
+    assert.equal(pendingDelay(), 30_000);
+
+    await db.pool.query("ALTER TABLE games RENAME TO games_away");
+    scheduler.fire();
+    await timer.whenIdle();
+    assert.equal(pendingDelay(), 1_000, "the count of failures started over");
+    assert.equal(failedGames.length, 5);
     await timer.stop();
   });
 
