@@ -40,7 +40,7 @@ Last updated: 2026-11-29 | Status: draft, nothing final
 **Map layout (three rings):**
 
 * **Capital (innermost ring):** the King's safe zone in the center. The market is at its dead center (MH-20).
-* **Player domains (middle ring):** each player's starting hold, towns and units. Every domain always has a road connection to the capital and a road connection to the edge of the map.
+* **Player domains (middle ring):** the ring where holds spawn. A "domain" is just the area around a player's hold and towns, with no border drawn on the map. Every domain always has a road connection to the capital and a road connection to the edge of the map.
 * **Outer ring:** favors rough terrain: map generation is tuned so rough terrain becomes more common farther from the center. Because rough terrain slows how fast Scouts raise intel, intel here is expected to be poor early in the game, ideally getting better as players expand outwards.
 
 ## 3\. Features
