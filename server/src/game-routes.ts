@@ -1,9 +1,11 @@
 /** `GET /games/:id/view`: the signed-in account's own filtered view of a game. */
 import type { FastifyInstance } from "fastify";
 import type pg from "pg";
-import { AppError } from "./errors.ts";
+import { AppError, gameNotFound } from "./errors.ts";
 import { sendMessage } from "./world/bearers.ts";
 import type { SentMessage } from "./world/bearers.ts";
+import { sendOrder } from "./world/orders.ts";
+import type { SentOrder } from "./world/orders.ts";
 import { loadView } from "./world/view.ts";
 import type { SeatView } from "./world/view.ts";
 import type { WorldDeps } from "./world/settle.ts";
@@ -26,11 +28,6 @@ function parseSince(raw: unknown): number | undefined {
     throw new AppError(400, "bad_request", "since must be a non-negative whole number.");
   }
   return Number(raw);
-}
-
-/** One response for an unknown game and for a game the caller holds no seat in, so existence is not revealed. */
-function gameNotFound(): AppError {
-  return new AppError(404, "game_not_found", "That game does not exist.");
 }
 
 /**
@@ -99,6 +96,27 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
     }
     void reply.header("cache-control", "no-store");
     return sendMessage(world, { gameId, fromSeat, toSeat, body, idempotencyKey });
+  });
+
+  scope.post<{ Params: { id: string } }>("/games/:id/orders", async (request, reply): Promise<SentOrder> => {
+    const account = request.account;
+    const gameId = request.params.id;
+    if (account === undefined || !UUID.test(gameId)) {
+      throw gameNotFound();
+    }
+    // The sender seat comes from the account's seat, never from the request.
+    const fromSeat = await seatHeldBy(world.pool, gameId, account.id);
+    if (fromSeat === null) {
+      throw gameNotFound();
+    }
+    const input: unknown = request.body;
+    const fields = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+    const { unitId, destination, idempotencyKey } = fields;
+    if (typeof unitId !== "string" || typeof destination !== "string" || typeof idempotencyKey !== "string") {
+      throw new AppError(400, "bad_request", "unitId, destination and idempotencyKey (all text) are required.");
+    }
+    void reply.header("cache-control", "no-store");
+    return sendOrder(world, { gameId, fromSeat, unitId, destination, idempotencyKey });
   });
 
   scope.get<{ Params: { id: string }; Querystring: { since?: unknown } }>("/games/:id/view", async (request, reply): Promise<SeatView | UnchangedReply> => {

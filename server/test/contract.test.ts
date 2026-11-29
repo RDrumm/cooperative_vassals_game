@@ -46,7 +46,7 @@ function checkGolden(name: string, actual: unknown): void {
 
 function atHold(seat: number, slot: number): BearerState {
   return {
-    seat, slot, state: "at_hold", messageId: null, route: null,
+    seat, slot, state: "at_hold", messageId: null, orderId: null, route: null,
     fromIndex: null, toIndex: null, departedAt: null, arrivesAt: null,
   };
 }
@@ -94,18 +94,18 @@ function fixedSnapshot(refreshIntervalMs: number | null): WorldSnapshot {
     bearers: [
       atHold(0, 0),
       {
-        seat: 0, slot: 1, state: "outbound", messageId: M1,
+        seat: 0, slot: 1, state: "outbound", messageId: M1, orderId: null,
         route: ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold"],
         fromIndex: 0, toIndex: 1, departedAt: 1000, arrivesAt: 3000,
       },
       atHold(1, 0),
       {
-        seat: 1, slot: 1, state: "returning", messageId: M2,
+        seat: 1, slot: 1, state: "returning", messageId: M2, orderId: null,
         route: ["B_hold", "b1", "b2", "hub", "a2", "a1", "A_hold"],
         fromIndex: 4, toIndex: 5, departedAt: 2000, arrivesAt: 4000,
       },
       {
-        seat: 2, slot: 0, state: "outbound", messageId: M3,
+        seat: 2, slot: 0, state: "outbound", messageId: M3, orderId: null,
         route: ["C_hold", "c1", "hub", "b2", "b1", "B_hold"],
         fromIndex: 3, toIndex: 4, departedAt: 3000, arrivesAt: 6000,
       },
