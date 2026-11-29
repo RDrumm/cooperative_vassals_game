@@ -6,7 +6,7 @@ import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame, scheduleEvent } from "../src/world/game.ts";
 import { pauseGame } from "../src/world/settle.ts";
 import type { EventHandlers, WorldDeps } from "../src/world/settle.ts";
-import { SettleTimer } from "../src/world/timer.ts";
+import { SettleTimer, systemScheduler } from "../src/world/timer.ts";
 import type { Scheduler } from "../src/world/timer.ts";
 import { createTestDatabase, defineHandlers, payloadText } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
@@ -298,6 +298,18 @@ describe("SettleTimer", () => {
     } as unknown as WorldDeps["pool"];
     return { counted: { ...deps(), pool }, runs: () => runs };
   }
+
+  /** Guards the real scheduler the server runs on: a cancelled timeout never fires, so stopping or re-arming leaves no stale wake-up behind. */
+  it("cancels a timeout on the system scheduler", async () => {
+    let fired = false;
+    const handle = systemScheduler.setTimeout(() => {
+      fired = true;
+    }, 0);
+    systemScheduler.clearTimeout(handle);
+    // A later timeout fires after an earlier, shorter one, so by now the cancelled one would have run.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(fired, false);
+  });
 
   /** Guards `start()` on a timer that is already started: it begins no extra run and leaves the scheduled wake-up as it was. */
   it("ignores a second start", async () => {
