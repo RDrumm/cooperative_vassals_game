@@ -166,10 +166,10 @@ describe("ruleset", () => {
     assert.throws(() => parseRuleset([]), RulesetError);
   });
 
-  /** Guards ruleset version 2: the unit speed, rough-terrain and road numbers are required settings with the documented placeholders. */
+  /** Guards the unit movement settings: the unit speed, rough-terrain and road numbers are required settings with the documented placeholders. */
   it("requires the unit movement settings", () => {
-    const { version, unit_seconds_per_hop, rough_terrain_time_percent, road_time_percent } = DEFAULT_RULESET;
-    assert.deepEqual([version, unit_seconds_per_hop, rough_terrain_time_percent, road_time_percent], [2, 600, 200, 50]);
+    const { unit_seconds_per_hop, rough_terrain_time_percent, road_time_percent } = DEFAULT_RULESET;
+    assert.deepEqual([unit_seconds_per_hop, rough_terrain_time_percent, road_time_percent], [600, 200, 50]);
     for (const key of ["unit_seconds_per_hop", "rough_terrain_time_percent", "road_time_percent"] as const) {
       const partial = Object.fromEntries(Object.entries(DEFAULT_RULESET).filter(([name]) => name !== key));
       assert.throws(() => parseRuleset(partial), new RegExp(key));

@@ -9,6 +9,7 @@ import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
 import { MAX_REFRESH_SEC, MIN_REFRESH_SEC } from "../src/world/qa.ts";
+import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
 import { buildView } from "../src/world/view.ts";
 import type { BearerState, UnitState, WorldSnapshot } from "../src/world/view.ts";
 import type { MessageView } from "../src/world/bearers.ts";
@@ -59,6 +60,8 @@ const U1 = "30000000-0000-4000-8000-000000000001";
 const U2 = "30000000-0000-4000-8000-000000000002";
 const U3 = "30000000-0000-4000-8000-000000000003";
 const U4 = "30000000-0000-4000-8000-000000000004";
+const E1 = "50000000-0000-4000-8000-000000000001";
+const E2 = "50000000-0000-4000-8000-000000000002";
 
 function idleUnit(seat: number, id: string, kind: UnitState["kind"], space: UnitState["space"]): UnitState {
   return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null };
@@ -66,7 +69,8 @@ function idleUnit(seat: number, id: string, kind: UnitState["kind"], space: Unit
 
 /**
  * One fixed world: seat 0 and seat 1 each have a bearer on the road, seat 2's bearer is seen only by seat 1. Seat 0 has
- * an idle and a moving unit, seats 1 and 2 one idle unit each, and one road is damaged.
+ * an idle and a moving unit, seats 1 and 2 one idle unit each, and one road is damaged. Seat 0 holds one enemy's space
+ * at full intel and so sees it; seat 1's intel is draining.
  */
 function fixedSnapshot(refreshIntervalMs: number | null): WorldSnapshot {
   const messages: MessageView[] = [
@@ -79,7 +83,7 @@ function fixedSnapshot(refreshIntervalMs: number | null): WorldSnapshot {
     serverTime: 5000,
     revision: 7,
     refreshIntervalMs,
-    config: { vision_radius_hops: 2 },
+    config: DEFAULT_RULESET,
     messages,
     units: [
       idleUnit(0, U1, "scout", "B_hold"),
@@ -91,6 +95,15 @@ function fixedSnapshot(refreshIntervalMs: number | null): WorldSnapshot {
       idleUnit(2, U4, "soldier", "hub"),
     ],
     roads: [{ from: "a1", to: "a2", condition: 40 }],
+    enemies: [
+      { id: E1, space: "b1" },
+      { id: E2, space: "C_hold" },
+    ],
+    intel: [
+      { seat: 0, space: "b1", level: 1_000_000, since: 2000, rising: true },
+      { seat: 0, space: "b2", level: 0, since: 4100, rising: true },
+      { seat: 1, space: "C_hold", level: 1_000_000, since: 1400, rising: false },
+    ],
     bearers: [
       atHold(0, 0),
       {

@@ -112,6 +112,28 @@
         }
       }
     ],
+    "allies": [
+      {
+        "seat": 1,
+        "id": "30000000-0000-4000-8000-000000000003",
+        "kind": "builder",
+        "space": "A_hold",
+        "travel": null
+      },
+      {
+        "seat": 2,
+        "id": "30000000-0000-4000-8000-000000000004",
+        "kind": "soldier",
+        "space": "hub",
+        "travel": null
+      }
+    ],
+    "enemies": [
+      {
+        "id": "50000000-0000-4000-8000-000000000001",
+        "space": "b1"
+      }
+    ],
     "bearers": [
       {
         "slot": 0,
@@ -142,9 +164,33 @@
           "arrivesAt": 4000,
           "destination": "B_hold"
         }
+      },
+      {
+        "seat": 2,
+        "travel": {
+          "from": "b2",
+          "to": "b1",
+          "departedAt": 3000,
+          "arrivesAt": 6000,
+          "destination": "B_hold"
+        }
       }
     ]
   },
+  "intel": [
+    {
+      "space": "b1",
+      "level": 1000000,
+      "rising": true,
+      "changesAt": null
+    },
+    {
+      "space": "b2",
+      "level": 250,
+      "rising": true,
+      "changesAt": 3604100
+    }
+  ],
   "messages": [
     {
       "id": "10000000-0000-4000-8000-000000000001",

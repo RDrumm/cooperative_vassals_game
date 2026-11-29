@@ -3,14 +3,24 @@
 export interface Ruleset {
   /**
    * Bumped whenever the default numbers or the settings change. A game keeps the values it was created with, but one
-   * that lacks a newer setting cannot be loaded: version 1 games are not supported (designer, 2026-11-29, #197).
+   * that lacks a newer setting cannot be loaded: games of older versions are not supported (designer, 2026-11-29,
+   * #197 and #199).
    */
   version: number;
   /** Game seconds a bearer needs per unit of edge length. */
   bearer_seconds_per_length: number;
   bearers_per_seat: number;
   message_max_length: number;
+  /** How far from its seat's hold a space is in vision. */
   vision_radius_hops: number;
+  /** How far from one of its seat's units a space is in vision. */
+  unit_vision_radius_hops: number;
+  /** Game seconds a scouting Scout needs to raise an open space's intel from empty to full. */
+  intel_rise_seconds: number;
+  /** Rise time of a rough space, as a percentage of an open one's (100 or more). */
+  rough_intel_time_percent: number;
+  /** Game seconds a full intel level takes to drain to empty once no Scout is scouting the space. */
+  intel_drain_seconds: number;
   /** Game seconds a unit of any kind needs to hop into an open space without a road. */
   unit_seconds_per_hop: number;
   /** Hop time into a rough space, as a percentage of the time into an open one (100 or more). */
@@ -21,10 +31,11 @@ export interface Ruleset {
 
 /**
  * Placeholder numbers until the designer tunes them.
- * Remove when: set at playtest (OQ-12, OQ-19, vision range MH-03; unit speed, rough-terrain and road numbers).
+ * Remove when: set at playtest (OQ-12, OQ-19; vision ranges and intel rates, MH-03 and OQ-06; unit speed,
+ * rough-terrain and road numbers).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 2,
+  version: 3,
   bearer_seconds_per_length: 60,
   bearers_per_seat: 2,
   message_max_length: 280,
@@ -32,6 +43,10 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   unit_seconds_per_hop: 600,
   rough_terrain_time_percent: 200,
   road_time_percent: 50,
+  unit_vision_radius_hops: 1,
+  intel_rise_seconds: 3600,
+  rough_intel_time_percent: 200,
+  intel_drain_seconds: 7200,
 };
 
 const KEYS = Object.keys(DEFAULT_RULESET) as (keyof Ruleset)[];
@@ -71,6 +86,12 @@ export function parseRuleset(raw: unknown): Ruleset {
   const rough = record["rough_terrain_time_percent"];
   if (typeof rough === "number" && Number.isSafeInteger(rough) && rough >= 1 && rough < 100) {
     problems.push("rough_terrain_time_percent must be at least 100: rough ground is never faster than open ground");
+  }
+  const roughIntel = record["rough_intel_time_percent"];
+  if (typeof roughIntel === "number" && Number.isSafeInteger(roughIntel) && roughIntel >= 1 && roughIntel < 100) {
+    problems.push(
+      "rough_intel_time_percent must be at least 100: rough ground is never scouted faster than open ground",
+    );
   }
   if (problems.length > 0) {
     throw new RulesetError(problems);

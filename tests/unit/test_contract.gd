@@ -43,8 +43,8 @@ func _poller(api: ApiClient) -> ViewPoller:
 
 
 ## The seat 0 view (refreshIntervalMs null) parses, and every field the client relies on is read:
-## envelope, map, own bearers (waiting and travelling), another seat's bearer in vision, and only
-## the messages seat 0 may see.
+## envelope, map, own bearers (waiting and travelling), other seats' bearers in vision, and only
+## the messages seat 0 may see. The unit and intel fields are not read yet (#202).
 func test_view_seat0_parses() -> void:
 	var view := GameView.parse(_golden("view_seat0.json"))
 	assert_not_null(view)
@@ -64,8 +64,8 @@ func test_view_seat0_parses() -> void:
 	assert_not_null(travel)
 	assert_eq([travel.from_space, travel.to_space, travel.destination], ["A_hold", "a1", "B_hold"])
 	assert_eq([travel.departed_at, travel.arrives_at], [1000, 3000])
-	assert_eq(view.others.size(), 1)
-	assert_eq(view.others[0].seat, 1)
+	assert_eq(view.others.size(), 2, "seat 2's is in the vision of one of seat 0's units")
+	assert_eq([view.others[0].seat, view.others[1].seat], [1, 2])
 	assert_eq(view.others[0].travel.destination, "B_hold", "returning: route start")
 	assert_eq(view.messages.size(), 3, "its own two sent messages and the one delivered to it")
 	assert_eq(view.messages[0].body, "undelivered from 0 to 1")
@@ -74,15 +74,15 @@ func test_view_seat0_parses() -> void:
 
 
 ## The seat 1 view (refreshIntervalMs a number) parses: the interval is read in milliseconds and
-## the other seat's bearer is the one seat 2 sent into the vision of seat 1.
+## the other seats' bearers are the two in the vision of seat 1's hold and unit.
 func test_view_seat1_parses() -> void:
 	var view := GameView.parse(_golden("view_seat1.json"))
 	assert_not_null(view)
 	assert_eq(view.seat, 1)
 	assert_eq(view.refresh_interval_ms, 1500)
 	assert_eq(view.own_bearers.size(), 1, "its other bearer is out of its vision, so absent")
-	assert_eq(view.others.size(), 1)
-	assert_eq(view.others[0].seat, 2)
+	assert_eq(view.others.size(), 2)
+	assert_eq([view.others[0].seat, view.others[1].seat], [0, 2])
 	assert_eq(view.messages.size(), 2)
 	for message in view.messages:
 		assert_ne(message.body, "secret from 0 to 2", "another seat's undelivered body never arrives")

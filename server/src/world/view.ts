@@ -2,29 +2,42 @@
  * The per-seat view (architecture F1): everything one seat may know right now. `buildView` is pure, so the fog rules
  * are testable without HTTP or a database; `loadView` settles the game and reads one consistent snapshot for it.
  *
- * Remove when: the designer sets the vision rule (design MH-03).
+ * Remove when: the designer sets the vision ranges (design MH-03).
  *
- * Vision rule (placeholder until the designer sets it, design MH-03; bearers have no vision, decided 2026-11-07): a
- * space is in a seat's vision when it is within `vision_radius_hops` hops (the ruleset number) of the seat's own hold,
- * and nowhere else. Every bearer, the seat's own included, is shown only while the one space it is in is in vision: the
- * space it left until it arrives (`travel.from`), or its hold while it waits there. The far end of its road does not
- * matter, so a bearer is seen at the same distance going out and coming in. A hidden bearer is absent from the view
- * entirely. A bearer waiting at the seat's own hold is always shown to its owner (the hold is in
- * its vision). Another seat's bearer is also shown only while it is away from its hold, by edge, timing and
- * destination, never by slot, message or state, and bearers at their holds are not shown, so no seat learns another's
- * bearer count. An order's bearer heads for the space its unit is in, so while it is outbound other seats are given
- * its next space as the destination (decided 2026-11-29, #198); its owner gets the real one. Which unit and which order
- * a bearer carries are in no view. Message bodies come only from `queryVisibleMessages`, and `buildView` filters them
- * again.
+ * Vision rule (the ranges are placeholders, design MH-03; bearers have no vision, decided 2026-11-07): a space is in a
+ * seat's vision when it is within `vision_radius_hops` hops of the seat's own hold, or within
+ * `unit_vision_radius_hops` hops of one of the seat's own units (of the space the unit is in). Both are ruleset
+ * numbers.
  *
- * Units (design MH-02): a seat sees its own units live, everywhere. Other seats' units are not in the view at all, and
- * units add no vision, until vision and intel are built (#199). Every seat sees the terrain and each road's current
- * condition.
+ * Nothing about the world outside a seat's vision is shown to it, apart from:
+ * - every space and road, with its terrain and current condition;
+ * - its own units, wherever they are;
+ * - its own bearers waiting at its hold;
+ * - its own intel levels;
+ * - its own messages: those it sent, and those delivered to it.
+ * The envelope (`serverTime`, the game-wide `revision`, `refreshIntervalMs`, `seat`) is sent whatever the vision.
+ *
+ * Every bearer, the seat's own included, is shown only while the one space it is in is in vision: the space it left
+ * until it arrives (`travel.from`), or its hold while it waits there. The far end of its road does not matter, so a
+ * bearer is seen at the same distance going out and coming in. A hidden bearer is absent from the view entirely. A
+ * bearer waiting at the seat's own hold is always shown to its owner (the hold is in its vision). Another seat's bearer
+ * is also shown only while it is away from its hold, by edge, timing and destination, never by slot, message or state,
+ * and bearers at their holds are not shown, so no seat learns another's bearer count. An order's bearer heads for the
+ * space its unit is in, so while it is outbound other seats are given its next space as the destination (decided
+ * 2026-11-29, #198); its owner gets the real one. Which unit and which order a bearer carries are in no view. Message
+ * bodies come only from `queryVisibleMessages`, and `buildView` filters them again.
+ *
+ * Units (design MH-02, MH-03; decided 2026-11-29): a seat sees its own units live, everywhere. Another seat's unit is
+ * shown while the space it is in is in vision, with its full destination; vision alone decides, intel never does. An
+ * enemy is shown only while its space is both in vision and at the seat's full intel. A seat gets its own intel levels
+ * (`intel.ts`) and nobody else's. Every seat sees the terrain and each road's current condition.
  */
 import { GameClock } from "./clock.ts";
 import { queryVisibleMessages } from "./bearers.ts";
 import type { MessageView } from "./bearers.ts";
 import { loadGame } from "./game.ts";
+import { FULL_INTEL, intelChangesAt, intelLevelAt } from "./intel.ts";
+import type { IntelState } from "./intel.ts";
 import { SPACES, TERRAIN, holdForSeat, hopDistances } from "./map.ts";
 import type { Edge, SpaceId, Terrain } from "./map.ts";
 import { currentEdges } from "./movement.ts";
@@ -61,15 +74,36 @@ export interface UnitState {
   arrivesAt: number | null;
 }
 
+export interface EnemyState {
+  id: string;
+  space: SpaceId;
+}
+
+export interface SeatIntelState extends IntelState {
+  seat: number;
+  space: SpaceId;
+}
+
+export type ViewConfig = Pick<
+  Ruleset,
+  | "vision_radius_hops"
+  | "unit_vision_radius_hops"
+  | "intel_rise_seconds"
+  | "rough_intel_time_percent"
+  | "intel_drain_seconds"
+>;
+
 /** Everything `buildView` needs; it may hold other seats' secrets, which is why the function filters. */
 export interface WorldSnapshot {
   serverTime: number;
   revision: number;
   /** The QA refresh interval for this game in milliseconds, or null when unset. */
   refreshIntervalMs: number | null;
-  config: Pick<Ruleset, "vision_radius_hops">;
+  config: ViewConfig;
   bearers: readonly BearerState[];
   units: readonly UnitState[];
+  enemies: readonly EnemyState[];
+  intel: readonly SeatIntelState[];
   /** The road conditions this game has changed from the map's. */
   roads: readonly RoadCondition[];
   messages: readonly MessageView[];
@@ -106,6 +140,27 @@ export interface OwnUnitView {
   travel: Travel | null;
 }
 
+/** Another seat's unit, seen because the space it is in is in vision. */
+export interface AllyUnitView extends OwnUnitView {
+  seat: number;
+}
+
+export interface EnemyView {
+  id: string;
+  space: SpaceId;
+}
+
+/** The viewing seat's own intel on one space. */
+export interface IntelView {
+  space: SpaceId;
+  /** At `serverTime`, from 0 to 1000000 (full). */
+  level: number;
+  /** True while one of the seat's Scouts is scouting the space. */
+  rising: boolean;
+  /** When the level reaches full (rising) or 0 (draining) if nothing changes; null while a Scout holds it full. */
+  changesAt: number | null;
+}
+
 export interface SeatView {
   serverTime: number;
   revision: number;
@@ -113,7 +168,15 @@ export interface SeatView {
   refreshIntervalMs: number | null;
   seat: number;
   map: { spaces: readonly SpaceId[]; terrain: Readonly<Record<SpaceId, Terrain>>; edges: readonly Edge[] };
-  units: { own: OwnUnitView[]; bearers: OwnBearerView[]; others: OtherBearerView[] };
+  units: {
+    own: OwnUnitView[];
+    allies: AllyUnitView[];
+    enemies: EnemyView[];
+    bearers: OwnBearerView[];
+    /** Other seats' bearers. */
+    others: OtherBearerView[];
+  };
+  intel: IntelView[];
   messages: MessageView[];
 }
 
@@ -145,15 +208,44 @@ function spaceOf(bearer: BearerState, travel: Travel | null): SpaceId {
   return travel === null ? holdForSeat(bearer.seat) : travel.from;
 }
 
-/** The spaces within the vision radius of the seat's hold. Bearers add no vision. */
+/**
+ * The seat's one combined vision (decision Q6 in #196): the spaces near its hold and near each of its own units.
+ * Bearers, enemies and other seats' units add none.
+ */
 export function visionOf(snapshot: WorldSnapshot, seat: number): Set<SpaceId> {
   const visible = new Set<SpaceId>();
-  for (const [space, hops] of hopDistances(holdForSeat(seat))) {
-    if (hops <= snapshot.config.vision_radius_hops) {
-      visible.add(space);
+  const see = (from: SpaceId, radius: number): void => {
+    for (const [space, hops] of hopDistances(from)) {
+      if (hops <= radius) {
+        visible.add(space);
+      }
+    }
+  };
+  see(holdForSeat(seat), snapshot.config.vision_radius_hops);
+  for (const unit of snapshot.units) {
+    if (unit.seat === seat) {
+      see(unit.space, snapshot.config.unit_vision_radius_hops);
     }
   }
   return visible;
+}
+
+/** The seat's own intel levels at the snapshot's time. A level that has drained away is left out. */
+function intelOf(snapshot: WorldSnapshot, seat: number): IntelView[] {
+  const entries: IntelView[] = [];
+  for (const state of snapshot.intel) {
+    if (state.seat !== seat) {
+      continue;
+    }
+    const { space, rising } = state;
+    const level = intelLevelAt(snapshot.config, TERRAIN[space], state, snapshot.serverTime);
+    if (level > 0 || rising) {
+      const held = rising && level === FULL_INTEL;
+      const changesAt = held ? null : intelChangesAt(snapshot.config, TERRAIN[space], state);
+      entries.push({ space, level, rising, changesAt });
+    }
+  }
+  return entries;
 }
 
 /** Builds what `seat` may know. Pure: no I/O. */
@@ -174,13 +266,31 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
       others.push({ seat: bearer.seat, travel: masked ? { ...travel, destination: travel.to } : travel });
     }
   }
+  const intel = intelOf(snapshot, seat);
+  // The enemy filter below tests vision as well as full intel. The vision test decides nothing extra while a Scout's
+  // reach (`SCOUT_REACH_HOPS`) is at most `unit_vision_radius_hops` (at least 1), since intel stays full only while the
+  // Scout is there. It is kept because it is the designer's rule (2026-11-29), and it starts to matter if the reach
+  // outgrows unit vision or intel can be full outside vision (the QA "set intel" of #200).
+  const full = new Set(intel.filter((entry) => entry.level === FULL_INTEL).map((entry) => entry.space));
   return {
     serverTime: snapshot.serverTime,
     revision: snapshot.revision,
     refreshIntervalMs: snapshot.refreshIntervalMs,
     seat,
     map: { spaces: SPACES, terrain: TERRAIN, edges: currentEdges(snapshot.roads) },
-    units: { own: snapshot.units.filter((unit) => unit.seat === seat).map(ownUnitView), bearers, others },
+    units: {
+      own: snapshot.units.filter((unit) => unit.seat === seat).map(ownUnitView),
+      allies: snapshot.units
+        .filter((unit) => unit.seat !== seat && vision.has(unit.space))
+        .map((unit) => ({ seat: unit.seat, ...ownUnitView(unit) })),
+      // Field by field, so nothing else a stored enemy gains later is sent by accident.
+      enemies: snapshot.enemies
+        .filter((enemy) => vision.has(enemy.space) && full.has(enemy.space))
+        .map(({ id, space }) => ({ id, space })),
+      bearers,
+      others,
+    },
+    intel,
     messages: snapshot.messages.filter(
       (message) => message.fromSeat === seat || (message.toSeat === seat && message.deliveredAt !== null),
     ),
@@ -209,6 +319,14 @@ interface UnitDbRow {
   next_space: SpaceId | null;
   departed_at: string | null;
   arrives_at: string | null;
+}
+
+interface IntelDbRow {
+  seat: number;
+  space: SpaceId;
+  level: number;
+  since: string;
+  rising: boolean;
 }
 
 const toNumber = (value: string | null): number | null => (value === null ? null : Number(value));
@@ -243,6 +361,15 @@ export async function loadView(deps: WorldDeps, gameId: string, seat: number): P
        FROM units WHERE game_id = $1 ORDER BY seat, id`,
       [gameId],
     );
+    const enemyRows = await client.query<EnemyState>(
+      "SELECT id, space FROM enemies WHERE game_id = $1 ORDER BY id",
+      [gameId],
+    );
+    // Only the viewing seat's rows are read at all; `buildView` filters by seat again.
+    const intelRows = await client.query<IntelDbRow>(
+      "SELECT seat, space, level, since, rising FROM intel WHERE game_id = $1 AND seat = $2 ORDER BY space",
+      [gameId, seat],
+    );
     const roads = await loadRoadConditions(client, gameId);
     const messages = await queryVisibleMessages(client, gameId, seat);
     await client.query("COMMIT");
@@ -273,6 +400,14 @@ export async function loadView(deps: WorldDeps, gameId: string, seat: number): P
           nextSpace: row.next_space,
           departedAt: toNumber(row.departed_at),
           arrivesAt: toNumber(row.arrives_at),
+        })),
+        enemies: enemyRows.rows,
+        intel: intelRows.rows.map((row) => ({
+          seat: row.seat,
+          space: row.space,
+          level: row.level,
+          since: Number(row.since),
+          rising: row.rising,
         })),
         roads,
         messages,

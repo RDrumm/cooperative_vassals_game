@@ -11,6 +11,7 @@ import type { MessageView } from "../src/world/bearers.ts";
 import { createGame } from "../src/world/game.ts";
 import { EDGES, SEAT_HOLDS, hopDistances } from "../src/world/map.ts";
 import type { SpaceId } from "../src/world/map.ts";
+import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
 import { buildView, visionOf } from "../src/world/view.ts";
 import type { BearerState, SeatView, WorldSnapshot } from "../src/world/view.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
@@ -42,8 +43,9 @@ function message(fromSeat: number, toSeat: number, deliveredAt: number | null): 
 
 function snapshot(bearers: BearerState[], messages: MessageView[] = [], radius = 2): WorldSnapshot {
   return {
-    serverTime: 5, revision: 3, refreshIntervalMs: null, config: { vision_radius_hops: radius },
-    bearers, units: [], roads: [], messages,
+    serverTime: 5, revision: 3, refreshIntervalMs: null,
+    config: { ...DEFAULT_RULESET, vision_radius_hops: radius },
+    bearers, units: [], enemies: [], intel: [], roads: [], messages,
   };
 }
 
