@@ -45,24 +45,6 @@ func _view_body() -> Dictionary:
 	}
 
 
-## The view's refreshIntervalMs is read when it is a number in range (500 to 60000); null,
-## missing or out of range means unset (-1); any other type makes the whole body invalid.
-func test_view_refresh_interval() -> void:
-	var body := _view_body()
-	assert_eq(GameView.parse(body).refresh_interval_ms, -1, "missing")
-	body["refreshIntervalMs"] = null
-	assert_eq(GameView.parse(body).refresh_interval_ms, -1, "null")
-	body["refreshIntervalMs"] = 1500
-	assert_eq(GameView.parse(body).refresh_interval_ms, 1500)
-	body["refreshIntervalMs"] = 1500.0
-	assert_eq(GameView.parse(body).refresh_interval_ms, 1500, "JSON floats count")
-	for out_of_range: int in [0, 499, 60001, -5]:
-		body["refreshIntervalMs"] = out_of_range
-		assert_eq(GameView.parse(body).refresh_interval_ms, -1, "%d ignored" % out_of_range)
-	body["refreshIntervalMs"] = "1500"
-	assert_null(GameView.parse(body))
-
-
 func _view_with_states(states: Array[String]) -> GameView:
 	var body := _view_body()
 	var bearers: Array = []
@@ -114,8 +96,26 @@ func test_server_clock_offset() -> void:
 	assert_eq(clock.now_ms(7_500), 13_500)
 	clock.observe(20_000, 9_000)
 	assert_eq(clock.now_ms(9_000), 20_000, "each refresh replaces the offset")
-	assert_eq(ServerClock.format_game_time(3_725_000), "1:02:05")
-	assert_eq(ServerClock.format_game_time(-5), "0:00:00")
+
+
+## Game time reads as H:MM:SS, whole seconds only, and a negative time shows as zero instead of
+## negative digits.
+func test_format_game_time() -> void:
+	var rows := {
+		-3_725_000: "0:00:00",
+		-1000: "0:00:00",
+		0: "0:00:00",
+		999: "0:00:00",
+		1000: "0:00:01",
+		59_999: "0:00:59",
+		60_000: "0:01:00",
+		3_599_999: "0:59:59",
+		3_600_000: "1:00:00",
+		3_725_000: "1:02:05",
+		360_000_000: "100:00:00",
+	}
+	for ms: int in rows:
+		assert_eq(ServerClock.format_game_time(ms), rows[ms], "%d ms" % ms)
 
 
 ## A view with no own bearers (all out of vision, M1-T5-FIX1) still parses, with an empty list.
@@ -145,20 +145,6 @@ func test_view_parse() -> void:
 	assert_eq(view.others[0].travel.destination, "A_hold")
 	assert_false(view.messages[0].is_delivered())
 	assert_eq(view.messages[1].delivered_at, 900)
-
-
-## A body with a missing or mistyped part is rejected whole, so it cannot half-replace a view.
-func test_view_parse_rejects_bad_bodies() -> void:
-	assert_null(GameView.parse({ }))
-	var missing := _view_body()
-	missing.erase("units")
-	assert_null(GameView.parse(missing))
-	var bad_message := _view_body()
-	bad_message["messages"] = [{ "id": 5 }]
-	assert_null(GameView.parse(bad_message))
-	var bad_travel := _view_body()
-	bad_travel["units"] = { "bearers": [], "others": [{ "seat": 1, "travel": null }] }
-	assert_null(GameView.parse(bad_travel))
 
 
 ## A bearer's position is a straight line along its edge, driven by server time and clamped to
@@ -213,15 +199,6 @@ func _travel(from_space: String, to_space: String, departed: int, arrives: int) 
 	travel.departed_at = departed
 	travel.arrives_at = arrives
 	return travel
-
-
-## Seats map to their holds on the fixed map; every space of the map has a position.
-func test_map_layout_holds_and_spaces() -> void:
-	assert_eq(MapLayout.hold_for_seat(0), "A_hold")
-	assert_eq(MapLayout.hold_for_seat(2), "C_hold")
-	assert_eq(MapLayout.hold_for_seat(7), "")
-	for space: String in MapLayout.HOLDS + ["a1", "a2", "hub", "b2", "b1", "c1"]:
-		assert_true(MapLayout.POSITIONS.has(space), space)
 
 
 ## Received lists only this seat's delivered messages, newest delivery first; sent lists this

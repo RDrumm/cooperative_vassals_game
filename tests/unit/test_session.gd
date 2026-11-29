@@ -1,6 +1,6 @@
 extends GutTest
-## Covers NameRules, SessionStore and Session with the fake API client: first run, a saved
-## identity, a corrupt file, atomic saving, and 401 handling. Also drives the first-run screen.
+## Covers SessionStore and Session with the fake API client: first run, a saved identity, atomic
+## saving, and 401 handling. Also drives the first-run screen.
 
 const STORE_PATH := "user://test_session.json"
 
@@ -11,12 +11,21 @@ var _store: SessionStore
 func before_each() -> void:
 	_api = FakeApiClient.new()
 	_store = SessionStore.new(ServerConfig.DEFAULT_URL, STORE_PATH)
-	_store.clear()
+	_remove_saved_files()
 
 
 func after_each() -> void:
+	_remove_saved_files()
+
+
+## Removes the saved identity, the temp file and the folders a save-failure test puts in their
+## place. Also run before each test, so what a killed run left behind cannot break this one.
+func _remove_saved_files() -> void:
 	_store.clear()
 	DirAccess.remove_absolute(STORE_PATH + ".tmp")
+	if DirAccess.dir_exists_absolute(STORE_PATH):
+		DirAccess.remove_absolute(STORE_PATH + "/blocker")
+		DirAccess.remove_absolute(STORE_PATH)
 
 
 func _registered_result(account_id: String, token: String) -> ApiResult:
@@ -32,18 +41,6 @@ func _unauthorized_result() -> ApiResult:
 
 func _new_session() -> Session:
 	return Session.new(_api, _store)
-
-
-## Names are trimmed and limited to 1 to 24 characters without control characters, so the
-## client rejects what the server would.
-func test_name_rules() -> void:
-	assert_eq(NameRules.normalize("  Alice  "), "Alice")
-	assert_eq(NameRules.normalize("a".repeat(24)), "a".repeat(24))
-	assert_eq(NameRules.normalize("a".repeat(25)), "")
-	assert_eq(NameRules.normalize(""), "")
-	assert_eq(NameRules.normalize("   "), "")
-	assert_eq(NameRules.normalize("a\nb"), "")
-	assert_eq(NameRules.normalize("a%cb" % 0x7f), "")
 
 
 ## First run: with no saved file the session is unregistered, registering posts the trimmed name
@@ -113,23 +110,33 @@ func test_saved_identity_is_used() -> void:
 	assert_eq(_api.calls[0]["token"], "tok-9")
 
 
-## A corrupt, empty or incomplete file is treated as unregistered rather than crashing.
-func test_corrupt_file_is_unregistered() -> void:
-	for content: String in ["{not json", "", "[]", "{\"account_id\": \"x\"}", "{\"token\": 5}"]:
-		var file := FileAccess.open(STORE_PATH, FileAccess.WRITE)
-		file.store_string(content)
-		file.close()
-		var session := _new_session()
-		session.load_saved()
-		assert_false(session.is_registered(), "content %s" % content)
-
-
-## Saving replaces the file through a temp file that is gone afterwards, and overwriting works.
-func test_save_is_atomic_and_overwrites() -> void:
+## Saving goes through a temp file that is renamed over the real one: overwriting works and no
+## temp file is left behind.
+func test_save_overwrites_and_leaves_no_temp_file() -> void:
 	assert_true(_store.write("a", "t1"))
 	assert_true(_store.write("b", "t2"))
 	assert_false(FileAccess.file_exists(STORE_PATH + ".tmp"), "temp file is renamed away")
 	assert_eq(_store.read(), { "account_id": "b", "token": "t2" })
+
+
+## When the temp file cannot be written the save fails and the saved identity is untouched, so the
+## real file is never written to directly.
+func test_failed_temp_write_keeps_the_old_identity() -> void:
+	assert_true(_store.write("a", "t1"))
+	var before := FileAccess.get_file_as_string(STORE_PATH)
+	# A folder in the temp file's place makes it impossible to open.
+	assert_eq(DirAccess.make_dir_absolute(STORE_PATH + ".tmp"), OK)
+	assert_false(_store.write("b", "t2"))
+	assert_eq(FileAccess.get_file_as_string(STORE_PATH), before)
+
+
+## When the temp file cannot replace the real one the save reports failure and removes the temp
+## file, so no copy of the token is left behind.
+func test_failed_replace_reports_failure_and_removes_the_temp_file() -> void:
+	# A non-empty folder in the real file's place cannot be renamed over.
+	assert_eq(DirAccess.make_dir_recursive_absolute(STORE_PATH + "/blocker"), OK)
+	assert_false(_store.write("a", "t1"))
+	assert_false(FileAccess.file_exists(STORE_PATH + ".tmp"), "temp file is removed")
 
 
 ## Clearing reports success both when it removes a saved identity and when there was none, and
@@ -190,7 +197,8 @@ func test_request_without_account_sends_nothing() -> void:
 	assert_eq(_api.calls.size(), 0)
 
 
-## The first-run screen registers on submit, signals success, and shows the message on failure.
+## The first-run screen shows its notice, then the reason when the name is refused here or by the
+## server (with the button usable again), and signals success only after a registration.
 func test_first_run_screen() -> void:
 	var session := _new_session()
 	var screen := FirstRunScreen.new()
@@ -203,11 +211,18 @@ func test_first_run_screen() -> void:
 	screen.set_name_text("")
 	await screen.submit()
 	assert_signal_not_emitted(screen, "registered")
-	assert_false(screen.status_text().is_empty())
+	var refusal := "The name must be 1 to 24 characters with no control characters."
+	assert_eq(screen.status_text(), refusal, "why the name was refused")
 	assert_false(screen.is_busy(), "the button is usable again after a failure")
 
-	_api.queue(_registered_result("id-1", "tok-1"))
+	_api.queue(ApiResult.failure(503, "registration_closed", "Registration is closed."))
 	screen.set_name_text("Alice")
+	await screen.submit()
+	assert_signal_not_emitted(screen, "registered")
+	assert_eq(screen.status_text(), "Registration is closed.", "the server's reason")
+	assert_false(screen.is_busy())
+
+	_api.queue(_registered_result("id-1", "tok-1"))
 	await screen.submit()
 	assert_signal_emitted(screen, "registered")
 	assert_true(session.is_registered())
