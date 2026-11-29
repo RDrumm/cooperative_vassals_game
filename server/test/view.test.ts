@@ -41,7 +41,10 @@ function message(fromSeat: number, toSeat: number, deliveredAt: number | null): 
 }
 
 function snapshot(bearers: BearerState[], messages: MessageView[] = [], radius = 2): WorldSnapshot {
-  return { serverTime: 5, revision: 3, refreshIntervalMs: null, config: { vision_radius_hops: radius }, bearers, messages };
+  return {
+    serverTime: 5, revision: 3, refreshIntervalMs: null, config: { vision_radius_hops: radius },
+    bearers, units: [], roads: [], messages,
+  };
 }
 
 describe("buildView (pure fog rules)", () => {

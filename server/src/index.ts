@@ -7,8 +7,7 @@ import { PushDispatcher } from "./push/dispatcher.ts";
 import { FirebasePushSender, NullPushSender } from "./push/sender.ts";
 import { startListening } from "./listen.ts";
 import { createShutdown } from "./shutdown.ts";
-import { bearerHandlers } from "./world/bearers.ts";
-import { qaHandlers } from "./world/qa.ts";
+import { worldHandlers } from "./world/handlers.ts";
 import { systemWallClock } from "./world/clock.ts";
 import { SettleTimer } from "./world/timer.ts";
 
@@ -36,7 +35,7 @@ try {
   const settleTimer = new SettleTimer({
     pool,
     wall: systemWallClock,
-    handlers: { ...bearerHandlers, ...qaHandlers },
+    handlers: worldHandlers,
     onSettled: (): void => {
       push.notify();
     },

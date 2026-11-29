@@ -87,6 +87,22 @@ or when a battle starts there. There is no need to predict intersections on cont
 **Rejected:** fixed ticks (decided against), because events are sparse and a tick loop does nothing for hours.
 Per-request-only simulation with no timer (cannot send pushes or run events at all while nobody is online).
 
+**As built (M3-T1).** Units (`server/src/world/units.ts`) are rows in `units`: seat, kind (`soldier|scout|builder`),
+the one space the unit is in, and either nothing else (idle) or a destination, the next space, and departure and
+arrival times. No route is stored, unlike a bearer's: the next hop is chosen when each hop starts, as the first step of
+the path with the least total travel time (`movement.ts`), and each `unit_arrive` event starts the following one. Hop
+time is `unit_seconds_per_hop`, scaled by `rough_terrain_time_percent` when the space entered is rough and by the road:
+from 100% at condition 0 or no road, in a straight line to `road_time_percent` at condition 100 (ruleset version 2,
+placeholders; games created before it cannot be loaded, since none had to be kept). A new destination applies at once:
+the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
+drops it and starts again. Unit ids are random, so they reveal no counts. The fixed map (`map.ts`) gives each space hex
+coordinates and terrain and each edge an optional road; spaces share an edge exactly when their hexes share a side. A
+game's changed road conditions are rows in `road_conditions`. `spawnUnit`, `setUnitDestination` and `setRoadCondition`
+are server functions with no route yet, and they do not check ownership. The view adds `units.own` (`id`, `kind`,
+`space`, `travel`) for the caller's units wherever they are, `map.terrain`, and `road` (`{condition}` or null) on each
+edge for every seat. Other seats' units are absent and units give no vision yet (#199). Bearers still take
+`length * bearer_seconds_per_length` per hop.
+
 ### A3. GameClock (one-way)
 
 Rules use an injected `GameClock` that converts wall time to game time. It supports pause and a speed
