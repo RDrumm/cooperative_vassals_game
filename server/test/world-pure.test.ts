@@ -177,6 +177,18 @@ describe("ruleset", () => {
     }
   });
 
+  /** Guards the terrain bound: rough ground may cost the same as open (100) but never less, and a value outside the general range is reported once. */
+  it("requires rough_terrain_time_percent of at least 100", () => {
+    assert.equal(resolveRuleset({ rough_terrain_time_percent: 100 }).rough_terrain_time_percent, 100);
+    assert.throws(() => resolveRuleset({ rough_terrain_time_percent: 99 }), /rough_terrain_time_percent must be at least 100/);
+    for (const value of [0, 99.5]) {
+      assert.throws(
+        () => resolveRuleset({ rough_terrain_time_percent: value }),
+        (error: unknown) => error instanceof RulesetError && error.problems.length === 1,
+      );
+    }
+  });
+
   /** Guards the road bound: a road may give no speed-up (100) but can never slow travel, and an oversized value is reported once. */
   it("limits road_time_percent to 100", () => {
     assert.equal(resolveRuleset({ road_time_percent: 100 }).road_time_percent, 100);

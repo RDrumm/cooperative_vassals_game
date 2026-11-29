@@ -93,7 +93,8 @@ arrival times. No route is stored, unlike a bearer's: the next hop is chosen whe
 the path with the least total travel time (`movement.ts`), and each `unit_arrive` event starts the following one. Hop
 time is `unit_seconds_per_hop`, scaled by `rough_terrain_time_percent` when the space entered is rough and by the road:
 from 100% at condition 0 or no road, in a straight line to `road_time_percent` at condition 100 (ruleset version 2,
-placeholders; games created before it cannot be loaded, since none had to be kept). A new destination applies at once:
+placeholders; the rough percentage is at least 100 and the road one at most 100; version 1 games are not supported).
+A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
 drops it and starts again. Unit ids are random, so they reveal no counts. The fixed map (`map.ts`) gives each space hex
 coordinates and terrain and each edge an optional road; spaces share an edge exactly when their hexes share a side. A
@@ -116,7 +117,8 @@ game time with every response and compute offsets from it (never trust the devic
 
 Because numbers are tunable config, changing a number must not alter games already running. At creation, a
 game stores its full resolved config (a ruleset version plus values). Tuning produces a new version; old
-games keep theirs. Cheap now, painful to retrofit.
+games keep theirs. Cheap now, painful to retrofit. One limit as built: a game whose snapshot lacks a newer setting
+cannot be loaded, so version 1 games are not supported (decided 2026-11-29, #197; there were none to keep).
 
 ## 4. Persistence
 
