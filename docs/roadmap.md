@@ -286,10 +286,10 @@ player domains with holds, towns and roads to the capital and edge, and rougher 
 **Design questions first.** OQ-01 (what the King does, if anything); number of towns per domain; terrain types and
 their speed effects (config placeholders are fine).
 
-**Tasks (outline).** *Must* – deterministic generator that places holds by per-player slices (see `docs/design.md`,
-2026-11-29) and tests for 4, 8 and 12 players and for road connectivity guarantees; *Must* – game creation uses the
-generator; *Must* – client pan and zoom for large maps; *Should* – a map preview in the QA tool; *Later* – map variety
-options.
+**Tasks (outline).** *Must* – deterministic generator that places holds by per-player slices, then spawns random
+starting units, buildings and terrain around each hold (see `docs/design.md`, 2026-11-29), and tests for 4, 8 and 12
+players and for road connectivity guarantees; *Must* – game creation uses the generator; *Must* – client pan and zoom
+for large maps; *Should* – a map preview in the QA tool; *Later* – map variety options.
 
 **You click through.** Create sandbox games for 4, 8 and 12 players. Confirm every domain has roads to the capital
 and the edge, and the outer ring is rougher.
