@@ -101,7 +101,7 @@ coordinates and terrain and each edge an optional road; spaces share an edge exa
 game's changed road conditions are rows in `road_conditions`. `spawnUnit`, `setUnitDestination` and `setRoadCondition`
 are server functions with no route, and they do not check ownership (players' orders go through bearers, C2). The view adds `units.own` (`id`, `kind`,
 `space`, `travel`) for the caller's units wherever they are, `map.terrain`, and `road` (`{condition}` or null) on each
-edge for every seat. Other seats' units are absent and units give no vision yet (#199). Bearers still take
+edge for every seat. (Unit vision, allies and enemies: see M3-T3 under C1.) Bearers still take
 `length * bearer_seconds_per_length` per hop.
 
 ### A3. GameClock (one-way)
@@ -233,6 +233,25 @@ heads for its unit, **other seats that see it get `travel.destination` = `travel
 owner gets the real destination, a returning one shows the sender's hold to everyone, and no view carries an order id or
 the unit a bearer is heading for. `destroyBearer` (server function, no route) deletes a bearer and its pending arrival,
 losing its payload. Remove when: Milestone 6 respawns destroyed bearers.
+
+**As built (M3-T3).** Replaces M1-T5's hold-only vision. A seat has one combined vision: spaces within
+`vision_radius_hops` of its hold or within `unit_vision_radius_hops` of the space one of its own units is in
+(`visionOf` in `view.ts`, which the OQ-24 rule, #123, is to use). Bearers, enemies and other seats' units add none.
+`buildView` stays the only filter. Another seat's unit is in `units.allies` (`seat`, `id`, `kind`, `space`, `travel`
+with the full destination) only while its space is in vision. An enemy is in `units.enemies` (`id`, `space`) only while
+its space is in vision and at the seat's full intel. `intel` lists the seat's own rows only: `space`, `level` (millionths,
+at `serverTime`), `rising` and `changesAt` (when it reaches full or 0; null while held full), so a client can animate
+between polls. Bearer rules are unchanged apart from the wider vision.
+
+Intel (`intel.ts`) is a row per seat and space: a level, the time it was true and whether it is rising; the current
+level is computed. A Scout that is not moving raises its own and adjacent spaces (no stacking;
+`intel_rise_seconds`, times `rough_intel_time_percent` for a rough space); otherwise a level drains at
+`intel_drain_seconds` per full level. Rows are rewritten only when Scout coverage changes, by `refreshIntel`, which a
+spawn, a hop start and a unit stop call; anything new that moves or removes units must call it. Threshold crossings
+are events: `intel_full` at the fill time, `intel_lost` 1 ms after coverage of a full space ends, and `intel_empty`,
+which deletes the row. They also move the revision, so a polling client refetches; this adds to the global revision
+signal accepted 2026-11-07. Enemy markers (`enemies` table, `spawnEnemy`, no route until #200) stand in for raiders.
+Ruleset version 3; games of earlier versions are not supported. Scouting does not change the hold: it gives no intel.
 
 **Message content and the seat.** Messages address a *seat*, not an account, so a replacement player (MH-13)
 finds the inbox with its full history, sent and received (decided 2026-10-31).
