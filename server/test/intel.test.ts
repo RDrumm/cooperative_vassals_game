@@ -12,6 +12,7 @@ import { AppError } from "../src/errors.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { spawnEnemy } from "../src/world/enemies.ts";
+import { sendOrder } from "../src/world/orders.ts";
 import { createGame, loadGame, scheduleEvent } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
 import {
@@ -21,7 +22,7 @@ import type { SpaceId } from "../src/world/map.ts";
 import { DEFAULT_RULESET, parseRuleset, resolveRuleset } from "../src/world/ruleset.ts";
 import { settle } from "../src/world/settle.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
-import { setUnitDestination, spawnUnit } from "../src/world/units.ts";
+import { setRoadCondition, setUnitDestination, spawnUnit } from "../src/world/units.ts";
 import type { UnitKind } from "../src/world/units.ts";
 import type { SeatView } from "../src/world/view.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
@@ -286,6 +287,64 @@ describe("scouting", () => {
     }
     const once = await play(20_000_000);
     assert.deepEqual(await play(333_337), once);
+  });
+
+  describe("when an order moves a Scout", () => {
+    /** A bearer's hop: 10 length units at 60 game seconds each. */
+    const BEARER_HOP = 600_000;
+
+    function send(unitId: string, destination: SpaceId): Promise<unknown> {
+      return sendOrder(world, { gameId, fromSeat: 0, unitId, destination, idempotencyKey: randomUUID() });
+    }
+
+    const rising = async (): Promise<[string, boolean][]> => (await rows()).map((entry) => [entry[1], entry[4]]);
+
+    /** Guards orders and scouting together: an order on its way changes nothing; the bearer's arrival moves the Scout, which stops scouting then; a later order to the space it is in stops it, and it scouts again. */
+    it("stops scouting when the bearer arrives and starts again when ordered to stop", async () => {
+      // A ruined road makes the Scout's first hop (into rough a2) outlast the second bearer's trip to a1.
+      await setRoadCondition(world, { gameId, between: ["a1", "a2"], condition: 0 });
+      const scout = await spawn("a1");
+      await advanceTo(ROUGH_RISE);
+      await send(scout, "C_hold");
+      const delivered = ROUGH_RISE + BEARER_HOP;
+      await advanceTo(delivered - 1);
+      assert.ok((await rows()).every((entry) => entry[4]), "still scouting while the order travels");
+      await advanceTo(delivered);
+      assert.deepEqual(await rows(), ["A_hold", "a1", "a2"].map((s) => [0, s, FULL_INTEL, delivered, false]));
+      await advanceTo(delivered + 1);
+      assert.equal((await crossings("event_log")).filter((entry) => entry.includes("intel_lost")).length, 3);
+      // The Scout is still on its first hop, so it counts as in a1.
+      await send(scout, "a1");
+      const stopped = delivered + 1 + BEARER_HOP;
+      await advanceTo(stopped);
+      assert.deepEqual((await rows()).map((entry) => [entry[1], entry[3], entry[4]]), [
+        ["A_hold", stopped, true], ["a1", stopped, true], ["a2", stopped, true],
+      ]);
+    });
+
+    /** Guards the order handed over at send: a Scout in the sender's hold stops scouting in the same instant, and the logged order event, which carries a seat, passes the database rule. */
+    it("stops scouting at once for an order given in the hold", async () => {
+      const scout = await spawn("A_hold");
+      await advanceTo(RISE);
+      await send(scout, "a1");
+      assert.deepEqual(await rows(), ["A_hold", "a1"].map((s) => [0, s, FULL_INTEL, RISE, false]));
+      const logged = await db.pool.query("SELECT payload->>'seat' AS seat FROM event_log WHERE kind = 'order_at_hold'");
+      assert.deepEqual(logged.rows, [{ seat: "0" }]);
+    });
+
+    /** Guards the other meeting: when the Scout walks into its waiting bearer's space, the order moves it on in the same settle, so the space it entered is not left scouting. */
+    it("keeps no space scouting when the order is handed over on the Scout's arrival", async () => {
+      const scout = await spawn("hub");
+      await send(scout, "C_hold");
+      await advanceTo(800_000);
+      await order(scout, "a2");
+      await advanceTo(1_400_000);
+      const units = await db.pool.query<{ destination: string }>("SELECT destination FROM units");
+      assert.deepEqual(units.rows, [{ destination: "C_hold" }]);
+      assert.ok((await rows()).length > 0, "what was scouted before is draining");
+      assert.deepEqual((await rising()).filter(([, up]) => up), []);
+      assert.ok((await crossings("events")).every((entry) => entry.includes("intel_empty")));
+    });
   });
 
   /** Guards the enemy-marker command: it needs a running game and a real space, and adds nothing when refused. */

@@ -34,7 +34,7 @@ function moving(seat: number, id: string, space: SpaceId, nextSpace: SpaceId, de
 /** A bearer outbound from `from` to `to`. */
 function bearer(seat: number, from: SpaceId, to: SpaceId): BearerState {
   return {
-    seat, slot: 1, state: "outbound", messageId: "secret-message", route: [from, to],
+    seat, slot: 1, state: "outbound", messageId: "secret-message", orderId: null, route: [from, to],
     fromIndex: 0, toIndex: 1, departedAt: NOW - 10, arrivesAt: NOW + 10,
   };
 }
@@ -138,10 +138,21 @@ describe("bearers under unit vision", () => {
     assert.equal(JSON.stringify(view.units.others).includes("secret-message"), false);
   });
 
+  /** Guards #198's mask under the wider vision: another seat's outbound order bearer, seen only because a unit is near it, gets its next space as its destination and no order id; its owner gets the real destination. */
+  it("masks a foreign order bearer's destination", () => {
+    const errand: BearerState = {
+      ...bearer(1, "b2", "b1"), messageId: null, orderId: "secret-order", route: ["b2", "b1", "B_hold"],
+    };
+    const world = snapshot({ bearers: [errand], units: [unit(0, "mine", "b2"), unit(1, "theirs", "b2")] });
+    assert.deepEqual(buildView(world, 0).units.others.map((other) => other.travel.destination), ["b1"]);
+    assert.equal(JSON.stringify(buildView(world, 0)).includes("secret-order"), false);
+    assert.deepEqual(buildView(world, 1).units.bearers.map((own) => own.travel?.destination), ["B_hold"]);
+  });
+
   /** Guards the bearer-count secret under the wider vision: a bearer waiting at its hold is never listed to another seat, even with a unit standing in that hold. */
   it("never shows another seat's waiting bearers", () => {
     const waiting: BearerState = {
-      seat: 1, slot: 0, state: "at_hold", messageId: null, route: null,
+      seat: 1, slot: 0, state: "at_hold", messageId: null, orderId: null, route: null,
       fromIndex: null, toIndex: null, departedAt: null, arrivesAt: null,
     };
     const view = buildView(snapshot({ bearers: [waiting], units: [unit(0, "mine", "B_hold")] }), 0);

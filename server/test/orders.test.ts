@@ -560,7 +560,7 @@ describe("orders through bearers", () => {
     await rejects(destroyBearer(world, { gameId, seat: 0, slot: 0 }), "game_finished");
   });
 
-  /** Guards the 2026-11-29 fog rule: another seat that sees an outbound order bearer gets only its next space as the destination, while the owner gets the unit's space; going home it shows the sender's hold; no view names the order or the unit. */
+  /** Guards the 2026-11-29 fog rule: another seat that sees an outbound order bearer gets only its next space as the destination, while the owner gets the unit's space; going home it shows the sender's hold; a bearer entry names neither the order nor the unit. The unit itself is listed only as an ally, here because it stands in seat 2's hold (#199). */
   it("hides where an order bearer is heading from other seats", async () => {
     const id = await spawn("C_hold");
     const orderId = await send(id, "c1");
@@ -570,7 +570,9 @@ describe("orders through bearers", () => {
       { from: "hub", to: "c1", departedAt: 3 * HOP, arrivesAt: 4 * HOP, destination: "c1" },
     ]);
     const text = JSON.stringify(watcher);
-    assert.ok(!text.includes(orderId) && !text.includes(id));
+    assert.ok(!text.includes(orderId));
+    assert.ok(!JSON.stringify(watcher.units.others).includes(id));
+    assert.deepEqual(watcher.units.allies.map((ally) => ally.id), [id], "in vision, so seen as a unit");
     await advanceTo(HOP * 5 - 1);
     assert.equal((await viewOf(2)).units.others[0]?.travel.destination, "C_hold");
     await advanceTo(HOP * 7);
