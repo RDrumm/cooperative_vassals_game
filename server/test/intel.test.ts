@@ -131,7 +131,7 @@ describe("scouting", () => {
   /** The stored rows as `[seat, space, level, since, rising]`. */
   async function rows(game = gameId): Promise<[number, string, number, number, boolean][]> {
     const result = await db.pool.query<{ seat: number; space: string; level: number; since: string; rising: boolean }>(
-      "SELECT seat, space, level, since, rising FROM intel WHERE game_id = $1 ORDER BY seat, space",
+      "SELECT seat, space, level, since, rising FROM intel WHERE game_id = $1 ORDER BY seat, space COLLATE \"C\"",
       [game],
     );
     return result.rows.map((row) => [row.seat, row.space, row.level, Number(row.since), row.rising]);
@@ -146,7 +146,7 @@ describe("scouting", () => {
   async function crossings(from: "event_log" | "events", game = gameId): Promise<string[]> {
     const result = await db.pool.query<{ due_at: string; kind: string; seat: string; space: string }>(
       `SELECT due_at, kind, payload->>'seat' AS seat, payload->>'space' AS space FROM ${from}
-       WHERE game_id = $1 AND kind LIKE 'intel_%' ORDER BY due_at, space, seat, kind`,
+       WHERE game_id = $1 AND kind LIKE 'intel_%' ORDER BY due_at, (payload->>'space') COLLATE "C", seat, kind`,
       [game],
     );
     return result.rows.map((e) => `${e.due_at} ${e.kind} ${e.seat} ${e.space}`);
