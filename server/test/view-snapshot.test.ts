@@ -1,14 +1,16 @@
-/** Covers the snapshot behind the per-seat view: `loadView` reads the game, bearers and messages in one repeatable-read transaction, so a settle that commits in the middle of the read is seen entirely or not at all, never as a mix. The settle is run at a chosen point between the view's own queries, through a wrapper around the pool. */
+/** Covers the snapshot behind the per-seat view: `loadView` reads the game, bearers, units, road conditions and messages in one repeatable-read transaction, so a settle that commits in the middle of the read is seen entirely or not at all, never as a mix. The settle is run at a chosen point between the view's own queries, through a wrapper around the pool. */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type pg from "pg";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
-import { bearerHandlers, sendMessage } from "../src/world/bearers.ts";
+import { sendMessage } from "../src/world/bearers.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame, loadGame } from "../src/world/game.ts";
+import { worldHandlers } from "../src/world/handlers.ts";
 import { settle } from "../src/world/settle.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
+import { setRoadCondition, setUnitDestination, spawnUnit } from "../src/world/units.ts";
 import { loadView } from "../src/world/view.ts";
 import type { SeatView } from "../src/world/view.ts";
 import { createTestDatabase } from "./helpers.ts";
@@ -21,6 +23,9 @@ const HOP_MS = 600_000;
 const VIEW_READS = {
   game: /FROM games WHERE id = \$1$/,
   bearers: /^SELECT seat, slot, state, message_id/,
+  units: /^SELECT seat, id, kind/,
+  // A settle reads this table too; only queries inside the view's transaction are counted.
+  roads: /FROM road_conditions/,
   messages: /^SELECT id, sender_seat, recipient_seat, body/,
 };
 type ViewRead = keyof typeof VIEW_READS;
@@ -35,7 +40,7 @@ describe("loadView snapshot", () => {
     db = await createTestDatabase();
     await runMigrations(db.pool, MIGRATIONS_DIR);
     wall = new FakeWallClock();
-    world = { pool: db.pool, wall, handlers: { ...bearerHandlers } };
+    world = { pool: db.pool, wall, handlers: worldHandlers };
     gameId = await createGame(db.pool, wall, { seed: 1 });
     // Seat 0's bearer is one hop from seat 1's hold: the next settle delivers the message and turns it round.
     await sendMessage(world, { gameId, fromSeat: 0, toSeat: 1, body: "news", idempotencyKey: randomUUID() });
@@ -119,6 +124,35 @@ describe("loadView snapshot", () => {
     assert.deepEqual(data(seen), data(old));
     assert.equal(fresh.revision, old.revision + 1);
     assert.deepEqual(fresh.messages.map((m) => m.body), ["news"]);
+  });
+
+  /** Guards the snapshot for units: an arrival that commits between the bearer and unit reads does not move the unit in a view that carries the old revision. */
+  it("keeps a unit arrival that commits mid-read out of the old revision", async () => {
+    const unitId = await spawnUnit(world, { gameId, seat: 0, kind: "scout", space: "c1" });
+    await setUnitDestination(world, { gameId, unitId, destination: "C_hold" });
+    const old = await loadView(world, gameId, 0);
+    assert.ok(old !== null);
+    const { deps, fired } = interrupted("units", async () => {
+      wall.advance(HOP_MS);
+      await settle(world, gameId);
+    });
+    const seen = await loadView(deps, gameId, 0);
+    assert.ok(fired(), "the settle ran in the middle of the view's read");
+    assert.deepEqual(data(seen), data(old));
+    assert.equal((await loadView(world, gameId, 0))?.units.own[0]?.space, "C_hold", "control: the unit arrived");
+  });
+
+  /** Guards the snapshot for roads: a condition change that commits just before the road read is not mixed into a view that carries the old revision. */
+  it("keeps a road change that commits mid-read out of the old revision", async () => {
+    const old = await loadView(world, gameId, 0);
+    assert.ok(old !== null);
+    const { deps, fired } = interrupted("roads", async () => {
+      await setRoadCondition(world, { gameId, between: ["a1", "a2"], condition: 10 });
+    });
+    const seen = await loadView(deps, gameId, 0);
+    assert.ok(fired(), "the change ran in the middle of the view's read");
+    assert.deepEqual(data(seen), data(old));
+    assert.notDeepEqual((await loadView(world, gameId, 0))?.map.edges, old.map.edges, "control: the road changed");
   });
 
   /** Guards the other side of "before or after": a settle that commits before the view's first read is seen completely, with the new revision, bearers and message together. */

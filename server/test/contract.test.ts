@@ -10,7 +10,7 @@ import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
 import { MAX_REFRESH_SEC, MIN_REFRESH_SEC } from "../src/world/qa.ts";
 import { buildView } from "../src/world/view.ts";
-import type { BearerState, WorldSnapshot } from "../src/world/view.ts";
+import type { BearerState, UnitState, WorldSnapshot } from "../src/world/view.ts";
 import type { MessageView } from "../src/world/bearers.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
@@ -55,8 +55,19 @@ const M1 = "10000000-0000-4000-8000-000000000001";
 const M2 = "10000000-0000-4000-8000-000000000002";
 const M3 = "10000000-0000-4000-8000-000000000003";
 const M4 = "10000000-0000-4000-8000-000000000004";
+const U1 = "30000000-0000-4000-8000-000000000001";
+const U2 = "30000000-0000-4000-8000-000000000002";
+const U3 = "30000000-0000-4000-8000-000000000003";
+const U4 = "30000000-0000-4000-8000-000000000004";
 
-/** One fixed world: seat 0 and seat 1 each have a bearer on the road, seat 2's bearer is seen only by seat 1. */
+function idleUnit(seat: number, id: string, kind: UnitState["kind"], space: UnitState["space"]): UnitState {
+  return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null };
+}
+
+/**
+ * One fixed world: seat 0 and seat 1 each have a bearer on the road, seat 2's bearer is seen only by seat 1. Seat 0 has
+ * an idle and a moving unit, seats 1 and 2 one idle unit each, and one road is damaged.
+ */
 function fixedSnapshot(refreshIntervalMs: number | null): WorldSnapshot {
   const messages: MessageView[] = [
     { id: M1, fromSeat: 0, toSeat: 1, body: "undelivered from 0 to 1", sentAt: 100, deliveredAt: null },
@@ -70,6 +81,16 @@ function fixedSnapshot(refreshIntervalMs: number | null): WorldSnapshot {
     refreshIntervalMs,
     config: { vision_radius_hops: 2 },
     messages,
+    units: [
+      idleUnit(0, U1, "scout", "B_hold"),
+      {
+        seat: 0, id: U2, kind: "soldier", space: "hub", destination: "C_hold", nextSpace: "c1",
+        departedAt: 4000, arrivesAt: 904_000,
+      },
+      idleUnit(1, U3, "builder", "A_hold"),
+      idleUnit(2, U4, "soldier", "hub"),
+    ],
+    roads: [{ from: "a1", to: "a2", condition: 40 }],
     bearers: [
       atHold(0, 0),
       {

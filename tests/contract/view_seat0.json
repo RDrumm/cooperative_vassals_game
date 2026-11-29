@@ -15,50 +15,103 @@
       "c1",
       "C_hold"
     ],
+    "terrain": {
+      "A_hold": "open",
+      "a1": "open",
+      "a2": "rough",
+      "hub": "open",
+      "b2": "open",
+      "b1": "open",
+      "B_hold": "open",
+      "c1": "rough",
+      "C_hold": "open"
+    },
     "edges": [
       {
         "from": "A_hold",
         "to": "a1",
-        "length": 10
+        "length": 10,
+        "road": {
+          "condition": 100
+        }
       },
       {
         "from": "a1",
         "to": "a2",
-        "length": 10
+        "length": 10,
+        "road": {
+          "condition": 40
+        }
       },
       {
         "from": "a2",
         "to": "hub",
-        "length": 10
+        "length": 10,
+        "road": {
+          "condition": 100
+        }
       },
       {
         "from": "hub",
         "to": "b2",
-        "length": 10
+        "length": 10,
+        "road": {
+          "condition": 100
+        }
       },
       {
         "from": "b2",
         "to": "b1",
-        "length": 10
+        "length": 10,
+        "road": {
+          "condition": 100
+        }
       },
       {
         "from": "b1",
         "to": "B_hold",
-        "length": 10
+        "length": 10,
+        "road": {
+          "condition": 100
+        }
       },
       {
         "from": "hub",
         "to": "c1",
-        "length": 10
+        "length": 10,
+        "road": {
+          "condition": 50
+        }
       },
       {
         "from": "c1",
         "to": "C_hold",
-        "length": 10
+        "length": 10,
+        "road": null
       }
     ]
   },
   "units": {
+    "own": [
+      {
+        "id": "30000000-0000-4000-8000-000000000001",
+        "kind": "scout",
+        "space": "B_hold",
+        "travel": null
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000002",
+        "kind": "soldier",
+        "space": "hub",
+        "travel": {
+          "from": "hub",
+          "to": "c1",
+          "departedAt": 4000,
+          "arrivesAt": 904000,
+          "destination": "C_hold"
+        }
+      }
+    ],
     "bearers": [
       {
         "slot": 0,

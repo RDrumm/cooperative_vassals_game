@@ -165,6 +165,39 @@ describe("ruleset", () => {
     assert.throws(() => parseRuleset(null), RulesetError);
     assert.throws(() => parseRuleset([]), RulesetError);
   });
+
+  /** Guards ruleset version 2: the unit speed, rough-terrain and road numbers are required settings with the documented placeholders. */
+  it("requires the unit movement settings", () => {
+    const { version, unit_seconds_per_hop, rough_terrain_time_percent, road_time_percent } = DEFAULT_RULESET;
+    assert.deepEqual([version, unit_seconds_per_hop, rough_terrain_time_percent, road_time_percent], [2, 600, 200, 50]);
+    for (const key of ["unit_seconds_per_hop", "rough_terrain_time_percent", "road_time_percent"] as const) {
+      const partial = Object.fromEntries(Object.entries(DEFAULT_RULESET).filter(([name]) => name !== key));
+      assert.throws(() => parseRuleset(partial), new RegExp(key));
+      assert.throws(() => resolveRuleset({ [key]: 0 }), new RegExp(key));
+    }
+  });
+
+  /** Guards the terrain bound: rough ground may cost the same as open (100) but never less, and a value outside the general range is reported once. */
+  it("requires rough_terrain_time_percent of at least 100", () => {
+    assert.equal(resolveRuleset({ rough_terrain_time_percent: 100 }).rough_terrain_time_percent, 100);
+    assert.throws(() => resolveRuleset({ rough_terrain_time_percent: 99 }), /rough_terrain_time_percent must be at least 100/);
+    for (const value of [0, 99.5]) {
+      assert.throws(
+        () => resolveRuleset({ rough_terrain_time_percent: value }),
+        (error: unknown) => error instanceof RulesetError && error.problems.length === 1,
+      );
+    }
+  });
+
+  /** Guards the road bound: a road may give no speed-up (100) but can never slow travel, and an oversized value is reported once. */
+  it("limits road_time_percent to 100", () => {
+    assert.equal(resolveRuleset({ road_time_percent: 100 }).road_time_percent, 100);
+    assert.throws(() => resolveRuleset({ road_time_percent: 101 }), /road_time_percent must be at most 100/);
+    assert.throws(
+      () => resolveRuleset({ road_time_percent: 2_000_000 }),
+      (error: unknown) => error instanceof RulesetError && error.problems.length === 1,
+    );
+  });
 });
 
 describe("fixed map", () => {

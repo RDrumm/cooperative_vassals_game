@@ -13,16 +13,24 @@
  * its vision). Another seat's bearer is also shown only while it is away from its hold, by edge, timing and
  * destination, never by slot, message or state, and bearers at their holds are not shown, so no seat learns another's
  * bearer count. Message bodies come only from `queryVisibleMessages`, and `buildView` filters them again.
+ *
+ * Units (design MH-02): a seat sees its own units live, everywhere. Other seats' units are not in the view at all, and
+ * units add no vision, until vision and intel are built (#199). Every seat sees the terrain and each road's current
+ * condition.
  */
 import { GameClock } from "./clock.ts";
 import { queryVisibleMessages } from "./bearers.ts";
 import type { MessageView } from "./bearers.ts";
 import { loadGame } from "./game.ts";
-import { EDGES, SPACES, holdForSeat, hopDistances } from "./map.ts";
-import type { Edge, SpaceId } from "./map.ts";
+import { SPACES, TERRAIN, holdForSeat, hopDistances } from "./map.ts";
+import type { Edge, SpaceId, Terrain } from "./map.ts";
+import { currentEdges } from "./movement.ts";
+import type { RoadCondition } from "./movement.ts";
 import type { Ruleset } from "./ruleset.ts";
 import { settle } from "./settle.ts";
 import type { WorldDeps } from "./settle.ts";
+import { loadRoadConditions } from "./units.ts";
+import type { UnitKind } from "./units.ts";
 
 export interface BearerState {
   seat: number;
@@ -36,6 +44,18 @@ export interface BearerState {
   arrivesAt: number | null;
 }
 
+export interface UnitState {
+  seat: number;
+  id: string;
+  kind: UnitKind;
+  /** The space the unit is in: while travelling, the one it left. */
+  space: SpaceId;
+  destination: SpaceId | null;
+  nextSpace: SpaceId | null;
+  departedAt: number | null;
+  arrivesAt: number | null;
+}
+
 /** Everything `buildView` needs; it may hold other seats' secrets, which is why the function filters. */
 export interface WorldSnapshot {
   serverTime: number;
@@ -44,10 +64,13 @@ export interface WorldSnapshot {
   refreshIntervalMs: number | null;
   config: Pick<Ruleset, "vision_radius_hops">;
   bearers: readonly BearerState[];
+  units: readonly UnitState[];
+  /** The road conditions this game has changed from the map's. */
+  roads: readonly RoadCondition[];
   messages: readonly MessageView[];
 }
 
-/** A bearer's travel on its current edge. */
+/** A bearer's or unit's travel on its current edge. */
 export interface Travel {
   from: SpaceId;
   to: SpaceId;
@@ -69,14 +92,23 @@ export interface OtherBearerView {
   travel: Travel;
 }
 
+export interface OwnUnitView {
+  id: string;
+  kind: UnitKind;
+  /** The space the unit is in: while travelling, the one it left. */
+  space: SpaceId;
+  /** Null while the unit is not moving. */
+  travel: Travel | null;
+}
+
 export interface SeatView {
   serverTime: number;
   revision: number;
   /** How often the client should refresh, in milliseconds; null when the client uses its own default. */
   refreshIntervalMs: number | null;
   seat: number;
-  map: { spaces: readonly SpaceId[]; edges: readonly Edge[] };
-  units: { bearers: OwnBearerView[]; others: OtherBearerView[] };
+  map: { spaces: readonly SpaceId[]; terrain: Readonly<Record<SpaceId, Terrain>>; edges: readonly Edge[] };
+  units: { own: OwnUnitView[]; bearers: OwnBearerView[]; others: OtherBearerView[] };
   messages: MessageView[];
 }
 
@@ -92,6 +124,15 @@ function travelOf(bearer: BearerState): Travel | null {
     return null;
   }
   return { from, to, departedAt, arrivesAt, destination };
+}
+
+function ownUnitView(unit: UnitState): OwnUnitView {
+  const { id, kind, space, destination, nextSpace, departedAt, arrivesAt } = unit;
+  const travel =
+    destination === null || nextSpace === null || departedAt === null || arrivesAt === null
+      ? null
+      : { from: space, to: nextSpace, departedAt, arrivesAt, destination };
+  return { id, kind, space, travel };
 }
 
 /** The one space a bearer is in: its hold while waiting, the space it left until it arrives while travelling. */
@@ -131,8 +172,8 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
     revision: snapshot.revision,
     refreshIntervalMs: snapshot.refreshIntervalMs,
     seat,
-    map: { spaces: SPACES, edges: EDGES },
-    units: { bearers, others },
+    map: { spaces: SPACES, terrain: TERRAIN, edges: currentEdges(snapshot.roads) },
+    units: { own: snapshot.units.filter((unit) => unit.seat === seat).map(ownUnitView), bearers, others },
     messages: snapshot.messages.filter(
       (message) => message.fromSeat === seat || (message.toSeat === seat && message.deliveredAt !== null),
     ),
@@ -147,6 +188,17 @@ interface BearerDbRow {
   route: SpaceId[] | null;
   from_index: number | null;
   to_index: number | null;
+  departed_at: string | null;
+  arrives_at: string | null;
+}
+
+interface UnitDbRow {
+  seat: number;
+  id: string;
+  kind: UnitKind;
+  space: SpaceId;
+  destination: SpaceId | null;
+  next_space: SpaceId | null;
   departed_at: string | null;
   arrives_at: string | null;
 }
@@ -178,6 +230,12 @@ export async function loadView(deps: WorldDeps, gameId: string, seat: number): P
        FROM bearers WHERE game_id = $1 ORDER BY seat, slot`,
       [gameId],
     );
+    const unitRows = await client.query<UnitDbRow>(
+      `SELECT seat, id, kind, space, destination, next_space, departed_at, arrives_at
+       FROM units WHERE game_id = $1 ORDER BY seat, id`,
+      [gameId],
+    );
+    const roads = await loadRoadConditions(client, gameId);
     const messages = await queryVisibleMessages(client, gameId, seat);
     await client.query("COMMIT");
     return buildView(
@@ -197,6 +255,17 @@ export async function loadView(deps: WorldDeps, gameId: string, seat: number): P
           departedAt: toNumber(row.departed_at),
           arrivesAt: toNumber(row.arrives_at),
         })),
+        units: unitRows.rows.map((row) => ({
+          seat: row.seat,
+          id: row.id,
+          kind: row.kind,
+          space: row.space,
+          destination: row.destination,
+          nextSpace: row.next_space,
+          departedAt: toNumber(row.departed_at),
+          arrivesAt: toNumber(row.arrives_at),
+        })),
+        roads,
         messages,
       },
       seat,
