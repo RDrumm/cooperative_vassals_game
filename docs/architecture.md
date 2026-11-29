@@ -251,7 +251,8 @@ spawn, a hop start and a unit stop call; anything new that moves or removes unit
 are events: `intel_full` at the fill time, `intel_lost` 1 ms after coverage of a full space ends, and `intel_empty`,
 which deletes the row. They also move the revision, so a polling client refetches; this adds to the global revision
 signal accepted 2026-11-07 and kept at its Milestone 3 revisit (2026-11-29). Enemy markers (`enemies` table, `spawnEnemy`, no route until #200) stand in for raiders.
-Ruleset version 3; games of earlier versions are not supported. Scouting does not change the hold: it gives no intel.
+The database refuses an event or event-log payload whose `seat` is not a
+whole number from 0 to 32767 (migration 0011). Ruleset version 3; games of earlier versions are not supported. Scouting does not change the hold: it gives no intel.
 
 **Message content and the seat.** Messages address a *seat*, not an account, so a replacement player (MH-13)
 finds the inbox with its full history, sent and received (decided 2026-10-31).

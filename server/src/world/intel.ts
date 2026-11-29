@@ -120,7 +120,11 @@ async function coverage(client: pg.PoolClient, gameId: string): Promise<Map<stri
   return covered;
 }
 
-/** Drops a pair's events that are not due yet. One already due stays: its crossing happened. */
+/**
+ * Drops a pair's events that are not due yet. One already due stays: its crossing happened. The integer cast of `seat`
+ * is safe on any event kind: the database refuses a payload whose `seat` is not a whole number from 0 to 32767
+ * (migration 0011).
+ */
 async function cancelPending(refresh: IntelRefresh, seat: number, space: SpaceId): Promise<void> {
   await refresh.client.query(
     `DELETE FROM events WHERE game_id = $1 AND kind = ANY($2) AND due_at > $3
