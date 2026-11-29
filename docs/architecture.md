@@ -224,7 +224,10 @@ at most one seat; seats with no account yet are unconstrained.
 **As built (M3-T2).** A bearer carries a message or an order (`bearers.order_id`, never both). It leaves along the
 shortest path by edge length to the space the unit is in, and at every space it re-plans to where the unit is then (the
 space it left, while it is on an edge), rewriting its stored route; after meeting the unit, or finding it gone, it takes
-the shortest path home. Bearer timing is unchanged (terrain and roads are #222). A unit in the sender's own hold
+the shortest path home. **Meeting** (designer, 2026-11-29): the order is handed over as soon as bearer and unit are in
+the same space, each counted in the space it left while on an edge (MH-22). It is checked when the bearer arrives and
+when the unit arrives (`deliverToArrivedUnit`, joined to `unit_arrive` in `handlers.ts`); in the second case the bearer
+drops the hop it is on and turns home from that space at once. So two walking head-on cannot pass each other. Bearer timing is unchanged (terrain and roads are #222). A unit in the sender's own hold
 receives its order at send and the bearer never leaves, though one must be free. Because an outbound order bearer
 heads for its unit, **other seats that see it get `travel.destination` = `travel.to`** (decided 2026-11-29, #198); its
 owner gets the real destination, a returning one shows the sender's hold to everyone, and no view carries an order id or
@@ -260,8 +263,8 @@ per sender seat and a repeat answered before any other check. The sequence numbe
 the game time at send, or one more than the unit's last issued number when that is later (a paused clock). The unit
 stores the highest number received (`units.order_seq`). On arrival the order is checked again (the unit still exists
 and is the sender's) and applied, with M3-T1's mid-hop rule, only if its number is higher. The outcome (`applied`,
-`ignored`, `unit_gone`) goes to the event log only: in the `bearer_arrive` entry, or in an `order_at_hold` entry for an order
-handed over at send. `setUnitDestination`, which has no bearer, leaves `order_seq`
+`ignored`, `unit_gone`) goes to the event log only: in the `bearer_arrive` entry, in the `unit_arrive` entry's `orders` when the
+unit arrived into the bearer's space, or in an `order_at_hold` entry for an order handed over at send. `setUnitDestination`, which has no bearer, leaves `order_seq`
 alone.
 
 ## 6. Identity, accounts and seats

@@ -125,11 +125,17 @@ describe("orders through bearers", () => {
     return Number(result.rows[0]?.n);
   }
 
-  /** What each order bearer did on reaching its unit, in the order it happened. */
+  /** What became of each order when its bearer met its unit, whichever of the two arrived, in the order it happened. */
   async function results(): Promise<string[]> {
     const log = await db.pool.query<{ result: string }>(
-      `SELECT outcome->>'result' AS result FROM event_log WHERE game_id = $1 AND kind = 'bearer_arrive'
-         AND outcome->>'result' IN ('applied', 'ignored', 'unit_gone') ORDER BY due_at, sequence`,
+      `SELECT result FROM (
+         SELECT outcome->>'result' AS result, due_at, sequence FROM event_log
+           WHERE game_id = $1 AND kind = 'bearer_arrive'
+         UNION ALL
+         SELECT handed->>'result', due_at, sequence FROM event_log,
+           jsonb_array_elements(outcome::jsonb->'orders') AS handed
+           WHERE game_id = $1 AND kind = 'unit_arrive'
+       ) AS met WHERE result IN ('applied', 'ignored', 'unit_gone') ORDER BY due_at, sequence`,
       [gameId],
     );
     return log.rows.map((row) => row.result);
@@ -189,6 +195,109 @@ describe("orders through bearers", () => {
     await advanceTo(10 * HOP - 1);
     assert.equal((await bearer()).state, "returning");
     await advanceTo(10 * HOP);
+    assert.deepEqual(await bearer(), AT_HOLD);
+  });
+
+  /**
+   * Guards the head-on meeting (designer, 2026-11-29): a unit walking towards its bearer enters the space the bearer is
+   * leaving and gets the order there and then; it turns from there, and the bearer drops its hop and walks home.
+   */
+  it("delivers when a unit walking head-on enters the bearer's space", async () => {
+    const id = await spawn("B_hold");
+    await setUnitDestination(world, { gameId, unitId: id, destination: "A_hold" });
+    const orderId = await send(id, "c1");
+    const met = 1_500_000;
+    await advanceTo(met - 1);
+    assert.deepEqual([(await bearer()).route, await results()], [["a2", "hub"], []]);
+    await advanceTo(met);
+    assert.deepEqual(await unit(id), { space: "a2", destination: "c1" });
+    assert.deepEqual(await bearer(), {
+      state: "returning", route: ["A_hold", "a1", "a2"], from_index: 2, to_index: 1, order_id: orderId,
+    });
+    const log = await db.pool.query<{ outcome: unknown }>(
+      "SELECT outcome FROM event_log WHERE game_id = $1 AND kind = 'unit_arrive' AND due_at = $2",
+      [gameId, met],
+    );
+    assert.deepEqual(log.rows.map((row) => row.outcome), [
+      { unitId: id, at: "a2", result: "onward", orders: [{ seat: 0, slot: 0, orderId, result: "applied" }] },
+    ]);
+    const arrivals = await db.pool.query<{ due_at: string }>(
+      "SELECT due_at FROM events WHERE game_id = $1 AND kind = 'bearer_arrive'",
+      [gameId],
+    );
+    assert.deepEqual(arrivals.rows.map((row) => Number(row.due_at)), [met + HOP], "only the hop home is queued");
+    await advanceTo(met + 2 * HOP);
+    assert.deepEqual(await bearer(), AT_HOLD);
+    await advanceTo(20 * HOP);
+    assert.deepEqual(await unit(id), { space: "c1", destination: null });
+  });
+
+  /** Guards the other side of a head-on meeting: a bearer arriving in the space an oncoming unit has not yet left delivers on arrival. */
+  it("delivers when the bearer enters the space an oncoming unit is still in", async () => {
+    const id = await spawn("a1");
+    await send(id, "hub");
+    await advanceTo(HOP - 100_000);
+    await setUnitDestination(world, { gameId, unitId: id, destination: "A_hold" });
+    await advanceTo(HOP);
+    assert.deepEqual(await unit(id), { space: "a1", destination: "hub" });
+    assert.deepEqual(await results(), ["applied"]);
+  });
+
+  /** Guards a unit arriving into the sender's hold while the bearer is still on its first hop out: the order is handed over and the bearer is free at once, and another seat's bearer is untouched. */
+  it("delivers at once when the unit arrives into the bearer's space", async () => {
+    const id = await spawn("a1");
+    const other = await spawn("b1", 1);
+    await send(id, "hub");
+    assert.equal((await post(tokens[1] as string, gameId, payload(other, "hub"))).status, 200);
+    await setUnitDestination(world, { gameId, unitId: id, destination: "A_hold" });
+    await advanceTo(300_000);
+    assert.deepEqual(await bearer(), AT_HOLD);
+    assert.deepEqual(await unit(id), { space: "A_hold", destination: "hub" });
+    assert.equal((await bearer(0, 1)).state, "outbound");
+    assert.deepEqual(await unit(other), { space: "b1", destination: null });
+  });
+
+  /** Guards two orders waiting in the space a unit walks into: both are handed over in send order, so the newer one stands, and both bearers are free. */
+  it("hands over every waiting order when the unit arrives, newest last", async () => {
+    const id = await spawn("a1");
+    await send(id, "hub");
+    await send(id, "c1");
+    await setUnitDestination(world, { gameId, unitId: id, destination: "A_hold" });
+    await advanceTo(300_000);
+    assert.deepEqual(await unit(id), { space: "A_hold", destination: "c1" });
+    assert.deepEqual([await bearer(0), await bearer(1)], [AT_HOLD, AT_HOLD]);
+    const log = await db.pool.query<{ results: string[] }>(
+      `SELECT jsonb_path_query_array(outcome::jsonb, '$.orders[*].result') AS results FROM event_log
+       WHERE game_id = $1 AND kind = 'unit_arrive'`,
+      [gameId],
+    );
+    assert.deepEqual(log.rows.map((row) => row.results), [["applied", "applied"]]);
+  });
+
+  /** Guards that only an outbound bearer hands over: a unit walking into the space of its bearer on the way home changes nothing about that bearer. */
+  it("leaves a returning bearer alone when its unit arrives into its space", async () => {
+    const id = await spawn("a1");
+    await send(id, "a1");
+    await advanceTo(HOP);
+    const before = await bearer();
+    assert.equal(before.state, "returning");
+    await teleport(id, "a2");
+    await setUnitDestination(world, { gameId, unitId: id, destination: "a1" });
+    await advanceTo(HOP + 300_000);
+    assert.deepEqual(await unit(id), { space: "a1", destination: null });
+    assert.deepEqual(await bearer(), before);
+    assert.deepEqual(await results(), ["applied"]);
+  });
+
+  /** Guards the ownership check at arrival (C2): a unit that is no longer the sender's when the bearer next stops never gets the order. */
+  it("drops an order whose unit has changed seat", async () => {
+    const id = await spawn("hub");
+    await send(id, "a2");
+    await db.pool.query("UPDATE units SET seat = 1 WHERE id = $1", [id]);
+    await advanceTo(HOP);
+    assert.deepEqual(await results(), ["unit_gone"]);
+    assert.deepEqual(await unit(id), { space: "hub", destination: null });
+    await advanceTo(2 * HOP);
     assert.deepEqual(await bearer(), AT_HOLD);
   });
 

@@ -296,14 +296,14 @@ export function setRoadCondition(deps: WorldDeps, input: SetRoadConditionInput):
   });
 }
 
-type ArrivalOutcome = {
+export type ArrivalOutcome = {
   unitId: string;
   at: SpaceId;
   result: "onward" | "arrived";
 };
 
 /** A unit reached the end of a hop: it enters that space, then stops there or starts the next hop. */
-async function onArrive(context: EventContext): Promise<ArrivalOutcome> {
+export async function onUnitArrive(context: EventContext): Promise<ArrivalOutcome> {
   const { unitId } = context.event.payload as { unitId: string };
   const unit = await lockUnit(context.client, context.gameId, unitId);
   if (unit === undefined || unit.next_space === null || unit.destination === null) {
@@ -320,7 +320,7 @@ async function onArrive(context: EventContext): Promise<ArrivalOutcome> {
   return { unitId, at, result: "onward" };
 }
 
-/** The event handlers units need. */
+/** The event handlers units need. The server's table (`handlers.ts`) also hands waiting orders over on arrival. */
 export const unitHandlers: EventHandlers = {
-  [UNIT_ARRIVE]: onArrive,
+  [UNIT_ARRIVE]: onUnitArrive,
 };

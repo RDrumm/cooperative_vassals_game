@@ -2,8 +2,9 @@
  * Bearers (architecture C1, C2, design MH-02): a seat has a fixed number of them, each carrying a message or an order
  * one hop at a time; each arrival is an event that starts the next hop. A message's bearer takes the shortest path to
  * the recipient's hold, delivers there and walks the same route home. An order's bearer (launched by `orders.ts`)
- * chases its unit: at every space it heads for the space the unit is in now, hands the order over once there and takes
- * the shortest path home.
+ * chases its unit: at every space it heads for the space the unit is in now. It hands the order over as soon as the two
+ * are in the same space, whether the bearer or the unit arrived there, and takes the shortest path home. Each is in the
+ * space it left until it arrives (MH-22).
  */
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
@@ -14,6 +15,7 @@ import type { Json } from "./game.ts";
 import { runCommand, settle } from "./settle.ts";
 import type { EventContext, EventHandlers, WorldDeps } from "./settle.ts";
 import { ownUnitSpace, receiveOrder } from "./units.ts";
+import type { OrderResult } from "./units.ts";
 
 export const BEARER_ARRIVE = "bearer_arrive";
 
@@ -326,28 +328,51 @@ interface OrderErrand {
 /**
  * An order's bearer at a space (Q1 in #196). If its unit is elsewhere, the bearer takes one hop along the shortest path
  * to where the unit is now (the space it left, while it is on an edge); the route is replaced at every space. If the
- * unit is here, it receives the order; if it is gone, the order is dropped. Either way the bearer then turns home.
+ * unit is here or gone, the errand ends (`handOver`).
  */
-async function chaseUnit(context: EventContext, { seat, slot, orderId, here }: OrderErrand): Promise<string> {
-  const found = await context.client.query<{ unit_id: string; destination: SpaceId; seq: string }>(
-    "SELECT unit_id, destination, seq FROM orders WHERE id = $1",
-    [orderId],
-  );
-  const order = found.rows[0] as { unit_id: string; destination: SpaceId; seq: string };
-  const walk = (state: Direction, route: SpaceId[], fromIndex: number, toIndex: number): Promise<void> =>
-    startHop(
-      context.client,
-      context.gameId,
-      context.config.bearer_seconds_per_length,
-      { seat, slot, state, messageId: null, orderId, route, fromIndex, toIndex, now: context.now },
-      context.schedule,
-    );
-
-  const target = await ownUnitSpace(context.client, context.gameId, seat, order.unit_id);
-  if (target !== null && target !== here) {
-    await walk("outbound", pathBetween(here, target), 0, 1);
+async function chaseUnit(context: EventContext, errand: OrderErrand): Promise<string> {
+  const found = await context.client.query<CarriedOrder>("SELECT unit_id, destination, seq FROM orders WHERE id = $1", [
+    errand.orderId,
+  ]);
+  const order = found.rows[0] as CarriedOrder;
+  const target = await ownUnitSpace(context.client, context.gameId, errand.seat, order.unit_id);
+  if (target !== null && target !== errand.here) {
+    await walkWithOrder(context, errand, "outbound", pathBetween(errand.here, target), 0, 1);
     return "onward";
   }
+  return handOver(context, errand, order);
+}
+
+interface CarriedOrder {
+  unit_id: string;
+  destination: SpaceId;
+  seq: string;
+}
+
+/** Starts one hop of an order's bearer now. */
+function walkWithOrder(
+  context: EventContext,
+  { seat, slot, orderId }: OrderErrand,
+  state: Direction,
+  route: SpaceId[],
+  fromIndex: number,
+  toIndex: number,
+): Promise<void> {
+  return startHop(
+    context.client,
+    context.gameId,
+    context.config.bearer_seconds_per_length,
+    { seat, slot, state, messageId: null, orderId, route, fromIndex, toIndex, now: context.now },
+    context.schedule,
+  );
+}
+
+/**
+ * Gives the order to its unit (which drops it if the unit is gone) and turns the bearer home from the space it is in;
+ * at its own hold it is home already.
+ */
+async function handOver(context: EventContext, errand: OrderErrand, order: CarriedOrder): Promise<OrderResult> {
+  const { seat, slot, here } = errand;
   const received = {
     gameId: context.gameId,
     seat,
@@ -362,9 +387,54 @@ async function chaseUnit(context: EventContext, { seat, slot, orderId, here }: O
   } else {
     // The way home is stored hold-first, like a message's route, and walked from its far end.
     const route = pathBetween(hold, here);
-    await walk("returning", route, route.length - 1, route.length - 2);
+    await walkWithOrder(context, errand, "returning", route, route.length - 1, route.length - 2);
   }
   return result;
+}
+
+export type UnitDelivery = {
+  seat: number;
+  slot: number;
+  orderId: string;
+  result: OrderResult;
+};
+
+/**
+ * The other side of the meeting (designer, 2026-11-29, #198): a unit has just entered `space`. Every outbound bearer
+ * that carries an order for it and is in that space (the one it left, while on an edge) drops the hop it is on, hands
+ * its order over now and turns home. Several hand over in the order their orders were sent.
+ */
+export async function deliverToArrivedUnit(
+  context: EventContext,
+  unitId: string,
+  space: SpaceId,
+): Promise<UnitDelivery[]> {
+  // SQL arrays count from 1, `from_index` from 0.
+  const waiting = await context.client.query<CarriedOrder & { seat: number; slot: number; order_id: string }>(
+    `SELECT b.seat, b.slot, b.order_id, o.unit_id, o.destination, o.seq
+     FROM bearers b JOIN orders o ON o.id = b.order_id
+     WHERE b.game_id = $1 AND b.state = 'outbound' AND o.unit_id = $2 AND b.route[b.from_index + 1] = $3
+     ORDER BY o.seq FOR UPDATE OF b`,
+    [context.gameId, unitId, space],
+  );
+  const delivered: UnitDelivery[] = [];
+  for (const row of waiting.rows) {
+    const { seat, slot, order_id: orderId } = row;
+    await cancelArrival(context.client, context.gameId, seat, slot);
+    const result = await handOver(context, { seat, slot, orderId, here: space }, row);
+    delivered.push({ seat, slot, orderId, result });
+  }
+  return delivered;
+}
+
+/** Deletes a bearer's pending arrival and returns when it was due. */
+async function cancelArrival(client: pg.PoolClient, gameId: string, seat: number, slot: number): Promise<number[]> {
+  const cancelled = await client.query<{ due_at: string }>(
+    `DELETE FROM events WHERE game_id = $1 AND kind = $2 AND (payload->>'seat')::int = $3 AND (payload->>'slot')::int = $4
+     RETURNING due_at`,
+    [gameId, BEARER_ARRIVE, seat, slot],
+  );
+  return cancelled.rows.map((row) => Number(row.due_at));
 }
 
 /** The shortest path between two spaces. The fixed map is connected, so there always is one. */
@@ -402,11 +472,7 @@ export async function destroyBearer(deps: WorldDeps, input: DestroyBearerInput):
     if (deleted.rowCount === 0) {
       throw new AppError(404, "bearer_not_found", "That bearer is not in this game.");
     }
-    await client.query(
-      `DELETE FROM events WHERE game_id = $1 AND kind = $2 AND (payload->>'seat')::int = $3
-         AND (payload->>'slot')::int = $4`,
-      [game.id, BEARER_ARRIVE, input.seat, input.slot],
-    );
+    await cancelArrival(client, game.id, input.seat, input.slot);
     return { value: true, changed: true };
   });
   if (done === null) {
@@ -431,17 +497,13 @@ async function onQaDeliverNow(context: EventContext): Promise<Json> {
   if (bearer.state !== "outbound" || bearer.route === null || bearer.message_id === null) {
     throw new AppError(409, "nothing_to_deliver", "That bearer is not carrying a message out.");
   }
-  const cancelled = await context.client.query<{ due_at: string }>(
-    `DELETE FROM events WHERE game_id = $1 AND kind = $2 AND (payload->>'seat')::int = $3 AND (payload->>'slot')::int = $4
-     RETURNING due_at`,
-    [context.gameId, BEARER_ARRIVE, seat, slot],
-  );
+  const cancelled = await cancelArrival(context.client, context.gameId, seat, slot);
   const last = bearer.route.length - 1;
   const outcome = await arriveAt(context, found, last);
   // Record what was skipped: the pending arrival that was cancelled and the spaces the bearer never passed.
   return {
     ...outcome,
-    cancelledArrivalDueAt: cancelled.rows.map((row) => Number(row.due_at)),
+    cancelledArrivalDueAt: cancelled,
     skippedSpaces: bearer.route.slice(bearer.to_index ?? last, last),
   };
 }
