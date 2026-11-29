@@ -89,7 +89,9 @@ export function parseRuleset(raw: unknown): Ruleset {
   }
   const roughIntel = record["rough_intel_time_percent"];
   if (typeof roughIntel === "number" && Number.isSafeInteger(roughIntel) && roughIntel >= 1 && roughIntel < 100) {
-    problems.push("rough_intel_time_percent must be at least 100: rough ground is never scouted faster than open ground");
+    problems.push(
+      "rough_intel_time_percent must be at least 100: rough ground is never scouted faster than open ground",
+    );
   }
   if (problems.length > 0) {
     throw new RulesetError(problems);

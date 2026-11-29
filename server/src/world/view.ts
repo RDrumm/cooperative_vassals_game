@@ -7,16 +7,25 @@
  * Vision rule (the ranges are placeholders, design MH-03; bearers have no vision, decided 2026-11-07): a space is in a
  * seat's vision when it is within `vision_radius_hops` hops of the seat's own hold, or within
  * `unit_vision_radius_hops` hops of one of the seat's own units (of the space the unit is in). Both are ruleset
- * numbers. Nothing outside a seat's vision is shown to it, apart from its own units and its own messages. Every bearer, the seat's own included, is shown only while the one space it is in is in vision: the
- * space it left until it arrives (`travel.from`), or its hold while it waits there. The far end of its road does not
- * matter, so a bearer is seen at the same distance going out and coming in. A hidden bearer is absent from the view
- * entirely. A bearer waiting at the seat's own hold is always shown to its owner (the hold is in
- * its vision). Another seat's bearer is also shown only while it is away from its hold, by edge, timing and
- * destination, never by slot, message or state, and bearers at their holds are not shown, so no seat learns another's
- * bearer count. An order's bearer heads for the space its unit is in, so while it is outbound other seats are given
- * its next space as the destination (decided 2026-11-29, #198); its owner gets the real one. Which unit and which order
- * a bearer carries are in no view. Message bodies come only from `queryVisibleMessages`, and `buildView` filters them
- * again.
+ * numbers.
+ *
+ * Nothing about the world outside a seat's vision is shown to it, apart from:
+ * - every space and road, with its terrain and current condition;
+ * - its own units, wherever they are;
+ * - its own bearers waiting at its hold;
+ * - its own intel levels;
+ * - its own messages: those it sent, and those delivered to it.
+ * The envelope (`serverTime`, the game-wide `revision`, `refreshIntervalMs`, `seat`) is sent whatever the vision.
+ *
+ * Every bearer, the seat's own included, is shown only while the one space it is in is in vision: the space it left
+ * until it arrives (`travel.from`), or its hold while it waits there. The far end of its road does not matter, so a
+ * bearer is seen at the same distance going out and coming in. A hidden bearer is absent from the view entirely. A
+ * bearer waiting at the seat's own hold is always shown to its owner (the hold is in its vision). Another seat's bearer
+ * is also shown only while it is away from its hold, by edge, timing and destination, never by slot, message or state,
+ * and bearers at their holds are not shown, so no seat learns another's bearer count. An order's bearer heads for the
+ * space its unit is in, so while it is outbound other seats are given its next space as the destination (decided
+ * 2026-11-29, #198); its owner gets the real one. Which unit and which order a bearer carries are in no view. Message
+ * bodies come only from `queryVisibleMessages`, and `buildView` filters them again.
  *
  * Units (design MH-02, MH-03; decided 2026-11-29): a seat sees its own units live, everywhere. Another seat's unit is
  * shown while the space it is in is in vision, with its full destination; vision alone decides, intel never does. An
@@ -258,6 +267,10 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
     }
   }
   const intel = intelOf(snapshot, seat);
+  // The enemy filter below tests vision as well as full intel. The vision test decides nothing extra while a Scout's
+  // reach (`SCOUT_REACH_HOPS`) is at most `unit_vision_radius_hops` (at least 1), since intel stays full only while the
+  // Scout is there. It is kept because it is the designer's rule (2026-11-29), and it starts to matter if the reach
+  // outgrows unit vision or intel can be full outside vision (the QA "set intel" of #200).
   const full = new Set(intel.filter((entry) => entry.level === FULL_INTEL).map((entry) => entry.space));
   return {
     serverTime: snapshot.serverTime,
