@@ -448,11 +448,11 @@ describe("units in a game", () => {
       assert.deepEqual((await view(0)).units.own, [{ id, kind: "scout", space: "b1", travel: null }]);
     });
 
-    /** Guards MH-02 and the fog until #199: nothing about another seat's unit is in a view, even for a unit standing in the viewer's own hold. */
-    it("shows nothing about other seats' units", async () => {
+    /** Guards the fog: nothing about another seat's unit outside vision is in a view. */
+    it("shows nothing about other seats' units outside vision", async () => {
       const before = await view(0);
-      const theirs = await spawn("A_hold", 1, "builder");
-      await order(theirs, "a1");
+      const theirs = await spawn("B_hold", 1, "builder");
+      await order(theirs, "b1");
       const after = await view(0);
       assert.deepEqual(after.units, before.units);
       assert.equal(JSON.stringify(after).includes(theirs), false);
@@ -482,24 +482,21 @@ describe("buildView with units", () => {
     })),
   );
   const world: WorldSnapshot = {
-    serverTime: 0, revision: 0, refreshIntervalMs: null, config: { vision_radius_hops: 10 },
-    bearers: [], units, roads: [], messages: [],
+    serverTime: 0, revision: 0, refreshIntervalMs: null, config: DEFAULT_RULESET,
+    bearers: [], units, enemies: [], intel: [], roads: [], messages: [],
   };
 
-  /** Guards the pure filter: with every space occupied by every seat, and the whole map in vision, each seat gets exactly its own units. */
-  it("lists only the caller's units, whatever its vision", () => {
-    for (const radius of [0, 10]) {
-      for (const seat of [0, 1, 2]) {
-        const view = buildView({ ...world, config: { vision_radius_hops: radius } }, seat);
-        assert.deepEqual(
-          view.units.own.map((u) => u.id),
-          SPACES.map((_, index) => `unit-${String(seat)}-${String(index)}`),
-        );
-        assert.deepEqual(view.units.others, []);
-        for (const other of [0, 1, 2].filter((candidate) => candidate !== seat)) {
-          assert.equal(JSON.stringify(view).includes(`unit-${String(other)}-`), false);
-        }
-      }
+  /** Guards the pure filter: with every space occupied by every seat, each seat's `own` list is exactly its units, and the others appear only as allies, never as the seat's own. */
+  it("lists only the caller's units as its own", () => {
+    for (const seat of [0, 1, 2]) {
+      const view = buildView(world, seat);
+      assert.deepEqual(
+        view.units.own.map((u) => u.id),
+        SPACES.map((_, index) => `unit-${String(seat)}-${String(index)}`),
+      );
+      assert.ok(view.units.allies.every((u) => u.seat !== seat && u.id.startsWith(`unit-${String(u.seat)}-`)));
+      assert.equal(view.units.allies.length, 2 * SPACES.length);
+      assert.deepEqual(view.units.others, []);
     }
   });
 });

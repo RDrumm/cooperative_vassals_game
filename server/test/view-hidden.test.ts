@@ -70,8 +70,10 @@ describe("what the view keeps hidden", () => {
 
   /** A view without the two fields that move whenever anything at all happens. */
   async function stable(seat: number): Promise<Omit<SeatView, "revision" | "serverTime">> {
-    const { revision: _revision, serverTime: _serverTime, ...rest } = await view(seat);
-    return rest;
+    const rest: Partial<SeatView> = await view(seat);
+    delete rest.revision;
+    delete rest.serverTime;
+    return rest as Omit<SeatView, "revision" | "serverTime">;
   }
 
   function spawn(space: SpaceId, seat: number, kind: UnitKind): Promise<string> {

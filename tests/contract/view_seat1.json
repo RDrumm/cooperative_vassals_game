@@ -100,6 +100,16 @@
         "travel": null
       }
     ],
+    "allies": [
+      {
+        "seat": 0,
+        "id": "30000000-0000-4000-8000-000000000001",
+        "kind": "scout",
+        "space": "B_hold",
+        "travel": null
+      }
+    ],
+    "enemies": [],
     "bearers": [
       {
         "slot": 0,
@@ -109,6 +119,16 @@
       }
     ],
     "others": [
+      {
+        "seat": 0,
+        "travel": {
+          "from": "A_hold",
+          "to": "a1",
+          "departedAt": 1000,
+          "arrivesAt": 3000,
+          "destination": "B_hold"
+        }
+      },
       {
         "seat": 2,
         "travel": {
@@ -121,6 +141,14 @@
       }
     ]
   },
+  "intel": [
+    {
+      "space": "C_hold",
+      "level": 999500,
+      "rising": false,
+      "changesAt": 7201393
+    }
+  ],
   "messages": [
     {
       "id": "10000000-0000-4000-8000-000000000002",

@@ -11,6 +11,7 @@
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
 import { scheduleEvent } from "./game.ts";
+import { refreshIntel } from "./intel.ts";
 import { SPACES, edgeBetween } from "./map.ts";
 import type { SpaceId } from "./map.ts";
 import { currentEdges, nextHop } from "./movement.ts";
@@ -59,7 +60,7 @@ export async function loadRoadConditions(db: pg.Pool | pg.PoolClient, gameId: st
 }
 
 /** Where a started hop's arrival event gets queued: the settle's own `schedule`, or a plain insert for a command. */
-export type Scheduler = (kind: string, dueAt: number, payload: { unitId: string }) => Promise<void>;
+export type Scheduler = (kind: string, dueAt: number, payload: Record<string, string | number>) => Promise<void>;
 
 interface Departure {
   gameId: string;
@@ -84,24 +85,37 @@ async function planHop(client: pg.PoolClient, config: Ruleset, departure: Depart
   return hop;
 }
 
-/** Starts a hop: stores it on the unit and queues its arrival, with the travel time fixed at this moment. */
-async function startHop(client: pg.PoolClient, departure: Departure, hop: Hop, schedule: Scheduler): Promise<void> {
+/** What changing a unit needs besides the change: the game's numbers, the game time and where to queue events. */
+interface Moment {
+  gameId: string;
+  config: Ruleset;
+  now: number;
+  schedule: Scheduler;
+}
+
+/**
+ * Starts a hop: stores it on the unit and queues its arrival, with the travel time fixed at this moment. A unit that
+ * moves stops scouting, so intel is brought up to date.
+ */
+async function startHop(client: pg.PoolClient, departure: Departure, hop: Hop, moment: Moment): Promise<void> {
   const arrivesAt = departure.now + hop.durationMs;
   await client.query(
     `UPDATE units SET space = $3, destination = $4, next_space = $5, departed_at = $6, arrives_at = $7
      WHERE game_id = $1 AND id = $2`,
     [departure.gameId, departure.unitId, departure.space, departure.destination, hop.to, departure.now, arrivesAt],
   );
-  await schedule(UNIT_ARRIVE, arrivesAt, { unitId: departure.unitId });
+  await moment.schedule(UNIT_ARRIVE, arrivesAt, { unitId: departure.unitId });
+  await refreshIntel({ client, ...moment });
 }
 
-/** Leaves a unit idle in `space`: no destination and no hop. */
-async function stopUnit(client: pg.PoolClient, gameId: string, unitId: string, space: SpaceId): Promise<void> {
+/** Leaves a unit idle in `space`: no destination and no hop. An idle Scout scouts, so intel is brought up to date. */
+async function stopUnit(client: pg.PoolClient, unitId: string, space: SpaceId, moment: Moment): Promise<void> {
   await client.query(
     `UPDATE units SET space = $3, destination = NULL, next_space = NULL, departed_at = NULL, arrives_at = NULL
      WHERE game_id = $1 AND id = $2`,
-    [gameId, unitId, space],
+    [moment.gameId, unitId, space],
   );
+  await refreshIntel({ client, ...moment });
 }
 
 export interface SpawnUnitInput {
@@ -113,7 +127,7 @@ export interface SpawnUnitInput {
 
 /** Creates an idle unit for a seat and returns its id. Games start with no units (Q3 in #196). */
 export function spawnUnit(deps: WorldDeps, input: SpawnUnitInput): Promise<string> {
-  return command(deps, input.gameId, async ({ client, game }) => {
+  return command(deps, input.gameId, async ({ client, game, now }) => {
     if (!UNIT_KINDS.includes(input.kind)) {
       throw new AppError(400, "bad_request", "That is not a kind of unit.");
     }
@@ -130,6 +144,8 @@ export function spawnUnit(deps: WorldDeps, input: SpawnUnitInput): Promise<strin
       "INSERT INTO units (game_id, seat, kind, space) VALUES ($1, $2, $3, $4) RETURNING id",
       [game.id, input.seat, input.kind, input.space],
     );
+    const schedule: Scheduler = (kind, dueAt, payload) => scheduleEvent(client, game.id, kind, dueAt, payload);
+    await refreshIntel({ client, gameId: game.id, config: game.config, now, schedule });
     return { value: (created.rows[0] as { id: string }).id, changed: true };
   });
 }
@@ -189,10 +205,11 @@ async function applyDestination(
     UNIT_ARRIVE,
     id,
   ]);
+  const moment: Moment = { gameId, config, now, schedule };
   if (hop === null) {
-    await stopUnit(client, gameId, id, space);
+    await stopUnit(client, id, space, moment);
   } else {
-    await startHop(client, departure, hop, schedule);
+    await startHop(client, departure, hop, moment);
   }
   return true;
 }
@@ -310,13 +327,15 @@ export async function onUnitArrive(context: EventContext): Promise<ArrivalOutcom
     throw new Error(`Unit ${unitId} arrived but is not travelling (game ${context.gameId})`);
   }
   const at = unit.next_space;
+  const { gameId, config, now, schedule } = context;
+  const moment: Moment = { gameId, config, now, schedule };
   if (at === unit.destination) {
-    await stopUnit(context.client, context.gameId, unitId, at);
+    await stopUnit(context.client, unitId, at, moment);
     return { unitId, at, result: "arrived" };
   }
   const departure = { gameId: context.gameId, unitId, space: at, destination: unit.destination, now: context.now };
   const hop = await planHop(context.client, context.config, departure);
-  await startHop(context.client, departure, hop, context.schedule);
+  await startHop(context.client, departure, hop, moment);
   return { unitId, at, result: "onward" };
 }
 
