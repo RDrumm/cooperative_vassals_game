@@ -1,6 +1,6 @@
 # Architecture – Co-op Siege Game (working title)
 
-Last updated: 2026-10-31 | Status: draft for approval (step 2). Design rules live in `docs/design.md`; this
+Last updated: 2026-11-29 | Status: draft for approval (step 2). Design rules live in `docs/design.md`; this
 document only covers how to build them. Feature IDs (MH-, WL-, OQ-) refer to that document.
 
 **Reading guide.** Each decision below is marked **one-way** (expensive to change once built on) or
@@ -60,7 +60,9 @@ simulation with server validation, which cannot work because the client would ne
 
 ### A2. Event-driven simulation on a graph, caught up lazily (one-way)
 
-**Map.** Spaces form a graph (hex or region cells; edges are movement links, roads are edge attributes).
+**Map.** Spaces are hex cells in a grid of same-size hexagons, each with up to 6 neighbours (the ones sharing a side;
+spaces on the map's outer edge have fewer). They form a graph: edges are movement links between those neighbours, all
+of equal length, and roads and road condition are edge attributes (decided 2026-11-29).
 Movement means hopping edges. "Position" is derived from the current edge, departure time and arrival time. No
 continuous 2D physics.
 
@@ -476,7 +478,7 @@ comes later.
 4. **Godot Android export and signing from Windows.** Export, signing and the phone-to-PC connection are built in
    Milestone 2 (see E2 and `docs/android.md`); the on-phone check is done by the designer.
 5. **Time-scaled testing** (a month in minutes) of a pause/speed clock.
-6. **Map generation by slices** for 4 to 12 players with the three-ring constraints.
+6. **Map generation** for 4 to 12 players (holds placed by per-player slices) with the three-ring constraints.
 7. **Touch UI for a map with fog.** Not architecture, but the slowest to iterate on.
 
 ## 12. Lessons checklist (from the earlier project's `docs/lessons.md`, used as pitfalls, not defaults)
