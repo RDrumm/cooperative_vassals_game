@@ -1,15 +1,21 @@
 /**
- * Message bearers (architecture C1, design MH-02): a seat has a fixed number of bearers. Sending a message launches
- * one along the shortest path to the recipient's hold, one hop at a time; each arrival is an event that starts the
- * next hop. At the recipient's hold the message is delivered and the bearer walks the same route home.
+ * Bearers (architecture C1, C2, design MH-02): a seat has a fixed number of them, each carrying a message or an order
+ * one hop at a time; each arrival is an event that starts the next hop. A message's bearer takes the shortest path to
+ * the recipient's hold, delivers there and walks the same route home. An order's bearer (launched by `orders.ts`)
+ * chases its unit: at every space it heads for the space the unit is in now. It hands the order over as soon as the two
+ * are in the same space, whether the bearer or the unit arrived there, and takes the shortest path home. Each is in the
+ * space it left until it arrives (MH-22).
  */
 import type pg from "pg";
-import { AppError } from "../errors.ts";
+import { AppError, gameNotFound } from "../errors.ts";
 import { edgeBetween, holdForSeat, shortestPath } from "./map.ts";
 import type { SpaceId } from "./map.ts";
+import { scheduleEvent } from "./game.ts";
 import type { Json } from "./game.ts";
 import { runCommand, settle } from "./settle.ts";
 import type { EventContext, EventHandlers, WorldDeps } from "./settle.ts";
+import { ownUnitSpace, receiveOrder } from "./units.ts";
+import type { OrderResult } from "./units.ts";
 
 export const BEARER_ARRIVE = "bearer_arrive";
 
@@ -46,6 +52,7 @@ interface Hop {
   slot: number;
   state: Direction;
   messageId: string | null;
+  orderId: string | null;
   route: readonly SpaceId[];
   fromIndex: number;
   toIndex: number;
@@ -53,15 +60,15 @@ interface Hop {
 }
 
 /** Where a started hop's arrival event gets queued: the settle's own `schedule`, or a plain insert for a command. */
-type Scheduler = (kind: string, dueAt: number, payload: { seat: number; slot: number }) => Promise<void>;
+export type BearerScheduler = (kind: string, dueAt: number, payload: { seat: number; slot: number }) => Promise<void>;
 
 /** Starts a hop now: stores it on the bearer and queues its arrival, with the travel time fixed at this moment. */
-async function startHop(
+export async function startHop(
   client: pg.PoolClient,
   gameId: string,
   secondsPerLength: number,
   hop: Hop,
-  schedule: Scheduler,
+  schedule: BearerScheduler,
 ): Promise<void> {
   const from = hop.route[hop.fromIndex];
   const to = hop.route[hop.toIndex];
@@ -72,11 +79,37 @@ async function startHop(
   const arrivesAt = hop.now + edge.length * secondsPerLength * 1000;
   await client.query(
     `UPDATE bearers SET state = $4, message_id = $5, route = $6, from_index = $7, to_index = $8,
-       departed_at = $9, arrives_at = $10
+       departed_at = $9, arrives_at = $10, order_id = $11
      WHERE game_id = $1 AND seat = $2 AND slot = $3`,
-    [gameId, hop.seat, hop.slot, hop.state, hop.messageId, hop.route, hop.fromIndex, hop.toIndex, hop.now, arrivesAt],
+    [
+      gameId,
+      hop.seat,
+      hop.slot,
+      hop.state,
+      hop.messageId,
+      hop.route,
+      hop.fromIndex,
+      hop.toIndex,
+      hop.now,
+      arrivesAt,
+      hop.orderId,
+    ],
   );
   await schedule(BEARER_ARRIVE, arrivesAt, { seat: hop.seat, slot: hop.slot });
+}
+
+/** The seat's lowest-slot bearer waiting at the hold, locked; a 409 when every one is away. */
+export async function takeFreeBearer(client: pg.PoolClient, gameId: string, seat: number): Promise<number> {
+  const bearer = await client.query<{ slot: number }>(
+    `SELECT slot FROM bearers WHERE game_id = $1 AND seat = $2 AND state = 'at_hold'
+     ORDER BY slot LIMIT 1 FOR UPDATE`,
+    [gameId, seat],
+  );
+  const free = bearer.rows[0];
+  if (free === undefined) {
+    throw new AppError(409, "no_bearer_available", "Every bearer is away from the hold.");
+  }
+  return free.slot;
 }
 
 interface MessageDbRow {
@@ -132,15 +165,7 @@ export async function sendMessage(deps: WorldDeps, input: SendMessageInput): Pro
       );
     }
 
-    const bearer = await client.query<{ slot: number }>(
-      `SELECT slot FROM bearers WHERE game_id = $1 AND seat = $2 AND state = 'at_hold'
-       ORDER BY slot LIMIT 1 FOR UPDATE`,
-      [game.id, input.fromSeat],
-    );
-    const free = bearer.rows[0];
-    if (free === undefined) {
-      throw new AppError(409, "no_bearer_available", "Every bearer is away from the hold.");
-    }
+    const slot = await takeFreeBearer(client, game.id, input.fromSeat);
 
     const route = shortestPath(holdForSeat(input.fromSeat), holdForSeat(input.toSeat));
     if (route === null || route.length < 2) {
@@ -156,20 +181,23 @@ export async function sendMessage(deps: WorldDeps, input: SendMessageInput): Pro
       client,
       game.id,
       game.config.bearer_seconds_per_length,
-      { seat: input.fromSeat, slot: free.slot, state: "outbound", messageId, route, fromIndex: 0, toIndex: 1, now },
-      async (kind, dueAt, payload) => {
-        await client.query("INSERT INTO events (game_id, due_at, kind, payload) VALUES ($1, $2, $3, $4)", [
-          game.id,
-          dueAt,
-          kind,
-          JSON.stringify(payload),
-        ]);
+      {
+        seat: input.fromSeat,
+        slot,
+        state: "outbound",
+        messageId,
+        orderId: null,
+        route,
+        fromIndex: 0,
+        toIndex: 1,
+        now,
       },
+      (kind, dueAt, payload) => scheduleEvent(client, game.id, kind, dueAt, payload),
     );
     return { value: { messageId, sentAt: now }, changed: true };
   });
   if (sent === null) {
-    throw new AppError(404, "game_not_found", "That game does not exist.");
+    throw gameNotFound();
   }
   return sent;
 }
@@ -177,6 +205,7 @@ export async function sendMessage(deps: WorldDeps, input: SendMessageInput): Pro
 interface BearerDbRow {
   state: "at_hold" | Direction;
   message_id: string | null;
+  order_id: string | null;
   route: SpaceId[] | null;
   to_index: number | null;
 }
@@ -189,7 +218,7 @@ interface BearerLookup {
 
 async function lockBearer(context: EventContext, seat: number, slot: number): Promise<BearerLookup | null> {
   const found = await context.client.query<BearerDbRow>(
-    `SELECT state, message_id, route, to_index FROM bearers
+    `SELECT state, message_id, order_id, route, to_index FROM bearers
      WHERE game_id = $1 AND seat = $2 AND slot = $3 FOR UPDATE`,
     [context.gameId, seat, slot],
   );
@@ -228,9 +257,24 @@ async function arriveAt(context: EventContext, { seat, slot, bearer }: BearerLoo
       context.client,
       context.gameId,
       context.config.bearer_seconds_per_length,
-      { seat, slot, state, messageId: bearer.message_id, route, fromIndex: at, toIndex, now: context.now },
+      {
+        seat,
+        slot,
+        state,
+        messageId: bearer.message_id,
+        orderId: bearer.order_id,
+        route,
+        fromIndex: at,
+        toIndex,
+        now: context.now,
+      },
       context.schedule,
     );
+
+  if (bearer.state === "outbound" && bearer.order_id !== null) {
+    const result = await chaseUnit(context, { seat, slot, orderId: bearer.order_id, here: space as SpaceId });
+    return { seat, slot, at: space, result };
+  }
 
   if (bearer.state === "outbound") {
     if (at < route.length - 1) {
@@ -259,13 +303,181 @@ async function arriveAt(context: EventContext, { seat, slot, bearer }: BearerLoo
     await hop("returning", at - 1);
     return { seat, slot, at: space, result: "homeward" };
   }
+  await restAtHold(context, seat, slot);
+  return { seat, slot, at: space, result: "home" };
+}
+
+/** Puts a bearer back at its hold, carrying nothing. */
+async function restAtHold(context: EventContext, seat: number, slot: number): Promise<void> {
   await context.client.query(
-    `UPDATE bearers SET state = 'at_hold', message_id = NULL, route = NULL, from_index = NULL, to_index = NULL,
-       departed_at = NULL, arrives_at = NULL
+    `UPDATE bearers SET state = 'at_hold', message_id = NULL, order_id = NULL, route = NULL, from_index = NULL,
+       to_index = NULL, departed_at = NULL, arrives_at = NULL
      WHERE game_id = $1 AND seat = $2 AND slot = $3`,
     [context.gameId, seat, slot],
   );
-  return { seat, slot, at: space, result: "home" };
+}
+
+interface OrderErrand {
+  seat: number;
+  slot: number;
+  orderId: string;
+  /** The space the bearer has just reached. */
+  here: SpaceId;
+}
+
+/**
+ * An order's bearer at a space (Q1 in #196). If its unit is elsewhere, the bearer takes one hop along the shortest path
+ * to where the unit is now (the space it left, while it is on an edge); the route is replaced at every space. If the
+ * unit is here or gone, the errand ends (`handOver`).
+ */
+async function chaseUnit(context: EventContext, errand: OrderErrand): Promise<string> {
+  const found = await context.client.query<CarriedOrder>("SELECT unit_id, destination, seq FROM orders WHERE id = $1", [
+    errand.orderId,
+  ]);
+  const order = found.rows[0] as CarriedOrder;
+  const target = await ownUnitSpace(context.client, context.gameId, errand.seat, order.unit_id);
+  if (target !== null && target !== errand.here) {
+    await walkWithOrder(context, errand, "outbound", pathBetween(errand.here, target), 0, 1);
+    return "onward";
+  }
+  return handOver(context, errand, order);
+}
+
+interface CarriedOrder {
+  unit_id: string;
+  destination: SpaceId;
+  seq: string;
+}
+
+/** Starts one hop of an order's bearer now. */
+function walkWithOrder(
+  context: EventContext,
+  { seat, slot, orderId }: OrderErrand,
+  state: Direction,
+  route: SpaceId[],
+  fromIndex: number,
+  toIndex: number,
+): Promise<void> {
+  return startHop(
+    context.client,
+    context.gameId,
+    context.config.bearer_seconds_per_length,
+    { seat, slot, state, messageId: null, orderId, route, fromIndex, toIndex, now: context.now },
+    context.schedule,
+  );
+}
+
+/**
+ * Gives the order to its unit (which drops it if the unit is gone) and turns the bearer home from the space it is in;
+ * at its own hold it is home already.
+ */
+async function handOver(context: EventContext, errand: OrderErrand, order: CarriedOrder): Promise<OrderResult> {
+  const { seat, slot, here } = errand;
+  const received = {
+    gameId: context.gameId,
+    seat,
+    unitId: order.unit_id,
+    destination: order.destination,
+    seq: Number(order.seq),
+  };
+  const result = await receiveOrder(context.client, context.config, received, context.now, context.schedule);
+  const hold = holdForSeat(seat);
+  if (here === hold) {
+    await restAtHold(context, seat, slot);
+  } else {
+    // The way home is stored hold-first, like a message's route, and walked from its far end.
+    const route = pathBetween(hold, here);
+    await walkWithOrder(context, errand, "returning", route, route.length - 1, route.length - 2);
+  }
+  return result;
+}
+
+export type UnitDelivery = {
+  seat: number;
+  slot: number;
+  orderId: string;
+  result: OrderResult;
+};
+
+/**
+ * The other side of the meeting (designer, 2026-11-29, #198): a unit has just entered `space`. Every outbound bearer
+ * that carries an order for it and is in that space (the one it left, while on an edge) drops the hop it is on, hands
+ * its order over now and turns home. Several hand over in the order their orders were sent.
+ */
+export async function deliverToArrivedUnit(
+  context: EventContext,
+  unitId: string,
+  space: SpaceId,
+): Promise<UnitDelivery[]> {
+  // SQL arrays count from 1, `from_index` from 0.
+  const waiting = await context.client.query<CarriedOrder & { seat: number; slot: number; order_id: string }>(
+    `SELECT b.seat, b.slot, b.order_id, o.unit_id, o.destination, o.seq
+     FROM bearers b JOIN orders o ON o.id = b.order_id
+     WHERE b.game_id = $1 AND b.state = 'outbound' AND o.unit_id = $2 AND b.route[b.from_index + 1] = $3
+     ORDER BY o.seq FOR UPDATE OF b`,
+    [context.gameId, unitId, space],
+  );
+  const delivered: UnitDelivery[] = [];
+  for (const row of waiting.rows) {
+    const { seat, slot, order_id: orderId } = row;
+    await cancelArrival(context.client, context.gameId, seat, slot);
+    const result = await handOver(context, { seat, slot, orderId, here: space }, row);
+    delivered.push({ seat, slot, orderId, result });
+  }
+  return delivered;
+}
+
+/** Deletes a bearer's pending arrival and returns when it was due. */
+async function cancelArrival(client: pg.PoolClient, gameId: string, seat: number, slot: number): Promise<number[]> {
+  const cancelled = await client.query<{ due_at: string }>(
+    `DELETE FROM events WHERE game_id = $1 AND kind = $2 AND (payload->>'seat')::int = $3 AND (payload->>'slot')::int = $4
+     RETURNING due_at`,
+    [gameId, BEARER_ARRIVE, seat, slot],
+  );
+  return cancelled.rows.map((row) => Number(row.due_at));
+}
+
+/** The shortest path between two spaces. The fixed map is connected, so there always is one. */
+export function pathBetween(from: SpaceId, to: SpaceId): SpaceId[] {
+  const route = shortestPath(from, to);
+  if (route === null) {
+    throw new Error(`No route from ${from} to ${to}`);
+  }
+  return route;
+}
+
+export interface DestroyBearerInput {
+  gameId: string;
+  seat: number;
+  slot: number;
+}
+
+/**
+ * Destroys a bearer: its pending arrival is cancelled and the bearer is deleted, so whatever it carried is lost (a
+ * message stays undelivered, an order never reaches its unit) and nobody is told. Server-side only: no route calls it,
+ * and the game rules that destroy bearers (MH-22) arrive in Milestone 6.
+ *
+ * Remove when: Milestone 6 respawns a destroyed bearer at its hold; until then the seat has one bearer fewer.
+ */
+export async function destroyBearer(deps: WorldDeps, input: DestroyBearerInput): Promise<void> {
+  const done = await runCommand<true>(deps, input.gameId, async ({ client, game }) => {
+    if (game.status !== "running") {
+      throw new AppError(409, "game_finished", "The game is over.");
+    }
+    const deleted = await client.query("DELETE FROM bearers WHERE game_id = $1 AND seat = $2 AND slot = $3", [
+      game.id,
+      input.seat,
+      input.slot,
+    ]);
+    if (deleted.rowCount === 0) {
+      throw new AppError(404, "bearer_not_found", "That bearer is not in this game.");
+    }
+    await cancelArrival(client, game.id, input.seat, input.slot);
+    return { value: true, changed: true };
+  });
+  if (done === null) {
+    throw gameNotFound();
+  }
 }
 
 /** QA only (architecture 10.2): the event a sandbox QA call queues to deliver a bearer's message right now. */
@@ -285,17 +497,13 @@ async function onQaDeliverNow(context: EventContext): Promise<Json> {
   if (bearer.state !== "outbound" || bearer.route === null || bearer.message_id === null) {
     throw new AppError(409, "nothing_to_deliver", "That bearer is not carrying a message out.");
   }
-  const cancelled = await context.client.query<{ due_at: string }>(
-    `DELETE FROM events WHERE game_id = $1 AND kind = $2 AND (payload->>'seat')::int = $3 AND (payload->>'slot')::int = $4
-     RETURNING due_at`,
-    [context.gameId, BEARER_ARRIVE, seat, slot],
-  );
+  const cancelled = await cancelArrival(context.client, context.gameId, seat, slot);
   const last = bearer.route.length - 1;
   const outcome = await arriveAt(context, found, last);
   // Record what was skipped: the pending arrival that was cancelled and the spaces the bearer never passed.
   return {
     ...outcome,
-    cancelledArrivalDueAt: cancelled.rows.map((row) => Number(row.due_at)),
+    cancelledArrivalDueAt: cancelled,
     skippedSpaces: bearer.route.slice(bearer.to_index ?? last, last),
   };
 }
@@ -316,7 +524,7 @@ export const bearerHandlers: EventHandlers = {
 export async function listMessages(deps: WorldDeps, gameId: string, seat: number): Promise<MessageView[]> {
   const result = await settle(deps, gameId);
   if (!result.found) {
-    throw new AppError(404, "game_not_found", "That game does not exist.");
+    throw gameNotFound();
   }
   const seats = Number.isSafeInteger(seat) && seat >= 0 && seat < 32_767
     ? await deps.pool.query("SELECT 1 FROM seats WHERE game_id = $1 AND index = $2", [gameId, seat])

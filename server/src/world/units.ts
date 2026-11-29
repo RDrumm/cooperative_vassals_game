@@ -3,11 +3,13 @@
  * exactly one space. Given a destination it moves one hop at a time along the fastest path; the next hop and its
  * travel time are fixed when the hop starts, and each arrival is an event that starts the following one.
  *
- * The exported commands are server-side only: no route calls them. They do not check who is asking, so a caller that
- * acts for a player must first check that the player's seat owns the unit.
+ * A player's orders arrive by bearer (`orders.ts`, `bearers.ts`) and end in `receiveOrder`, which checks that the
+ * sender's seat owns the unit. The exported commands (`spawnUnit`, `setUnitDestination`, `setRoadCondition`) are
+ * server-side only: no route calls them. They do not check who is asking, so a caller that acts for a player must first
+ * check that the player's seat owns the unit.
  */
 import type pg from "pg";
-import { AppError } from "../errors.ts";
+import { AppError, gameNotFound } from "../errors.ts";
 import { scheduleEvent } from "./game.ts";
 import { SPACES, edgeBetween } from "./map.ts";
 import type { SpaceId } from "./map.ts";
@@ -24,7 +26,7 @@ export type UnitKind = (typeof UNIT_KINDS)[number];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function isSpace(value: string): value is SpaceId {
+export function isSpace(value: string): value is SpaceId {
   return (SPACES as readonly string[]).includes(value);
 }
 
@@ -42,7 +44,7 @@ async function command<T>(
     return { value: { value: outcome.value }, changed: outcome.changed };
   });
   if (done === null) {
-    throw new AppError(404, "game_not_found", "That game does not exist.");
+    throw gameNotFound();
   }
   return done.value;
 }
@@ -57,7 +59,7 @@ export async function loadRoadConditions(db: pg.Pool | pg.PoolClient, gameId: st
 }
 
 /** Where a started hop's arrival event gets queued: the settle's own `schedule`, or a plain insert for a command. */
-type Scheduler = (kind: string, dueAt: number, payload: { unitId: string }) => Promise<void>;
+export type Scheduler = (kind: string, dueAt: number, payload: { unitId: string }) => Promise<void>;
 
 interface Departure {
   gameId: string;
@@ -134,14 +136,16 @@ export function spawnUnit(deps: WorldDeps, input: SpawnUnitInput): Promise<strin
 
 interface UnitDbRow {
   id: string;
+  seat: number;
   space: SpaceId;
   destination: SpaceId | null;
   next_space: SpaceId | null;
+  order_seq: string | null;
 }
 
 async function lockUnit(client: pg.PoolClient, gameId: string, unitId: string): Promise<UnitDbRow | undefined> {
   const found = await client.query<UnitDbRow>(
-    "SELECT id, space, destination, next_space FROM units WHERE game_id = $1 AND id = $2 FOR UPDATE",
+    "SELECT id, seat, space, destination, next_space, order_seq FROM units WHERE game_id = $1 AND id = $2 FOR UPDATE",
     [gameId, unitId],
   );
   return found.rows[0];
@@ -154,10 +158,46 @@ export interface SetDestinationInput {
 }
 
 /**
- * Tells a unit to move to a space, replacing what it was doing. The space it is in (the one it left, while it is on an
- * edge) stops it at once. Otherwise, if the fastest path now starts with the hop under way, that hop keeps its timing
- * (so repeating a destination changes nothing); if not, the hop is dropped and the new one starts now.
+ * Makes a locked unit head for `destination`, replacing what it was doing, and returns whether anything changed. The
+ * space it is in (the one it left, while it is on an edge) stops it at once. Otherwise, if the fastest path now starts
+ * with the hop under way, that hop keeps its timing (so repeating a destination changes nothing); if not, the hop is
+ * dropped and the new one starts now.
  */
+async function applyDestination(
+  client: pg.PoolClient,
+  config: Ruleset,
+  gameId: string,
+  unit: UnitDbRow,
+  destination: SpaceId,
+  now: number,
+  schedule: Scheduler,
+): Promise<boolean> {
+  // The stored id is the canonical (lower-case) one, which is what the event payload holds.
+  const { id, space } = unit;
+  const stopping = destination === space;
+  if (stopping && unit.next_space === null) {
+    return false;
+  }
+  const departure: Departure = { gameId, unitId: id, space, destination, now };
+  const hop = stopping ? null : await planHop(client, config, departure);
+  if (hop !== null && hop.to === unit.next_space) {
+    await client.query("UPDATE units SET destination = $3 WHERE game_id = $1 AND id = $2", [gameId, id, destination]);
+    return destination !== unit.destination;
+  }
+  await client.query("DELETE FROM events WHERE game_id = $1 AND kind = $2 AND payload->>'unitId' = $3", [
+    gameId,
+    UNIT_ARRIVE,
+    id,
+  ]);
+  if (hop === null) {
+    await stopUnit(client, gameId, id, space);
+  } else {
+    await startHop(client, departure, hop, schedule);
+  }
+  return true;
+}
+
+/** Tells a unit to move to a space at once, with no bearer (see `applyDestination` for what that does mid-hop). */
 export function setUnitDestination(deps: WorldDeps, input: SetDestinationInput): Promise<void> {
   return command<undefined>(deps, input.gameId, async ({ client, game, now }) => {
     if (!isSpace(input.destination)) {
@@ -167,35 +207,61 @@ export function setUnitDestination(deps: WorldDeps, input: SetDestinationInput):
     if (unit === undefined) {
       throw new AppError(404, "unit_not_found", "That unit is not in this game.");
     }
-    // The stored id is the canonical (lower-case) one, which is what the event payload holds.
-    const { id, space } = unit;
-    const stopping = input.destination === space;
-    if (stopping && unit.next_space === null) {
-      return { value: undefined, changed: false };
-    }
-    const departure: Departure = { gameId: game.id, unitId: id, space, destination: input.destination, now };
-    const hop = stopping ? null : await planHop(client, game.config, departure);
-    if (hop !== null && hop.to === unit.next_space) {
-      await client.query("UPDATE units SET destination = $3 WHERE game_id = $1 AND id = $2", [
-        game.id,
-        id,
-        input.destination,
-      ]);
-      return { value: undefined, changed: input.destination !== unit.destination };
-    }
-    await client.query("DELETE FROM events WHERE game_id = $1 AND kind = $2 AND payload->>'unitId' = $3", [
-      game.id,
-      UNIT_ARRIVE,
-      id,
-    ]);
-    if (hop === null) {
-      await stopUnit(client, game.id, id, space);
-    } else {
-      const schedule: Scheduler = (kind, dueAt, payload) => scheduleEvent(client, game.id, kind, dueAt, payload);
-      await startHop(client, departure, hop, schedule);
-    }
-    return { value: undefined, changed: true };
+    const schedule: Scheduler = (kind, dueAt, payload) => scheduleEvent(client, game.id, kind, dueAt, payload);
+    const changed = await applyDestination(client, game.config, game.id, unit, input.destination, now, schedule);
+    return { value: undefined, changed };
   });
+}
+
+/** The space a seat's own unit is in, or null when the seat has no unit with that id (removed, or another seat's). */
+export async function ownUnitSpace(
+  client: pg.PoolClient,
+  gameId: string,
+  seat: number,
+  unitId: string,
+): Promise<SpaceId | null> {
+  const unit = UUID.test(unitId) ? await lockUnit(client, gameId, unitId) : undefined;
+  return unit === undefined || unit.seat !== seat ? null : unit.space;
+}
+
+export interface ReceivedOrder {
+  gameId: string;
+  /** The seat that sent the order; it must own the unit. */
+  seat: number;
+  unitId: string;
+  destination: SpaceId;
+  /** The order's per-unit sequence number. */
+  seq: number;
+}
+
+export type OrderResult = "applied" | "ignored" | "unit_gone";
+
+/**
+ * An order reaching its unit (architecture C2). It is validated again here: the unit must still exist and be the
+ * sender's. Only a number higher than the highest the unit has received is applied, and it fully replaces what the
+ * unit was doing; any other order is ignored.
+ */
+export async function receiveOrder(
+  client: pg.PoolClient,
+  config: Ruleset,
+  order: ReceivedOrder,
+  now: number,
+  schedule: Scheduler,
+): Promise<OrderResult> {
+  const unit = await lockUnit(client, order.gameId, order.unitId);
+  if (unit === undefined || unit.seat !== order.seat) {
+    return "unit_gone";
+  }
+  if (unit.order_seq !== null && order.seq <= Number(unit.order_seq)) {
+    return "ignored";
+  }
+  await client.query("UPDATE units SET order_seq = $3 WHERE game_id = $1 AND id = $2", [
+    order.gameId,
+    unit.id,
+    order.seq,
+  ]);
+  await applyDestination(client, config, order.gameId, unit, order.destination, now, schedule);
+  return "applied";
 }
 
 export interface SetRoadConditionInput {
@@ -230,14 +296,14 @@ export function setRoadCondition(deps: WorldDeps, input: SetRoadConditionInput):
   });
 }
 
-type ArrivalOutcome = {
+export type ArrivalOutcome = {
   unitId: string;
   at: SpaceId;
   result: "onward" | "arrived";
 };
 
 /** A unit reached the end of a hop: it enters that space, then stops there or starts the next hop. */
-async function onArrive(context: EventContext): Promise<ArrivalOutcome> {
+export async function onUnitArrive(context: EventContext): Promise<ArrivalOutcome> {
   const { unitId } = context.event.payload as { unitId: string };
   const unit = await lockUnit(context.client, context.gameId, unitId);
   if (unit === undefined || unit.next_space === null || unit.destination === null) {
@@ -254,7 +320,7 @@ async function onArrive(context: EventContext): Promise<ArrivalOutcome> {
   return { unitId, at, result: "onward" };
 }
 
-/** The event handlers units need. */
+/** The event handlers units need. The server's table (`handlers.ts`) also hands waiting orders over on arrival. */
 export const unitHandlers: EventHandlers = {
-  [UNIT_ARRIVE]: onArrive,
+  [UNIT_ARRIVE]: onUnitArrive,
 };

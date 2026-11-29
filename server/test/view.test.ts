@@ -23,7 +23,7 @@ const SECRET = "the-secret-body";
 
 function atHold(seat: number, slot: number): BearerState {
   return {
-    seat, slot, state: "at_hold", messageId: null, route: null,
+    seat, slot, state: "at_hold", messageId: null, orderId: null, route: null,
     fromIndex: null, toIndex: null, departedAt: null, arrivesAt: null,
   };
 }
@@ -31,7 +31,7 @@ function atHold(seat: number, slot: number): BearerState {
 /** A bearer outbound on route[fromIndex] to route[fromIndex + 1]. */
 function travelling(seat: number, slot: number, route: BearerState["route"], fromIndex: number): BearerState {
   return {
-    seat, slot, state: "outbound", messageId: "00000000-0000-4000-8000-000000000001", route,
+    seat, slot, state: "outbound", messageId: "00000000-0000-4000-8000-000000000001", orderId: null, route,
     fromIndex, toIndex: fromIndex + 1, departedAt: 0, arrivesAt: HOP_MS,
   };
 }

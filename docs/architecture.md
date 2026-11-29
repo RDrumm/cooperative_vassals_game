@@ -99,7 +99,7 @@ the unit's own space stops it, a path that still starts with the hop under way k
 drops it and starts again. Unit ids are random, so they reveal no counts. The fixed map (`map.ts`) gives each space hex
 coordinates and terrain and each edge an optional road; spaces share an edge exactly when their hexes share a side. A
 game's changed road conditions are rows in `road_conditions`. `spawnUnit`, `setUnitDestination` and `setRoadCondition`
-are server functions with no route yet, and they do not check ownership. The view adds `units.own` (`id`, `kind`,
+are server functions with no route, and they do not check ownership (players' orders go through bearers, C2). The view adds `units.own` (`id`, `kind`,
 `space`, `travel`) for the caller's units wherever they are, `map.terrain`, and `road` (`{condition}` or null) on each
 edge for every seat. Other seats' units are absent and units give no vision yet (#199). Bearers still take
 `length * bearer_seconds_per_length` per hop.
@@ -221,6 +221,19 @@ only" and were accepted by the designer. The database enforces one seat per acco
 `seats (game_id, account_id)` where the account is set, migration 0004; decided by the designer), so `seatHeldBy` finds
 at most one seat; seats with no account yet are unconstrained.
 
+**As built (M3-T2).** A bearer carries a message or an order (`bearers.order_id`, never both). It leaves along the
+shortest path by edge length to the space the unit is in, and at every space it re-plans to where the unit is then (the
+space it left, while it is on an edge), rewriting its stored route; after meeting the unit, or finding it gone, it takes
+the shortest path home. **Meeting** (designer, 2026-11-29): the order is handed over as soon as bearer and unit are in
+the same space, each counted in the space it left while on an edge (MH-22). It is checked when the bearer arrives and
+when the unit arrives (`deliverToArrivedUnit`, joined to `unit_arrive` in `handlers.ts`); in the second case the bearer
+drops the hop it is on and turns home from that space at once. So two walking head-on cannot pass each other. Bearer timing is unchanged (terrain and roads are #222). A unit in the sender's own hold
+receives its order at send and the bearer never leaves, though one must be free. Because an outbound order bearer
+heads for its unit, **other seats that see it get `travel.destination` = `travel.to`** (decided 2026-11-29, #198); its
+owner gets the real destination, a returning one shows the sender's hold to everyone, and no view carries an order id or
+the unit a bearer is heading for. `destroyBearer` (server function, no route) deletes a bearer and its pending arrival,
+losing its payload. Remove when: Milestone 6 respawns destroyed bearers.
+
 **Message content and the seat.** Messages address a *seat*, not an account, so a replacement player (MH-13)
 finds the inbox with its full history, sent and received (decided 2026-10-31).
 
@@ -241,6 +254,18 @@ The comparison is against the highest number *received*, not the order currently
 cannot undo a newer one that has already finished (confirmed 2026-10-31). Orders are validated twice: at send
 (against the sender's own live view) and at application (the unit may have died or the order may no longer be
 possible). The sender is not told that an order was ignored; they see their own units live (decided).
+
+**As built (M3-T2).** `POST /games/:id/orders` (`{unitId, destination, idempotencyKey}`, reply `{orderId, sentAt}`,
+`server/src/world/orders.ts`) takes the sender seat from the account, like the message route. A unit that is another
+seat's, unknown or removed gets the same 404 (`game_not_found`) as a game the caller is not in; an unknown space is
+`unknown_space`, and no free bearer is `no_bearer_available`. Orders are rows in `orders`, with idempotency keys unique
+per sender seat and a repeat answered before any other check. The sequence number is per unit and strictly increasing:
+the game time at send, or one more than the unit's last issued number when that is later (a paused clock). The unit
+stores the highest number received (`units.order_seq`). On arrival the order is checked again (the unit still exists
+and is the sender's) and applied, with M3-T1's mid-hop rule, only if its number is higher. The outcome (`applied`,
+`ignored`, `unit_gone`) goes to the event log only: in the `bearer_arrive` entry, in the `unit_arrive` entry's `orders` when the
+unit arrived into the bearer's space, or in an `order_at_hold` entry for an order handed over at send. `setUnitDestination`, which has no bearer, leaves `order_seq`
+alone.
 
 ## 6. Identity, accounts and seats
 

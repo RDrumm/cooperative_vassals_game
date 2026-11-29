@@ -12,7 +12,10 @@
  * entirely. A bearer waiting at the seat's own hold is always shown to its owner (the hold is in
  * its vision). Another seat's bearer is also shown only while it is away from its hold, by edge, timing and
  * destination, never by slot, message or state, and bearers at their holds are not shown, so no seat learns another's
- * bearer count. Message bodies come only from `queryVisibleMessages`, and `buildView` filters them again.
+ * bearer count. An order's bearer heads for the space its unit is in, so while it is outbound other seats are given
+ * its next space as the destination (decided 2026-11-29, #198); its owner gets the real one. Which unit and which order
+ * a bearer carries are in no view. Message bodies come only from `queryVisibleMessages`, and `buildView` filters them
+ * again.
  *
  * Units (design MH-02): a seat sees its own units live, everywhere. Other seats' units are not in the view at all, and
  * units add no vision, until vision and intel are built (#199). Every seat sees the terrain and each road's current
@@ -37,6 +40,8 @@ export interface BearerState {
   slot: number;
   state: "at_hold" | "outbound" | "returning";
   messageId: string | null;
+  /** Set while the bearer carries an order, out and back. */
+  orderId: string | null;
   route: readonly SpaceId[] | null;
   fromIndex: number | null;
   toIndex: number | null;
@@ -164,7 +169,9 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
     if (bearer.seat === seat) {
       bearers.push({ slot: bearer.slot, state: bearer.state, messageId: bearer.messageId, travel });
     } else if (travel !== null) {
-      others.push({ seat: bearer.seat, travel });
+      // An order's bearer heads for the space its unit is in, which this seat may not be able to see (#198).
+      const masked = bearer.orderId !== null && bearer.state === "outbound";
+      others.push({ seat: bearer.seat, travel: masked ? { ...travel, destination: travel.to } : travel });
     }
   }
   return {
@@ -185,6 +192,7 @@ interface BearerDbRow {
   slot: number;
   state: BearerState["state"];
   message_id: string | null;
+  order_id: string | null;
   route: SpaceId[] | null;
   from_index: number | null;
   to_index: number | null;
@@ -226,7 +234,7 @@ export async function loadView(deps: WorldDeps, gameId: string, seat: number): P
       return null;
     }
     const bearerRows = await client.query<BearerDbRow>(
-      `SELECT seat, slot, state, message_id, route, from_index, to_index, departed_at, arrives_at
+      `SELECT seat, slot, state, message_id, order_id, route, from_index, to_index, departed_at, arrives_at
        FROM bearers WHERE game_id = $1 ORDER BY seat, slot`,
       [gameId],
     );
@@ -249,6 +257,7 @@ export async function loadView(deps: WorldDeps, gameId: string, seat: number): P
           slot: row.slot,
           state: row.state,
           messageId: row.message_id,
+          orderId: row.order_id,
           route: row.route,
           fromIndex: row.from_index,
           toIndex: row.to_index,

@@ -170,18 +170,22 @@ async function drain(client: pg.PoolClient, game: GameRow, clock: GameClock, rng
   }
 }
 
-/** Appends a QA action to the event log. Its sequence comes from the events table's own counter, so it sorts with events. */
-export async function logQaAction(
+/**
+ * Appends something that happened without an event of its own to the event log: a QA clock change, or what a command
+ * did at once. Its sequence comes from the events table's own counter, so it sorts with events.
+ */
+export async function logAction(
   client: pg.PoolClient,
   gameId: string,
   record: { kind: string; payload: Json },
   dueAt: number,
   outcome: Json,
+  actor: EventActor,
 ): Promise<void> {
   await client.query(
     `INSERT INTO event_log (game_id, sequence, due_at, kind, payload, outcome, actor)
-     VALUES ($1, nextval(pg_get_serial_sequence('events', 'sequence')), $2, $3, $4, $5, 'qa')`,
-    [gameId, dueAt, record.kind, JSON.stringify(record.payload), JSON.stringify(outcome)],
+     VALUES ($1, nextval(pg_get_serial_sequence('events', 'sequence')), $2, $3, $4, $5, $6)`,
+    [gameId, dueAt, record.kind, JSON.stringify(record.payload), JSON.stringify(outcome), actor],
   );
 }
 
@@ -225,7 +229,7 @@ async function runWithValue<T>(
         processed += settledAfter;
         if (options.record !== undefined) {
           const outcome = { gameNow: clock.now(), settledEvents: settledAfter };
-          await logQaAction(client, game.id, options.record, before, outcome);
+          await logAction(client, game.id, options.record, before, outcome, "qa");
         }
       }
     }

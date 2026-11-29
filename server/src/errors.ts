@@ -18,6 +18,11 @@ export class AppError extends Error {
   }
 }
 
+/** One response for an unknown game and for a game the caller holds no seat in, so existence is not revealed. */
+export function gameNotFound(): AppError {
+  return new AppError(404, "game_not_found", "That game does not exist.");
+}
+
 const CLIENT_ERRORS: Readonly<Record<number, { code: string; message: string }>> = {
   400: { code: "bad_request", message: "The request is invalid." },
   401: { code: "unauthorized", message: "Authentication is required." },

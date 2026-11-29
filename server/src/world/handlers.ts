@@ -1,7 +1,24 @@
 /** Every event handler the server's world uses, in one table. */
-import { bearerHandlers } from "./bearers.ts";
+import { bearerHandlers, deliverToArrivedUnit } from "./bearers.ts";
+import type { UnitDelivery } from "./bearers.ts";
 import { qaHandlers } from "./qa.ts";
-import type { EventHandlers } from "./settle.ts";
-import { unitHandlers } from "./units.ts";
+import type { EventContext, EventHandlers } from "./settle.ts";
+import { UNIT_ARRIVE, onUnitArrive, unitHandlers } from "./units.ts";
+import type { ArrivalOutcome } from "./units.ts";
 
-export const worldHandlers: EventHandlers = { ...bearerHandlers, ...qaHandlers, ...unitHandlers };
+/**
+ * A unit's arrival, after which every order bearer for it that is in the space it entered hands its order over (#198).
+ * The two are joined here because units and bearers meet in it. What was handed over is recorded with the arrival.
+ */
+async function onUnitArriveWithOrders(context: EventContext): Promise<ArrivalOutcome & { orders?: UnitDelivery[] }> {
+  const arrival = await onUnitArrive(context);
+  const orders = await deliverToArrivedUnit(context, arrival.unitId, arrival.at);
+  return orders.length === 0 ? arrival : { ...arrival, orders };
+}
+
+export const worldHandlers: EventHandlers = {
+  ...bearerHandlers,
+  ...qaHandlers,
+  ...unitHandlers,
+  [UNIT_ARRIVE]: onUnitArriveWithOrders,
+};
