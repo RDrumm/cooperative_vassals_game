@@ -110,7 +110,11 @@ function text(value: unknown, name: string): string {
   return value;
 }
 
-/** A spawn body: `kind` and `space`, plus `seat` for a unit. An enemy marker has no seat, so one is refused. */
+/**
+ * A spawn body: `kind` and `space`, plus `seat` for a unit. An enemy marker has no seat, so one is refused.
+ *
+ * Remove when: Milestone 6 adds real enemies (the enemy marker branch).
+ */
 function spawnOf(body: Record<string, unknown>): QaSpawn {
   const space = text(body["space"], "space");
   if (body["kind"] === ENEMY_KIND) {

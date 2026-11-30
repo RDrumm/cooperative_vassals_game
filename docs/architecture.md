@@ -536,8 +536,9 @@ directly by automated tests and end-to-end scripts. A debug panel in the Godot c
 comes later.
 
 **Suggested priority (inputs to the roadmap).**
-- *Must, early:* time control, view-as, instant order, spawn unit, sandbox flag, and the command-line tool.
-- *Should:* checkpoints, scenario fixtures, the reveal-all view, forced siege and raider spawns.
+- *Must, early:* time control, view-as, instant order, spawn unit, sandbox flag, and the command-line tool. The
+  reveal-all view became a Must in Milestone 3 (built, #200).
+- *Should:* checkpoints, scenario fixtures, forced siege and raider spawns.
 - *Later:* the Godot debug panel.
 - *Stretch goal, very low priority:* scripted bots that play filler seats (train, trade, answer messages). Do
   not build or plan around bots unless the designer says otherwise. The seat switcher is the intended way to

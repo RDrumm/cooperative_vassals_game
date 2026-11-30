@@ -40,7 +40,11 @@ export const QA_EVENT_REMOVE_UNIT = "qa_remove_unit";
 export const QA_EVENT_ORDER = "qa_order";
 export const QA_EVENT_SET_INTEL = "qa_set_intel";
 
-/** The kind a QA spawn takes besides the unit kinds: a stationary enemy marker (Q5 in #196). */
+/**
+ * The kind a QA spawn takes besides the unit kinds: a stationary enemy marker (Q5 in #196).
+ *
+ * Remove when: Milestone 6 adds real enemies.
+ */
 export const ENEMY_KIND = "enemy";
 export type SpawnKind = UnitKind | typeof ENEMY_KIND;
 

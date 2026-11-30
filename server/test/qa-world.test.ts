@@ -171,6 +171,24 @@ describe("QA tools for units, orders and fog", () => {
     assert.deepEqual(await state(id), before);
   });
 
+  /** Guards the rate limit on every new route: with a budget of 3 a minute, three wrong tokens are refused with 401 and the next call, even with the right token, gets 429 and changes nothing. Fails if a new route is registered outside the limited scope or the limiter is dropped. */
+  it("rate limits every new route", async () => {
+    const id = await game();
+    const unit = await spawn(id, "soldier", "A_hold", 0);
+    const before = await state(id);
+    for (const call of newCalls(id, unit)) {
+      await app.close();
+      await start({ qaRateLimit: 3 });
+      const statuses: number[] = [];
+      for (let i = 0; i < 3; i += 1) {
+        statuses.push((await send(call, { "x-qa-token": "x".repeat(TOKEN.length) })).statusCode);
+      }
+      assert.deepEqual(statuses, [401, 401, 401], call[1]);
+      await assertRefused(call, 429, "rate_limited");
+    }
+    assert.deepEqual(await state(id), before);
+  });
+
   /** Guards the sandbox rule on every new route: a real game answers 403 not_sandbox and nothing in it changes or is logged. */
   it("refuses a real game on every new route", async () => {
     const id = await game(false);

@@ -169,6 +169,7 @@ function callFor(command: string, args: readonly string[]): Call {
       };
     }
     case "spawn": {
+      // The enemy form is for the marker. Remove when: Milestone 6 adds real enemies.
       const usage = "spawn <game> <seat> <soldier|scout|builder> <space>, or spawn <game> enemy <space>";
       const enemy = args[1] === "enemy";
       need(args, enemy ? 3 : 4, usage);
