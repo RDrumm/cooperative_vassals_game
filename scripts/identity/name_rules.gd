@@ -1,11 +1,22 @@
 class_name NameRules
 extends RefCounted
-## Display name rules, mirroring the server: trimmed, 1 to 24 characters, no control characters.
+## Display name rules, mirroring the server: trimmed as its `trim()` does, 1 to 24 characters, no
+## control characters.
 
 const MAX_LENGTH := 24
-## Trimmed along with everything up to U+0020: the no-break and ideographic spaces, which the
-## server's `trim()` also removes.
-const EXTRA_TRIMMED: Array[int] = [0xa0, 0x3000]
+## The characters JavaScript's `trim()` removes, as inclusive [first, last] code point ranges.
+const TRIMMED_RANGES: Array[Array] = [
+	[0x09, 0x0d],
+	[0x20, 0x20],
+	[0xa0, 0xa0],
+	[0x1680, 0x1680],
+	[0x2000, 0x200a],
+	[0x2028, 0x2029],
+	[0x202f, 0x202f],
+	[0x205f, 0x205f],
+	[0x3000, 0x3000],
+	[0xfeff, 0xfeff],
+]
 
 
 ## Returns the trimmed name, or "" when it breaks a rule.
@@ -31,4 +42,7 @@ static func _trim(raw: String) -> String:
 
 
 static func _is_trimmed(code: int) -> bool:
-	return code <= 0x20 or code in EXTRA_TRIMMED
+	for span: Array in TRIMMED_RANGES:
+		if code >= span[0] and code <= span[1]:
+			return true
+	return false
