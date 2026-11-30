@@ -120,9 +120,11 @@ static func parse(body: Dictionary) -> GameView:
 		if not raw_bearer is Dictionary:
 			return null
 		var bearer_dict: Dictionary = raw_bearer
+		if not (is_num(bearer_dict.get("slot")) and bearer_dict.get("state") is String):
+			return null
 		var bearer := OwnBearer.new()
-		bearer.slot = int(bearer_dict.get("slot", 0))
-		bearer.state = str(bearer_dict.get("state", ""))
+		bearer.slot = int(bearer_dict["slot"])
+		bearer.state = str(bearer_dict["state"])
 		var travel_value: Variant = bearer_dict.get("travel")
 		if travel_value != null:
 			bearer.travel = _parse_travel(travel_value)
@@ -134,8 +136,10 @@ static func parse(body: Dictionary) -> GameView:
 		if not raw_other is Dictionary:
 			return null
 		var other_dict: Dictionary = raw_other
+		if not is_num(other_dict.get("seat")):
+			return null
 		var other := OtherBearer.new()
-		other.seat = int(other_dict.get("seat", 0))
+		other.seat = int(other_dict["seat"])
 		other.travel = _parse_travel(other_dict.get("travel"))
 		if other.travel == null:
 			return null
@@ -154,10 +158,12 @@ static func _parse_edge(raw: Variant) -> Edge:
 	var data: Dictionary = raw
 	if not (data.get("from") is String and data.get("to") is String):
 		return null
+	if not is_num(data.get("length")):
+		return null
 	var edge := Edge.new()
 	edge.from_space = str(data["from"])
 	edge.to_space = str(data["to"])
-	edge.length = float(data.get("length", 0.0))
+	edge.length = float(data["length"])
 	return edge
 
 
@@ -188,13 +194,18 @@ static func _parse_message(raw: Variant) -> Message:
 	for key: String in ["fromSeat", "toSeat", "sentAt"]:
 		if not is_num(data.get(key)):
 			return null
+	# Always sent; null means undelivered.
+	if not data.has("deliveredAt"):
+		return null
+	var delivered: Variant = data["deliveredAt"]
+	if delivered != null and not is_num(delivered):
+		return null
 	var message := Message.new()
 	message.id = str(data["id"])
 	message.body = str(data["body"])
 	message.from_seat = int(data["fromSeat"])
 	message.to_seat = int(data["toSeat"])
 	message.sent_at = int(data["sentAt"])
-	var delivered: Variant = data.get("deliveredAt")
-	if is_num(delivered):
+	if delivered != null:
 		message.delivered_at = int(delivered)
 	return message

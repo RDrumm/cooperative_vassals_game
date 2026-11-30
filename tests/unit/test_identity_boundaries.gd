@@ -1,7 +1,6 @@
 extends GutTest
 ## Covers the boundaries of NameRules and SessionStore as tables: which display names are accepted
-## and which saved files count as an identity. Leading or trailing U+00A0 and U+3000 are not
-## covered (#216).
+## and which saved files count as an identity.
 
 const STORE_PATH := "user://test_identity_boundaries.json"
 const URL := "http://127.0.0.1:3000"
@@ -33,10 +32,18 @@ func test_name_length_boundaries() -> void:
 		"  %s  " % "b".repeat(24): "b".repeat(24),
 		"é".repeat(24): "é".repeat(24),
 		"😀".repeat(24): "😀".repeat(24),
+		"\u00a0Alice\u00a0": "Alice",
+		"\u3000Alice\u3000": "Alice",
+		" \u00a0\t\u3000 Bob \u3000\n\u00a0 ": "Bob",
+		"a\u00a0b": "a\u00a0b",
+		"a\u3000b": "a\u3000b",
+		"\u3000%s\u00a0" % "c".repeat(24): "c".repeat(24),
 	}
 	for raw: String in accepted:
 		assert_eq(NameRules.normalize(raw), accepted[raw], raw.c_escape())
 	var refused: Array[String] = ["", " ", "   \t\n ", "a".repeat(25), "😀".repeat(25)]
+	refused.append_array(["\u00a0", "\u3000", "\u00a0 \u3000\t\u00a0"])
+	refused.append("\u3000%s" % "a".repeat(25))
 	for raw: String in refused:
 		assert_eq(NameRules.normalize(raw), "", raw.c_escape())
 

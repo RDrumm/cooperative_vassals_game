@@ -1,9 +1,7 @@
 extends GutTest
 ## Covers the boundaries of GameView.parse as tables: every field it checks is rejected when it is
 ## missing or of the wrong type, optional fields accept their absence, and the checked fields are
-## copied into the view. The base body is the golden server view in tests/contract/. Edge length,
-## bearer slot and state, another bearer's seat and a message's deliveredAt are not checked by the
-## parser (#216), so nothing here asserts how it treats a bad value in them.
+## copied into the view. The base body is the golden server view in tests/contract/.
 
 const GOLDEN := "res://tests/contract/view_seat0.json"
 ## Where the golden view's travelling own bearer is.
@@ -49,6 +47,9 @@ func _numbers() -> Array[Array]:
 		paths.append(travel + ["arrivesAt"])
 	for key: String in ["fromSeat", "toSeat", "sentAt"]:
 		paths.append(["messages", 0, key])
+	paths.append(["map", "edges", 0, "length"])
+	paths.append(["units", "bearers", 0, "slot"])
+	paths.append(["units", "others", 0, "seat"])
 	return paths
 
 
@@ -59,6 +60,7 @@ func _strings() -> Array[Array]:
 			paths.append(travel + [key])
 	paths.append(["messages", 0, "id"])
 	paths.append(["messages", 0, "body"])
+	paths.append(["units", "bearers", 0, "state"])
 	return paths
 
 
@@ -88,6 +90,8 @@ func _required_cases() -> Array[Array]:
 		cases.append([path, [null, "x", 5, true, []]])
 	for path: Array in _arrays():
 		cases.append([path, [null, "x", 5, true, { }]])
+	# Required but nullable: null means undelivered.
+	cases.append([["messages", 0, "deliveredAt"], ["1", true, [], { }]])
 	return cases
 
 
@@ -163,9 +167,6 @@ func test_rejects_a_bad_entry_in_any_list() -> void:
 			entry_values = [null, 5, true, [], { }]
 		else:
 			entry_values.append({ })
-		# An empty bearer entry is accepted: its fields are optional or unchecked.
-		if path == ["units", "bearers"]:
-			entry_values.erase({ })
 		for bad: Variant in entry_values:
 			var body := _golden()
 			var parent: Variant = _parent(body, path)
@@ -223,7 +224,7 @@ func test_copies_each_checked_field() -> void:
 	body["serverTime"] = 11
 	body["revision"] = 12
 	body["seat"] = 2
-	body["map"] = { "spaces": ["s1", "s2"], "edges": [{ "from": "s1", "to": "s2", "length": 1 }] }
+	body["map"] = { "spaces": ["s1", "s2"], "edges": [{ "from": "s1", "to": "s2", "length": 7 }] }
 	var own: Dictionary = _parent(body, OWN_TRAVEL + ["from"])
 	var other: Dictionary = _parent(body, OTHER_TRAVEL + ["from"])
 	own.merge(
@@ -236,6 +237,11 @@ func test_copies_each_checked_field() -> void:
 	)
 	var message: Dictionary = _parent(body, ["messages", 0, "id"])
 	message.merge({ "id": "m9", "body": "text", "fromSeat": 1, "toSeat": 2, "sentAt": 41 }, true)
+	message["deliveredAt"] = 42
+	var bearer: Dictionary = _parent(body, ["units", "bearers", 1, "slot"])
+	bearer.merge({ "slot": 3, "state": "returning" }, true)
+	var sender: Dictionary = _parent(body, ["units", "others", 0, "seat"])
+	sender["seat"] = 4
 	var view := GameView.parse(body)
 	assert_not_null(view)
 	if view == null:
@@ -253,6 +259,23 @@ func test_copies_each_checked_field() -> void:
 	var read := view.messages[0]
 	assert_eq([read.id, read.body], ["m9", "text"])
 	assert_eq([read.from_seat, read.to_seat, read.sent_at], [1, 2, 41])
+	assert_eq(read.delivered_at, 42)
+	assert_eq(view.edges[0].length, 7.0)
+	assert_eq([view.own_bearers[1].slot, view.own_bearers[1].state], [3, "returning"])
+	assert_eq(view.others[0].seat, 4)
+
+
+## deliveredAt must be sent but may be null, which leaves the message undelivered; a number, int
+## or float, is the delivery time.
+func test_delivered_at_is_required_and_nullable() -> void:
+	if not _golden_shape_ok():
+		return
+	var rows: Array[Array] = [[null, -1], [0, 0], [900.0, 900]]
+	for row: Array in rows:
+		var view := GameView.parse(_with(["messages", 0, "deliveredAt"], row[0]))
+		assert_not_null(view, "sent %s" % var_to_str(row[0]))
+		if view != null:
+			assert_eq(view.messages[0].delivered_at, row[1], "sent %s" % var_to_str(row[0]))
 
 
 ## Travel progress runs from 0 to 1 between departure and arrival, is clamped outside them, and a
