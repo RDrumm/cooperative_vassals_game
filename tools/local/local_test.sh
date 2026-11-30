@@ -145,7 +145,7 @@ expect_tile 1 3 "0 0 800 600" "10 60 400 450"
 expect_tile 1 3 "0 0 800 400" "10 60 400 400"
 
 # Only the QA commands that take a game id get one filled in.
-for cmd in pause resume speed refresh advance view deliver; do
+for cmd in pause resume speed refresh advance view deliver spawn remove order intel reveal; do
 	qa_command_needs_game "$cmd"
 	expect "qa $cmd takes the current game" 0 $?
 done

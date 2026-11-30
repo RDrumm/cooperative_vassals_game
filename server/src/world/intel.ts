@@ -188,6 +188,22 @@ export async function refreshIntel(refresh: IntelRefresh): Promise<void> {
   }
 }
 
+/**
+ * QA only (architecture 10.2): sets a seat's level on a space as of now. The normal rules apply from there (decided
+ * 2026-11-29, #200): it rises if one of the seat's Scouts covers the space and drains otherwise, so a full level that
+ * no Scout covers is full only until game time moves on.
+ */
+export async function setIntel(
+  refresh: IntelRefresh,
+  seat: number,
+  space: SpaceId,
+  level: number,
+): Promise<{ rising: boolean }> {
+  const rising = (await coverage(refresh.client, refresh.gameId)).has(keyOf(seat, space));
+  await turn(refresh, seat, space, { level, since: refresh.now, rising });
+  return { rising };
+}
+
 type Crossing = { seat: number; space: SpaceId; crossing: "full" | "lost" | "empty" };
 
 /** Full reached or lost: the stored rows already say so, so the event only records it (and moves the revision). */

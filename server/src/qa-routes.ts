@@ -16,16 +16,24 @@ import {
   QA_SEATS,
   createSandboxGame,
   listSandboxGames,
+  ENEMY_KIND,
   parseGameId,
   qaAdvance,
   qaDeliverNow,
+  qaOrder,
   qaPause,
+  qaRemoveUnit,
   qaResume,
+  qaSetIntel,
   qaSetRefresh,
   qaSetSpeed,
+  qaSpawnUnit,
   qaViewAs,
 } from "./world/qa.ts";
+import type { QaSpawn } from "./world/qa.ts";
+import { loadRevealView } from "./world/qa-reveal.ts";
 import type { WorldDeps } from "./world/settle.ts";
+import { UNIT_KINDS } from "./world/units.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -93,6 +101,29 @@ function wholeNumber(value: unknown, name: string, min: number, max: number): nu
     throw badRequest(`${name} must be a whole number from ${String(min)} to ${String(max)}.`);
   }
   return value;
+}
+
+function text(value: unknown, name: string): string {
+  if (typeof value !== "string") {
+    throw badRequest(`${name} must be a string.`);
+  }
+  return value;
+}
+
+/** A spawn body: `kind` and `space`, plus `seat` for a unit. An enemy marker has no seat, so one is refused. */
+function spawnOf(body: Record<string, unknown>): QaSpawn {
+  const space = text(body["space"], "space");
+  if (body["kind"] === ENEMY_KIND) {
+    if (body["seat"] !== undefined) {
+      throw badRequest("An enemy marker belongs to no seat.");
+    }
+    return { kind: ENEMY_KIND, space };
+  }
+  const kind = UNIT_KINDS.find((candidate) => candidate === body["kind"]);
+  if (kind === undefined) {
+    throw badRequest(`kind must be one of ${[...UNIT_KINDS, ENEMY_KIND].join(", ")}.`);
+  }
+  return { kind, space, seat: wholeNumber(body["seat"], "seat", 0, 32_766) };
 }
 
 function paramNumber(raw: string, name: string, max: number): number {
@@ -189,6 +220,29 @@ export function registerQaRoutes(app: FastifyInstance, config: Config, world: Wo
     });
     scope.get<{ Params: { id: string; seat: string } }>("/qa/games/:id/view/:seat", (request) =>
       qaViewAs(world, parseGameId(request.params.id), paramNumber(request.params.seat, "seat", 32_766)),
+    );
+    scope.post<{ Params: { id: string } }>("/qa/games/:id/units", async (request, reply) => {
+      const spawn = spawnOf(bodyObject(request));
+      const spawned = await qaSpawnUnit(world, parseGameId(request.params.id), spawn);
+      void reply.code(201);
+      return spawned;
+    });
+    scope.post<{ Params: { id: string; unit: string } }>("/qa/games/:id/units/:unit/remove", (request) =>
+      qaRemoveUnit(world, parseGameId(request.params.id), request.params.unit),
+    );
+    scope.post<{ Params: { id: string; unit: string } }>("/qa/games/:id/units/:unit/order", (request) => {
+      const destination = text(bodyObject(request)["destination"], "destination");
+      return qaOrder(world, parseGameId(request.params.id), request.params.unit, destination);
+    });
+    scope.post<{ Params: { id: string } }>("/qa/games/:id/intel", (request) => {
+      const body = bodyObject(request);
+      const seat = wholeNumber(body["seat"], "seat", 0, 32_766);
+      const space = text(body["space"], "space");
+      const percent = wholeNumber(body["percent"], "percent", 0, 100);
+      return qaSetIntel(world, parseGameId(request.params.id), seat, space, percent);
+    });
+    scope.get<{ Params: { id: string } }>("/qa/games/:id/reveal", (request) =>
+      loadRevealView(world, parseGameId(request.params.id)),
     );
     done();
   });

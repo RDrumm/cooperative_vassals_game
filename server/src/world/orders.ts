@@ -12,7 +12,9 @@ import { holdForSeat } from "./map.ts";
 import type { SpaceId } from "./map.ts";
 import { logAction, runCommand } from "./settle.ts";
 import type { WorldDeps } from "./settle.ts";
-import { isSpace, ownUnitSpace, receiveOrder } from "./units.ts";
+import type { Ruleset } from "./ruleset.ts";
+import { isSpace, ownUnitSpace, receiveOrder, unitSeat } from "./units.ts";
+import type { OrderResult, Scheduler } from "./units.ts";
 
 /** The event-log kind for an order handed over at send, which has no bearer arrival to record its outcome. */
 export const ORDER_AT_HOLD = "order_at_hold";
@@ -45,6 +47,45 @@ async function nextSequence(client: pg.PoolClient, gameId: string, unitId: strin
   );
   const last = result.rows[0]?.last ?? null;
   return last === null ? now : Math.max(now, Number(last) + 1);
+}
+
+export interface OrderAtOnce {
+  /** The id to store the order with. */
+  orderId: string;
+  unitId: string;
+  destination: string;
+}
+
+/**
+ * QA only (architecture 10.2): gives a unit an order with no bearer. It counts as an order its owner sends now (decided
+ * 2026-11-29, #200): it takes the unit's next sequence number, so an older order still on the way is ignored when it
+ * arrives. Call under the game lock.
+ */
+export async function orderAtOnce(
+  client: pg.PoolClient,
+  config: Ruleset,
+  gameId: string,
+  order: OrderAtOnce,
+  now: number,
+  schedule: Scheduler,
+): Promise<{ seat: number; result: OrderResult }> {
+  const { orderId, unitId, destination } = order;
+  if (!isSpace(destination)) {
+    throw new AppError(400, "unknown_space", "That space is not on the map.");
+  }
+  const seat = await unitSeat(client, gameId, unitId);
+  if (seat === null) {
+    throw new AppError(404, "unit_not_found", "That unit is not in this game.");
+  }
+  const seq = await nextSequence(client, gameId, unitId, now);
+  // No client sent it, so the order's own id serves as its idempotency key.
+  await client.query(
+    `INSERT INTO orders (id, game_id, sender_seat, unit_id, destination, sent_at, seq, idempotency_key)
+     VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $1::uuid)`,
+    [orderId, gameId, seat, unitId, destination, now, seq],
+  );
+  const received = { gameId, seat, unitId, destination, seq };
+  return { seat, result: await receiveOrder(client, config, received, now, schedule) };
 }
 
 /**

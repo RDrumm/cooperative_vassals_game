@@ -6,7 +6,7 @@
 #                                         Running it again starts over.
 #   tools/local/dev.sh down               Close the windows, stop the server and the database, delete the seeded sessions.
 #   tools/local/dev.sh qa <command> ...   The QA CLI against the local server; the game id is filled in for
-#                                         pause, resume, speed, refresh, advance, view and deliver. `qa --help` lists the commands.
+#                                         every command except list and create. `qa --help` lists the commands.
 #   tools/local/dev.sh logs               Follow the server log.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"

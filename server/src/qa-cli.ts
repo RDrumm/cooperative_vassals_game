@@ -21,6 +21,13 @@ Commands:
                                         Duration is milliseconds, or a number with s, m, h or d (90s, 10m, 2h, 1d).
   view <game> <seat>                    Show a seat's view of the game (view-as).
   deliver <game> <seat> <slot>          Deliver the message that bearer is carrying, now.
+  spawn <game> <seat> <kind> <space>    Create a soldier, scout or builder for a seat.
+  spawn <game> enemy <space>            Create an enemy marker (it belongs to no seat).
+  remove <game> <unit>                  Remove a unit or an enemy marker.
+  order <game> <unit> <space>           Order a unit to a space at once, with no bearer; its own space stops it.
+  intel <game> <seat> <space> <percent>
+                                        Set a seat's intel on a space, 0 to 100; it then rises or drains as normal.
+  reveal <game>                         Show everything in the game, with no fog (message bodies excluded).
   --help                                Show this text.
 
 Output is JSON. A failed call prints the error as JSON on stderr and exits with status 1.
@@ -80,6 +87,11 @@ interface Call {
   method: "GET" | "POST";
   path: string;
   body?: unknown;
+}
+
+/** The path of the unit named by a command's second argument, in the game named by its first. */
+function unitPath(args: readonly string[]): string {
+  return `/qa/games/${encodeURIComponent(args[0] ?? "")}/units/${encodeURIComponent(args[1] ?? "")}`;
 }
 
 function callFor(command: string, args: readonly string[]): Call {
@@ -155,6 +167,35 @@ function callFor(command: string, args: readonly string[]): Call {
         path: `/qa/games/${encodeURIComponent(args[0] ?? "")}/deliver`,
         body: { seat: whole(args[1], "seat"), slot: whole(args[2], "slot") },
       };
+    }
+    case "spawn": {
+      const usage = "spawn <game> <seat> <soldier|scout|builder> <space>, or spawn <game> enemy <space>";
+      const enemy = args[1] === "enemy";
+      need(args, enemy ? 3 : 4, usage);
+      const body = enemy
+        ? { kind: "enemy", space: args[2] }
+        : { seat: whole(args[1], "seat"), kind: args[2], space: args[3] };
+      return { method: "POST", path: `/qa/games/${encodeURIComponent(args[0] ?? "")}/units`, body };
+    }
+    case "remove": {
+      need(args, 2, "remove <game> <unit>");
+      return { method: "POST", path: `${unitPath(args)}/remove`, body: {} };
+    }
+    case "order": {
+      need(args, 3, "order <game> <unit> <space>");
+      return { method: "POST", path: `${unitPath(args)}/order`, body: { destination: args[2] } };
+    }
+    case "intel": {
+      need(args, 4, "intel <game> <seat> <space> <percent>");
+      return {
+        method: "POST",
+        path: `/qa/games/${encodeURIComponent(args[0] ?? "")}/intel`,
+        body: { seat: whole(args[1], "seat"), space: args[2], percent: whole(args[3], "percent") },
+      };
+    }
+    case "reveal": {
+      need(args, 1, "reveal <game>");
+      return { method: "GET", path: `/qa/games/${encodeURIComponent(args[0] ?? "")}/reveal` };
     }
     default:
       throw new UsageError(`Unknown command: ${command}. Run with --help to list the commands.`);
