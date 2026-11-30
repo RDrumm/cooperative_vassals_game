@@ -1,7 +1,6 @@
 extends GutTest
 ## Covers the boundaries of NameRules and SessionStore as tables: which display names are accepted
-## and which saved files count as an identity. Leading or trailing U+00A0 and U+3000 are not
-## covered (#216).
+## and which saved files count as an identity.
 
 const STORE_PATH := "user://test_identity_boundaries.json"
 const URL := "http://127.0.0.1:3000"
@@ -33,16 +32,50 @@ func test_name_length_boundaries() -> void:
 		"  %s  " % "b".repeat(24): "b".repeat(24),
 		"é".repeat(24): "é".repeat(24),
 		"😀".repeat(24): "😀".repeat(24),
+		"\u00a0Alice\u00a0": "Alice",
+		"\u3000Alice\u3000": "Alice",
+		" \u00a0\t\u3000 Bob \u3000\n\u00a0 ": "Bob",
+		"a\u00a0b": "a\u00a0b",
+		"a\u3000b": "a\u3000b",
+		"\u3000%s\u00a0" % "c".repeat(24): "c".repeat(24),
 	}
 	for raw: String in accepted:
 		assert_eq(NameRules.normalize(raw), accepted[raw], raw.c_escape())
 	var refused: Array[String] = ["", " ", "   \t\n ", "a".repeat(25), "😀".repeat(25)]
+	refused.append_array(["\u00a0", "\u3000", "\u00a0 \u3000\t\u00a0"])
+	refused.append("\u3000%s" % "a".repeat(25))
 	for raw: String in refused:
 		assert_eq(NameRules.normalize(raw), "", raw.c_escape())
 
 
-## A control character or a line or paragraph separator anywhere in the name refuses it; the
-## characters just outside those ranges are accepted.
+## Exactly the characters the server's `trim()` removes are trimmed from both ends, and a name made
+## only of them is refused. Their neighbours are kept, and a control character `trim()` leaves in
+## place still refuses the name.
+func test_name_trimmed_character_boundaries() -> void:
+	var trimmed: Array[int] = [0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0xa0, 0x1680]
+	trimmed.append_array(range(0x2000, 0x200b))
+	trimmed.append_array([0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff])
+	for code in trimmed:
+		var edge := String.chr(code)
+		var label := "U+%04X" % code
+		assert_eq(NameRules.normalize(edge + "a"), "a", label + " first")
+		assert_eq(NameRules.normalize("a" + edge), "a", label + " last")
+		assert_eq(NameRules.normalize(edge + edge), "", label + " alone")
+	var kept: Array[int] = [0x21, 0xa1, 0x167f, 0x1681, 0x180e, 0x1fff, 0x200b]
+	kept.append_array([0x2027, 0x202a, 0x202e, 0x2030, 0x205e, 0x2060])
+	kept.append_array([0x2fff, 0x3001, 0xfefe, 0xff00])
+	for code in kept:
+		var name := "%sa%s" % [String.chr(code), String.chr(code)]
+		assert_eq(NameRules.normalize(name), name, "U+%04X kept" % code)
+	for code: int in [0x01, 0x08, 0x0e, 0x1c, 0x1f, 0x85]:
+		var edge := String.chr(code)
+		assert_eq(NameRules.normalize(edge + "a"), "", "U+%04X first" % code)
+		assert_eq(NameRules.normalize("a" + edge), "", "U+%04X last" % code)
+
+
+## A control character or a line or paragraph separator inside the name refuses it, as does a
+## control character `trim()` leaves at an end; the characters just outside those ranges are
+## accepted.
 func test_name_control_character_boundaries() -> void:
 	for code: int in [0x01, 0x09, 0x0a, 0x1f, 0x7f, 0x80, 0x85, 0x9f, 0x2028, 0x2029]:
 		var inside := "a%sb" % String.chr(code)
