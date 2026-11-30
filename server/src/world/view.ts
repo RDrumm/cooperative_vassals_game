@@ -13,6 +13,8 @@
  * - every space and road, with its terrain and current condition;
  * - its own units, wherever they are;
  * - its own bearers waiting at its hold;
+ * - which spaces are in its own vision (`vision`), so the client can draw fog; it follows from its hold and own units
+ *   alone;
  * - its own intel levels;
  * - its own messages: those it sent, and those delivered to it.
  * The envelope (`serverTime`, the game-wide `revision`, `refreshIntervalMs`, `seat`) is sent whatever the vision.
@@ -176,6 +178,8 @@ export interface SeatView {
     /** Other seats' bearers. */
     others: OtherBearerView[];
   };
+  /** The spaces in the viewing seat's vision, in map order (decided 2026-11-29, #202). */
+  vision: SpaceId[];
   intel: IntelView[];
   messages: MessageView[];
 }
@@ -293,6 +297,7 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
       bearers,
       others,
     },
+    vision: SPACES.filter((space) => vision.has(space)),
     intel,
     messages: snapshot.messages.filter(
       (message) => message.fromSeat === seat || (message.toSeat === seat && message.deliveredAt !== null),

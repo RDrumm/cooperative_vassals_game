@@ -13,8 +13,3 @@ static func at_hold_count(view: GameView) -> int:
 		if bearer.state == STATE_AT_HOLD:
 			count += 1
 	return count
-
-
-## The header line, for example "Bearers at hold: 2".
-static func at_hold_text(view: GameView) -> String:
-	return "Bearers at hold: %d" % at_hold_count(view)

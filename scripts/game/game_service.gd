@@ -8,6 +8,9 @@ var _session: Session
 ## Keys of commands whose outcome is unknown, by command signature.
 var _pending_keys: Dictionary = { }
 var _sending: bool = false
+## The last order with an unknown outcome per game and unit: `{"destination": ..., "key": ...}`.
+var _pending_orders: Dictionary = { }
+var _sending_order: bool = false
 
 
 func _init(p_session: Session) -> void:
@@ -75,6 +78,30 @@ func send_message(game_id: String, to_seat: int, text: String) -> ApiResult:
 	_sending = false
 	if not result.is_retryable():
 		_pending_keys.erase(signature)
+	return result
+
+
+## Orders a unit to a space (its own space means stop). Only one order send runs at a time. A retry
+## of an order with an unknown outcome reuses its key; a different destination for the same unit
+## gets a new key and forgets the old one, so going back to the first destination later is a new
+## order and not a repeat the server would answer without acting.
+func send_order(game_id: String, unit_id: String, destination: String) -> ApiResult:
+	if _sending_order:
+		return ApiResult.failure(0, "busy", "An order is already being sent.", ApiResult.KIND_LOCAL)
+	var unit_key := "%s|%s" % [game_id, unit_id]
+	var pending: Dictionary = _pending_orders.get(unit_key, { })
+	if pending.get("destination") != destination:
+		pending = { "destination": destination, "key": IdempotencyKey.generate() }
+		_pending_orders[unit_key] = pending
+	_sending_order = true
+	var result := await _session.request(
+		"POST",
+		"/games/%s/orders" % game_id,
+		{ "unitId": unit_id, "destination": destination, "idempotencyKey": pending["key"] },
+	)
+	_sending_order = false
+	if not result.is_retryable():
+		_pending_orders.erase(unit_key)
 	return result
 
 

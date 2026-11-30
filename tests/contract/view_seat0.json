@@ -177,6 +177,16 @@
       }
     ]
   },
+  "vision": [
+    "A_hold",
+    "a1",
+    "a2",
+    "hub",
+    "b2",
+    "b1",
+    "B_hold",
+    "c1"
+  ],
   "intel": [
     {
       "space": "b1",

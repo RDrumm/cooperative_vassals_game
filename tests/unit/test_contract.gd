@@ -3,8 +3,9 @@ extends GutTest
 ## (server/test/contract.test.ts) produces from the real server code: the client parsers
 ## (GameView.parse, GameEntry.parse_list, ApiResult.from_response, GameService.fetch_view and the
 ## view poller) read the real response shapes, and the client's duplicated constants (the map space
-## ids and the refresh bounds) equal the server's. Never edit the JSON by hand; regenerate it with
-## `cd server && UPDATE_CONTRACT=1 npm test` and review this test when it changes.
+## ids and their hexes, and the refresh bounds) equal the server's. Never edit the JSON by hand;
+## regenerate it with `cd server && UPDATE_CONTRACT=1 npm test` and review this test when it
+## changes.
 
 const STORE_PATH := "user://test_contract.json"
 const DIR := "res://tests/contract/"
@@ -44,7 +45,7 @@ func _poller(api: ApiClient) -> ViewPoller:
 
 ## The seat 0 view (refreshIntervalMs null) parses, and every field the client relies on is read:
 ## envelope, map, own bearers (waiting and travelling), other seats' bearers in vision, and only
-## the messages seat 0 may see. The unit and intel fields are not read yet (#202).
+## the messages seat 0 may see. The unit, intel and vision fields are in the test below.
 func test_view_seat0_parses() -> void:
 	var view := GameView.parse(_golden("view_seat0.json"))
 	assert_not_null(view)
@@ -71,6 +72,32 @@ func test_view_seat0_parses() -> void:
 	assert_eq(view.messages[0].body, "undelivered from 0 to 1")
 	assert_false(view.messages[0].is_delivered())
 	assert_eq(view.messages[1].delivered_at, 900)
+
+
+## Seat 0's terrain, roads, vision, own units (idle and moving), allies, enemy and intel are read.
+func test_view_seat0_map_units_and_intel() -> void:
+	var view := GameView.parse(_golden("view_seat0.json"))
+	assert_not_null(view)
+	assert_eq([view.terrain["a2"], view.terrain["hub"]], ["rough", "open"])
+	var damaged := view.edges[1]
+	assert_eq([damaged.road_condition, view.edges[7].road_condition], [40.0, -1.0])
+	var seen := ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold", "c1"]
+	assert_eq(view.vision, seen as Array[String], "all but seat 2's hold")
+	assert_eq(view.own_units.size(), 2)
+	var scout := view.own_units[0]
+	assert_eq([scout.kind, scout.space, scout.seat], ["scout", "B_hold", 0])
+	assert_null(scout.travel)
+	var soldier := view.own_units[1]
+	assert_eq([soldier.kind, soldier.space, soldier.travel.destination], ["soldier", "hub", "C_hold"])
+	assert_eq(view.ally_units.size(), 2)
+	assert_eq([view.ally_units[0].seat, view.ally_units[0].space], [1, "A_hold"])
+	assert_eq(view.enemies.size(), 1)
+	assert_eq(view.enemies[0].space, "b1")
+	assert_eq(view.intel.size(), 2)
+	var full := view.intel[0]
+	assert_eq([full.space, full.level, full.rising, full.changes_at], ["b1", 1000000, true, -1])
+	var rising := view.intel[1]
+	assert_eq([rising.space, rising.level, rising.changes_at], ["b2", 250, 3604100])
 
 
 ## The seat 1 view (refreshIntervalMs a number) parses: the interval is read in milliseconds and
@@ -173,15 +200,41 @@ func test_poller_interval_from_golden_views() -> void:
 ## a renamed or added space on one side fails here.
 func test_map_layout_matches_server_spaces() -> void:
 	var view := GameView.parse(_golden("view_seat0.json"))
-	var client_spaces: Array = MapLayout.POSITIONS.keys()
+	var client_spaces: Array = MapLayout.HEXES.keys()
 	var server_spaces: Array = view.spaces.duplicate()
 	client_spaces.sort()
 	server_spaces.sort()
 	assert_eq(client_spaces, server_spaces)
 	for hold in MapLayout.HOLDS:
 		assert_true(hold in view.spaces, "%s is a server space" % hold)
+	var joined: Array[String] = []
 	for edge in view.edges:
-		assert_true(MapLayout.POSITIONS.has(edge.from_space) and MapLayout.POSITIONS.has(edge.to_space))
+		var pair := [edge.from_space, edge.to_space]
+		pair.sort()
+		joined.append("%s-%s" % pair)
+	var touching: Array[String] = []
+	for first: String in MapLayout.HEXES:
+		for second: String in MapLayout.HEXES:
+			if first < second and MapLayout.shares_side(MapLayout.HEXES[first], MapLayout.HEXES[second]):
+				touching.append("%s-%s" % [first, second])
+	joined.sort()
+	touching.sort()
+	assert_eq(touching, joined, "hexes share a side exactly where the server has an edge")
+
+
+## The client's hex table is a copy of the server's: read from server/src/world/map.ts, so moving a
+## space on one side only fails here.
+func test_map_layout_hexes_match_server_source() -> void:
+	var source := FileAccess.get_file_as_string("res://server/src/world/map.ts")
+	var start := source.find("export const HEXES")
+	assert_gt(start, -1, "HEXES is in map.ts")
+	var table := source.substr(start, source.find("};", start) - start)
+	var pattern := RegEx.create_from_string(r"(\w+): \{ q: (-?\d+), r: (-?\d+) \}")
+	var found: Dictionary[String, Vector2i] = { }
+	for hit in pattern.search_all(table):
+		var hex := Vector2i(hit.get_string(2).to_int(), hit.get_string(3).to_int())
+		found[hit.get_string(1)] = hex
+	assert_eq(found, MapLayout.HEXES)
 
 
 ## The client refresh bounds equal the range the server accepts (taken from the golden limits).

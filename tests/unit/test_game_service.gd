@@ -41,8 +41,20 @@ func _view_result(revision: int, server_time: int = 1000) -> ApiResult:
 			"serverTime": server_time,
 			"revision": revision,
 			"seat": 0,
-			"map": { "spaces": ["A_hold"], "edges": [] },
-			"units": { "bearers": [], "others": [] },
+			"map": {
+				"spaces": ["A_hold"],
+				"terrain": { "A_hold": "open" },
+				"edges": [],
+			},
+			"units": {
+				"own": [],
+				"allies": [],
+				"enemies": [],
+				"bearers": [],
+				"others": [],
+			},
+			"vision": [],
+			"intel": [],
 			"messages": [],
 		},
 	)

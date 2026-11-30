@@ -1,0 +1,103 @@
+class_name OrderDraft
+extends RefCounted
+## The order being put together on the map: first a unit of the viewer's own, then a destination,
+## then a confirm. Tapping a hex with an own unit selects it; the next tapped hex is the
+## destination, and tapping again changes it. The unit's own space means "stop". Nothing is sent
+## from here.
+
+var unit_id: String = ""
+var destination: String = ""
+## True while the order is on its way to the server; taps and Cancel do nothing then.
+var sending: bool = false
+
+
+## The viewer's own units that are in `space`, in the view's order.
+static func own_units_in(view: GameView, space: String) -> Array[GameView.Unit]:
+	var found: Array[GameView.Unit] = []
+	for unit in view.own_units:
+		if unit.space == space:
+			found.append(unit)
+	return found
+
+
+## The name of an own unit in the order row: its kind, numbered when the same space holds more than
+## one of that kind.
+static func unit_name(view: GameView, unit: GameView.Unit) -> String:
+	var same: Array[String] = []
+	for other in own_units_in(view, unit.space):
+		if other.kind == unit.kind:
+			same.append(other.id)
+	var label := MapMarkers.kind_name(unit.kind)
+	if same.size() > 1:
+		return "%s %d" % [label, same.find(unit.id) + 1]
+	return label
+
+
+func is_selecting() -> bool:
+	return not unit_id.is_empty()
+
+
+## The selected unit as the view has it now, or null.
+func selected(view: GameView) -> GameView.Unit:
+	if view == null:
+		return null
+	for unit in view.own_units:
+		if unit.id == unit_id:
+			return unit
+	return null
+
+
+## A tap on a space of the map.
+func tap(view: GameView, space: String) -> void:
+	if sending or view == null or space.is_empty():
+		return
+	if is_selecting():
+		destination = space
+		return
+	var here := own_units_in(view, space)
+	if not here.is_empty():
+		unit_id = here[0].id
+
+
+## Selects another unit and forgets the destination.
+func choose(p_unit_id: String) -> void:
+	if sending:
+		return
+	unit_id = p_unit_id
+	destination = ""
+
+
+func cancel() -> void:
+	if sending:
+		return
+	clear()
+
+
+## Forgets the selection, also after a send.
+func clear() -> void:
+	unit_id = ""
+	destination = ""
+	sending = false
+
+
+## Drops the selection when a new view no longer has the unit. A send under way is left alone.
+func sync(view: GameView) -> void:
+	if is_selecting() and not sending and selected(view) == null:
+		clear()
+
+
+func can_send(view: GameView) -> bool:
+	return not sending and not destination.is_empty() and selected(view) != null
+
+
+## The question or instruction for the order row, or "" when nothing is selected.
+func prompt(view: GameView) -> String:
+	var unit := selected(view)
+	if unit == null:
+		return ""
+	var label := unit_name(view, unit)
+	if destination.is_empty():
+		return "%s at %s: tap a destination" % [label, unit.space]
+	if destination == unit.space:
+		return "Stop %s at %s?" % [label, unit.space]
+	return "Send %s to %s?" % [label, destination]

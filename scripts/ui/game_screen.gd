@@ -1,8 +1,10 @@
 class_name GameScreen
 extends Control
-## The game screen: map, message composer and inbox. It polls while open. It only wires the
-## logic classes (`ViewPoller`, `MessageDraft`, `Inbox`, `GameService`) to nodes. The composer is
-## built once and never rebuilt by a refresh, so a refresh cannot overwrite a draft.
+## The game screen: map, order row, message composer and inbox. It polls while open. It only wires
+## the logic classes (`ViewPoller`, `OrderDraft`, `MessageDraft`, `Inbox`, `GameService`) to nodes.
+## The composer is built once and never rebuilt by a refresh, so a refresh cannot overwrite a draft.
+## Orders (#202): tapping the map fills the `OrderDraft`, and the `OrderBar` above the composer
+## confirms it. After the server accepts an order the status line says only that it was sent.
 ## Portrait phone layout (#59): the header wraps, the inbox is one scroll (Received above Sent) and
 ## the composer sits at the bottom, so it stays just above the on-screen keyboard when `main.gd`
 ## insets the screen. The map and inbox have no minimum height, so while the keyboard is open they
@@ -17,6 +19,10 @@ signal back_requested
 
 ## Status text for a send that could not reach the server; nothing resends it by itself.
 const SEND_LOST_TEXT := "Message not sent: %s Press Send again."
+const ORDER_LOST_TEXT := "Order not sent: %s Press Send again."
+const ORDER_SENT_TEXT := "Order sent."
+## The map's share of the height left over, against 1 for the message lists.
+const MAP_STRETCH := 2.0
 
 var service: GameService
 var entry: GameEntry
@@ -27,7 +33,8 @@ var _map: MapView
 var _time_label: Label
 var _status_label: Label
 var _banner: ConnectionBanner
-var _hold_label: Label
+var _orders := OrderDraft.new()
+var _order_bar: OrderBar
 var _poll_error_shown: bool = false
 var _recipient_button: OptionButton
 var _text_edit: LineEdit
@@ -81,11 +88,6 @@ func _build() -> void:
 	_add_header_label(header, title)
 	_time_label = Label.new()
 	_add_header_label(header, _time_label)
-	# Interim element: idle bearers are not drawn on the map; replaced by the real UI later.
-	# Remove when: the map draws idle bearers (Milestone 3 task 6, client map and fog rendering,
-	# docs/roadmap.md; #202).
-	_hold_label = Label.new()
-	_add_header_label(header, _hold_label)
 	var progress_toggle := CheckBox.new()
 	progress_toggle.text = "Progress markers"
 	progress_toggle.button_pressed = true
@@ -97,18 +99,33 @@ func _build() -> void:
 
 	_map = MapView.new()
 	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_map.size_flags_stretch_ratio = MAP_STRETCH
 	_map.clip_contents = true
+	_map.order = _orders
+	_map.space_tapped.connect(_on_space_tapped)
 	root.add_child(_map)
+
+	# The order row shares the lists' part of the screen, so showing it does not resize the map
+	# under the player's finger.
+	var below := VBoxContainer.new()
+	below.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(below)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	root.add_child(scroll)
+	below.add_child(scroll)
 	var lists := VBoxContainer.new()
 	lists.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(lists)
 	_received_box = _add_list(lists, "Received")
 	_sent_box = _add_list(lists, "Sent")
+
+	_order_bar = OrderBar.new()
+	_order_bar.unit_chosen.connect(_on_unit_chosen)
+	_order_bar.send_pressed.connect(send_order)
+	_order_bar.cancel_pressed.connect(_on_order_cancelled)
+	below.add_child(_order_bar)
 
 	var composer := HBoxContainer.new()
 	root.add_child(composer)
@@ -203,9 +220,60 @@ func send() -> void:
 
 func _on_view_changed(view: GameView) -> void:
 	_map.view = view
-	_hold_label.text = BearerSummary.at_hold_text(view)
+	_orders.sync(view)
+	_update_order_bar()
 	_rebuild_list(_received_box, "Received", Inbox.received(view), false)
 	_rebuild_list(_sent_box, "Sent", Inbox.sent(view), true)
+
+
+func _on_space_tapped(space: String) -> void:
+	var was_selecting := _orders.is_selecting()
+	_orders.tap(_poller.view, space)
+	if not was_selecting and _orders.is_selecting() and _status_label.text == ORDER_SENT_TEXT:
+		_status_label.text = ""
+	_update_order_bar()
+
+
+func _on_unit_chosen(unit_id: String) -> void:
+	_orders.choose(unit_id)
+	_update_order_bar()
+
+
+func _on_order_cancelled() -> void:
+	_orders.cancel()
+	_update_order_bar()
+
+
+func _update_order_bar() -> void:
+	_order_bar.show_draft(_orders, _poller.view)
+
+
+## Sends the confirmed order. The selection stays unless the server accepts it, so a failed send can
+## be retried (with the same idempotency key). Only that it was sent is reported, never when it
+## will arrive.
+func send_order() -> void:
+	if not _orders.can_send(_poller.view):
+		return
+	_orders.sending = true
+	_update_order_bar()
+	_status_label.text = "Sending order..."
+	var result := await service.send_order(entry.game_id, _orders.unit_id, _orders.destination)
+	if not is_inside_tree():
+		return
+	_orders.sending = false
+	# The status line now holds the order's outcome, so an accepted poll must not clear it.
+	_poll_error_shown = false
+	var lost := ConnectionBanner.is_connection_failure(result)
+	if not lost:
+		_banner.observe(result)
+	if result.ok:
+		_orders.clear()
+		_status_label.text = ORDER_SENT_TEXT
+		refresh_now()
+	else:
+		_orders.sync(_poller.view)
+		_status_label.text = ORDER_LOST_TEXT % result.error_message if lost else result.error_message
+	_update_order_bar()
 
 
 ## A connection failure goes to the banner (dropping an older poll error text); any other poll

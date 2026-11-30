@@ -447,6 +447,16 @@ text boxes are at least 48 dp in both directions. The game screen puts the compo
 above the keyboard. The debug server check is a top strip above the screens. Later touch UI (Milestone 3) builds on
 these dp units.
 
+**As built (M3-T6).** The view also carries `vision`, the spaces in the viewing seat's vision in map order, so the client
+draws fog without knowing the vision ranges; it follows from the seat's hold and own units alone (designer, 2026-11-29).
+`GameView` parses terrain, roads, vision, own, allied and enemy units and intel as strictly as the older fields.
+`MapView` draws pointy-topped hexes from a client copy of the server's hex coordinates (`MapLayout`, checked against
+`map.ts` by the contract test; remove when real map generation sends them, Milestone 5). A unit is drawn in the view's
+`space`. A rising or draining intel level does not move the revision, so the client works the shown percent out from
+`level`, `changesAt` and the server clock. Orders: `OrderDraft` holds the selected unit and destination, the `OrderBar`
+row confirms, and `GameService.send_order` reuses the idempotency key on a retry of the same unit and destination; a new
+destination for that unit gets a new key.
+
 ## 9. Server stack
 
 ### G1. TypeScript on Node (two-way)

@@ -101,7 +101,7 @@ APPDATA="$(cygpath -w "$HOME/cv-client-extra")" .godot-engine/4.7.2-stable/Godot
 ## The Milestone 1 click-through
 
 1. `bash tools/local/dev.sh up --players 3`. Each window shows "Your games" with one game; open it. The game screen
-   shows "You are Seat N", the game time, the map (nodes, your hold highlighted), the composer (recipient, message,
+   shows "You are Seat N", the game time, the hex map (your hold outlined, fog outside your vision), the composer (recipient, message,
    Send) and the Received and Sent lists. The view refreshes every 5 seconds.
 2. In window 1 pick the recipient seat for window 2, type a message, press Send. A bearer leaves seat 0's hold on the
    map, and the Sent list shows "on its way". Window 2's Received list stays empty until the bearer arrives.

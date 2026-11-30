@@ -126,6 +126,32 @@ describe("allied units", () => {
   });
 });
 
+describe("the view's vision list", () => {
+  /** Guards the `vision` field the client draws fog from (#202): for every seat and every space its unit can stand in, it is exactly the seat's own vision, in map order. */
+  it("is the viewer's vision in map order", () => {
+    for (const [seat, hold] of SEAT_HOLDS.entries()) {
+      for (const at of SPACES) {
+        const view = buildView(snapshot({ units: [unit(seat, "mine", at)] }), seat);
+        const expected = SPACES.filter((space) => within(hold, 2, space) || within(at, 1, space));
+        assert.deepEqual(view.vision, expected, `seat ${String(seat)}, ${at}`);
+      }
+    }
+  });
+
+  /** Guards that the field leaks nothing: other seats' units, enemies, bearers and the seat's own intel leave it exactly as for an empty world. */
+  it("does not change with anything but the seat's hold and own units", () => {
+    const empty = buildView(snapshot(), 0).vision;
+    const busy = buildView(snapshot({
+      units: [unit(1, "ally", "b1", "scout"), unit(2, "other", "c1")],
+      enemies: [{ id: "enemy", space: "b2" }],
+      bearers: [bearer(0, "b1", "B_hold"), bearer(1, "b2", "b1")],
+      intel: [held(0, "b1"), held(1, "C_hold")],
+    }), 0).vision;
+    assert.deepEqual(busy, empty);
+    assert.deepEqual(empty, ["A_hold", "a1", "a2"]);
+  });
+});
+
 describe("bearers under unit vision", () => {
   /** Guards the combined vision (Q6): a unit's vision shows the viewer's own travelling bearer and another seat's, the latter still without slot, state or message. */
   it("shows bearers near a unit, foreign ones by travel only", () => {
