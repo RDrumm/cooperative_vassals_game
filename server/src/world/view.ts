@@ -180,7 +180,7 @@ export interface SeatView {
   messages: MessageView[];
 }
 
-function travelOf(bearer: BearerState): Travel | null {
+export function travelOf(bearer: BearerState): Travel | null {
   const { route, fromIndex, toIndex, departedAt, arrivesAt } = bearer;
   if (route === null || fromIndex === null || toIndex === null || departedAt === null || arrivesAt === null) {
     return null;
@@ -194,7 +194,7 @@ function travelOf(bearer: BearerState): Travel | null {
   return { from, to, departedAt, arrivesAt, destination };
 }
 
-function ownUnitView(unit: UnitState): OwnUnitView {
+export function ownUnitView(unit: UnitState): OwnUnitView {
   const { id, kind, space, destination, nextSpace, departedAt, arrivesAt } = unit;
   const travel =
     destination === null || nextSpace === null || departedAt === null || arrivesAt === null
@@ -212,7 +212,7 @@ function spaceOf(bearer: BearerState, travel: Travel | null): SpaceId {
  * The seat's one combined vision (decision Q6 in #196): the spaces near its hold and near each of its own units.
  * Bearers, enemies and other seats' units add none.
  */
-export function visionOf(snapshot: WorldSnapshot, seat: number): Set<SpaceId> {
+export function visionOf(snapshot: Pick<WorldSnapshot, "config" | "units">, seat: number): Set<SpaceId> {
   const visible = new Set<SpaceId>();
   const see = (from: SpaceId, radius: number): void => {
     for (const [space, hops] of hopDistances(from)) {
@@ -231,7 +231,10 @@ export function visionOf(snapshot: WorldSnapshot, seat: number): Set<SpaceId> {
 }
 
 /** The seat's own intel levels at the snapshot's time. A level that has drained away is left out. */
-function intelOf(snapshot: WorldSnapshot, seat: number): IntelView[] {
+export function intelOf(
+  snapshot: Pick<WorldSnapshot, "config" | "intel" | "serverTime">,
+  seat: number,
+): IntelView[] {
   const entries: IntelView[] = [];
   for (const state of snapshot.intel) {
     if (state.seat !== seat) {
@@ -270,7 +273,7 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
   // The enemy filter below tests vision as well as full intel. The vision test decides nothing extra while a Scout's
   // reach (`SCOUT_REACH_HOPS`) is at most `unit_vision_radius_hops` (at least 1), since intel stays full only while the
   // Scout is there. It is kept because it is the designer's rule (2026-11-29), and it starts to matter if the reach
-  // outgrows unit vision or intel can be full outside vision (the QA "set intel" of #200).
+  // outgrows unit vision or intel can be full outside vision (QA "set intel", `qa.ts`).
   const full = new Set(intel.filter((entry) => entry.level === FULL_INTEL).map((entry) => entry.space));
   return {
     serverTime: snapshot.serverTime,
@@ -297,7 +300,7 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
   };
 }
 
-interface BearerDbRow {
+export interface BearerDbRow {
   seat: number;
   slot: number;
   state: BearerState["state"];
@@ -310,7 +313,7 @@ interface BearerDbRow {
   arrives_at: string | null;
 }
 
-interface UnitDbRow {
+export interface UnitDbRow {
   seat: number;
   id: string;
   kind: UnitKind;
@@ -321,7 +324,7 @@ interface UnitDbRow {
   arrives_at: string | null;
 }
 
-interface IntelDbRow {
+export interface IntelDbRow {
   seat: number;
   space: SpaceId;
   level: number;
@@ -330,6 +333,38 @@ interface IntelDbRow {
 }
 
 const toNumber = (value: string | null): number | null => (value === null ? null : Number(value));
+
+export function bearerStateOf(row: BearerDbRow): BearerState {
+  return {
+    seat: row.seat,
+    slot: row.slot,
+    state: row.state,
+    messageId: row.message_id,
+    orderId: row.order_id,
+    route: row.route,
+    fromIndex: row.from_index,
+    toIndex: row.to_index,
+    departedAt: toNumber(row.departed_at),
+    arrivesAt: toNumber(row.arrives_at),
+  };
+}
+
+export function unitStateOf(row: UnitDbRow): UnitState {
+  return {
+    seat: row.seat,
+    id: row.id,
+    kind: row.kind,
+    space: row.space,
+    destination: row.destination,
+    nextSpace: row.next_space,
+    departedAt: toNumber(row.departed_at),
+    arrivesAt: toNumber(row.arrives_at),
+  };
+}
+
+export function intelStateOf(row: IntelDbRow): SeatIntelState {
+  return { seat: row.seat, space: row.space, level: row.level, since: Number(row.since), rising: row.rising };
+}
 
 /**
  * Settles the game, then reads one consistent snapshot (a single repeatable-read transaction, so the revision matches
@@ -379,36 +414,10 @@ export async function loadView(deps: WorldDeps, gameId: string, seat: number): P
         revision: game.revision,
         refreshIntervalMs: game.refreshIntervalMs,
         config: game.config,
-        bearers: bearerRows.rows.map((row) => ({
-          seat: row.seat,
-          slot: row.slot,
-          state: row.state,
-          messageId: row.message_id,
-          orderId: row.order_id,
-          route: row.route,
-          fromIndex: row.from_index,
-          toIndex: row.to_index,
-          departedAt: toNumber(row.departed_at),
-          arrivesAt: toNumber(row.arrives_at),
-        })),
-        units: unitRows.rows.map((row) => ({
-          seat: row.seat,
-          id: row.id,
-          kind: row.kind,
-          space: row.space,
-          destination: row.destination,
-          nextSpace: row.next_space,
-          departedAt: toNumber(row.departed_at),
-          arrivesAt: toNumber(row.arrives_at),
-        })),
+        bearers: bearerRows.rows.map(bearerStateOf),
+        units: unitRows.rows.map(unitStateOf),
         enemies: enemyRows.rows,
-        intel: intelRows.rows.map((row) => ({
-          seat: row.seat,
-          space: row.space,
-          level: row.level,
-          since: Number(row.since),
-          rising: row.rising,
-        })),
+        intel: intelRows.rows.map(intelStateOf),
         roads,
         messages,
       },

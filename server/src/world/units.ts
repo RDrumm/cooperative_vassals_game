@@ -5,8 +5,9 @@
  *
  * A player's orders arrive by bearer (`orders.ts`, `bearers.ts`) and end in `receiveOrder`, which checks that the
  * sender's seat owns the unit. The exported commands (`spawnUnit`, `setUnitDestination`, `setRoadCondition`) are
- * server-side only: no route calls them. They do not check who is asking, so a caller that acts for a player must first
- * check that the player's seat owns the unit.
+ * server-side only: no route calls them. `createUnit` and `removeUnit` are reached by the QA events (`qa.ts`) of
+ * sandbox games. None of these check who is asking, so a caller that acts for a player must first check that the
+ * player's seat owns the unit.
  */
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
@@ -86,7 +87,7 @@ async function planHop(client: pg.PoolClient, config: Ruleset, departure: Depart
 }
 
 /** What changing a unit needs besides the change: the game's numbers, the game time and where to queue events. */
-interface Moment {
+export interface Moment {
   gameId: string;
   config: Ruleset;
   now: number;
@@ -125,29 +126,64 @@ export interface SpawnUnitInput {
   space: SpaceId;
 }
 
+export interface NewUnit {
+  /** The id to create the unit with; the database picks a random one when it is absent. */
+  id?: string;
+  seat: number;
+  kind: UnitKind;
+  space: SpaceId;
+}
+
+/** Creates an idle unit inside a transaction that holds the game lock, and returns its id. */
+export async function createUnit(client: pg.PoolClient, moment: Moment, unit: NewUnit): Promise<string> {
+  if (!UNIT_KINDS.includes(unit.kind)) {
+    throw new AppError(400, "bad_request", "That is not a kind of unit.");
+  }
+  if (!isSpace(unit.space)) {
+    throw new AppError(400, "unknown_space", "That space is not on the map.");
+  }
+  await requireSeat(client, moment.gameId, unit.seat);
+  const created = await client.query<{ id: string }>(
+    `INSERT INTO units (game_id, id, seat, kind, space) VALUES ($1, COALESCE($2::uuid, gen_random_uuid()), $3, $4, $5)
+     RETURNING id`,
+    [moment.gameId, unit.id ?? null, unit.seat, unit.kind, unit.space],
+  );
+  await refreshIntel({ client, ...moment });
+  return (created.rows[0] as { id: string }).id;
+}
+
 /** Creates an idle unit for a seat and returns its id. Games start with no units (Q3 in #196). */
 export function spawnUnit(deps: WorldDeps, input: SpawnUnitInput): Promise<string> {
   return command(deps, input.gameId, async ({ client, game, now }) => {
-    if (!UNIT_KINDS.includes(input.kind)) {
-      throw new AppError(400, "bad_request", "That is not a kind of unit.");
-    }
-    if (!isSpace(input.space)) {
-      throw new AppError(400, "unknown_space", "That space is not on the map.");
-    }
-    const seat = Number.isSafeInteger(input.seat) && input.seat >= 0 && input.seat < 32_767
-      ? await client.query("SELECT 1 FROM seats WHERE game_id = $1 AND index = $2", [game.id, input.seat])
-      : null;
-    if (seat === null || seat.rowCount === 0) {
-      throw new AppError(404, "seat_not_found", "That seat is not in this game.");
-    }
-    const created = await client.query<{ id: string }>(
-      "INSERT INTO units (game_id, seat, kind, space) VALUES ($1, $2, $3, $4) RETURNING id",
-      [game.id, input.seat, input.kind, input.space],
-    );
     const schedule: Scheduler = (kind, dueAt, payload) => scheduleEvent(client, game.id, kind, dueAt, payload);
-    await refreshIntel({ client, gameId: game.id, config: game.config, now, schedule });
-    return { value: (created.rows[0] as { id: string }).id, changed: true };
+    const moment: Moment = { gameId: game.id, config: game.config, now, schedule };
+    return { value: await createUnit(client, moment, input), changed: true };
   });
+}
+
+/** Refuses (404) a seat number that is not one of the game's seats. */
+export async function requireSeat(client: pg.PoolClient, gameId: string, seat: number): Promise<void> {
+  const found = Number.isSafeInteger(seat) && seat >= 0 && seat < 32_767
+    ? await client.query("SELECT 1 FROM seats WHERE game_id = $1 AND index = $2", [gameId, seat])
+    : null;
+  if (found === null || found.rowCount === 0) {
+    throw new AppError(404, "seat_not_found", "That seat is not in this game.");
+  }
+}
+
+/**
+ * Deletes a unit and its pending arrival, and brings intel up to date. Orders still on the way to it are dropped when
+ * their bearers find it gone. Returns false when the game has no such unit. Call under the game lock.
+ */
+export async function removeUnit(client: pg.PoolClient, moment: Moment, unitId: string): Promise<boolean> {
+  const unit = UUID.test(unitId) ? await lockUnit(client, moment.gameId, unitId) : undefined;
+  if (unit === undefined) {
+    return false;
+  }
+  await cancelArrival(client, moment.gameId, unit.id);
+  await client.query("DELETE FROM units WHERE game_id = $1 AND id = $2", [moment.gameId, unit.id]);
+  await refreshIntel({ client, ...moment });
+  return true;
 }
 
 interface UnitDbRow {
@@ -171,6 +207,15 @@ export interface SetDestinationInput {
   gameId: string;
   unitId: string;
   destination: SpaceId;
+}
+
+/** Deletes a unit's pending arrival. */
+async function cancelArrival(client: pg.PoolClient, gameId: string, unitId: string): Promise<void> {
+  await client.query("DELETE FROM events WHERE game_id = $1 AND kind = $2 AND payload->>'unitId' = $3", [
+    gameId,
+    UNIT_ARRIVE,
+    unitId,
+  ]);
 }
 
 /**
@@ -200,11 +245,7 @@ async function applyDestination(
     await client.query("UPDATE units SET destination = $3 WHERE game_id = $1 AND id = $2", [gameId, id, destination]);
     return destination !== unit.destination;
   }
-  await client.query("DELETE FROM events WHERE game_id = $1 AND kind = $2 AND payload->>'unitId' = $3", [
-    gameId,
-    UNIT_ARRIVE,
-    id,
-  ]);
+  await cancelArrival(client, gameId, id);
   const moment: Moment = { gameId, config, now, schedule };
   if (hop === null) {
     await stopUnit(client, id, space, moment);
@@ -228,6 +269,12 @@ export function setUnitDestination(deps: WorldDeps, input: SetDestinationInput):
     const changed = await applyDestination(client, game.config, game.id, unit, input.destination, now, schedule);
     return { value: undefined, changed };
   });
+}
+
+/** The seat that owns a unit, or null when the game has no such unit. Locks the unit's row. */
+export async function unitSeat(client: pg.PoolClient, gameId: string, unitId: string): Promise<number | null> {
+  const unit = UUID.test(unitId) ? await lockUnit(client, gameId, unitId) : undefined;
+  return unit?.seat ?? null;
 }
 
 /** The space a seat's own unit is in, or null when the seat has no unit with that id (removed, or another seat's). */

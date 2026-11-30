@@ -3,15 +3,21 @@
  * change or a queued event, all recorded in `event_log` with actor `qa`. Nothing here edits tables directly, and
  * every action first refuses a game that is not a running sandbox game.
  */
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
 import { QA_DELIVER_NOW } from "./bearers.ts";
+import { createEnemy, removeEnemy } from "./enemies.ts";
 import { createGame, loadGame, loadSeats, scheduleEvent } from "./game.ts";
-import type { GameStatus } from "./game.ts";
+import type { GameStatus, Json } from "./game.ts";
+import { FULL_INTEL, setIntel } from "./intel.ts";
 import { SEAT_HOLDS } from "./map.ts";
+import type { SpaceId } from "./map.ts";
+import { orderAtOnce } from "./orders.ts";
 import { logAction, runCommand, runQaAction, settle } from "./settle.ts";
-import type { EventHandlers, SettleResult, WorldDeps } from "./settle.ts";
+import type { EventContext, EventHandlers, SettleResult, WorldDeps } from "./settle.ts";
+import { createUnit, isSpace, removeUnit, requireSeat } from "./units.ts";
+import type { Moment, UnitKind } from "./units.ts";
 import { loadView } from "./view.ts";
 import type { SeatView } from "./view.ts";
 
@@ -29,8 +35,83 @@ export const MAX_REFRESH_SEC = 60;
 
 export const QA_EVENT_CREATE_GAME = "qa_create_game";
 
-/** The handler for the creation event, which only records that a QA call made the game; merged into the server's table. */
+export const QA_EVENT_SPAWN_UNIT = "qa_spawn_unit";
+export const QA_EVENT_REMOVE_UNIT = "qa_remove_unit";
+export const QA_EVENT_ORDER = "qa_order";
+export const QA_EVENT_SET_INTEL = "qa_set_intel";
+
+/**
+ * The kind a QA spawn takes besides the unit kinds: a stationary enemy marker (Q5 in #196).
+ *
+ * Remove when: Milestone 6 adds real enemies.
+ */
+export const ENEMY_KIND = "enemy";
+export type SpawnKind = UnitKind | typeof ENEMY_KIND;
+
+/** What to spawn: a unit belongs to a seat, an enemy marker to none (decided 2026-11-29, #200). */
+export type QaSpawn =
+  | { kind: UnitKind; seat: number; space: string }
+  | { kind: typeof ENEMY_KIND; space: string };
+
+type SpawnPayload = QaSpawn & { unitId: string };
+
+function momentOf({ gameId, config, now, schedule }: EventContext): Moment {
+  return { gameId, config, now, schedule };
+}
+
+const unitNotFound = (): AppError => new AppError(404, "unit_not_found", "That unit is not in this game.");
+
+async function onSpawnUnit(context: EventContext): Promise<Json> {
+  const payload = context.event.payload as unknown as SpawnPayload;
+  const { unitId } = payload;
+  if (payload.kind === ENEMY_KIND) {
+    await createEnemy(context.client, context.gameId, payload.space as SpaceId, unitId);
+  } else {
+    const { seat, kind, space } = payload;
+    await createUnit(context.client, momentOf(context), { id: unitId, seat, kind, space: space as SpaceId });
+  }
+  return { unitId, kind: payload.kind, space: payload.space };
+}
+
+/** Removes a unit or an enemy marker, whichever has the id. */
+async function onRemoveUnit(context: EventContext): Promise<Json> {
+  const { unitId } = context.event.payload as { unitId: string };
+  if (await removeUnit(context.client, momentOf(context), unitId)) {
+    return { unitId, removed: "unit" };
+  }
+  if (await removeEnemy(context.client, context.gameId, unitId)) {
+    return { unitId, removed: ENEMY_KIND };
+  }
+  throw unitNotFound();
+}
+
+async function onOrder(context: EventContext): Promise<Json> {
+  const order = context.event.payload as { orderId: string; unitId: string; destination: string };
+  const { client, config, gameId, now, schedule } = context;
+  const { seat, result } = await orderAtOnce(client, config, gameId, order, now, schedule);
+  return { seat, orderId: order.orderId, result };
+}
+
+async function onSetIntel(context: EventContext): Promise<Json> {
+  const { seat, space, percent } = context.event.payload as { seat: number; space: string; percent: number };
+  await requireSeat(context.client, context.gameId, seat);
+  if (!isSpace(space)) {
+    throw new AppError(400, "unknown_space", "That space is not on the map.");
+  }
+  const level = (percent * FULL_INTEL) / 100;
+  const { rising } = await setIntel({ client: context.client, ...momentOf(context) }, seat, space, level);
+  return { seat, space, level, rising };
+}
+
+/**
+ * The handlers for the QA events, merged into the server's table. Only the QA API queues these events, after checking
+ * that the game is a sandbox game. A handler that refuses rolls the whole call back, so nothing is changed or logged.
+ */
 export const qaHandlers: EventHandlers = {
+  [QA_EVENT_SPAWN_UNIT]: onSpawnUnit,
+  [QA_EVENT_REMOVE_UNIT]: onRemoveUnit,
+  [QA_EVENT_ORDER]: onOrder,
+  [QA_EVENT_SET_INTEL]: onSetIntel,
   [QA_EVENT_CREATE_GAME]: (context) => {
     const accountIds = (context.event.payload as { accountIds: string[] }).accountIds;
     return { seats: (context.event.payload as { seats?: number }).seats ?? QA_SEATS, accountIds };
@@ -204,6 +285,81 @@ export async function qaDeliverNow(
     },
   });
   return clockResult(gameId, result);
+}
+
+/**
+ * Queues a QA event due now in a sandbox game and settles it, so it happens in this call. Refuses with 409 when the
+ * game finished after the sandbox check, since nothing was queued then.
+ */
+async function runQaEvent(deps: WorldDeps, gameId: string, kind: string, payload: Json): Promise<QaClockResult> {
+  await requireSandbox(deps.pool, gameId);
+  let queued = false as boolean;
+  const result = await runQaAction(deps, gameId, {
+    enqueue: async ({ client, game, now }) => {
+      await scheduleEvent(client, game.id, kind, now, payload, "qa");
+      queued = true;
+    },
+  });
+  if (!result.found) {
+    throw gameNotFound();
+  }
+  if (!queued) {
+    throw new AppError(409, "game_finished", "The game is over.");
+  }
+  return clockResult(gameId, result);
+}
+
+/** Creates a unit or an enemy marker in a space. The id is chosen here, so the event log holds everything. */
+export async function qaSpawnUnit(
+  deps: WorldDeps,
+  gameId: string,
+  spawn: QaSpawn,
+): Promise<QaClockResult & { unitId: string }> {
+  const unitId = randomUUID();
+  const result = await runQaEvent(deps, gameId, QA_EVENT_SPAWN_UNIT, { ...spawn, unitId });
+  return { ...result, unitId };
+}
+
+export async function qaRemoveUnit(
+  deps: WorldDeps,
+  gameId: string,
+  unitId: string,
+): Promise<QaClockResult & { unitId: string }> {
+  if (!UUID.test(unitId)) {
+    await requireSandbox(deps.pool, gameId);
+    throw unitNotFound();
+  }
+  const id = unitId.toLowerCase();
+  const result = await runQaEvent(deps, gameId, QA_EVENT_REMOVE_UNIT, { unitId: id });
+  return { ...result, unitId: id };
+}
+
+/** Gives a unit an order with no bearer; it applies in this call. */
+export async function qaOrder(
+  deps: WorldDeps,
+  gameId: string,
+  unitId: string,
+  destination: string,
+): Promise<QaClockResult & { unitId: string; orderId: string }> {
+  if (!UUID.test(unitId)) {
+    await requireSandbox(deps.pool, gameId);
+    throw unitNotFound();
+  }
+  const id = unitId.toLowerCase();
+  const orderId = randomUUID();
+  const result = await runQaEvent(deps, gameId, QA_EVENT_ORDER, { orderId, unitId: id, destination });
+  return { ...result, unitId: id, orderId };
+}
+
+/** Sets a seat's intel on a space to a whole percentage, 100 being full. */
+export function qaSetIntel(
+  deps: WorldDeps,
+  gameId: string,
+  seat: number,
+  space: string,
+  percent: number,
+): Promise<QaClockResult> {
+  return runQaEvent(deps, gameId, QA_EVENT_SET_INTEL, { seat, space, percent });
 }
 
 /**

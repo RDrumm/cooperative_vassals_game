@@ -52,8 +52,16 @@ bash tools/local/dev.sh qa refresh default    # back to the client's own setting
 bash tools/local/dev.sh qa advance 10m         # milliseconds, or 90s, 10m, 2h, 1d
 bash tools/local/dev.sh qa deliver <seat> <slot>   # deliver that seat's bearer now
 bash tools/local/dev.sh qa view <seat>         # what that seat can see, as JSON
+bash tools/local/dev.sh qa spawn 0 scout A_hold    # a soldier, scout or builder for a seat
+bash tools/local/dev.sh qa spawn enemy a1           # an enemy marker (no seat)
+bash tools/local/dev.sh qa order <unit> hub         # move a unit now, no bearer (spawn and reveal print unit ids)
+bash tools/local/dev.sh qa remove <unit>            # a unit or a marker
+bash tools/local/dev.sh qa intel 0 a1 100           # a seat's intel on a space, 0 to 100; pause first to keep 100
+bash tools/local/dev.sh qa reveal                   # everything in the game, no fog (no message bodies)
 bash tools/local/dev.sh qa list                # all sandbox games (create, list and --help take no game id)
 ```
+
+The spaces are `A_hold`, `a1`, `a2`, `hub`, `b2`, `b1`, `B_hold`, `c1` and `C_hold`.
 
 `qa refresh` is saved on the game and the open windows pick it up at their next refresh, no restart. A window's own
 default is the `CV_REFRESH_SEC` environment variable (0.5 to 60 seconds, default 5; an invalid value means 5); a

@@ -101,7 +101,7 @@ coordinates and terrain and each edge an optional road; spaces share an edge exa
 game's changed road conditions are rows in `road_conditions`. `spawnUnit`, `setUnitDestination` and `setRoadCondition`
 are server functions with no route, and they do not check ownership (players' orders go through bearers, C2). The view adds `units.own` (`id`, `kind`,
 `space`, `travel`) for the caller's units wherever they are, `map.terrain`, and `road` (`{condition}` or null) on each
-edge for every seat. (Unit vision, allies and enemies: see M3-T3 under C1.) Bearers still take
+edge for every seat. (Unit vision, allies and enemies: see M3-T3 under C1. QA spawns and orders units: 10.2.) Bearers still take
 `length * bearer_seconds_per_length` per hop.
 
 ### A3. GameClock (one-way)
@@ -250,7 +250,7 @@ level is computed. A Scout that is not moving raises its own and adjacent spaces
 spawn, a hop start and a unit stop call; anything new that moves or removes units must call it. Threshold crossings
 are events: `intel_full` at the fill time, `intel_lost` 1 ms after coverage of a full space ends, and `intel_empty`,
 which deletes the row. They also move the revision, so a polling client refetches; this adds to the global revision
-signal accepted 2026-11-07 and kept at its Milestone 3 revisit (2026-11-29). Enemy markers (`enemies` table, `spawnEnemy`, no route until #200) stand in for raiders.
+signal accepted 2026-11-07 and kept at its Milestone 3 revisit (2026-11-29). Enemy markers (`enemies` table, spawned and removed by QA, 10.2) stand in for raiders.
 The database refuses an event or event-log payload whose `seat` is not a
 whole number from 0 to 32767 (migration 0011). Ruleset version 3; games of earlier versions are not supported. Scouting does not change the hold: it gives no intel.
 
@@ -509,6 +509,19 @@ with actor `qa`; game creation and deliver-now are `qa` events (`qa_create_game`
 settle loop processes. Deliver-now cancels the bearer's pending arrival and delivers at the current game time.
 Migration 0005 makes `games.sandbox` immutable. The CLI is `npm run qa -- --help` (`QA_URL`, `QA_TOKEN`).
 
+**As built (M3-T5).** Units, orders and fog (#200). Routes, behind the same token, rate limit and sandbox check:
+`POST /qa/games/:id/units` (`kind` `soldier|scout|builder` with `seat`, or `enemy` with none, and `space`),
+`POST /qa/games/:id/units/:unit/remove` (a unit or a marker), `POST /qa/games/:id/units/:unit/order` (`destination`),
+`POST /qa/games/:id/intel` (`seat`, `space`, `percent` 0 to 100) and `GET /qa/games/:id/reveal`. Each change is a `qa`
+event (`qa_spawn_unit`, `qa_remove_unit`, `qa_order`, `qa_set_intel`) whose payload holds the new ids. A refused one
+is rolled back and not logged. The CLI commands are `spawn`, `remove`, `order`, `intel` and `reveal`. Designer,
+2026-11-29: a QA order counts as an order sent now, so it takes the unit's next sequence number, an `orders` row and no
+bearer, and an older order on the way is ignored. Set intel follows the normal rules from the set level: it rises
+under the seat's Scout and drains otherwise, so uncovered full intel reveals only until game time moves (pause first),
+and nothing outside vision. Enemy markers stay seatless. Reveal-all (`world/qa-reveal.ts`, imported only by the QA
+routes; the per-seat view has no switch for it) shows units, markers, bearers with real destinations, orders, every
+seat's vision and intel, and messages without bodies.
+
 **As built (M1-T8).** Local run: `docker-compose.yml` (Postgres 16, named volume `cv-pgdata`, port bound to 127.0.0.1) and `tools/local/dev.sh` (`up`, `down`, `qa`, `logs`); the server runs on the host. The steps are in `docs/local-run.md`.
 
 Notes on the QA API. (a) The QA rate-limit key is the client IP, which is only trustworthy when `CLIENT_IP_HEADER` is
@@ -523,8 +536,9 @@ directly by automated tests and end-to-end scripts. A debug panel in the Godot c
 comes later.
 
 **Suggested priority (inputs to the roadmap).**
-- *Must, early:* time control, view-as, instant order, spawn unit, sandbox flag, and the command-line tool.
-- *Should:* checkpoints, scenario fixtures, the reveal-all view, forced siege and raider spawns.
+- *Must, early:* time control, view-as, instant order, spawn unit, sandbox flag, and the command-line tool. The
+  reveal-all view became a Must in Milestone 3 (built, #200).
+- *Should:* checkpoints, scenario fixtures, forced siege and raider spawns.
 - *Later:* the Godot debug panel.
 - *Stretch goal, very low priority:* scripted bots that play filler seats (train, trade, answer messages). Do
   not build or plan around bots unless the designer says otherwise. The seat switcher is the intended way to
