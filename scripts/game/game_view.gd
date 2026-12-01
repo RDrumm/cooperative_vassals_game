@@ -4,7 +4,7 @@ extends RefCounted
 ## that does not have the expected shape, so a bad answer never half-replaces a good view.
 
 
-## A bearer's travel along its current edge. Times are server milliseconds.
+## A bearer's or unit's travel along its current edge. Times are server milliseconds.
 class Travel:
 	extends RefCounted
 	var from_space: String = ""
@@ -35,6 +35,50 @@ class OtherBearer:
 	var travel: Travel = null
 
 
+## A unit the seat sees: its own anywhere, another seat's only while in vision.
+class Unit:
+	extends RefCounted
+	var id: String = ""
+	## The owning seat; for an own unit, the viewing seat.
+	var seat: int = 0
+	var kind: String = ""
+	## The space the unit is in: while travelling, the one it left.
+	var space: String = ""
+	## Null while the unit is not moving.
+	var travel: Travel = null
+
+
+class Enemy:
+	extends RefCounted
+	var id: String = ""
+	var space: String = ""
+
+
+## The viewing seat's own intel on one space, as it was at the view's `server_time`.
+class Intel:
+	extends RefCounted
+	## A full level; levels are whole millionths of this.
+	const FULL := 1000000
+	var space: String = ""
+	var level: int = 0
+	var rising: bool = false
+	## When the level reaches full (rising) or 0 (draining); -1 while a Scout holds it full.
+	var changes_at: int = -1
+
+	## The level at `server_ms`, moving in a straight line from the level at `view_ms` (the view's
+	## `server_time`) to the end it reaches at `changes_at`. The server sends no new view while a
+	## level only rises or drains, so the client works it out from its own seat's numbers.
+	func level_at(server_ms: int, view_ms: int) -> int:
+		if changes_at < 0:
+			return level
+		var target := FULL if rising else 0
+		var span := changes_at - view_ms
+		if span <= 0:
+			return target
+		var weight := clampf(float(server_ms - view_ms) / float(span), 0.0, 1.0)
+		return floori(lerpf(float(level), float(target), weight))
+
+
 class Message:
 	extends RefCounted
 	var id: String = ""
@@ -54,6 +98,8 @@ class Edge:
 	var from_space: String = ""
 	var to_space: String = ""
 	var length: float = 0.0
+	## The road's condition from 0 to 100, or -1 where there is no road.
+	var road_condition: float = -1.0
 
 
 var server_time: int = 0
@@ -63,6 +109,14 @@ var seat: int = 0
 var refresh_interval_ms: int = -1
 var spaces: Array[String] = []
 var edges: Array[Edge] = []
+## Terrain ("open" or "rough") of every space in `spaces`.
+var terrain: Dictionary[String, String] = { }
+## The spaces in this seat's vision; everything else is fogged.
+var vision: Array[String] = []
+var own_units: Array[Unit] = []
+var ally_units: Array[Unit] = []
+var enemies: Array[Enemy] = []
+var intel: Array[Intel] = []
 var own_bearers: Array[OwnBearer] = []
 var others: Array[OtherBearer] = []
 var messages: Array[Message] = []
@@ -101,7 +155,14 @@ static func parse(body: Dictionary) -> GameView:
 	var message_list: Array = messages_value
 	if not (map_dict.get("spaces") is Array and map_dict.get("edges") is Array):
 		return null
-	if not (units.get("bearers") is Array and units.get("others") is Array):
+	for key: String in ["own", "allies", "enemies", "bearers", "others"]:
+		if not units.get(key) is Array:
+			return null
+	if not map_dict.get("terrain") is Dictionary:
+		return null
+	var vision_value: Variant = body.get("vision")
+	var intel_value: Variant = body.get("intel")
+	if not vision_value is Array or not intel_value is Array:
 		return null
 	var space_list: Array = map_dict["spaces"]
 	for space: Variant in space_list:
@@ -109,12 +170,52 @@ static func parse(body: Dictionary) -> GameView:
 			return null
 		var space_text: String = space
 		view.spaces.append(space_text)
+	var terrain_dict: Dictionary = map_dict["terrain"]
+	for space in view.spaces:
+		var kind: Variant = terrain_dict.get(space)
+		if not kind is String:
+			return null
+		view.terrain[space] = str(kind)
+	var vision_list: Array = vision_value
+	for seen: Variant in vision_list:
+		if not seen is String:
+			return null
+		view.vision.append(str(seen))
 	var edge_list: Array = map_dict["edges"]
 	for raw_edge: Variant in edge_list:
 		var edge := _parse_edge(raw_edge)
 		if edge == null:
 			return null
 		view.edges.append(edge)
+	var own_list: Array = units["own"]
+	for raw_own: Variant in own_list:
+		var own_unit := _parse_unit(raw_own, view.seat)
+		if own_unit == null:
+			return null
+		view.own_units.append(own_unit)
+	var ally_list: Array = units["allies"]
+	for raw_ally: Variant in ally_list:
+		if not raw_ally is Dictionary:
+			return null
+		var ally_dict: Dictionary = raw_ally
+		if not is_num(ally_dict.get("seat")):
+			return null
+		var ally := _parse_unit(ally_dict, int(ally_dict["seat"]))
+		if ally == null:
+			return null
+		view.ally_units.append(ally)
+	var enemy_list: Array = units["enemies"]
+	for raw_enemy: Variant in enemy_list:
+		var enemy := _parse_enemy(raw_enemy)
+		if enemy == null:
+			return null
+		view.enemies.append(enemy)
+	var intel_list: Array = intel_value
+	for raw_intel: Variant in intel_list:
+		var entry := _parse_intel(raw_intel)
+		if entry == null:
+			return null
+		view.intel.append(entry)
 	var bearer_list: Array = units["bearers"]
 	for raw_bearer: Variant in bearer_list:
 		if not raw_bearer is Dictionary:
@@ -164,7 +265,76 @@ static func _parse_edge(raw: Variant) -> Edge:
 	edge.from_space = str(data["from"])
 	edge.to_space = str(data["to"])
 	edge.length = float(data["length"])
+	# Always sent; null means no road.
+	if not data.has("road"):
+		return null
+	var road: Variant = data["road"]
+	if road != null:
+		if not road is Dictionary:
+			return null
+		var road_dict: Dictionary = road
+		if not is_num(road_dict.get("condition")):
+			return null
+		edge.road_condition = float(road_dict["condition"])
 	return edge
+
+
+static func _parse_unit(raw: Variant, seat_index: int) -> Unit:
+	if not raw is Dictionary:
+		return null
+	var data: Dictionary = raw
+	for key: String in ["id", "kind", "space"]:
+		if not data.get(key) is String:
+			return null
+	# Always sent; null means the unit is not moving.
+	if not data.has("travel"):
+		return null
+	var unit := Unit.new()
+	unit.id = str(data["id"])
+	unit.kind = str(data["kind"])
+	unit.space = str(data["space"])
+	unit.seat = seat_index
+	if data["travel"] != null:
+		unit.travel = _parse_travel(data["travel"])
+		if unit.travel == null:
+			return null
+	return unit
+
+
+static func _parse_enemy(raw: Variant) -> Enemy:
+	if not raw is Dictionary:
+		return null
+	var data: Dictionary = raw
+	if not (data.get("id") is String and data.get("space") is String):
+		return null
+	var enemy := Enemy.new()
+	enemy.id = str(data["id"])
+	enemy.space = str(data["space"])
+	return enemy
+
+
+static func _parse_intel(raw: Variant) -> Intel:
+	if not raw is Dictionary:
+		return null
+	var data: Dictionary = raw
+	if not (data.get("space") is String and data.get("rising") is bool):
+		return null
+	if not is_num(data.get("level")):
+		return null
+	# Always sent; null means a Scout is holding the level full.
+	if not data.has("changesAt"):
+		return null
+	var changes: Variant = data["changesAt"]
+	if changes != null and not is_num(changes):
+		return null
+	var intel_entry := Intel.new()
+	intel_entry.space = str(data["space"])
+	intel_entry.level = int(data["level"])
+	var rising_value: bool = data["rising"]
+	intel_entry.rising = rising_value
+	if changes != null:
+		intel_entry.changes_at = int(changes)
+	return intel_entry
 
 
 static func _parse_travel(raw: Variant) -> Travel:

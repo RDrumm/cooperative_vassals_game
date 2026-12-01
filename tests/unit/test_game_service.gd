@@ -2,6 +2,7 @@ extends GutTest
 ## Covers GameService and ViewPoller against the fake API clients: the list and view calls, a fresh
 ## idempotency key per command with reuse on retry, one request in flight, dropping late answers
 ## after stop, never replacing a newer revision with an older one, and re-syncing the server clock.
+## Orders are covered in test_game_service_orders.gd.
 
 const STORE_PATH := "user://test_game_service.json"
 
@@ -41,8 +42,20 @@ func _view_result(revision: int, server_time: int = 1000) -> ApiResult:
 			"serverTime": server_time,
 			"revision": revision,
 			"seat": 0,
-			"map": { "spaces": ["A_hold"], "edges": [] },
-			"units": { "bearers": [], "others": [] },
+			"map": {
+				"spaces": ["A_hold"],
+				"terrain": { "A_hold": "open" },
+				"edges": [],
+			},
+			"units": {
+				"own": [],
+				"allies": [],
+				"enemies": [],
+				"bearers": [],
+				"others": [],
+			},
+			"vision": [],
+			"intel": [],
 			"messages": [],
 		},
 	)

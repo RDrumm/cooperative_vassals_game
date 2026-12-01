@@ -48,8 +48,20 @@ func _view(revision: int) -> ApiResult:
 			"serverTime": 1000,
 			"revision": revision,
 			"seat": 0,
-			"map": { "spaces": ["A_hold", "B_hold"], "edges": [] },
-			"units": { "bearers": [], "others": [] },
+			"map": {
+				"spaces": ["A_hold", "B_hold"],
+				"terrain": { "A_hold": "open", "B_hold": "open" },
+				"edges": [],
+			},
+			"units": {
+				"own": [],
+				"allies": [],
+				"enemies": [],
+				"bearers": [],
+				"others": [],
+			},
+			"vision": [],
+			"intel": [],
 			"messages": [],
 		},
 	)

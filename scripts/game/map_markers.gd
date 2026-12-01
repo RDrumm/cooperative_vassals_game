@@ -1,0 +1,108 @@
+class_name MapMarkers
+extends RefCounted
+## What the map shows inside each hex, worked out from the view alone: one disc per unit the view
+## contains (own, then allied, then enemy), where each disc sits, short unit names and the intel
+## text. Offsets are in hex sizes from the hex's centre. Nothing here guesses at anything the view
+## does not contain.
+
+enum Faction { OWN, ALLY, ENEMY }
+
+## The most discs drawn in one hex; with more, the last place says how many are not drawn.
+const MAX_DISCS := 6
+const DISCS_PER_ROW := 3
+const COLUMN_STEP := 0.56
+const SINGLE_ROW_Y := -0.02
+const FIRST_ROW_Y := -0.25
+const SECOND_ROW_Y := 0.2
+const KIND_NAMES: Dictionary[String, String] = {
+	"soldier": "Sld",
+	"scout": "Sct",
+	"builder": "Bld",
+}
+const ENEMY_NAME := "Enemy"
+
+
+class Marker:
+	extends RefCounted
+	var faction: Faction = Faction.OWN
+	var space: String = ""
+	var offset := Vector2.ZERO
+	var label: String = ""
+	## Null for an enemy and for the "+N" place.
+	var unit: GameView.Unit = null
+
+
+## "Sct" for a scout; a kind the client does not know is shortened the same way.
+static func kind_name(kind: String) -> String:
+	return KIND_NAMES.get(kind, kind.left(3).capitalize())
+
+
+## Every disc to draw, hex by hex.
+static func for_view(view: GameView) -> Array[Marker]:
+	var by_space: Dictionary[String, Array] = { }
+	for unit in view.own_units:
+		_add(by_space, _unit_marker(Faction.OWN, unit, kind_name(unit.kind)))
+	for unit in view.ally_units:
+		var label := "%s %d" % [kind_name(unit.kind), unit.seat]
+		_add(by_space, _unit_marker(Faction.ALLY, unit, label))
+	for enemy in view.enemies:
+		var marker := Marker.new()
+		marker.faction = Faction.ENEMY
+		marker.space = enemy.space
+		marker.label = ENEMY_NAME
+		_add(by_space, marker)
+	var all: Array[Marker] = []
+	for space: String in by_space:
+		var here: Array = by_space[space]
+		if here.size() > MAX_DISCS:
+			var more := Marker.new()
+			var last_shown: Marker = here[MAX_DISCS - 2]
+			more.faction = last_shown.faction
+			more.space = space
+			more.label = "+%d" % (here.size() - (MAX_DISCS - 1))
+			here = here.slice(0, MAX_DISCS - 1)
+			here.append(more)
+		for index in here.size():
+			var marker: Marker = here[index]
+			marker.offset = disc_offset(index, here.size())
+			all.append(marker)
+	return all
+
+
+## Where disc `index` of `count` sits: one centred row of up to three, otherwise two rows.
+static func disc_offset(index: int, count: int) -> Vector2:
+	var row := index / DISCS_PER_ROW
+	var in_row := mini(DISCS_PER_ROW, count - row * DISCS_PER_ROW)
+	var x := (index % DISCS_PER_ROW - (in_row - 1) / 2.0) * COLUMN_STEP
+	if count <= DISCS_PER_ROW:
+		return Vector2(x, SINGLE_ROW_Y)
+	return Vector2(x, FIRST_ROW_Y if row == 0 else SECOND_ROW_Y)
+
+
+## The intel text for one space at `server_ms`, for example "45%", or "" when there is nothing to
+## show (the level has drained away). The percent is rounded down, so 100% means full. The map draws
+## an arrow beside it for `rising` (the fallback font has no arrow characters).
+static func intel_text(entry: GameView.Intel, server_ms: int, view_ms: int) -> String:
+	var level := entry.level_at(server_ms, view_ms)
+	if level <= 0 and not entry.rising:
+		return ""
+	return "%d%%" % (level / (GameView.Intel.FULL / 100))
+
+
+static func intel_is_full(entry: GameView.Intel, server_ms: int, view_ms: int) -> bool:
+	return entry.level_at(server_ms, view_ms) >= GameView.Intel.FULL
+
+
+static func _unit_marker(faction: Faction, unit: GameView.Unit, label: String) -> Marker:
+	var marker := Marker.new()
+	marker.faction = faction
+	marker.space = unit.space
+	marker.label = label
+	marker.unit = unit
+	return marker
+
+
+static func _add(by_space: Dictionary[String, Array], marker: Marker) -> void:
+	if not by_space.has(marker.space):
+		by_space[marker.space] = []
+	by_space[marker.space].append(marker)

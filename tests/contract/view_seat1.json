@@ -141,6 +141,13 @@
       }
     ]
   },
+  "vision": [
+    "A_hold",
+    "a1",
+    "b2",
+    "b1",
+    "B_hold"
+  ],
   "intel": [
     {
       "space": "C_hold",

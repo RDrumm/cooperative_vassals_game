@@ -1,8 +1,6 @@
 extends GutTest
-## Covers the pure client game logic: the server clock, view parsing, the map layout and bearer
-## positions, the inbox lists, the message draft and the game list entries.
-
-const TOLERANCE := Vector2(0.0001, 0.0001)
+## Covers the pure client game logic: the server clock, view parsing, the idle bearer count, the
+## space a bearer is in, the inbox lists, the message draft and the game list entries.
 
 
 func _travel_dict(edge: Array[String], times: Array[int], destination: String) -> Dictionary:
@@ -22,9 +20,15 @@ func _view_body() -> Dictionary:
 		"seat": 0,
 		"map": {
 			"spaces": ["A_hold", "a1", "B_hold"],
-			"edges": [{ "from": "A_hold", "to": "a1", "length": 10 }],
+			"terrain": { "A_hold": "open", "a1": "open", "B_hold": "open" },
+			"edges": [{ "from": "A_hold", "to": "a1", "length": 10, "road": null }],
 		},
+		"vision": ["A_hold", "a1"],
+		"intel": [],
 		"units": {
+			"own": [],
+			"allies": [],
+			"enemies": [],
 			"bearers": [
 				{ "slot": 0, "state": "at_hold", "messageId": null, "travel": null },
 				{
@@ -61,13 +65,12 @@ func _view_with_states(states: Array[String]) -> GameView:
 func test_bearer_summary_no_bearers() -> void:
 	var view := _view_with_states([])
 	assert_eq(BearerSummary.at_hold_count(view), 0)
-	assert_eq(BearerSummary.at_hold_text(view), "Bearers at hold: 0")
 
 
 ## Every bearer waiting at the hold is counted.
 func test_bearer_summary_all_at_hold() -> void:
 	var view := _view_with_states(["at_hold", "at_hold", "at_hold"])
-	assert_eq(BearerSummary.at_hold_text(view), "Bearers at hold: 3")
+	assert_eq(BearerSummary.at_hold_count(view), 3)
 
 
 ## Travelling bearers (outbound or returning) are not counted, only the ones at the hold.
@@ -82,7 +85,7 @@ func test_bearer_summary_ignores_missing_and_other_seats() -> void:
 	var view := GameView.parse(_view_body())
 	assert_eq(view.own_bearers.size(), 2)
 	assert_eq(view.others.size(), 1)
-	assert_eq(BearerSummary.at_hold_text(view), "Bearers at hold: 1")
+	assert_eq(BearerSummary.at_hold_count(view), 1)
 
 
 ## The clock keeps the offset from the last observation and reads time through it, even when the
@@ -147,20 +150,6 @@ func test_view_parse() -> void:
 	assert_eq(view.messages[1].delivered_at, 900)
 
 
-## A bearer's position is a straight line along its edge, driven by server time and clamped to
-## the edge's ends.
-func test_bearer_position_follows_server_time() -> void:
-	var view := GameView.parse(_view_body())
-	var travel := view.own_bearers[1].travel
-	var start := MapLayout.position_of("A_hold")
-	var end := MapLayout.position_of("a1")
-	assert_almost_eq(MapLayout.bearer_position(travel, 1000), start, TOLERANCE)
-	assert_almost_eq(MapLayout.bearer_position(travel, 2000), start.lerp(end, 0.5), TOLERANCE)
-	assert_almost_eq(MapLayout.bearer_position(travel, 9999), end, TOLERANCE)
-	assert_almost_eq(MapLayout.bearer_position(travel, -50), start, TOLERANCE)
-	assert_eq(MapLayout.to_pixels(Vector2(0.5, 0.5), Rect2(10, 20, 100, 200)), Vector2(60, 120))
-
-
 ## A bearer is in the space it left until it arrives, then in the space it arrives at: before and
 ## just after departure, mid-hop, at and after arrival. It is never drawn between spaces.
 func test_space_of_is_departure_space_until_arrival() -> void:
@@ -171,8 +160,10 @@ func test_space_of_is_departure_space_until_arrival() -> void:
 	assert_eq(MapLayout.space_of(travel, 2999), "A_hold", "just before arrival")
 	assert_eq(MapLayout.space_of(travel, 3000), "a1", "at arrival")
 	assert_eq(MapLayout.space_of(travel, 9999), "a1", "after arrival")
-	assert_eq(MapLayout.bearer_space_position(travel, 2000), MapLayout.position_of("A_hold"))
-	assert_eq(MapLayout.bearer_space_position(travel, 3000), MapLayout.position_of("a1"))
+	var area := Rect2(0, 0, 400, 400)
+	var before := MapLayout.bearer_space_position(travel, 2000, area)
+	assert_eq(before, MapLayout.center_of("A_hold", area))
+	assert_eq(MapLayout.bearer_space_position(travel, 3000, area), MapLayout.center_of("a1", area))
 
 
 ## On a multi-hop route each hop is its own travel; the bearer steps from space to space and the
@@ -188,8 +179,9 @@ func test_space_of_across_a_multi_hop_route() -> void:
 		var hop: GameView.Travel = hops[mini(time / 1000, 2)]
 		var want: String = expected[mini(time / 1000, 2) + (1 if time >= 3000 else 0)]
 		assert_eq(MapLayout.space_of(hop, time), want, "at %d" % time)
-		var point := MapLayout.bearer_space_position(hop, time)
-		assert_true(MapLayout.POSITIONS.values().has(point), "on a space at %d" % time)
+		var area := Rect2(0, 0, 400, 400)
+		var point := MapLayout.bearer_space_position(hop, time, area)
+		assert_eq(point, MapLayout.center_of(want, area), "on a space at %d" % time)
 
 
 func _travel(from_space: String, to_space: String, departed: int, arrives: int) -> GameView.Travel:

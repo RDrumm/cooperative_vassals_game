@@ -1,0 +1,161 @@
+extends GutTest
+## Covers MapMarkers: one disc per unit the view contains and no others, their names and places
+## inside a hex, the "+N" overflow, and the intel percent text.
+
+
+func _unit(id: String, kind: String, space: String, seat: int = 0) -> GameView.Unit:
+	var unit := GameView.Unit.new()
+	unit.id = id
+	unit.kind = kind
+	unit.space = space
+	unit.seat = seat
+	return unit
+
+
+func _enemy(id: String, space: String) -> GameView.Enemy:
+	var enemy := GameView.Enemy.new()
+	enemy.id = id
+	enemy.space = space
+	return enemy
+
+
+func _intel(level: int, rising: bool, changes_at: int = -1) -> GameView.Intel:
+	var entry := GameView.Intel.new()
+	entry.level = level
+	entry.rising = rising
+	entry.changes_at = changes_at
+	return entry
+
+
+## An empty view draws no discs: nothing is invented.
+func test_no_units_no_markers() -> void:
+	assert_eq(MapMarkers.for_view(GameView.new()).size(), 0)
+
+
+## Own, allied and enemy entries each become one disc in their own space, with the short kind name,
+## the seat number on an ally and "Enemy" for an enemy.
+func test_one_marker_per_view_entry() -> void:
+	var view := GameView.new()
+	view.own_units = [_unit("o1", "soldier", "hub")]
+	view.ally_units = [_unit("a1", "builder", "b2", 2)]
+	view.enemies = [_enemy("e1", "b1")]
+	var got: Array = []
+	for marker in MapMarkers.for_view(view):
+		var id := marker.unit.id if marker.unit != null else ""
+		got.append([marker.faction, marker.space, marker.label, id])
+	assert_eq(
+		got,
+		[
+			[MapMarkers.Faction.OWN, "hub", "Sld", "o1"],
+			[MapMarkers.Faction.ALLY, "b2", "Bld 2", "a1"],
+			[MapMarkers.Faction.ENEMY, "b1", "Enemy", ""],
+		],
+	)
+
+
+## The three unit kinds have their short names; a kind the client does not know is shortened.
+func test_kind_names() -> void:
+	var rows := { "soldier": "Sld", "scout": "Sct", "builder": "Bld", "wagon": "Wag", "": "" }
+	for kind: String in rows:
+		assert_eq(MapMarkers.kind_name(kind), rows[kind], "'%s'" % kind)
+
+
+## Units sharing a space get different places, all inside the hex, for every count up to the limit.
+func test_discs_in_one_hex_do_not_overlap() -> void:
+	for count in range(1, MapMarkers.MAX_DISCS + 1):
+		var view := GameView.new()
+		for index in count:
+			view.own_units.append(_unit("u%d" % index, "scout", "hub"))
+		var markers := MapMarkers.for_view(view)
+		assert_eq(markers.size(), count)
+		for first in markers.size():
+			assert_lt(markers[first].offset.length(), 0.8, "inside the hex, count %d" % count)
+			for second in range(first + 1, markers.size()):
+				var gap := markers[first].offset.distance_to(markers[second].offset)
+				assert_gte(gap, MapView.DISC_RADIUS * 2.0, "count %d" % count)
+
+
+## Past the limit the last place says how many are not drawn, and other spaces are unaffected.
+func test_overflow_says_how_many_are_hidden() -> void:
+	var view := GameView.new()
+	for index in 9:
+		view.own_units.append(_unit("u%d" % index, "scout", "hub"))
+	view.enemies = [_enemy("e1", "b1")]
+	var here: Array[String] = []
+	var elsewhere := 0
+	for marker in MapMarkers.for_view(view):
+		if marker.space == "hub":
+			here.append(marker.label)
+		else:
+			elsewhere += 1
+	assert_eq(here, ["Sct", "Sct", "Sct", "Sct", "Sct", "+4"] as Array[String])
+	assert_eq(elsewhere, 1)
+
+
+## The intel text is the whole percent rounded down at the asked time, so 100% appears only when
+## full; a drained level shows nothing, and a rising one shows even at zero.
+func test_intel_text() -> void:
+	var rows: Array[Array] = [
+		# level, rising, changes_at, server time, text, full
+		[0, true, 5000, 1000, "0%", false],
+		[9999, true, -1, 1000, "0%", false],
+		[10000, true, -1, 1000, "1%", false],
+		[999999, true, -1, 1000, "99%", false],
+		[1000000, true, -1, 1000, "100%", true],
+		[1000000, false, 2000, 1001, "99%", false],
+		[500000, false, 5000, 3000, "25%", false],
+		[500000, false, 5000, 5000, "", false],
+		[0, false, 5000, 1000, "", false],
+		[500000, true, 5000, 3000, "75%", false],
+		[500000, true, 5000, 5000, "100%", true],
+	]
+	for row: Array in rows:
+		var level: int = row[0]
+		var rising: bool = row[1]
+		var changes_at: int = row[2]
+		var at: int = row[3]
+		var entry := _intel(level, rising, changes_at)
+		assert_eq(MapMarkers.intel_text(entry, at, 1000), row[4], "row %s" % [row])
+		assert_eq(MapMarkers.intel_is_full(entry, at, 1000), row[5], "row %s" % [row])
+
+
+## The intel percent and arrow stay inside their hex, for every text width and at map sizes from
+## tiny to larger than a phone's.
+func test_intel_line_stays_inside_the_hex() -> void:
+	var areas: Array[Rect2] = [
+		Rect2(0, 0, 120, 90),
+		Rect2(0, 0, 200, 200),
+		Rect2(4, 4, 352, 300),
+		Rect2(4, 4, 403, 440),
+		Rect2(0, 0, 900, 900),
+		Rect2(0, 0, 2000, 2000),
+	]
+	for area in areas:
+		var radius := MapLayout.hex_size(area)
+		var corners := MapLayout.corners("hub", area)
+		var center := MapLayout.center_of("hub", area)
+		for text: String in ["0%", "45%", "99%", "100%"]:
+			var layout := MapView.intel_layout(radius, text)
+			var bounds: Rect2 = layout["bounds"]
+			var points: Array[Vector2] = [
+				bounds.position,
+				bounds.end,
+				Vector2(bounds.position.x, bounds.end.y),
+				Vector2(bounds.end.x, bounds.position.y),
+			]
+			for point in points:
+				var inside := Geometry2D.is_point_in_polygon(center + point, corners)
+				assert_true(inside, "%s at hex size %.1f: %s" % [text, radius, point])
+
+
+## Down the hex nothing overlaps: both disc rows end above the idle bearer dots, and the dots end
+## above the intel line.
+func test_discs_dots_and_intel_do_not_overlap() -> void:
+	var discs_end := MapMarkers.SECOND_ROW_Y + MapView.DISC_RADIUS
+	var dots_start := MapView.IDLE_BEARER_Y - MapView.IDLE_BEARER_RADIUS
+	var dots_end := MapView.IDLE_BEARER_Y + MapView.IDLE_BEARER_RADIUS
+	assert_lte(discs_end, dots_start)
+	for area: Rect2 in [Rect2(0, 0, 360, 360), Rect2(0, 0, 900, 900)]:
+		var radius := MapLayout.hex_size(area)
+		var bounds: Rect2 = MapView.intel_layout(radius, "100%")["bounds"]
+		assert_lte(dots_end, bounds.position.y / radius, "hex size %.1f" % radius)

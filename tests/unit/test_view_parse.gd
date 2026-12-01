@@ -7,6 +7,8 @@ const GOLDEN := "res://tests/contract/view_seat0.json"
 ## Where the golden view's travelling own bearer is.
 const OWN_TRAVEL: Array = ["units", "bearers", 1, "travel"]
 const OTHER_TRAVEL: Array = ["units", "others", 0, "travel"]
+## Where the golden view's moving own unit is.
+const UNIT_TRAVEL: Array = ["units", "own", 1, "travel"]
 
 
 func _golden() -> Dictionary:
@@ -42,7 +44,7 @@ func _without(path: Array) -> Dictionary:
 
 func _numbers() -> Array[Array]:
 	var paths: Array[Array] = [["serverTime"], ["revision"], ["seat"]]
-	for travel: Array in [OWN_TRAVEL, OTHER_TRAVEL]:
+	for travel: Array in [OWN_TRAVEL, OTHER_TRAVEL, UNIT_TRAVEL]:
 		paths.append(travel + ["departedAt"])
 		paths.append(travel + ["arrivesAt"])
 	for key: String in ["fromSeat", "toSeat", "sentAt"]:
@@ -50,22 +52,32 @@ func _numbers() -> Array[Array]:
 	paths.append(["map", "edges", 0, "length"])
 	paths.append(["units", "bearers", 0, "slot"])
 	paths.append(["units", "others", 0, "seat"])
+	paths.append(["units", "allies", 0, "seat"])
+	paths.append(["map", "edges", 0, "road", "condition"])
+	paths.append(["intel", 0, "level"])
 	return paths
 
 
 func _strings() -> Array[Array]:
 	var paths: Array[Array] = [["map", "edges", 0, "from"], ["map", "edges", 0, "to"]]
-	for travel: Array in [OWN_TRAVEL, OTHER_TRAVEL]:
+	for travel: Array in [OWN_TRAVEL, OTHER_TRAVEL, UNIT_TRAVEL]:
 		for key: String in ["from", "to", "destination"]:
 			paths.append(travel + [key])
 	paths.append(["messages", 0, "id"])
 	paths.append(["messages", 0, "body"])
 	paths.append(["units", "bearers", 0, "state"])
+	for list: String in ["own", "allies"]:
+		for key: String in ["id", "kind", "space"]:
+			paths.append(["units", list, 0, key])
+	paths.append(["units", "enemies", 0, "id"])
+	paths.append(["units", "enemies", 0, "space"])
+	paths.append(["intel", 0, "space"])
+	paths.append(["map", "terrain", "hub"])
 	return paths
 
 
 func _dictionaries() -> Array[Array]:
-	return [["map"], ["units"], OTHER_TRAVEL]
+	return [["map"], ["map", "terrain"], ["units"], OTHER_TRAVEL]
 
 
 func _arrays() -> Array[Array]:
@@ -75,6 +87,11 @@ func _arrays() -> Array[Array]:
 		["map", "edges"],
 		["units", "bearers"],
 		["units", "others"],
+		["units", "own"],
+		["units", "allies"],
+		["units", "enemies"],
+		["vision"],
+		["intel"],
 	]
 
 
@@ -92,6 +109,13 @@ func _required_cases() -> Array[Array]:
 		cases.append([path, [null, "x", 5, true, { }]])
 	# Required but nullable: null means undelivered.
 	cases.append([["messages", 0, "deliveredAt"], ["1", true, [], { }]])
+	# Null means a Scout holds the level full.
+	cases.append([["intel", 0, "changesAt"], ["1", true, [], { }]])
+	# Null means the unit is not moving.
+	cases.append([UNIT_TRAVEL, ["x", 5, true, [], { }]])
+	# Null means no road.
+	cases.append([["map", "edges", 0, "road"], ["x", 5, true, [], { }]])
+	cases.append([["intel", 0, "rising"], [null, "x", 1, [], { }]])
 	return cases
 
 
@@ -163,7 +187,7 @@ func test_rejects_a_bad_entry_in_any_list() -> void:
 	var lists: Array[Array] = _arrays()
 	for path: Array in lists:
 		var entry_values: Array = [null, 5, true, "x", []]
-		if path == ["map", "spaces"]:
+		if path == ["map", "spaces"] or path == ["vision"]:
 			entry_values = [null, 5, true, [], { }]
 		else:
 			entry_values.append({ })
@@ -224,7 +248,25 @@ func test_copies_each_checked_field() -> void:
 	body["serverTime"] = 11
 	body["revision"] = 12
 	body["seat"] = 2
-	body["map"] = { "spaces": ["s1", "s2"], "edges": [{ "from": "s1", "to": "s2", "length": 7 }] }
+	body["map"] = {
+		"spaces": ["s1", "s2"],
+		"terrain": { "s1": "rough", "s2": "open" },
+		"edges": [
+			{ "from": "s1", "to": "s2", "length": 7, "road": { "condition": 35 } },
+			{ "from": "s2", "to": "s1", "length": 8, "road": null },
+		],
+	}
+	body["vision"] = ["s2"]
+	body["intel"] = [
+		{ "space": "s1", "level": 61, "rising": true, "changesAt": 62 },
+		{ "space": "s2", "level": 63, "rising": false, "changesAt": null },
+	]
+	var units: Dictionary = body["units"]
+	var moving := { "from": "s1", "to": "s2", "destination": "d3", "departedAt": 51 }
+	moving["arrivesAt"] = 52
+	units["own"] = [{ "id": "u1", "kind": "scout", "space": "s1", "travel": moving }]
+	units["allies"] = [{ "seat": 5, "id": "u2", "kind": "builder", "space": "s2", "travel": null }]
+	units["enemies"] = [{ "id": "e1", "space": "s1" }]
 	var own: Dictionary = _parent(body, OWN_TRAVEL + ["from"])
 	var other: Dictionary = _parent(body, OTHER_TRAVEL + ["from"])
 	own.merge(
@@ -263,6 +305,29 @@ func test_copies_each_checked_field() -> void:
 	assert_eq(view.edges[0].length, 7.0)
 	assert_eq([view.own_bearers[1].slot, view.own_bearers[1].state], [3, "returning"])
 	assert_eq(view.others[0].seat, 4)
+	assert_eq(view.terrain, { "s1": "rough", "s2": "open" } as Dictionary[String, String])
+	assert_eq([view.edges[0].road_condition, view.edges[1].road_condition], [35.0, -1.0])
+	assert_eq(view.vision, ["s2"] as Array[String])
+	_assert_copied_units(view)
+	var first := view.intel[0]
+	assert_eq([first.space, first.level, first.rising, first.changes_at], ["s1", 61, true, 62])
+	var second := view.intel[1]
+	var held: Array = [second.space, second.level, second.rising, second.changes_at]
+	assert_eq(held, ["s2", 63, false, -1])
+
+
+## The units test_copies_each_checked_field sent: own units belong to the viewing seat.
+func _assert_copied_units(view: GameView) -> void:
+	var own := view.own_units[0]
+	assert_eq([own.id, own.kind, own.space, own.seat], ["u1", "scout", "s1", 2])
+	var travel := own.travel
+	var got: Array = [travel.from_space, travel.to_space, travel.destination]
+	got.append_array([travel.departed_at, travel.arrives_at])
+	assert_eq(got, ["s1", "s2", "d3", 51, 52])
+	var ally := view.ally_units[0]
+	assert_eq([ally.id, ally.kind, ally.space, ally.seat], ["u2", "builder", "s2", 5])
+	assert_null(ally.travel)
+	assert_eq([view.enemies[0].id, view.enemies[0].space], ["e1", "s1"])
 
 
 ## deliveredAt must be sent but may be null, which leaves the message undelivered; a number, int
@@ -307,3 +372,47 @@ func test_message_delivered_boundary() -> void:
 	assert_false(message.is_delivered(), "unset")
 	message.delivered_at = 0
 	assert_true(message.is_delivered(), "delivered at time 0")
+
+
+## Every space listed must have its terrain; a space without one rejects the body.
+func test_rejects_a_space_without_terrain() -> void:
+	if not _golden_shape_ok():
+		return
+	var body := _golden()
+	var map: Dictionary = body["map"]
+	var spaces: Array = map["spaces"]
+	var terrain: Dictionary = map["terrain"]
+	spaces.append("extra")
+	assert_null(GameView.parse(body))
+	terrain["extra"] = "open"
+	assert_not_null(GameView.parse(body))
+
+
+## An intel level moves in a straight line from the view's level at the view's time to full (rising)
+## or empty (draining) at changesAt, never beyond either end, is rounded down, and stays put while a
+## Scout holds it full (no changesAt).
+func test_intel_level_between_polls() -> void:
+	var rows: Array[Array] = [
+		# level, rising, changes_at, server time, want (the view's time is 1000)
+		[200000, true, 5000, 500, 200000],
+		[200000, true, 5000, 1000, 200000],
+		[200000, true, 5000, 3000, 600000],
+		[200000, true, 5000, 4999, 999800],
+		[200000, true, 5000, 5000, 1000000],
+		[200000, true, 5000, 9000, 1000000],
+		[900000, false, 4000, 1000, 900000],
+		[900000, false, 4000, 2000, 600000],
+		[900000, false, 4000, 4000, 0],
+		[900000, false, 4000, 9000, 0],
+		[1000000, false, 1000001, 1001, 999998],
+		[1000000, true, -1, 999999, 1000000],
+		[300000, true, 1000, 1000, 1000000],
+		[300000, false, 500, 1000, 0],
+	]
+	for row: Array in rows:
+		var entry := GameView.Intel.new()
+		entry.level = row[0]
+		entry.rising = row[1]
+		entry.changes_at = row[2]
+		var at: int = row[3]
+		assert_eq(entry.level_at(at, 1000), row[4], "row %s" % [row])

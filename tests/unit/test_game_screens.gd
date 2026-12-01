@@ -32,8 +32,20 @@ func _view(revision: int, messages: Array) -> ApiResult:
 			"serverTime": 1000,
 			"revision": revision,
 			"seat": 0,
-			"map": { "spaces": ["A_hold", "B_hold"], "edges": [] },
-			"units": { "bearers": [], "others": [] },
+			"map": {
+				"spaces": ["A_hold", "B_hold"],
+				"terrain": { "A_hold": "open", "B_hold": "open" },
+				"edges": [],
+			},
+			"units": {
+				"own": [],
+				"allies": [],
+				"enemies": [],
+				"bearers": [],
+				"others": [],
+			},
+			"vision": [],
+			"intel": [],
 			"messages": messages,
 		},
 	)
@@ -86,7 +98,6 @@ func test_game_screen_polls_sends_and_keeps_draft() -> void:
 		if label != null:
 			texts.append(label.text)
 	assert_true(texts.has("From Seat 1: greetings"), str(texts))
-	assert_true(texts.has("Bearers at hold: 0"), str(texts))
 
 	var edit: LineEdit = null
 	for node in screen.find_children("*", "LineEdit", true, false):

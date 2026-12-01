@@ -51,8 +51,20 @@ func _game_screen(frame: Control) -> GameScreen:
 		"serverTime": 1000,
 		"revision": 1,
 		"seat": 0,
-		"map": { "spaces": ["A_hold", "B_hold"], "edges": [] },
-		"units": { "bearers": [], "others": [] },
+		"map": {
+			"spaces": ["A_hold", "B_hold"],
+			"terrain": { "A_hold": "open", "B_hold": "open" },
+			"edges": [],
+		},
+		"units": {
+			"own": [],
+			"allies": [],
+			"enemies": [],
+			"bearers": [],
+			"others": [],
+		},
+		"vision": [],
+		"intel": [],
 		"messages": [],
 	}))
 	var entry := GameEntry.new()
