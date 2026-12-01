@@ -16,8 +16,15 @@ const DISC_RADIUS := 0.22
 const PROGRESS_ALPHA := 0.4
 ## Where a travelling bearer and an idle one are drawn, in hex sizes from the hex's centre.
 const BEARER_OFFSET := Vector2(0.55, -0.42)
-const IDLE_BEARER_Y := 0.46
+const IDLE_BEARER_Y := 0.48
+const IDLE_BEARER_RADIUS := 0.055
 const IDLE_BEARER_STEP := 0.16
+## The intel line: its baseline, and in hex sizes its font size, the gap before the arrow and half
+## the arrow's size. A pointy-topped hex narrows below 0.5, so these keep the line inside it.
+const INTEL_BASELINE_Y := 0.74
+const INTEL_FONT_SCALE := 0.25
+const INTEL_ARROW_GAP := 0.04
+const INTEL_ARROW_HALF := 0.08
 const OPEN_COLOR := Color(0.56, 0.66, 0.42)
 const ROUGH_COLOR := Color(0.42, 0.31, 0.2)
 const FOG_COLOR := Color(0.0, 0.0, 0.05, 0.55)
@@ -134,10 +141,8 @@ func _draw_texts(area: Rect2, radius: float, server_ms: int) -> void:
 			continue
 		var full := MapMarkers.intel_is_full(entry, server_ms, view.server_time)
 		var color := FULL_INTEL_COLOR if full else INTEL_COLOR
-		var at := MapLayout.center_of(entry.space, area) + Vector2(-0.1, 0.82) * radius
-		var width := _draw_text(at, text, radius, color)
-		var beside := at + Vector2(width / 2.0 + 0.14 * radius, -0.09 * radius)
-		_draw_arrow(beside, radius * 0.09, entry.rising, color)
+		var center := MapLayout.center_of(entry.space, area)
+		_draw_intel(center, radius, text, entry.rising, color)
 
 
 ## One dot in the own hold for each own bearer waiting there.
@@ -150,7 +155,7 @@ func _draw_idle_bearers(area: Rect2, radius: float) -> void:
 	for index in count:
 		var x := (index - (count - 1) / 2.0) * IDLE_BEARER_STEP
 		var at := center + Vector2(x, IDLE_BEARER_Y) * radius
-		draw_circle(at, radius * 0.06, OWN_BEARER_COLOR)
+		draw_circle(at, radius * IDLE_BEARER_RADIUS, OWN_BEARER_COLOR)
 
 
 ## Destination lines first, so no line covers a disc.
@@ -218,6 +223,37 @@ func _faction_color(faction: MapMarkers.Faction) -> Color:
 	return ENEMY_COLOR
 
 
+## Where the intel text and its arrow go in a hex of size `radius`, relative to its centre:
+## `font_size`, `text_at` (the middle of the text's baseline), `arrow_at` (the arrow's centre) and
+## `bounds` (the box around both). The two together are centred, and the font shrinks with the hex
+## and has no minimum, so the box stays inside the hex at any size.
+static func intel_layout(radius: float, text: String) -> Dictionary:
+	var font := ThemeDB.fallback_font
+	var font_size := clampi(floori(radius * INTEL_FONT_SCALE), 1, 18)
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var half := radius * INTEL_ARROW_HALF
+	var gap := radius * INTEL_ARROW_GAP
+	var left := -(width + gap + half * 2.0) / 2.0
+	var baseline := radius * INTEL_BASELINE_Y
+	# Digits and "%" stand on the baseline and are about three quarters of the font size tall.
+	var top := baseline - maxf(font_size * 0.75, half * 2.0)
+	return {
+		"font_size": font_size,
+		"text_at": Vector2(left + width / 2.0, baseline),
+		"arrow_at": Vector2(left + width + gap + half, baseline - half),
+		"bounds": Rect2(left, top, -left * 2.0, baseline - top),
+	}
+
+
+func _draw_intel(center: Vector2, radius: float, text: String, up: bool, color: Color) -> void:
+	var layout := intel_layout(radius, text)
+	var text_at: Vector2 = layout["text_at"]
+	var arrow_at: Vector2 = layout["arrow_at"]
+	var font_size: int = layout["font_size"]
+	_draw_text_sized(center + text_at, text, font_size, mini(3, font_size / 3), color)
+	_draw_arrow(center + arrow_at, radius * INTEL_ARROW_HALF, up, color)
+
+
 ## A small triangle pointing up (intel rising) or down (draining).
 func _draw_arrow(center: Vector2, half: float, up: bool, color: Color) -> void:
 	var tip := Vector2(0, -half if up else half)
@@ -226,14 +262,24 @@ func _draw_arrow(center: Vector2, half: float, up: bool, color: Color) -> void:
 	draw_colored_polygon(points, color)
 
 
-## Text centred on `at.x` with its baseline at `at.y`, outlined so it reads on any ground. Returns
-## the text's width.
-func _draw_text(at: Vector2, text: String, radius: float, color: Color) -> float:
+## Text centred on `at.x` with its baseline at `at.y`, sized for a hex of size `radius`.
+func _draw_text(at: Vector2, text: String, radius: float, color: Color) -> void:
+	_draw_text_sized(at, text, clampi(roundi(radius * 0.26), 8, 18), 3, color)
+
+
+## Text outlined so it reads on any ground.
+func _draw_text_sized(
+		at: Vector2,
+		text: String,
+		font_size: int,
+		outline_size: int,
+		color: Color,
+) -> void:
 	var font := ThemeDB.fallback_font
-	var font_size := clampi(roundi(radius * 0.26), 8, 18)
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var start := at - Vector2(width / 2.0, 0.0)
 	var outline := Color(0, 0, 0, 0.85)
-	draw_string_outline(font, start, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 3, outline)
+	if outline_size > 0:
+		var left := HORIZONTAL_ALIGNMENT_LEFT
+		draw_string_outline(font, start, text, left, -1, font_size, outline_size, outline)
 	draw_string(font, start, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
-	return width

@@ -231,6 +231,32 @@ func test_lost_order_keeps_the_row_for_a_retry() -> void:
 	assert_eq(posts[1]["idempotencyKey"], posts[0]["idempotencyKey"])
 
 
+## Giving up a lost order, by Cancel or by leaving the screen, drops its key: the same order made
+## again is a new command, which the server cannot answer as a repeat of the one given up.
+func test_abandoned_order_gets_a_new_key() -> void:
+	var api := FakeApiClient.new()
+	var screen := await _ready_screen(api)
+	var service := screen.service
+	for attempt in 3:
+		_tap(screen, "B_hold")
+		_tap(screen, "b1")
+		api.queue(ApiResult.network_failure())
+		await screen.send_order()
+		if attempt < 2:
+			_bar(screen).cancel_button().pressed.emit()
+	screen.get_parent().remove_child(screen)
+	api.queue(ApiResult.network_failure())
+	await service.send_order("g1", SCOUT, "b1")
+	screen.free()
+	var keys: Array[String] = []
+	for post in _posts(api):
+		keys.append(str(post["idempotencyKey"]))
+	assert_eq(keys.size(), 4)
+	for first in keys.size():
+		for second in range(first + 1, keys.size()):
+			assert_ne(keys[first], keys[second], "sends %d and %d" % [first, second])
+
+
 ## A refused order shows the server's message and keeps the row.
 func test_refused_order_shows_the_reason() -> void:
 	var api := FakeApiClient.new()

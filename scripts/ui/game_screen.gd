@@ -57,9 +57,18 @@ func _ready() -> void:
 	_poller.start()
 
 
+## Leaving the screen gives up an order that was not confirmed as sent.
 func _exit_tree() -> void:
 	if _poller != null:
 		_poller.stop()
+	_forget_selected_order()
+
+
+## The service outlives this screen, so an abandoned order's key must be dropped there: reused
+## later, the server would answer it as a repeat and move nothing.
+func _forget_selected_order() -> void:
+	if _orders.is_selecting() and not _orders.sending:
+		service.forget_order(entry.game_id, _orders.unit_id)
 
 
 func _process(delta: float) -> void:
@@ -240,6 +249,7 @@ func _on_unit_chosen(unit_id: String) -> void:
 
 
 func _on_order_cancelled() -> void:
+	_forget_selected_order()
 	_orders.cancel()
 	_update_order_bar()
 

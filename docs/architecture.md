@@ -455,7 +455,8 @@ draws fog without knowing the vision ranges; it follows from the seat's hold and
 `space`. A rising or draining intel level does not move the revision, so the client works the shown percent out from
 `level`, `changesAt` and the server clock. Orders: `OrderDraft` holds the selected unit and destination, the `OrderBar`
 row confirms, and `GameService.send_order` reuses the idempotency key on a retry of the same unit and destination; a new
-destination for that unit gets a new key.
+destination for that unit gets a new key, as does an order given up by Cancel or by leaving the
+screen.
 
 ## 9. Server stack
 

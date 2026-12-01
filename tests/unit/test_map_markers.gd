@@ -117,3 +117,45 @@ func test_intel_text() -> void:
 		var entry := _intel(level, rising, changes_at)
 		assert_eq(MapMarkers.intel_text(entry, at, 1000), row[4], "row %s" % [row])
 		assert_eq(MapMarkers.intel_is_full(entry, at, 1000), row[5], "row %s" % [row])
+
+
+## The intel percent and arrow stay inside their hex, for every text width and at map sizes from
+## tiny to larger than a phone's.
+func test_intel_line_stays_inside_the_hex() -> void:
+	var areas: Array[Rect2] = [
+		Rect2(0, 0, 120, 90),
+		Rect2(0, 0, 200, 200),
+		Rect2(4, 4, 352, 300),
+		Rect2(4, 4, 403, 440),
+		Rect2(0, 0, 900, 900),
+		Rect2(0, 0, 2000, 2000),
+	]
+	for area in areas:
+		var radius := MapLayout.hex_size(area)
+		var corners := MapLayout.corners("hub", area)
+		var center := MapLayout.center_of("hub", area)
+		for text: String in ["0%", "45%", "99%", "100%"]:
+			var layout := MapView.intel_layout(radius, text)
+			var bounds: Rect2 = layout["bounds"]
+			var points: Array[Vector2] = [
+				bounds.position,
+				bounds.end,
+				Vector2(bounds.position.x, bounds.end.y),
+				Vector2(bounds.end.x, bounds.position.y),
+			]
+			for point in points:
+				var inside := Geometry2D.is_point_in_polygon(center + point, corners)
+				assert_true(inside, "%s at hex size %.1f: %s" % [text, radius, point])
+
+
+## Down the hex nothing overlaps: both disc rows end above the idle bearer dots, and the dots end
+## above the intel line.
+func test_discs_dots_and_intel_do_not_overlap() -> void:
+	var discs_end := MapMarkers.SECOND_ROW_Y + MapView.DISC_RADIUS
+	var dots_start := MapView.IDLE_BEARER_Y - MapView.IDLE_BEARER_RADIUS
+	var dots_end := MapView.IDLE_BEARER_Y + MapView.IDLE_BEARER_RADIUS
+	assert_lte(discs_end, dots_start)
+	for area: Rect2 in [Rect2(0, 0, 360, 360), Rect2(0, 0, 900, 900)]:
+		var radius := MapLayout.hex_size(area)
+		var bounds: Rect2 = MapView.intel_layout(radius, "100%")["bounds"]
+		assert_lte(dots_end, bounds.position.y / radius, "hex size %.1f" % radius)

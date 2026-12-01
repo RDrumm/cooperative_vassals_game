@@ -84,7 +84,8 @@ func send_message(game_id: String, to_seat: int, text: String) -> ApiResult:
 ## Orders a unit to a space (its own space means stop). Only one order send runs at a time. A retry
 ## of an order with an unknown outcome reuses its key; a different destination for the same unit
 ## gets a new key and forgets the old one, so going back to the first destination later is a new
-## order and not a repeat the server would answer without acting.
+## order and not a repeat the server would answer without acting. `forget_order` does the same when
+## the player gives the order up.
 func send_order(game_id: String, unit_id: String, destination: String) -> ApiResult:
 	if _sending_order:
 		return ApiResult.failure(0, "busy", "An order is already being sent.", ApiResult.KIND_LOCAL)
@@ -103,6 +104,12 @@ func send_order(game_id: String, unit_id: String, destination: String) -> ApiRes
 	if not result.is_retryable():
 		_pending_orders.erase(unit_key)
 	return result
+
+
+## Forgets the unit's unanswered order, so the next one gets a new key even for the same
+## destination. Call it when the player gives the order up.
+func forget_order(game_id: String, unit_id: String) -> void:
+	_pending_orders.erase("%s|%s" % [game_id, unit_id])
 
 
 func has_pending_key(game_id: String, to_seat: int, text: String) -> bool:

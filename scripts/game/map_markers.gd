@@ -11,9 +11,9 @@ enum Faction { OWN, ALLY, ENEMY }
 const MAX_DISCS := 6
 const DISCS_PER_ROW := 3
 const COLUMN_STEP := 0.56
-const SINGLE_ROW_Y := 0.05
-const FIRST_ROW_Y := -0.17
-const SECOND_ROW_Y := 0.28
+const SINGLE_ROW_Y := -0.02
+const FIRST_ROW_Y := -0.25
+const SECOND_ROW_Y := 0.2
 const KIND_NAMES: Dictionary[String, String] = {
 	"soldier": "Sld",
 	"scout": "Sct",
