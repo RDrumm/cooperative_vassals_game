@@ -144,6 +144,21 @@ expect_tile 3 3 "0 0 1366 768" "914 60 442 618"
 expect_tile 1 3 "0 0 800 600" "10 60 400 450"
 expect_tile 1 3 "0 0 800 400" "10 60 400 400"
 
+# The list `up` ends with uses the game's seat numbers, counted from 0 (#208): PlayerN is in seat N-1, so the printed
+# number is the one `qa view <seat>` takes. Account names and data folders stay numbered from 1.
+got="$(print_seat_list /data id-a id-b id-c)"
+want="  seat 0: Player1 (account id-a, data in /data/cv-client-1)
+  seat 1: Player2 (account id-b, data in /data/cv-client-2)
+  seat 2: Player3 (account id-c, data in /data/cv-client-3)"
+[[ "$got" == "$want" ]] || { echo "FAIL: print_seat_list gave:"; echo "$got"; fail=1; }
+grep -q '^[[:space:]]*print_seat_list "$CV_CLIENTS_DIR" "${ids\[@\]}"' tools/local/dev.sh || { echo "FAIL: dev.sh up does not print the seats with print_seat_list"; fail=1; }
+# That call must be the only seat list: dev.sh itself prints no line with "seat <variable>" or "Player<variable>", so
+# an old loop kept beside the call (a second, 1-based list) fails here.
+if grep -niE '(echo|printf).*(seat[[:space:]]*[$%]|player\$)' tools/local/dev.sh; then
+	echo "FAIL: dev.sh prints seats itself, beside print_seat_list (lines above)"
+	fail=1
+fi
+
 # Only the QA commands that take a game id get one filled in.
 for cmd in pause resume speed refresh advance view deliver spawn remove order intel reveal; do
 	qa_command_needs_game "$cmd"

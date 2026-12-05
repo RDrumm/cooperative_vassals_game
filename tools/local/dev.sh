@@ -181,9 +181,7 @@ cmd_up() {
 
 	echo
 	echo "Ready: $players player window(s), game $game_id, server $CV_SERVER_URL"
-	for n in $(seq 1 "$players"); do
-		echo "  seat $n: Player$n (account ${ids[$((n - 1))]}, data in $CV_CLIENTS_DIR/cv-client-$n)"
-	done
+	print_seat_list "$CV_CLIENTS_DIR" "${ids[@]}"
 	echo "Control time with: bash tools/local/dev.sh qa advance 10m   (pause, resume, speed, refresh, deliver, view, list)"
 	echo "Stop everything with: bash tools/local/dev.sh down"
 }

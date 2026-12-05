@@ -29,8 +29,8 @@ bash tools/local/dev.sh down            # close the windows, stop the server and
    `cooperative_vassals`, port `CV_DB_PORT`);
 3. starts the server in the background on `http://127.0.0.1:3000` (migrations run at start; log in
    `.local-run/server.log`, git-ignored);
-4. registers one account per player (`Player1`, `Player2`, ...) and creates one sandbox game with that many seats, account
-   i in seat i;
+4. registers one account per player (`Player1`, `Player2`, ...) and creates one sandbox game with that many seats.
+   Seats are numbered from 0, so `Player<i>` is in seat i-1; the list `up` prints at the end shows each player's seat;
 5. saves each account's sign-in in its own client data folder `$HOME/cv-client-<i>` and opens one Godot window per
    player with that folder as its `APPDATA`, tiled side by side. The windows start signed in, so there is no
    "Choose your name" screen. Click the "Game xxxxxxxx - Seat N" button in each (press Reload if it is not there yet).
