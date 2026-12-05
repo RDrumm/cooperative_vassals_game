@@ -6,10 +6,16 @@ extends GutTest
 
 const TEMP_CONFIG := "user://test_build_config.cfg"
 
+## True while a test has its own file at the real baked path, so `after_each` removes only that.
+var _created_baked: bool = false
+
 
 func after_each() -> void:
 	if FileAccess.file_exists(TEMP_CONFIG):
 		DirAccess.remove_absolute(TEMP_CONFIG)
+	if _created_baked:
+		DirAccess.remove_absolute(ServerConfig.BAKED_PATH)
+		_created_baked = false
 
 
 func _write_config(text: String) -> void:
@@ -109,6 +115,26 @@ func test_server_config_has_no_network_specific_logic() -> void:
 	for forbidden: String in ["192.168", "10.0.", "172.16", ".local", "is_private"]:
 		assert_false(source.contains(forbidden), "mentions %s" % forbidden)
 	assert_eq(source.count(":3000"), 1, "the only port is the local default")
+
+
+## `resolve` with the real baked path warns about a stale file there: it calls `warn_if_stale`, so a
+## killed build's leftover is reported. An existing file is left alone; otherwise one with no URL in
+## it is written for the test and removed by `after_each`. Only a test run killed in between can
+## leave it behind.
+func test_resolve_warns_about_a_stale_file_at_the_real_baked_path() -> void:
+	if not FileAccess.file_exists(ServerConfig.BAKED_PATH):
+		var file := FileAccess.open(ServerConfig.BAKED_PATH, FileAccess.WRITE)
+		var reason := error_string(FileAccess.get_open_error())
+		assert_not_null(file, "cannot write %s: %s" % [ServerConfig.BAKED_PATH, reason])
+		if file == null:
+			return
+		_created_baked = true
+		file.store_string("[%s]\n" % ServerConfig.BAKED_SECTION)
+		file.close()
+	ServerConfig.reset_stale_warning()
+	ServerConfig.resolve("CV_TEST_UNSET_SERVER_URL")
+	assert_push_warning("exists but this is not an exported build")
+	ServerConfig.reset_stale_warning()
 
 
 ## `resolve` applies the lookup order for real: the environment variable beats the baked file,

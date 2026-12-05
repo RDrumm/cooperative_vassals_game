@@ -224,6 +224,23 @@ describe("world core", () => {
       assert.equal((await log(id)).length, 0);
     });
 
+    /** Guards that push stays best effort: an error thrown by onSettled is swallowed, so a settle that already committed still succeeds and keeps its work. */
+    it("swallows an error thrown by onSettled", async () => {
+      const id = await createGame(db.pool, wall, { seed: 1 });
+      await scheduleEvent(db.pool, id, "note", 1, "x");
+      wall.advance(10);
+      let calls = 0;
+      const onSettled = (): void => {
+        calls += 1;
+        throw new Error("push is down");
+      };
+      const result = await settle({ ...deps(), onSettled }, id);
+      assert.equal(calls, 1);
+      assert.equal(result.processed, 1);
+      assert.equal(await revisionOf(id), 1);
+      assert.equal(await pendingCount(id), 0);
+    });
+
     /** Guards the failure mode for an event kind with no handler: it fails loudly and keeps the event rather than dropping it. */
     it("fails on an unknown event kind without losing the event", async () => {
       const id = await createGame(db.pool, wall, { seed: 1 });

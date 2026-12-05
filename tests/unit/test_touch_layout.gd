@@ -102,6 +102,15 @@ func _first_run(frame: Control) -> FirstRunScreen:
 	return screen
 
 
+## The column the first-run screen centres: the first child of its centre container, or null.
+func _first_run_column(screen: FirstRunScreen) -> Control:
+	for child in screen.get_children():
+		var center := child as CenterContainer
+		if center != null and center.get_child_count() > 0:
+			return center.get_child(0) as Control
+	return null
+
+
 func _interactive(root: Node) -> Array[Control]:
 	var found: Array[Control] = []
 	for node in root.find_children("*", "Control", true, false):
@@ -381,13 +390,24 @@ func test_recipient_popup_items_touch_sized() -> void:
 	)
 
 
-## The first-run name box stays above the keyboard too (its column recentres in the inset area).
+## The first-run name box stays above the keyboard too: the column recentres in the area the inset
+## leaves. The column centred on the whole phone already ends its controls above the keyboard, so
+## the recentring is what shows the keyboard inset was applied.
 func test_first_run_name_box_above_keyboard() -> void:
 	var frame := _frame()
 	var screen := _first_run(frame)
 	await wait_process_frames(3)
+	var column := _first_run_column(screen)
+	assert_not_null(column, "the screen's centre container holds the column")
+	if column == null:
+		return
+	assert_almost_eq(column.get_global_rect().get_center().y, PHONE.y / 2, 1.0, "centred")
 	TouchLayout.apply_insets(frame, Vector4(0, 0, 0, KEYBOARD))
 	await wait_process_frames(2)
+	var keyboard_top := PHONE.y - KEYBOARD
+	var column_rect := column.get_global_rect()
+	assert_almost_eq(column_rect.get_center().y, keyboard_top / 2, 1.0, "recentred above keyboard")
+	assert_true(column_rect.end.y <= keyboard_top + SLACK, "column above: %s" % column_rect)
 	for control in _interactive(screen):
 		var rect := control.get_global_rect()
-		assert_true(rect.end.y <= PHONE.y - KEYBOARD + SLACK, "above the keyboard: %s" % rect)
+		assert_true(rect.end.y <= keyboard_top + SLACK, "above the keyboard: %s" % rect)
