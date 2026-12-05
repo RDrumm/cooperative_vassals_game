@@ -439,6 +439,12 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"] as const) {
 process.on("exit", () => {
   restore();
 });
+// The reader of our output went away (for example `| head`): stop, restoring first, without a crash dump.
+process.stdout.on("error", () => {
+  killRunning();
+  restore();
+  process.exit(1);
+});
 
 try {
   process.exitCode = await main();

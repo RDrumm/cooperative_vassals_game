@@ -151,6 +151,11 @@ expect_status 0 "--list"
 expect '^ok +caught \[fake\] target.txt' "--list prints the selection"
 refuse '^(CAUGHT|SURVIVED|Baseline)' "--list runs nothing"
 
+# A reader that goes away ends the run quietly.
+MUTATION_ROOT="$repo" MUTATION_LIST="$work/list.json" bash "$here/run.sh" --list 2> "$work/err" | true || true
+output="$(cat "$work/err")"
+refuse 'EPIPE' "closed output pipe"
+
 run --only nope
 expect_status 2 "unknown id"
 run --since no-such-ref
