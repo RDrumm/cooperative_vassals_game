@@ -182,7 +182,7 @@ describe("parseConfig", () => {
 });
 
 describe("@types/node pin", () => {
-  /** Guards that the type-check sees the Node we run (#210): the declared and every locked @types/node major equals the major in .node-version, so an API from a newer Node cannot type-check. */
+  /** Guards that the type-check sees the Node major we run (#210): the declared and every locked @types/node major equals the major in .node-version, so an API from a newer Node major cannot type-check. */
   it("matches the major version in .node-version", () => {
     const read = (path: string): string => readFileSync(new URL(path, import.meta.url), "utf8");
     const pinned = read("../../.node-version").trim().split(".")[0];
