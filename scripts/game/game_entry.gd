@@ -38,5 +38,11 @@ func recipient_seats() -> Array[int]:
 	return seats
 
 
+## The short name of this game, shown in the picker and the game screen header (games have no names
+## yet).
+func game_label() -> String:
+	return "Game %s" % game_id.substr(0, 8)
+
+
 static func seat_label(index: int) -> String:
 	return "Seat %d" % index

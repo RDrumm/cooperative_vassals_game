@@ -1,8 +1,8 @@
 extends GutTest
 ## Smoke-tests the two game screens against the fake API client: the picker lists the account's
 ## games and reports the choice (with a "Sign out" button only when asked for, as debug builds do,
-## #128), and the game screen polls, shows the inbox, and sends a message
-## with an idempotency key while a refresh leaves a half-typed draft alone.
+## #128), and the game screen names the open game in its header (#232), polls, shows the inbox, and
+## sends a message with an idempotency key while a refresh leaves a half-typed draft alone.
 
 const STORE_PATH := "user://test_game_screens.json"
 
@@ -69,6 +69,7 @@ func test_picker_lists_and_selects() -> void:
 		if button != null and button.text.begins_with("Game "):
 			game_button = button
 	assert_not_null(game_button)
+	assert_eq(game_button.text, "Game abcdef12 - Seat 1")
 	game_button.pressed.emit()
 	assert_signal_emitted(picker, "game_selected")
 
@@ -142,6 +143,46 @@ func test_game_screen_polls_sends_and_keeps_draft() -> void:
 	assert_eq(body["body"], "draft in progress")
 	assert_true(str(body["idempotencyKey"]).length() == 36)
 	assert_eq(edit.text, "", "an accepted send clears the box")
+
+
+## Opens a game screen for `game_id` at seat 0 and returns the texts of the header label holding the
+## seat and of the label just before it.
+func _header_texts(game_id: String) -> Array[String]:
+	var api := FakeApiClient.new()
+	api.queue(_view(1, []))
+	var entry := GameEntry.new()
+	entry.game_id = game_id
+	entry.seat = 0
+	entry.seat_count = 2
+	var screen := GameScreen.new()
+	screen.service = _service(api)
+	screen.entry = entry
+	add_child_autofree(screen)
+	await wait_process_frames(2)
+	var texts: Array[String] = []
+	for node in screen.find_children("*", "Label", true, false):
+		var seat: Label = node as Label
+		if seat != null and seat.text == "You are Seat 0":
+			var game: Label = seat.get_parent().get_child(seat.get_index() - 1) as Label
+			if game != null:
+				texts.assign([game.text, seat.text])
+	return texts
+
+
+## The header names the open game next to the seat with the picker's short label (the first 8
+## characters of the id), so two devices in different games at the same seat can be told apart
+## (#232).
+func test_game_screen_header_names_the_game_next_to_the_seat() -> void:
+	var first: Array[String] = await _header_texts("abcdef123456")
+	assert_eq(first, ["Game abcdef12", "You are Seat 0"] as Array[String])
+	var second: Array[String] = await _header_texts("0f9e8d7c-6b5a-4321")
+	assert_eq(second, ["Game 0f9e8d7c", "You are Seat 0"] as Array[String])
+
+
+## An id shorter than 8 characters is shown whole in the header rather than padded or failing.
+func test_game_screen_header_shows_a_short_id_whole() -> void:
+	var texts: Array[String] = await _header_texts("g1")
+	assert_eq(texts, ["Game g1", "You are Seat 0"] as Array[String])
 
 
 func _sign_out_buttons(picker: GamePickerScreen) -> Array[Button]:

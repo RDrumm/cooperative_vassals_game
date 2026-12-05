@@ -92,6 +92,9 @@ func _build() -> void:
 	back.text = "Games"
 	back.pressed.connect(back_requested.emit)
 	header.add_child(TouchLayout.touch_sized(back))
+	var game := Label.new()
+	game.text = entry.game_label()
+	_add_header_label(header, game)
 	var title := Label.new()
 	title.text = "You are %s" % GameEntry.seat_label(entry.seat)
 	_add_header_label(header, title)
