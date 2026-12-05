@@ -126,7 +126,7 @@ func load_games(automatic: bool = false) -> void:
 	_status_label.text = "" if not games.is_empty() else "You have no games yet."
 	for entry in games:
 		var button := Button.new()
-		button.text = "Game %s - %s" % [entry.game_id.substr(0, 8), GameEntry.seat_label(entry.seat)]
+		button.text = "%s - %s" % [entry.game_label(), GameEntry.seat_label(entry.seat)]
 		button.pressed.connect(game_selected.emit.bind(entry))
 		# Lets a drag that starts on a game button reach the scroll, so a finger can scroll the list.
 		button.mouse_filter = Control.MOUSE_FILTER_PASS
