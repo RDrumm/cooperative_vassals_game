@@ -178,6 +178,18 @@ qa_command_needs_game() {
 	esac
 }
 
+# print_seat_list <clients dir> <account id>...: prints the line `up` ends with for each player, in seat order. Seats
+# are numbered from 0, as in the game and `qa view <seat>`, while accounts and data folders are numbered from 1, so
+# Player<n> is in seat n-1.
+print_seat_list() {
+	local dir="$1" seat=0 id
+	shift
+	for id in "$@"; do
+		echo "  seat $seat: Player$((seat + 1)) (account $id, data in $dir/cv-client-$((seat + 1)))"
+		seat=$((seat + 1))
+	done
+}
+
 # Window layout for the client windows dev.sh opens (pixels).
 CV_WINDOW_WIDTH=620
 CV_WINDOW_HEIGHT=720
