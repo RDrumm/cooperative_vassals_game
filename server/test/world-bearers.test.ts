@@ -5,13 +5,14 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { AppError } from "../src/errors.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
-import { bearerHandlers, listMessages, sendMessage } from "../src/world/bearers.ts";
+import { bearerHandlers, sendMessage } from "../src/world/bearers.ts";
 import type { SentMessage } from "../src/world/bearers.ts";
 import { createGame, loadGame } from "../src/world/game.ts";
 import { shortestPath } from "../src/world/map.ts";
+import { qaViewAs } from "../src/world/qa.ts";
 import { settle } from "../src/world/settle.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
-import { createTestDatabase } from "./helpers.ts";
+import { createTestDatabase, visibleMessages } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
 /** One edge is 10 long and the default speed is 60 s per unit, so a hop takes 10 minutes. */
@@ -79,7 +80,7 @@ describe("bearers and messages", () => {
   async function everythingSeen(gameId: string, seats: number[]): Promise<Record<number, string>> {
     const seen: Record<number, string> = {};
     for (const seat of seats) {
-      seen[seat] = JSON.stringify(await listMessages(deps(), gameId, seat));
+      seen[seat] = JSON.stringify(await visibleMessages(deps(), gameId, seat));
     }
     return seen;
   }
@@ -104,10 +105,10 @@ describe("bearers and messages", () => {
 
       wall.advance(A_TO_B_MS - 1);
       await settle(deps(), id);
-      assert.equal((await listMessages(deps(), id, 1)).length, 0);
+      assert.equal((await visibleMessages(deps(), id, 1)).length, 0);
 
       wall.advance(1);
-      const delivered = await listMessages(deps(), id, 1);
+      const delivered = await visibleMessages(deps(), id, 1);
       assert.deepEqual(delivered, [
         { id: sent.messageId, fromSeat: 0, toSeat: 1, body: "march at dawn", sentAt: 0, deliveredAt: A_TO_B_MS },
       ]);
@@ -136,10 +137,10 @@ describe("bearers and messages", () => {
       await send(slow, 0, 2);
       await send(fast, 0, 2);
       wall.advance(A_TO_C_MS / 2);
-      assert.equal((await listMessages(deps(), fast, 2)).length, 1);
-      assert.equal((await listMessages(deps(), slow, 2)).length, 0);
+      assert.equal((await visibleMessages(deps(), fast, 2)).length, 1);
+      assert.equal((await visibleMessages(deps(), slow, 2)).length, 0);
       wall.advance(A_TO_C_MS / 2);
-      assert.equal((await listMessages(deps(), slow, 2)).length, 1);
+      assert.equal((await visibleMessages(deps(), slow, 2)).length, 1);
     });
 
     /** Guards the return trip: after delivery the bearer is returning along the same route and is unavailable until it reaches its own hold, taking as long as the trip out. */
@@ -171,7 +172,7 @@ describe("bearers and messages", () => {
       const id = await createGame(db.pool, wall, { seed: 1, ruleset: { bearers_per_seat: 1 } });
       const sent = await send(id, 0, 2);
       wall.advance(10 * A_TO_C_MS);
-      const seen = await listMessages(deps(), id, 2);
+      const seen = await visibleMessages(deps(), id, 2);
       assert.equal(seen[0]?.deliveredAt, A_TO_C_MS);
       assert.deepEqual(await states(id, 0), ["at_hold"]);
       assert.equal(seen[0].id, sent.messageId);
@@ -267,7 +268,7 @@ describe("bearers and messages", () => {
       const secret = "the-password-is-swordfish";
       const ticks = [0, HOP_MS, A_TO_B_MS - 1, A_TO_B_MS, A_TO_B_MS + HOP_MS, 2 * A_TO_B_MS];
 
-      assert.deepEqual(await listMessages(deps(), id, 1), []);
+      assert.deepEqual(await visibleMessages(deps(), id, 1), []);
       await send(id, 0, 1, secret);
       let elapsed = 0;
       for (const tick of ticks) {
@@ -284,19 +285,19 @@ describe("bearers and messages", () => {
     it("shows the sender their own pending message", async () => {
       const id = await createGame(db.pool, wall, { seed: 1 });
       const sent = await send(id, 0, 1, "pending");
-      assert.deepEqual(await listMessages(deps(), id, 0), [
+      assert.deepEqual(await visibleMessages(deps(), id, 0), [
         { id: sent.messageId, fromSeat: 0, toSeat: 1, body: "pending", sentAt: 0, deliveredAt: null },
       ]);
       wall.advance(10 * A_TO_B_MS);
-      assert.deepEqual(await listMessages(deps(), id, 2), []);
+      assert.deepEqual(await visibleMessages(deps(), id, 2), []);
     });
 
-    /** Guards that reading messages for a game or a seat that does not exist is a 404, not an empty inbox. */
+    /** Guards that reading a seat's view, messages included, for a game or a seat that does not exist is a 404, not an empty inbox. The QA view-as call is the one read where the caller names the seat. */
     it("refuses to read an unknown game or seat", async () => {
-      await rejectsWith(listMessages(deps(), randomUUID(), 0), 404, "game_not_found");
-      const id = await createGame(db.pool, wall, { seed: 1 });
-      await rejectsWith(listMessages(deps(), id, 5), 404, "seat_not_found");
-      await rejectsWith(listMessages(deps(), id, 0.5), 404, "seat_not_found");
+      await rejectsWith(qaViewAs(deps(), randomUUID(), 0), 404, "game_not_found");
+      const id = await createGame(db.pool, wall, { seed: 1, sandbox: true });
+      await rejectsWith(qaViewAs(deps(), id, 5), 404, "seat_not_found");
+      await rejectsWith(qaViewAs(deps(), id, 0.5), 404, "seat_not_found");
     });
   });
 

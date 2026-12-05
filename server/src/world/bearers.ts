@@ -12,7 +12,7 @@ import { edgeBetween, holdForSeat, shortestPath } from "./map.ts";
 import type { SpaceId } from "./map.ts";
 import { scheduleEvent } from "./game.ts";
 import type { Json } from "./game.ts";
-import { runCommand, settle } from "./settle.ts";
+import { runCommand } from "./settle.ts";
 import type { EventContext, EventHandlers, WorldDeps } from "./settle.ts";
 import { ownUnitSpace, receiveOrder } from "./units.ts";
 import type { OrderResult } from "./units.ts";
@@ -515,27 +515,11 @@ export const bearerHandlers: EventHandlers = {
 };
 
 /**
- * The messages a seat may see, oldest first: everything it sent, and what was sent to it only once delivered.
- * Bodies are read through `queryVisibleMessages`, which this calls and the view calls directly; the delivery filter
- * lives in its query so no caller can skip it.
- * It trusts the seat it is given: any route exposing it must first check that the logged-in account holds that seat,
- * as `GET /games/:id/view` does (`seatHeldBy`).
+ * The messages a seat may see, oldest first: what it sent, and what was sent to it once delivered. This is the one
+ * query that reads message bodies for a seat; the delivery filter lives in it so no caller can skip it.
+ * It trusts the seat it is given and does not settle: any route exposing it must first check that the logged-in account
+ * holds that seat, as `GET /games/:id/view` does (`seatHeldBy`).
  */
-export async function listMessages(deps: WorldDeps, gameId: string, seat: number): Promise<MessageView[]> {
-  const result = await settle(deps, gameId);
-  if (!result.found) {
-    throw gameNotFound();
-  }
-  const seats = Number.isSafeInteger(seat) && seat >= 0 && seat < 32_767
-    ? await deps.pool.query("SELECT 1 FROM seats WHERE game_id = $1 AND index = $2", [gameId, seat])
-    : null;
-  if (seats === null || seats.rowCount === 0) {
-    throw new AppError(404, "seat_not_found", "That seat is not in this game.");
-  }
-  return queryVisibleMessages(deps.pool, gameId, seat);
-}
-
-/** The one query that reads message bodies for a seat: what it sent, and what was sent to it once delivered. */
 export async function queryVisibleMessages(
   db: pg.Pool | pg.PoolClient,
   gameId: string,

@@ -5,8 +5,9 @@ import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame, loadGame, loadSeats, scheduleEvent } from "../src/world/game.ts";
 import type { Json } from "../src/world/game.ts";
+import { qaPause, qaResume, qaSetSpeed } from "../src/world/qa.ts";
 import { DEFAULT_RULESET, RulesetError } from "../src/world/ruleset.ts";
-import { advanceBy, lockGame, pauseGame, resumeGame, setGameSpeed, settle } from "../src/world/settle.ts";
+import { advanceBy, lockGame, settle } from "../src/world/settle.ts";
 import type { EventHandlers, WorldDeps } from "../src/world/settle.ts";
 import { createTestDatabase, defineHandlers, payloadText } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
@@ -294,14 +295,14 @@ describe("world core", () => {
   describe("clock operations", () => {
     /** Guards that a paused game does not settle events that would otherwise be due, and resumes settling afterwards. */
     it("does not settle while paused", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { seed: 1, sandbox: true });
       await scheduleEvent(db.pool, id, "note", 5_000, "x");
       wall.advance(1_000);
-      await pauseGame(deps(), id);
+      await qaPause(deps(), id);
       wall.advance(60_000);
       await settle(deps(), id);
       assert.deepEqual(seen, []);
-      await resumeGame(deps(), id);
+      await qaResume(deps(), id);
       wall.advance(3_999);
       await settle(deps(), id);
       assert.deepEqual(seen, []);
@@ -312,20 +313,20 @@ describe("world core", () => {
 
     /** Guards that pausing first settles what was already due (those events belong before the pause) and that pause and resume bump the revision. */
     it("settles due events before pausing", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { seed: 1, sandbox: true });
       await scheduleEvent(db.pool, id, "note", 500, "early");
       wall.advance(1_000);
-      const result = await pauseGame(deps(), id);
+      const result = await qaPause(deps(), id);
       assert.deepEqual(seen, ["early@500"]);
       assert.equal(result.revision, 1);
-      assert.equal((await resumeGame(deps(), id)).revision, 2);
+      assert.equal((await qaResume(deps(), id)).revision, 2);
     });
 
     /** Guards the speed multiplier end to end: at 10x an event due in 10 s of game time is settled after 1 s of wall time. */
     it("settles faster at a higher speed", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { seed: 1, sandbox: true });
       await scheduleEvent(db.pool, id, "note", 10_000, "x");
-      await setGameSpeed(deps(), id, 10);
+      await qaSetSpeed(deps(), id, 10);
       wall.advance(999);
       await settle(deps(), id);
       assert.deepEqual(seen, []);
@@ -336,8 +337,8 @@ describe("world core", () => {
 
     /** Guards that an invalid speed fails without changing the stored clock or revision. */
     it("rejects an invalid speed without changes", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
-      await assert.rejects(setGameSpeed(deps(), id, 0), RangeError);
+      const id = await createGame(db.pool, wall, { seed: 1, sandbox: true });
+      await assert.rejects(qaSetSpeed(deps(), id, 0), RangeError);
       const game = await loadGame(db.pool, id);
       assert.ok(game !== null);
       assert.equal(game.clock.speed, 1);

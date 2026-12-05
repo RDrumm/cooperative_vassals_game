@@ -7,7 +7,7 @@ import { buildApp } from "../src/app.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { PushDispatcher } from "../src/push/dispatcher.ts";
 import { FakePushSender } from "../src/push/sender.ts";
-import { bearerHandlers, listMessages, sendMessage } from "../src/world/bearers.ts";
+import { bearerHandlers, sendMessage } from "../src/world/bearers.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame, scheduleEvent } from "../src/world/game.ts";
 import type { CreateGameOptions } from "../src/world/game.ts";
@@ -17,7 +17,7 @@ import type { WorldDeps } from "../src/world/settle.ts";
 import { SettleTimer } from "../src/world/timer.ts";
 import type { Scheduler } from "../src/world/timer.ts";
 import type { SeatView } from "../src/world/view.ts";
-import { createTestDatabase, defineHandlers, payloadText, testConfig } from "./helpers.ts";
+import { createTestDatabase, defineHandlers, payloadText, testConfig, visibleMessages } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
 /** Registers an account through the real route. */
@@ -137,7 +137,7 @@ describe("two games side by side", () => {
 
     await qaDeliverNow(world, a, 0, 0);
     assert.deepEqual(await rowsOf(b), untouchedB);
-    const delivered = await listMessages(world, a, 1);
+    const delivered = await visibleMessages(world, a, 1);
     assert.deepEqual(delivered.map((m) => m.body), ["in-a"], "control: A's message arrived");
   });
 
@@ -198,7 +198,7 @@ describe("two games side by side", () => {
     }
   });
 
-  /** Guards message reads without HTTP: `listMessages` for a seat returns that game's messages only, although the other game has messages for the same seat numbers. */
+  /** Guards message reads without HTTP: the view and the message query for a seat returns that game's messages only, although the other game has messages for the same seat numbers. */
   it("lists only the asked game's messages", async () => {
     const a = await newGame();
     const b = await newGame();
@@ -206,8 +206,8 @@ describe("two games side by side", () => {
     await send(b, "in-b");
     wall.advance(ROUND_TRIP_MS);
     for (const seat of [0, 1]) {
-      assert.deepEqual((await listMessages(world, a, seat)).map((m) => m.body), ["in-a"]);
-      assert.deepEqual((await listMessages(world, b, seat)).map((m) => m.body), ["in-b"]);
+      assert.deepEqual((await visibleMessages(world, a, seat)).map((m) => m.body), ["in-a"]);
+      assert.deepEqual((await visibleMessages(world, b, seat)).map((m) => m.body), ["in-b"]);
     }
   });
 

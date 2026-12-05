@@ -206,7 +206,7 @@ bearer check. `queryVisibleMessages` is the only read of bodies for a seat and f
 
 **As built (M1-T5).** `GET /games/:id/view` (authenticated) first finds the seat the caller's account holds in the game
 (`seats.account_id`); an unknown game, a malformed id and a game without a seat for the caller all return the same 404
-(`game_not_found`). That check lives in the route layer because `sendMessage` and `listMessages` trust the seat they are
+(`game_not_found`). That check lives in the route layer because `sendMessage` and `loadView` trust the seat they are
 given. The server then settles the game and reads one repeatable-read snapshot, and the pure `buildView(world, seat)`
 (`server/src/world/view.ts`) filters it. `serverTime` is game time in ms; `revision` is the game's revision and moves only
 when a settle or command changes the world (it is global, so a seat can tell that something happened but not what; accepted 2026-11-07, see the decisions table in `docs/design.md`). *Placeholder vision rule (bearers have no vision, decided 2026-11-07):* a space is visible when within

@@ -8,10 +8,11 @@ import { AppError } from "../src/errors.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { destroyBearer, sendMessage } from "../src/world/bearers.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
-import { createGame, loadGame } from "../src/world/game.ts";
+import { createGame, loadGame, loadSeats } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
 import type { SpaceId } from "../src/world/map.ts";
-import { pauseGame, settle } from "../src/world/settle.ts";
+import { qaPause } from "../src/world/qa.ts";
+import { settle } from "../src/world/settle.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import { setUnitDestination, spawnUnit } from "../src/world/units.ts";
 import type { SeatView } from "../src/world/view.ts";
@@ -417,7 +418,10 @@ describe("orders through bearers", () => {
 
   /** Guards the sequence number when game time stands still: two orders sent while the clock is paused still have an order, so the second wins. */
   it("numbers orders sent at the same game time in send order", async () => {
-    await pauseGame(world, gameId);
+    // Only a sandbox game can be paused (QA), so this test plays in one, with the same accounts in the same seats.
+    const accountIds = (await loadSeats(db.pool, gameId)).map((seat) => seat.accountId as string);
+    gameId = await createGame(db.pool, wall, { seed: 1, sandbox: true, accountIds });
+    await qaPause(world, gameId);
     const id = await spawn("A_hold");
     await send(id, "a2");
     await send(id, "A_hold");

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame, scheduleEvent } from "../src/world/game.ts";
-import { pauseGame } from "../src/world/settle.ts";
+import { qaPause } from "../src/world/qa.ts";
 import type { EventHandlers, WorldDeps } from "../src/world/settle.ts";
 import { SettleTimer, systemScheduler } from "../src/world/timer.ts";
 import type { Scheduler } from "../src/world/timer.ts";
@@ -159,9 +159,9 @@ describe("SettleTimer", () => {
 
   /** Guards that a paused game is left alone however far wall time moves. */
   it("ignores paused games", async () => {
-    const id = await createGame(db.pool, wall, { seed: 1 });
+    const id = await createGame(db.pool, wall, { seed: 1, sandbox: true });
     await scheduleEvent(db.pool, id, "note", 1_000, "x");
-    await pauseGame(deps(), id);
+    await qaPause(deps(), id);
     wall.advance(1_000_000);
     const timer = newTimer();
     timer.start();
