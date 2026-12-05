@@ -54,10 +54,6 @@ func stop() -> void:
 	_active = false
 
 
-func is_active() -> bool:
-	return _active
-
-
 func is_in_flight() -> bool:
 	return _in_flight
 

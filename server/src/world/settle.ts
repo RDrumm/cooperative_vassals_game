@@ -287,21 +287,6 @@ export function settle(deps: WorldDeps, gameId: string): Promise<SettleResult> {
   return run(deps, gameId, {});
 }
 
-/** Settles, then pauses the clock. */
-export function pauseGame(deps: WorldDeps, gameId: string): Promise<SettleResult> {
-  return run(deps, gameId, { mutate: (clock) => { clock.pause(); } });
-}
-
-/** Settles, then resumes the clock. */
-export function resumeGame(deps: WorldDeps, gameId: string): Promise<SettleResult> {
-  return run(deps, gameId, { mutate: (clock) => { clock.resume(); } });
-}
-
-/** Settles, then changes the speed multiplier (events already due keep their old-speed timing). */
-export function setGameSpeed(deps: WorldDeps, gameId: string, speed: number): Promise<SettleResult> {
-  return run(deps, gameId, { mutate: (clock) => { clock.setSpeed(speed); } });
-}
-
 /** Settles, jumps game time forward by `durationMs`, then settles everything that became due, in order. */
 export function advanceBy(deps: WorldDeps, gameId: string, durationMs: number): Promise<SettleResult> {
   return run(deps, gameId, { mutate: (clock) => { clock.advanceBy(durationMs); } });

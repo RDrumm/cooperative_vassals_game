@@ -13,7 +13,7 @@ const MIGRATION_LOCK_KEY = 7_424_001;
 
 /** Lists migration file names in order, rejecting stray files and duplicate numbers. */
 export async function listMigrationFiles(dir: string): Promise<string[]> {
-  const names = (await readdir(dir)).filter((name) => name !== ".gitkeep" && name !== "README.md").sort();
+  const names = (await readdir(dir)).filter((name) => name !== "README.md").sort();
   const seen = new Set<string>();
   for (const name of names) {
     const match = FILE_PATTERN.exec(name);

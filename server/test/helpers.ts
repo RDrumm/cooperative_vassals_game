@@ -1,10 +1,14 @@
-/** Test helpers: a real Postgres in an isolated schema per test, plus a capturing log stream. */
+/** Test helpers: a real Postgres in an isolated schema per test, a capturing log stream and a seat's message read. */
+import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { Writable } from "node:stream";
 import pg from "pg";
 import type { Config } from "../src/config.ts";
+import { queryVisibleMessages } from "../src/world/bearers.ts";
+import type { MessageView } from "../src/world/bearers.ts";
 import type { Json } from "../src/world/game.ts";
-import type { EventHandlers } from "../src/world/settle.ts";
+import type { EventHandlers, WorldDeps } from "../src/world/settle.ts";
+import { loadView } from "../src/world/view.ts";
 
 export function testDatabaseUrl(): string {
   const url = process.env["TEST_DATABASE_URL"];
@@ -88,4 +92,16 @@ export function defineHandlers(table: EventHandlers): EventHandlers {
 /** A payload as plain text for assertions: strings as they are, anything else as JSON. */
 export function payloadText(payload: Json): string {
   return typeof payload === "string" ? payload : JSON.stringify(payload);
+}
+
+/**
+ * The messages one seat can read, on the path the game uses: `loadView` settles the game and the view carries them.
+ * `queryVisibleMessages`, the one query of message bodies, must return the same list: `buildView` filters again, so the
+ * view alone would hide a broken delivery filter in the query.
+ */
+export async function visibleMessages(deps: WorldDeps, gameId: string, seat: number): Promise<MessageView[]> {
+  const view = await loadView(deps, gameId, seat);
+  assert.ok(view !== null, "the game exists");
+  assert.deepEqual(await queryVisibleMessages(deps.pool, gameId, seat), view.messages);
+  return view.messages;
 }
