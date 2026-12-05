@@ -152,6 +152,12 @@ want="  seat 0: Player1 (account id-a, data in /data/cv-client-1)
   seat 2: Player3 (account id-c, data in /data/cv-client-3)"
 [[ "$got" == "$want" ]] || { echo "FAIL: print_seat_list gave:"; echo "$got"; fail=1; }
 grep -q '^[[:space:]]*print_seat_list "$CV_CLIENTS_DIR" "${ids\[@\]}"' tools/local/dev.sh || { echo "FAIL: dev.sh up does not print the seats with print_seat_list"; fail=1; }
+# That call must be the only seat list: dev.sh itself prints no line with "seat <variable>" or "Player<variable>", so
+# an old loop kept beside the call (a second, 1-based list) fails here.
+if grep -niE '(echo|printf).*(seat[[:space:]]*[$%]|player\$)' tools/local/dev.sh; then
+	echo "FAIL: dev.sh prints seats itself, beside print_seat_list (lines above)"
+	fail=1
+fi
 
 # Only the QA commands that take a game id get one filled in.
 for cmd in pause resume speed refresh advance view deliver spawn remove order intel reveal; do
