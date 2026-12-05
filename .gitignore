@@ -29,3 +29,6 @@ export_credentials.cfg
 google-services.json
 *service-account*.json
 *firebase-adminsdk*.json
+
+# Mutation runner: original bytes of the file being mutated, removed after each mutant
+.mutation-restore.json

@@ -34,10 +34,15 @@ visible.
    Postgres (for example `postgres://postgres:postgres@127.0.0.1:5432/postgres` from `docker-compose.yml`), and
    compare with the last milestone. CI already fails below the floor (95% lines, 90% branches, 95% functions).
    *Why:* a drop shows code that shipped without a test, even above the floor.
-3. **Mutation list.** Run the saved mutation list on the modules changed this milestone (hand-picked fog, auth, QA
-   gating, validation, settle, parser and poller points). Add a test for every survivor that is not equivalent.
-   *Why:* shows which rules no test would notice breaking. *Depends on the mutation script (#194);
-   until it exists, do a few of these by hand or skip the step and say so in the tracking issue.*
+3. **Mutation list.** Run the saved mutation list (`tools/mutation/mutants.json`: hand-picked fog, auth, QA gating,
+   validation, settle, parser and poller points) on the files changed this milestone:
+   `bash tools/mutation/run.sh --since <ref>`, where `<ref>` is the commit that last wrote the previous milestone's
+   `docs/stats/milestone-<N-1>.md` (`git log -1 --format=%h -- docs/stats/milestone-<N-1>.md`). Server
+   mutants need `TEST_DATABASE_URL` as in step 2. Add a test for every survivor that is not equivalent, or mark it
+   `equivalent` in the list with the reason. Fix every `STALE` mutant (its code moved): point it at the same rule, or
+   remove it if the rule is gone. Add a mutant for each new rule worth guarding. Do not edit the files under test
+   while it runs. *Why:* shows which rules no test would notice breaking. The list is a sample, not a gate: survivors
+   do not fail the run.
 4. **Do the new tests bite?** For each test added this milestone, change the code it guards and confirm it fails.
    Look in the PR diffs for assertions that are already true before the action. *Why:* catches tests that pass
    without the behaviour.
