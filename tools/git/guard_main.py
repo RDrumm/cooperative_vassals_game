@@ -30,24 +30,32 @@ Reads the hook event JSON on stdin. Exit 2 blocks the tool call; any other exit 
 Two readings (#214): every command is read twice, and it is blocked if EITHER reading finds a commit or
 push that would act on main. The first reading (`split_commands`, `command_actions`) is the older, simpler
 one. The second (`strict_actions`) reads shell syntax more closely:
-- a `#` at the start of a word is a comment; `<<` in a comment or in `$((...))` / `((...))` is no heredoc;
-- redirects (`>`, `>>`, `<`, `<<<`, `2>&1`, `&>`, `>|`) are dropped with their file descriptor and target;
-- a `cd` stops applying after `( )`, `$( )`, backticks, a pipeline part, a `&` job, an `if` / `while` /
-  `until` / `for` / `select` / `case` / function body, or an `&&` / `||` list in which it was conditional
-  (it came after `&&` or `||`, or a `||` follows it);
+- a `#` at the start of a word is a comment; `<<` in a comment or in `$((...))` / `((...))` / `$[...]` is
+  no heredoc;
+- redirects (`>`, `>>`, `<`, `<<<`, `2>&1`, `&>`, `>|`) are dropped with their file descriptor (`2`, `{fd}`)
+  and target;
+- a `cd` stops applying after `( )`, `$( )`, backticks, a pipeline part and a `&` job, which run in a
+  subshell;
+- where a `cd` may or may not have run, both folders are kept and either one on main blocks: after `||`,
+  after an `&&` / `||` list in which it was conditional, in `else` / `elif` / the next `case` branch, and
+  after an `if` / `while` / `until` / `for` / `select` / `case` / function body. More than FOLDER_LIMIT
+  possible folders counts as main;
 - `git`, shells, `env`, `sudo` and `nohup` are matched ignoring case and `.exe`; options and `--` between a
   shell's `-c` and its script are skipped; any prefix (3 or more characters) of `--mirror`, `--all` or
-  `--branches` counts; `{a,b}` in git arguments is expanded (even when quoted; more than
-  BRACE_LIMIT results in a push counts as a push to main).
+  `--branches` counts; `{a,b}` in `git push` arguments is expanded (even when quoted; more than
+  BRACE_LIMIT results counts as a push to main).
 Because the readings are combined, neither can allow what the other blocks. So some false blocks remain, such
 as `(cd <main>); git commit` from a worktree, and the second reading blocks some commands from a main
 folder that would really run elsewhere, such as `cd <worktree> || exit 1; git commit`.
+
+If the second reading raises an error, or takes longer than STRICT_TIMEOUT seconds, the command is blocked
+with a message saying so (fail closed). It only runs when the first reading allows the command.
 
 Followed, so not limits: `eval`, `cd`, `pushd`, `builtin cd` and `command cd`.
 
 Documented limits (also listed on #100):
 - `--git-dir` / `--work-tree` / `GIT_DIR`, a detached-HEAD main checkout, git failing to run (fail-open),
-  and an error in the second reading (fail-open: only the first reading's verdict counts);
+  and an error or hang in the first reading or in an edit check (fail-open);
 - other branch-writing commands (merge, rebase, reset, cherry-pick, am, revert, `branch -f`, `update-ref`,
   `send-pack`, `subtree push`), git aliases and `-c remote.*.push=`, and `gh` (`gh api`, `gh pr merge`);
 - wrapper commands (`timeout`, `nice`, `xargs`, `find -exec`, `winpty`, `stdbuf`, `setsid`, `coproc`,
@@ -57,8 +65,14 @@ Documented limits (also listed on #100):
 - `$'...'` quoting, `$(...)` output used as a word, and backslashes in a double-quoted Windows path to git;
 - braces that build the command or subcommand name, and sequence braces (`ma{i..i}n`);
 - folder changes other than a plain `cd` / `pushd`: `popd`, `cd -P`, `cd --`, `env -C`, `sudo -D`, and a
-  `cd` that simply fails (also `cd <worktree> || git commit`): knowing that needs the command to run;
-- tools other than Bash and the edit tools (`PowerShell`, `Monitor`, the terminal tool).
+  `cd` that simply fails with no `||` after it: knowing that needs the command to run;
+- tools other than Bash and the edit tools (`PowerShell`, `Monitor`, the terminal tool);
+- older parsing gaps, already on main and outside #214's table, documented rather than fixed there:
+  `<<` inside `${...}` is read as a heredoc, so later lines are dropped; the end of a double-quoted
+  `"$(...)"` is found by counting parentheses, so an unbalanced one in a quote or comment inside it hides what
+  follows; `bash --rcfile <file> -c` and `--init-file <file> -c` take the file for a script; a heredoc
+  delimiter with other characters (`<<END-X`, `<<E"F"`) is read only in part, so its end is never found;
+- `env -S` / `--split-string`: its value is skipped as an option value, not read as a command.
 
 GUARD_BRANCH overrides the detected branch for every folder (used by guard_main_test.sh).
 """
@@ -69,6 +83,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 
 EDIT_TOOLS = ("Edit", "Write", "NotebookEdit")
 PROTECTED = "main"
@@ -86,6 +101,14 @@ REDIRECT = re.compile(r"&>>?|<<<|<<-?|<>|<&|>>|>&|>\||<|>")
 NAMED_WRAPPERS = ("env", "sudo", "nohup")
 # Most words one brace expansion may produce.
 BRACE_LIMIT = 256
+# Most folders the second reading follows at once; beyond it, ANY_FOLDER stands for all of them.
+FOLDER_LIMIT = 16
+ANY_FOLDER = "\0any"
+# Seconds the second reading may take before the command is blocked; well inside the hook's own timeout
+# (.claude/settings.json), after which the command would run.
+STRICT_TIMEOUT = 10.0
+# `{name}>file`: bash picks a free file descriptor and stores it in name.
+NAMED_FD = re.compile(r"^\{[A-Za-z_][A-Za-z0-9_]*\}$")
 # env options that take a separate value argument.
 ENV_VALUE_OPTIONS = ("-u", "--unset", "-C", "--chdir", "-S", "--split-string")
 # git push options that take a separate value argument.
@@ -364,6 +387,7 @@ def scan(text: str) -> list[tuple[str, list[str] | str]]:
     skip_word = False  # the next word is a redirect target
     backtick = False
     parens: list[bool] = []  # open parentheses; True for those of an arithmetic expression
+    brackets = 0  # open square brackets of a `$[...]` arithmetic expression
     pending: list[tuple[str, bool]] = []
     i = 0
     n = len(text)
@@ -389,7 +413,7 @@ def scan(text: str) -> list[tuple[str, list[str] | str]]:
 
     while i < n:
         c = text[i]
-        arithmetic = bool(parens) and parens[-1]
+        arithmetic = brackets > 0 or (bool(parens) and parens[-1])
         if c == "\\" and i + 1 < n:
             if text[i + 1] != "\n":
                 word += text[i + 1]
@@ -449,7 +473,7 @@ def scan(text: str) -> list[tuple[str, list[str] | str]]:
                 end_word()
                 i += 1
                 continue
-            if in_word and word.isdigit():  # the file descriptor of this redirect
+            if in_word and (word.isdigit() or NAMED_FD.match(word)):  # the file descriptor of this redirect
                 word, in_word = "", False
             end_word()
             heredoc = HEREDOC.match(text, i) if not text.startswith("<<<", i) else None
@@ -495,6 +519,10 @@ def scan(text: str) -> list[tuple[str, list[str] | str]]:
             end_word()
             i += 1
         else:
+            if c == "[" and (brackets or text[:i].endswith("$")):
+                brackets += 1
+            elif c == "]" and brackets:
+                brackets -= 1
             word += c
             in_word = True
             i += 1
@@ -502,39 +530,56 @@ def scan(text: str) -> list[tuple[str, list[str] | str]]:
     return tokens
 
 
+def either(*choices: tuple[str | None, ...]) -> tuple[str | None, ...]:
+    """The possible folders of any of choices, without repeats; ANY_FOLDER if too many to follow."""
+    folders = tuple(dict.fromkeys(folder for choice in choices for folder in choice))
+    return folders if len(folders) <= FOLDER_LIMIT else (ANY_FOLDER,)
+
+
+def move(folders: tuple[str | None, ...], path: str) -> tuple[str | None, ...]:
+    """The possible folders after changing to path from any of folders."""
+    moved: list[str | None] = []
+    for folder in folders:
+        if folder == ANY_FOLDER:
+            moved.append(resolve(None, path) or ANY_FOLDER)  # only an absolute path says where
+        else:
+            moved.append(resolve(folder, path))
+    return either(tuple(moved))
+
+
 class Scope:
-    """One open construct while the second reading follows `cd`: the folder to go back to, and the
+    """One open construct while the second reading follows `cd`: the folders it started in, and the
     state of the current `&&` / `||` / pipeline list inside it."""
 
-    def __init__(self, kind: str, folder: str | None) -> None:
+    def __init__(self, kind: str, folders: tuple[str | None, ...]) -> None:
         self.kind = kind
-        self.saved = folder
-        self.reset(folder)
+        self.saved = folders
+        self.reset(folders)
 
-    def reset(self, folder: str | None) -> None:
+    def reset(self, folders: tuple[str | None, ...]) -> None:
         """Starts a new list."""
-        self.start = folder
+        self.start = folders
         self.joiner = ""  # the operator before the current unit
         self.has_unit = False  # a unit is a command or a whole construct
-        self.before_unit: str | None = None
+        self.before_unit = folders
         self.changed = False  # some unit of this list changed the folder
-        self.before_change: str | None = None
+        self.before_change = folders
         self.conditional = False  # such a change may not have happened
-        self.fallback: str | None = None
+        self.fallback = folders
 
 
 class Folders:
-    """The folder the second reading is in, and which `cd`s still apply."""
+    """The folders the second reading may be in: more than one when a `cd` may or may not have run."""
 
-    def __init__(self, start: str | None) -> None:
-        self.folder = start
-        self.scopes = [Scope("top", start)]
+    def __init__(self, starts: tuple[str | None, ...]) -> None:
+        self.folders = starts
+        self.scopes = [Scope("top", starts)]
 
     def unit(self) -> None:
         scope = self.scopes[-1]
         if not scope.has_unit:
             scope.has_unit = True
-            scope.before_unit = self.folder
+            scope.before_unit = self.folders
 
     def separator(self, operator: str) -> None:
         scope = self.scopes[-1]
@@ -542,29 +587,32 @@ class Folders:
             return  # the list continues on the next line
         if scope.has_unit:
             if "|" in (scope.joiner, operator):  # a pipeline part runs in a subshell
-                self.folder = scope.before_unit
-            elif self.folder != scope.before_unit:
+                self.folders = scope.before_unit
+            elif self.folders != scope.before_unit:
                 if not scope.changed:
                     scope.changed, scope.before_change = True, scope.before_unit
                 if scope.joiner in ("&&", "||") and not scope.conditional:
                     scope.conditional, scope.fallback = True, scope.before_unit
+                if scope.joiner == "||":  # what follows may run without this unit
+                    self.folders = either(self.folders, scope.before_unit)
             scope.has_unit = False
-        if operator == "||" and scope.changed:
+        if operator == "||" and scope.changed:  # what follows runs when something before it failed
             scope.conditional, scope.fallback = True, scope.before_change
+            self.folders = either(self.folders, scope.before_change)
         if operator in (";", "\n", ";;", "&"):
-            if operator == "&":
-                self.folder = scope.start
+            if operator == "&":  # the whole list ran in a subshell
+                self.folders = scope.start
             elif scope.conditional:
-                self.folder = scope.fallback
+                self.folders = either(self.folders, scope.fallback)
             if operator == ";;" and scope.kind == "case":
-                self.folder = scope.saved
-            scope.reset(self.folder)
+                self.folders = either(self.folders, scope.saved)
+            scope.reset(self.folders)
         else:
             scope.joiner = operator
 
     def open(self, kind: str) -> None:
         self.unit()
-        self.scopes.append(Scope(kind, self.folder))
+        self.scopes.append(Scope(kind, self.folders))
 
     def close(self, kinds: tuple[str, ...], search: bool = False) -> None:
         """Closes the innermost scope of one of kinds; with search, also any unclosed scopes inside it."""
@@ -573,8 +621,10 @@ class Folders:
                 self.separator(";")
                 scope = self.scopes[index]
                 del self.scopes[index:]
-                if scope.kind != "{":  # only a plain brace group keeps its `cd`
-                    self.folder = scope.saved
+                if scope.kind in ("(", "`"):  # a subshell: its `cd` is gone
+                    self.folders = scope.saved
+                elif scope.kind != "{":  # a body that may not have run; a plain brace group always does
+                    self.folders = either(self.folders, scope.saved)
                 return
             if not search:
                 return
@@ -592,8 +642,8 @@ class Folders:
             elif word in ("fi", "done", "esac"):
                 self.close(({"fi": "if", "done": "loop", "esac": "case"}[word],), search=True)
             elif word in ("else", "elif") and self.scopes[-1].kind == "if":
-                self.folder = self.scopes[-1].saved
-                self.scopes[-1].reset(self.folder)
+                self.folders = either(self.folders, self.scopes[-1].saved)
+                self.scopes[-1].reset(self.folders)
             elif word not in ("then", "do", "else", "elif", "!"):
                 break
             index += 1
@@ -684,12 +734,13 @@ def strict_push_targets_main(args: list[str]) -> bool:
     return push_targets_main(expanded)
 
 
-def strict_actions(text: str, start: str | None, depth: int = 0) -> list[tuple[str | None, bool]]:
-    """The second reading's version of command_actions."""
+def strict_actions(text: str, starts: tuple[str | None, ...], depth: int = 0) -> list[tuple[str | None, bool]]:
+    """The second reading's version of command_actions, for a command started in any of starts. A commit or
+    push gets one action per folder it may act on."""
     actions: list[tuple[str | None, bool]] = []
     if depth > 4:
         return actions
-    state = Folders(start)
+    state = Folders(starts)
     function_next = False  # a `{` now would open a function body
     previous = ""
     for kind, value in scan(text):
@@ -703,21 +754,22 @@ def strict_actions(text: str, start: str | None, depth: int = 0) -> list[tuple[s
             words = normalize_names(words)
             rest = words[skip_prefix(words) :]
             if rest and rest[0] in ("cd", "pushd"):
-                state.folder = resolve(state.folder, rest[1]) if len(rest) > 1 else None
+                state.folders = move(state.folders, rest[1]) if len(rest) > 1 else (None,)
             elif rest and rest[0] in SHELLS:
                 script = strict_shell_script(rest)
                 if script is not None:
-                    actions.extend(strict_actions(script, state.folder, depth + 1))
+                    actions.extend(strict_actions(script, state.folders, depth + 1))
             elif rest and rest[0] == "eval":
-                actions.extend(strict_actions(" ".join(rest[1:]), state.folder, depth + 1))
+                actions.extend(strict_actions(" ".join(rest[1:]), state.folders, depth + 1))
             target = git_target(words)
             if target is not None and target[0] in BLOCKED_SUBCOMMANDS:
-                where = state.folder
+                places = state.folders
                 for path in target[1]:
-                    where = resolve(where, path)
-                actions.append((where, target[0] == "push" and strict_push_targets_main(target[2])))
+                    places = move(places, path)
+                to_main = target[0] == "push" and strict_push_targets_main(target[2])
+                actions.extend((where, to_main) for where in places)
         elif kind == "nested":
-            actions.extend(strict_actions(value, state.folder, depth + 1))
+            actions.extend(strict_actions(value, state.folders, depth + 1))
         else:
             if value == "(":
                 state.open("(")
@@ -743,13 +795,38 @@ def strict_actions(text: str, start: str | None, depth: int = 0) -> list[tuple[s
 
 def acts_on_main(actions: list[tuple[str | None, bool]], root: str) -> bool:
     for folder, to_main in actions:
-        if to_main:
+        if to_main or folder == ANY_FOLDER:
             return True
         if folder is None or not os.path.isdir(folder):
             folder = root
         if current_branch(folder) == PROTECTED:
             return True
     return False
+
+
+class Unchecked(Exception):
+    """The second reading could not judge a command, so it must be blocked; the text says why."""
+
+
+def strict_blocked(command: str, start: str | None, root: str) -> bool:
+    """The second reading's verdict. Raises Unchecked if it fails or takes longer than STRICT_TIMEOUT."""
+    verdicts: list[bool] = []
+    errors: list[str] = []
+
+    def run() -> None:
+        try:
+            verdicts.append(acts_on_main(list(dict.fromkeys(strict_actions(command, (start,)))), root))
+        except Exception as error:
+            errors.append(type(error).__name__)
+
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    worker.join(STRICT_TIMEOUT)
+    if worker.is_alive():
+        raise Unchecked(f"it took longer than {STRICT_TIMEOUT} seconds")
+    if not verdicts:
+        raise Unchecked(errors[0] if errors else "it stopped without a verdict")
+    return verdicts[0]
 
 
 def bash_blocked(event: dict, root: str) -> bool:
@@ -759,7 +836,7 @@ def bash_blocked(event: dict, root: str) -> bool:
     if acts_on_main(command_actions(command, start), root):
         return True
     # Second, so that a fault in it can never undo a block by the first reading.
-    return acts_on_main(strict_actions(command, start), root)
+    return strict_blocked(command, start, root)
 
 
 def checkout_of(path: str) -> str | None:
@@ -812,7 +889,17 @@ def main() -> int:
         return 0
     if not isinstance(event, dict):
         return 0
-    if is_blocked(event, root):
+    try:
+        blocked = is_blocked(event, root)
+    except Unchecked as reason:
+        print(
+            f"tools/git/guard_main.py could not check this command ({reason}), so it is blocked. To proceed "
+            "by hand: make sure it does not commit or push on main, then run it in your own terminal, or "
+            "split it into simpler commands.",
+            file=sys.stderr,
+        )
+        return 2
+    if blocked:
         print(
             "main is checked out here. Create a new feature branch first "
             "(git switch -c feature/<name>); never edit, commit or push on main. See AGENTS.md.",

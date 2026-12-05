@@ -277,6 +277,23 @@ check_real 2 "$WT" "x=\$(cd $MAIN); git commit -m x"
 check_real 2 "$WT" "if false; then cd $MAIN; fi; git commit -m x"
 check_real 2 "$MAIN" 'true # ; git commit -m x'
 check_real 2 "$WT" 'git push origin HEAD:main # note'
+# Conditional `cd`s into main that bash may well run.
+check_real 2 "$WT" "cd $MAIN || exit 1; git commit -m x"
+check_real 2 "$WT" "true && cd $MAIN; git commit -m x"
+check_real 2 "$WT" "if true; then cd $MAIN; fi; git commit -m x"
+check_real 2 "$WT" "f() { cd $MAIN; }; f; git commit -m x"
+# Blocked only by the old reading: the stricter one knows these do not run, or run elsewhere.
+check_real 2 "$WT" "x=\`cd $MAIN\`; git commit -m x"
+check_real 2 "$WT" "true | cd $MAIN; git commit -m x"
+check_real 2 "$WT" "cd $MAIN |& true; git commit -m x"
+check_real 2 "$WT" "cd $MAIN && true & git commit -m x"
+check_real 2 "$WT" "{ cd $MAIN; } | true; git commit -m x"
+check_real 2 "$WT" "{ cd $MAIN; } & git commit -m x"
+check_real 2 "$WT" 'true # && git push origin HEAD:main'
+check_real 2 "$WT" 'git push origin feature/wt > main'
+check_real 2 "$MAIN" 'true # | git commit -m x'
+check_real 2 "$MAIN" 'true # $(git commit -m x)'
+check_real 2 "$MAIN" 'true # `git commit -m x`'
 # Redirects, process substitution and arithmetic next to a real command.
 check_real 2 "$MAIN" 'git commit -m x >out.log 2>&1'
 check_real 2 "$WT" 'git push origin HEAD:main >out.log'
@@ -402,6 +419,70 @@ check_real 0 "$WT" 'git push origin {feature/x,v1}'
 check_real 0 "$WT" 'git push origin HEAD:feature/{main-fix,x}'
 check_real 0 "$WT" 'git push origin HEAD:${BRANCH,,}'
 check_real 0 "$MAIN" 'git log HEAD@{1}'
+
+# A `cd` that may or may not have run leaves both folders possible; either one on main blocks.
+check_real 2 "$WT" "cd $MAIN || exit 1"$'\n# don\'t forget\ngit commit -m x'
+check_real 2 "$WT" "true && cd $MAIN; Git commit -m x"
+check_real 2 "$WT" "cd $MAIN || exit 1; GIT.EXE commit -m x"
+check_real 2 "$WT" "cd $MAIN || { echo no; exit 1; }; Git commit -m x"
+check_real 2 "$WT" "if true; then cd $MAIN; fi; Git commit -m x"
+check_real 2 "$WT" "if ! cd $MAIN; then exit 1; else Git commit -m x; fi"
+check_real 2 "$WT" "if ! cd $MAIN; then exit 1; fi; Git commit -m x"
+check_real 2 "$WT" "while true; do cd $MAIN; break; done; Git commit -m x"
+check_real 2 "$WT" "case x in x) cd $MAIN;; esac; Git commit -m x"
+check_real 2 "$WT" "case x in x) cd $MAIN ;& y) Git commit -m x;; esac"
+check_real 2 "$WT" "f() { cd $MAIN; }; f; Git commit -m x"
+check_real 2 "$WT" "true && cd $MAIN; bash.exe -c 'git commit -m x'"
+check_real 2 "$WT" "true && cd $MAIN; echo \"\$(Git commit -m x)\""
+check_real 2 "$MAIN" "true || cd $WT && git commit -m x"
+check_real 2 "$MAIN" "cd $WT || git commit -m x"
+# Too many possible folders to follow counts as main (these folders are in no checkout, so none is on main).
+few=""
+many=""
+for n in {1..20}; do
+	mkdir -p "$tmp/many/$n"
+	many+="true && cd $tmp/many/$n; "
+	if ((n <= 3)); then few="$many"; fi
+done
+check_real 2 "$WT" "${many}Git commit -m x"
+check_real 0 "$WT" "${few}Git commit -m x"
+check_real 0 "$WT" "${many}cd $WT; Git commit -m x"
+check_real 0 "$WT" "cd $WT || exit 1; git commit -m x"
+check_real 0 "$WT" "if true; then cd $WT; fi; Git commit -m x"
+# A redirect with a named file descriptor, and `<<` in old-style `$[...]` arithmetic.
+check_real 2 "$MAIN" '{fd}>/dev/null git commit -m x'
+check_real 2 "$MAIN" '{fd}</dev/null git commit -m x'
+check_real 2 "$WT" '{fd}>/dev/null git push origin HEAD:main'
+check_real 0 "$WT" '{fd}>/dev/null git commit -m x'
+check_real 2 "$MAIN" $'echo $[1<<2]\ngit commit -m x'
+check_real 2 "$MAIN" $'x=$[a[0]<<n]\ngit commit -m x'
+check_real 0 "$MAIN" $'echo $[1<<2]\ngit status'
+check_real 0 "$MAIN" $'echo $[1] # it\'s\ncat <<EOF\ngit commit -m x\nEOF'
+
+# --- A second reading that raises or takes too long blocks the command (fail closed). ---
+# check_fault <expected exit> <python run before main()> <command> [text stderr must contain]: runs the hook from
+# the feature worktree with guard_main patched inside this test only (the hook itself has no switch for this).
+check_fault() {
+	local event
+	event="$("${PYTHON[@]}" -c 'import json,sys; print(json.dumps({"tool_name":"Bash","cwd":sys.argv[1],"tool_input":{"command":sys.argv[2]}}))' "$WT" "$3")"
+	printf '%s' "$event" | CLAUDE_PROJECT_DIR="$MAIN" "${PYTHON[@]}" -B -c \
+		'import sys, time; sys.path.insert(0, "tools/git"); import guard_main as g; exec(sys.argv[1]); sys.exit(g.main())' \
+		"$2" >/dev/null 2>"$tmp/fault.err"
+	local got=$?
+	if [[ $got -ne $1 ]] || { [[ -n "${4:-}" ]] && ! grep -qF -- "$4" "$tmp/fault.err"; }; then
+		echo "FAIL: expected exit $1 and '${4:-}', got $got ($2): $3"
+		cat "$tmp/fault.err"
+		fail=1
+	fi
+}
+raising='g.strict_actions = lambda *a: 1 / 0'
+slow='g.STRICT_TIMEOUT = 0.5; g.strict_actions = lambda *a: time.sleep(20) or []'
+check_fault 0 'pass' 'git status'
+check_fault 2 "$raising" 'git status' 'tools/git/guard_main.py could not check this command (ZeroDivisionError)'
+check_fault 2 "$raising" 'git status' 'run it in your own terminal'
+check_fault 2 "$slow" 'git status' 'took longer than 0.5 seconds'
+# A block by the first reading is decided before the second one runs, with the usual message.
+check_fault 2 "$raising" "cd $MAIN && git commit -m x" 'main is checked out here'
 
 # Edits inside the main checkout while it is on main are still blocked; elsewhere allowed.
 check_edit() {
