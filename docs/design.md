@@ -1,6 +1,6 @@
 # Co-op Siege Game (working title) – Design Document
 
-Last updated: 2026-11-29 | Status: draft, nothing final
+Last updated: 2026-12-04 | Status: draft, nothing final
 
 > **How to read this doc (for Claude):** Items are grouped as Must haves (MH-), Would likes (WL-) and Stretch goals (SG-). Tiers are a first-pass proposal sorted from the 2026-10-24 brainstorm and are open to change. Section 7 lists undecided questions: do not treat those as settled, and ask the designer instead of guessing. Refer to features by ID (e.g. MH-03). Terminology: a space is "scouted" when it is at full intel (see MH-03).
 
@@ -191,7 +191,7 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
 * **OQ-19** Message bearers: how many each player starts with, and whether that number can ever change (gaining more, or losing bearers). Already decided: bearers are used for orders, market trades and messages, and are unavailable until they return to the hold (MH-02).
 * **OQ-20** Market and wagon details: (1) whether a bearer that arrives after the offer was cancelled or already taken simply returns to the hold; (2) the exact resource-generation interval that recurring trades sync to (probably once per day).
 * **OQ-21** Unit details: the up-front cost, upkeep and training time of Scouts and Soldiers; how many Builders each player starts with and the respawn period for a destroyed Builder. Already decided: Scouts and Soldiers are trained one at a time at the hold, costing resources (up-front plus upkeep) and time, and Wagons and message bearers are not trained (MH-21). Builders start as a set number and respawn at the hold after a set period when destroyed, independent of the training queue (MH-10).
-* **OQ-25** Moving units together as an army. *Undecided; raised 2026-12-04 in the Milestone 3 phone test (finding 10).* The designer's idea: an "army", a group of units that travels together and takes one order from one bearer. Today one bearer carries one order for one unit, so, for example, 4 Soldiers in a hold with 2 bearers cannot be moved together. That per-unit rule (MH-02) stands until this is answered. Open:
+* **OQ-25** Moving units together as an army. *Undecided; raised 2026-12-04 in the Milestone 3 phone test (finding 10).* The designer's idea: an "army", a group of units that travels together and takes one order from one bearer. Today one bearer carries one order for one unit, so, for example, 4 Soldiers out on the map, away from the hold, with 2 bearers cannot all be ordered to move together: each order needs its own bearer. That per-unit rule (MH-02) stands until this is answered. Open:
   * Forming and splitting: must units share a space? Does forming or splitting take an order (and a bearer)?
   * Membership: which unit types can join (Soldiers with a Scout?), and is there a size limit?
   * Speed: does an army move at its slowest member's speed?
