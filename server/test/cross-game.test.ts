@@ -198,7 +198,7 @@ describe("two games side by side", () => {
     }
   });
 
-  /** Guards message reads without HTTP: the view and the message query for a seat returns that game's messages only, although the other game has messages for the same seat numbers. */
+  /** Guards message reads without HTTP: the view and the message query for a seat return that game's messages only, although the other game has messages for the same seat numbers. */
   it("lists only the asked game's messages", async () => {
     const a = await newGame();
     const b = await newGame();
