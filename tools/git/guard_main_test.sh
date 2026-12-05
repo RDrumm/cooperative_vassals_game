@@ -268,6 +268,222 @@ notebook_in="{\"tool_name\":\"NotebookEdit\",\"tool_input\":{\"notebook_path\":\
 check 2 main "$notebook_in"
 check 0 feature/x "$notebook_in"
 
+# --- #214 regressions: forms blocked before the stricter second reading was added; they must stay blocked. ---
+# The old reading follows these `cd`s even though bash does not. That false block is kept on purpose.
+check_real 2 "$WT" "(cd $MAIN); git commit -m x"
+check_real 2 "$WT" "cd $MAIN | true; git commit -m x"
+check_real 2 "$WT" "cd $MAIN & git commit -m x"
+check_real 2 "$WT" "x=\$(cd $MAIN); git commit -m x"
+check_real 2 "$WT" "if false; then cd $MAIN; fi; git commit -m x"
+check_real 2 "$MAIN" 'true # ; git commit -m x'
+check_real 2 "$WT" 'git push origin HEAD:main # note'
+# Conditional `cd`s into main that bash may well run.
+check_real 2 "$WT" "cd $MAIN || exit 1; git commit -m x"
+check_real 2 "$WT" "true && cd $MAIN; git commit -m x"
+check_real 2 "$WT" "if true; then cd $MAIN; fi; git commit -m x"
+check_real 2 "$WT" "f() { cd $MAIN; }; f; git commit -m x"
+# Blocked only by the old reading: the stricter one knows these do not run, or run elsewhere.
+check_real 2 "$WT" "x=\`cd $MAIN\`; git commit -m x"
+check_real 2 "$WT" "true | cd $MAIN; git commit -m x"
+check_real 2 "$WT" "cd $MAIN |& true; git commit -m x"
+check_real 2 "$WT" "cd $MAIN && true & git commit -m x"
+check_real 2 "$WT" "{ cd $MAIN; } | true; git commit -m x"
+check_real 2 "$WT" "{ cd $MAIN; } & git commit -m x"
+check_real 2 "$WT" 'true # && git push origin HEAD:main'
+check_real 2 "$WT" 'git push origin feature/wt > main'
+check_real 2 "$MAIN" 'true # | git commit -m x'
+check_real 2 "$MAIN" 'true # $(git commit -m x)'
+check_real 2 "$MAIN" 'true # `git commit -m x`'
+# Redirects, process substitution and arithmetic next to a real command.
+check_real 2 "$MAIN" 'git commit -m x >out.log 2>&1'
+check_real 2 "$WT" 'git push origin HEAD:main >out.log'
+check_real 2 "$MAIN" 'diff <(git commit -m x) y'
+check_real 2 "$WT" 'true > >(git push origin HEAD:main)'
+check_real 2 "$MAIN" 'echo $(( $(git commit -m x) ))'
+check_real 2 "$MAIN" 'echo ${#x}; git commit -m x'
+
+# --- #214: the stricter second reading. Every blocked case here got through the old reading. ---
+# A quote or `<<` in a comment, or `<<` in arithmetic, no longer hides the following lines.
+check_real 2 "$MAIN" $'true # it\'s fine\ngit commit -m x'
+check_real 2 "$WT" $'true # it\'s fine\ngit push origin HEAD:main'
+check_real 2 "$MAIN" $'true # say "hi\ngit commit -m x'
+check_real 2 "$MAIN" $'true # <<X\ngit commit -m x'
+check_real 2 "$MAIN" $'echo $((1<<n))\ngit commit -m x'
+check_real 2 "$MAIN" $'echo $((1<<2))\ngit commit -m x'
+check_real 2 "$MAIN" $'(( x = 1<<n ))\ngit commit -m x'
+check_real 2 "$MAIN" $'echo `true # it\'s`\ngit commit -m x'
+check_real 2 "$MAIN" $'echo "$(true # <<X\ngit commit -m x)"'
+check_real 0 "$WT" $'true # it\'s fine\ngit commit -m x'
+check_real 0 "$MAIN" $'git status # it\'s fine\necho done'
+check_real 0 "$MAIN" 'git status # then git commit -m x'
+check_real 0 "$MAIN" $'echo $((1<<2))\ngit status'
+check_real 0 "$MAIN" $'cat <<EOF # note\ngit commit -m x\nEOF'
+check_real 0 "$MAIN" "cd $WT && git commit -m \"\$(cat <<'EOF'"$'\nit\'s # not <<X a comment\ngit push\nEOF\n)"'
+# A `cd` that does not apply to a later command is not carried over to it.
+check_real 2 "$MAIN" "(cd $WT); git commit -m x"
+check_real 2 "$MAIN" "cd $WT | true; git commit -m x"
+check_real 2 "$MAIN" "true | cd $WT; git commit -m x"
+check_real 2 "$MAIN" "cd $WT |& true; git commit -m x"
+check_real 2 "$MAIN" "cd $WT & git commit -m x"
+check_real 2 "$MAIN" "cd $WT && true & git commit -m x"
+check_real 2 "$MAIN" "x=\$(cd $WT); git commit -m x"
+check_real 2 "$MAIN" "x=\`cd $WT\`; git commit -m x"
+check_real 2 "$MAIN" "if false; then cd $WT; fi; git commit -m x"
+check_real 2 "$MAIN" "if false; then cd $WT; else git commit -m x; fi"
+check_real 2 "$MAIN" $'if false\nthen\n'"cd $WT"$'\nfi\ngit commit -m x'
+check_real 2 "$MAIN" "while false; do cd $WT; done; git commit -m x"
+check_real 2 "$MAIN" "until true; do cd $WT; done; git commit -m x"
+check_real 2 "$MAIN" "for i in; do cd $WT; done; git commit -m x"
+check_real 2 "$MAIN" "case x in y) cd $WT;; esac; git commit -m x"
+check_real 2 "$MAIN" "case x in y) cd $WT;; x) git commit -m x;; esac"
+check_real 2 "$MAIN" "( case x in y) cd $WT;; esac ); git commit -m x"
+check_real 2 "$MAIN" "f() { cd $WT; }; git commit -m x"
+check_real 2 "$MAIN" "function f { cd $WT; }; git commit -m x"
+check_real 2 "$MAIN" "false && cd $WT; git commit -m x"
+check_real 2 "$MAIN" $'false &&\n'"cd $WT"$'\ngit commit -m x'
+check_real 2 "$MAIN" "true || cd $WT; git commit -m x"
+check_real 2 "$MAIN" "cd $WT || true; git commit -m x"
+check_real 2 "$MAIN" "false && { cd $WT; }; git commit -m x"
+check_real 2 "$MAIN" "{ false && cd $WT; }; git commit -m x"
+check_real 2 "$MAIN" "{ cd $WT; } | true; git commit -m x"
+check_real 2 "$MAIN" "{ cd $WT; } & git commit -m x"
+# A `cd` that does apply is still followed.
+check_real 0 "$MAIN" "cd $WT; git commit -m x"
+check_real 0 "$MAIN" "cd $WT"$'\ngit status\ngit commit -m x'
+check_real 0 "$MAIN" "cd $WT && git add . && git commit -m x"
+check_real 0 "$MAIN" "cd $WT && git push 2>&1 | tail -5"
+check_real 0 "$MAIN" "(cd $WT && git commit -m x)"
+check_real 0 "$MAIN" "(cd $WT; git commit -m x) | cat"
+check_real 0 "$MAIN" "x=\$(cd $WT && git commit -m x)"
+check_real 0 "$MAIN" "{ cd $WT; }; git commit -m x"
+check_real 0 "$MAIN" "{ cd $WT; git commit -m x; }"
+check_real 0 "$MAIN" "if true; then cd $WT; git commit -m x; fi"
+check_real 0 "$MAIN" "cd $WT; if true; then git commit -m x; fi"
+check_real 0 "$MAIN" "cd $WT; for i in 1 2; do git commit -m x; done"
+check_real 0 "$MAIN" "cd $WT; case x in x) git commit -m x;; esac"
+# A redirect glued to a refspec, or placed before or inside the command.
+# (`true;` first where the command would start with a redirect to a `/` path, which Git Bash rewrites; see below.)
+# Remove when: check_real passes such a command to the hook unchanged on Git Bash.
+check_real 2 "$WT" 'git push origin HEAD:main>out.log'
+check_real 2 "$WT" 'git push origin HEAD:main>/dev/null'
+check_real 2 "$WT" 'git push origin HEAD:main>>out.log'
+check_real 2 "$WT" 'git push origin HEAD:main<in.txt'
+check_real 2 "$MAIN" 'true; >/dev/null git commit -m x'
+check_real 2 "$MAIN" '2>&1 git commit -m x'
+check_real 2 "$MAIN" 'true; </dev/null git commit -m x'
+check_real 2 "$MAIN" 'true; &>/dev/null git commit -m x'
+check_real 2 "$MAIN" '>|out.log git commit -m x'
+check_real 2 "$MAIN" '> "my log.txt" git commit -m x'
+check_real 2 "$MAIN" '<<<text git commit -m x'
+check_real 2 "$MAIN" 'git >out.log commit -m x'
+check_real 2 "$WT" '>out.log git push origin HEAD:main'
+check_real 0 "$WT" 'git push origin HEAD:feature/x>out.log'
+check_real 0 "$WT" '2>&1 git commit -m x'
+check_real 0 "$WT" 'git push origin feature/wt >main'
+check_real 0 "$MAIN" 'git status >out.log 2>&1'
+check_real 0 "$MAIN" 'echo "x >y git commit"'
+# git, shells and env / sudo / nohup are matched ignoring case and `.exe`, as Windows runs them.
+check_real 2 "$MAIN" 'Git commit -m x'
+check_real 2 "$MAIN" 'GIT.EXE commit -m x'
+check_real 2 "$MAIN" "bash.exe -c 'git commit -m x'"
+check_real 2 "$MAIN" "BASH -c 'git commit -m x'"
+check_real 2 "$MAIN" "Sh.Exe -c 'git commit -m x'"
+check_real 2 "$MAIN" 'ENV git commit -m x'
+check_real 2 "$MAIN" 'env.exe -i GIT commit -m x'
+check_real 2 "$WT" 'NOHUP Git push origin HEAD:main'
+check_real 0 "$WT" 'GIT.EXE commit -m x'
+check_real 0 "$MAIN" 'Git status'
+check_real 0 "$MAIN" "bash.exe -c 'git status'"
+# Options and `--` between a shell's -c and the script.
+check_real 2 "$MAIN" "bash -c -- 'git commit -m x'"
+check_real 2 "$MAIN" "bash -c -x 'git commit -m x'"
+check_real 2 "$MAIN" "bash -c -o pipefail 'git commit -m x'"
+check_real 2 "$MAIN" "bash -eo pipefail -c 'git commit -m x'"
+check_real 0 "$WT" "bash -c -- 'git commit -m x'"
+check_real 0 "$MAIN" "bash -c -x 'echo git commit'"
+# Abbreviated push-everything options.
+for option in --mirr --mir --m --al --a --branc --b; do
+	check_real 2 "$WT" "git push $option origin"
+done
+check_real 0 "$WT" 'git push --atomic origin feature/x'
+check_real 0 "$WT" 'git push --dry-run --follow-tags origin feature/x'
+# Brace expansion in git arguments; `{` followed by a space still opens a group.
+check_real 2 "$WT" 'git push origin {HEAD:main,v1}'
+check_real 2 "$WT" 'git push origin HEAD:{main,x}'
+check_real 2 "$WT" 'git push origin {v1,HEAD:{x,main}}'
+check_real 2 "$WT" 'git push {origin,HEAD:main}'
+check_real 2 "$WT" 'git push origin HEAD:ma{in,x}'
+check_real 2 "$WT" 'git push --{mirror,tags} origin'
+check_real 2 "$WT" 'git push origin {a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}'
+check_real 0 "$WT" 'git push origin {feature/x,v1}'
+check_real 0 "$WT" 'git push origin HEAD:feature/{main-fix,x}'
+check_real 0 "$WT" 'git push origin HEAD:${BRANCH,,}'
+check_real 0 "$MAIN" 'git log HEAD@{1}'
+
+# A `cd` that may or may not have run leaves both folders possible; either one on main blocks.
+check_real 2 "$WT" "cd $MAIN || exit 1"$'\n# don\'t forget\ngit commit -m x'
+check_real 2 "$WT" "true && cd $MAIN; Git commit -m x"
+check_real 2 "$WT" "cd $MAIN || exit 1; GIT.EXE commit -m x"
+check_real 2 "$WT" "cd $MAIN || { echo no; exit 1; }; Git commit -m x"
+check_real 2 "$WT" "if true; then cd $MAIN; fi; Git commit -m x"
+check_real 2 "$WT" "if ! cd $MAIN; then exit 1; else Git commit -m x; fi"
+check_real 2 "$WT" "if ! cd $MAIN; then exit 1; fi; Git commit -m x"
+check_real 2 "$WT" "while true; do cd $MAIN; break; done; Git commit -m x"
+check_real 2 "$WT" "case x in x) cd $MAIN;; esac; Git commit -m x"
+check_real 2 "$WT" "case x in x) cd $MAIN ;& y) Git commit -m x;; esac"
+check_real 2 "$WT" "f() { cd $MAIN; }; f; Git commit -m x"
+check_real 2 "$WT" "true && cd $MAIN; bash.exe -c 'git commit -m x'"
+check_real 2 "$WT" "true && cd $MAIN; echo \"\$(Git commit -m x)\""
+check_real 2 "$MAIN" "true || cd $WT && git commit -m x"
+check_real 2 "$MAIN" "cd $WT || git commit -m x"
+# Too many possible folders to follow counts as main (these folders are in no checkout, so none is on main).
+few=""
+many=""
+for n in {1..20}; do
+	mkdir -p "$tmp/many/$n"
+	many+="true && cd $tmp/many/$n; "
+	if ((n <= 3)); then few="$many"; fi
+done
+check_real 2 "$WT" "${many}Git commit -m x"
+check_real 0 "$WT" "${few}Git commit -m x"
+check_real 0 "$WT" "${many}cd $WT; Git commit -m x"
+check_real 0 "$WT" "cd $WT || exit 1; git commit -m x"
+check_real 0 "$WT" "if true; then cd $WT; fi; Git commit -m x"
+# A redirect with a named file descriptor, and `<<` in old-style `$[...]` arithmetic.
+check_real 2 "$MAIN" '{fd}>/dev/null git commit -m x'
+check_real 2 "$MAIN" '{fd}</dev/null git commit -m x'
+check_real 2 "$WT" '{fd}>/dev/null git push origin HEAD:main'
+check_real 0 "$WT" '{fd}>/dev/null git commit -m x'
+check_real 2 "$MAIN" $'echo $[1<<2]\ngit commit -m x'
+check_real 2 "$MAIN" $'x=$[a[0]<<n]\ngit commit -m x'
+check_real 0 "$MAIN" $'echo $[1<<2]\ngit status'
+check_real 0 "$MAIN" $'echo $[1] # it\'s\ncat <<EOF\ngit commit -m x\nEOF'
+
+# --- A second reading that raises or takes too long blocks the command (fail closed). ---
+# check_fault <expected exit> <python run before main()> <command> [text stderr must contain]: runs the hook from
+# the feature worktree with guard_main patched inside this test only (the hook itself has no switch for this).
+check_fault() {
+	local event
+	event="$("${PYTHON[@]}" -c 'import json,sys; print(json.dumps({"tool_name":"Bash","cwd":sys.argv[1],"tool_input":{"command":sys.argv[2]}}))' "$WT" "$3")"
+	printf '%s' "$event" | CLAUDE_PROJECT_DIR="$MAIN" "${PYTHON[@]}" -B -c \
+		'import sys, time; sys.path.insert(0, "tools/git"); import guard_main as g; exec(sys.argv[1]); sys.exit(g.main())' \
+		"$2" >/dev/null 2>"$tmp/fault.err"
+	local got=$?
+	if [[ $got -ne $1 ]] || { [[ -n "${4:-}" ]] && ! grep -qF -- "$4" "$tmp/fault.err"; }; then
+		echo "FAIL: expected exit $1 and '${4:-}', got $got ($2): $3"
+		cat "$tmp/fault.err"
+		fail=1
+	fi
+}
+raising='g.strict_actions = lambda *a: 1 / 0'
+slow='g.STRICT_TIMEOUT = 0.5; g.strict_actions = lambda *a: time.sleep(20) or []'
+check_fault 0 'pass' 'git status'
+check_fault 2 "$raising" 'git status' 'tools/git/guard_main.py could not check this command (ZeroDivisionError)'
+check_fault 2 "$raising" 'git status' 'run it in your own terminal'
+check_fault 2 "$slow" 'git status' 'took longer than 0.5 seconds'
+# A block by the first reading is decided before the second one runs, with the usual message.
+check_fault 2 "$raising" "cd $MAIN && git commit -m x" 'main is checked out here'
+
 # Edits inside the main checkout while it is on main are still blocked; elsewhere allowed.
 check_edit() {
 	local event="{\"tool_name\":\"$2\",\"tool_input\":{\"file_path\":\"$3\"}}"
