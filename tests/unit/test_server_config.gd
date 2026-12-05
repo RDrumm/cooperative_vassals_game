@@ -111,6 +111,23 @@ func test_server_config_has_no_network_specific_logic() -> void:
 	assert_eq(source.count(":3000"), 1, "the only port is the local default")
 
 
+## `resolve` with the real baked path warns about a stale file there: it calls `warn_if_stale`, so a
+## killed build's leftover is reported. An existing file is left alone; otherwise an empty one, with
+## no URL in it, is written for the test and removed.
+func test_resolve_warns_about_a_stale_file_at_the_real_baked_path() -> void:
+	var created := not FileAccess.file_exists(ServerConfig.BAKED_PATH)
+	if created:
+		var file := FileAccess.open(ServerConfig.BAKED_PATH, FileAccess.WRITE)
+		file.store_string("[%s]\n" % ServerConfig.BAKED_SECTION)
+		file.close()
+	ServerConfig.reset_stale_warning()
+	ServerConfig.resolve("CV_TEST_UNSET_SERVER_URL")
+	assert_push_warning("exists but this is not an exported build")
+	ServerConfig.reset_stale_warning()
+	if created:
+		DirAccess.remove_absolute(ServerConfig.BAKED_PATH)
+
+
 ## `resolve` applies the lookup order for real: the environment variable beats the baked file,
 ## which beats the project setting. (Swapping two of them makes one of these asserts fail.)
 func test_resolve_applies_the_lookup_order() -> void:

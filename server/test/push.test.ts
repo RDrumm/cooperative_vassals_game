@@ -205,6 +205,22 @@ describe("push notifications", () => {
       assert.ok(!rows.some((row) => row.token === token("d00")));
     });
 
+    /** Guards the cap against a re-registration: registering a token again makes it the newest, so the next new device drops the one that is now oldest, not the one that just registered. Ages are set in the database, so no timing is involved. */
+    it("treats a re-registered token as the newest under the cap", async () => {
+      const auth = tokens[0] as string;
+      const device = (n: number): string => token(`d${String(n).padStart(2, "0")}`);
+      for (let n = 0; n < 10; n += 1) {
+        await register(auth, device(n));
+        await db.pool.query("UPDATE device_tokens SET created_at = now() - make_interval(hours => $2) WHERE token = $1", [device(n), 10 - n]);
+      }
+      assert.equal((await register(auth, device(0))).statusCode, 204);
+      assert.equal((await register(auth, device(10))).statusCode, 204);
+      assert.deepEqual(
+        (await deviceRows()).map((row) => row.token),
+        [0, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(device),
+      );
+    });
+
     /** Guards validation: a missing, malformed or oversized token, or a platform other than android, is a 400 and stores nothing. */
     it("rejects bad input", async () => {
       const auth = tokens[0] as string;
@@ -935,10 +951,17 @@ describe("push notifications", () => {
       );
     });
 
-    /** Guards the service-account parser: valid files parse, and bad JSON or missing fields are refused with a message that never repeats the key. */
+    /** Guards the service-account parser: valid files parse; bad JSON is refused without repeating the file text; a file missing client_email, private_key or project_id is refused; and no refusal repeats the key. */
     it("parses and validates the service-account file", () => {
       assert.equal(parseServiceAccount(JSON.stringify(account)).project_id, "example-project");
       assert.throws(() => parseServiceAccount("{not json"), /not valid JSON/);
+      assert.throws(
+        () => parseServiceAccount('{"private_key": "SECRET-KEY" oops'),
+        (error: Error) => error.message === "The Firebase service-account file is not valid JSON",
+      );
+      for (const field of ["client_email", "private_key", "project_id"]) {
+        assert.throws(() => parseServiceAccount(JSON.stringify({ ...account, [field]: undefined })), /needs client_email, private_key and project_id/, field);
+      }
       assert.throws(() => parseServiceAccount(JSON.stringify({ private_key: "SECRET-KEY" })), (error: Error) => !error.message.includes("SECRET-KEY"));
     });
   });

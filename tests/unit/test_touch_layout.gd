@@ -381,13 +381,23 @@ func test_recipient_popup_items_touch_sized() -> void:
 	)
 
 
-## The first-run name box stays above the keyboard too (its column recentres in the inset area).
+## The first-run name box stays above the keyboard too: the column recentres in the area the inset
+## leaves. The column centred on the whole phone already ends its controls above the keyboard, so
+## the recentring is what shows the keyboard inset was applied.
 func test_first_run_name_box_above_keyboard() -> void:
 	var frame := _frame()
 	var screen := _first_run(frame)
 	await wait_process_frames(3)
+	var columns := screen.find_children("*", "VBoxContainer", true, false)
+	assert_eq(columns.size(), 1, "one column")
+	var column := columns[0] as VBoxContainer
+	assert_almost_eq(column.get_global_rect().get_center().y, PHONE.y / 2, 1.0, "centred")
 	TouchLayout.apply_insets(frame, Vector4(0, 0, 0, KEYBOARD))
 	await wait_process_frames(2)
+	var keyboard_top := PHONE.y - KEYBOARD
+	var column_rect := column.get_global_rect()
+	assert_almost_eq(column_rect.get_center().y, keyboard_top / 2, 1.0, "recentred above keyboard")
+	assert_true(column_rect.end.y <= keyboard_top + SLACK, "column above: %s" % column_rect)
 	for control in _interactive(screen):
 		var rect := control.get_global_rect()
-		assert_true(rect.end.y <= PHONE.y - KEYBOARD + SLACK, "above the keyboard: %s" % rect)
+		assert_true(rect.end.y <= keyboard_top + SLACK, "above the keyboard: %s" % rect)

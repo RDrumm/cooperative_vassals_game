@@ -63,6 +63,7 @@ func test_waiting_tap_opens_the_inbox_once() -> void:
 	var listener := FakeTapListener.new()
 	service.inbox_requested.connect(listener.on_inbox)
 	service.start()
+	assert_eq(listener.game_ids, [GAME_ID] as Array[String], "start reads the waiting tap")
 	service.check_tap()
 	service.check_tap()
 	assert_eq(listener.game_ids, [GAME_ID] as Array[String])
