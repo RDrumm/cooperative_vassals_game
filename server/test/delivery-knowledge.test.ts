@@ -275,8 +275,8 @@ describe("what a sender learns of delivery", () => {
     assert.equal((await visibleMessages(world, gameId, 1))[0]?.deliveredAt, DELIVERY_MS);
   });
 
-  /** Guards the upgrade: deliveries made before the rule stay shown to their senders, except one whose bearer is still walking home, and an undelivered message is marked neither way. */
-  it("marks earlier deliveries as known unless their bearer is still returning", async () => {
+  /** Guards the upgrade: every delivery made before the rule stays shown to its sender, also one whose bearer is still walking home, and an undelivered message is marked neither way. */
+  it("marks every earlier delivery as known, a returning bearer or not", async () => {
     const old = await createTestDatabase();
     const dir = await mkdtemp(join(tmpdir(), "mig-"));
     try {
@@ -306,7 +306,7 @@ describe("what a sender learns of delivery", () => {
         "SELECT id, sender_saw_delivery FROM messages",
       );
       const saw = new Map(rows.rows.map((row) => [row.id, row.sender_saw_delivery]));
-      assert.deepEqual(ids.map((id) => saw.get(id)), [true, false, false]);
+      assert.deepEqual(ids.map((id) => saw.get(id)), [true, true, false]);
     } finally {
       await rm(dir, { recursive: true, force: true });
       await old.close();

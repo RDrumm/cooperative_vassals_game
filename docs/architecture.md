@@ -213,8 +213,7 @@ delivery; the recipient and the view's shape are unchanged. Sight is decided as 
 `noteSeenDeliveries` (`sightings.ts`) runs when a message bearer starts a hop home and when a unit appears, starts a hop
 or stops, with the vision (`visionOf`, `vision.ts`) as it is at that point in event order. Anything new that moves a
 unit or a returning bearer, or widens vision another way, must call it. A bearer destroyed on the way home takes an
-unseen delivery with it. Migration 0012 marked earlier deliveries as seen, except those whose bearer was still
-returning; such a bearer is next judged when something moves. The QA reveal view and event log show the truth, and the
+unseen delivery with it. Migration 0012 marked every earlier delivery as seen, since senders were already shown them. The QA reveal view and event log show the truth, and the
 game-wide `revision` still moves at a delivery.
 
 **As built (M1-T5).** `GET /games/:id/view` (authenticated) first finds the seat the caller's account holds in the game

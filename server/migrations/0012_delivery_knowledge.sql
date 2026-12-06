@@ -9,8 +9,6 @@ ALTER TABLE messages
   ADD CONSTRAINT messages_returned_after_delivery
     CHECK (bearer_returned_at IS NULL OR (delivered_at IS NOT NULL AND bearer_returned_at >= delivered_at));
 
--- Deliveries from before this migration were already shown to their senders and stay shown, except where the bearer
--- is still on its way home: those wait for it like any other.
-UPDATE messages m SET sender_saw_delivery = true
-WHERE m.delivered_at IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM bearers b WHERE b.message_id = m.id AND b.state = 'returning');
+-- Deliveries from before this migration were already shown to their senders and stay shown, whether or not the
+-- bearer is still on its way home.
+UPDATE messages SET sender_saw_delivery = true WHERE delivered_at IS NOT NULL;
