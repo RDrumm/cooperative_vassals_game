@@ -17,9 +17,18 @@
  * so a broken environment cannot pass for a list of caught mutants.
  *
  * Restoring: the original bytes are written to `.mutation-restore.json` (git-ignored) before a file is changed.
- * The file is restored after its tests, on Ctrl+C / SIGTERM / SIGHUP, and on any error. If the runner is killed
- * outright, the next run restores the file from that journal before doing anything else. A file that holds neither
- * the original nor the mutated text (someone edited it) is left alone, and the run fails.
+ * The file is restored after its tests, on SIGINT / SIGTERM / SIGHUP, and on any error. If the runner is killed
+ * outright (on Windows, Ctrl+C may do that), the next run restores the file from that journal before doing anything
+ * else; `--list` is enough. Do that before any `git stash`, commit or branch switch. A file that holds neither the
+ * original nor the mutated text (someone edited it) is left alone, and the run fails. The mutated file, the restored
+ * file and the journal are each written beside their target and renamed over it, so a kill cannot truncate them.
+ *
+ * One run per folder: `.mutation-run.lock` (git-ignored) holds the runner's process id and start time for the whole
+ * run. A lock whose process is gone, or whose id now belongs to a process with another start time, is taken over.
+ * Deleting the lock by hand loses nothing: the original bytes are in the journal.
+ *
+ * Test output goes to a `cv-mutation-*` folder in the system temp folder. It is deleted when the run exits 0 and
+ * kept when it fails or is interrupted.
  *
  * Exit codes: 0 the run completed (survivors are listed, they do not fail it); 1 a stale mutant, a test failing on
  * unchanged code, or a file that could not be restored; 2 wrong usage or a bad list; 130 interrupted.
@@ -30,12 +39,15 @@
  */
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import {
+  chmodSync,
   closeSync,
   existsSync,
   mkdtempSync,
   openSync,
   readFileSync,
+  renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -66,10 +78,14 @@ class UsageError extends Error {}
 const root = resolve(process.env["MUTATION_ROOT"] ?? join(dirname(fileURLToPath(import.meta.url)), "..", ".."));
 const listPath = resolve(process.env["MUTATION_LIST"] ?? join(root, "tools", "mutation", "mutants.json"));
 const journalPath = join(root, ".mutation-restore.json");
+const lockPath = join(root, ".mutation-run.lock");
+const TMP_SUFFIX = ".mutation-tmp";
+const RERUN_ADVICE = "run it again (--list is enough) before any git stash, commit or branch switch";
 const bash = process.env["MUTATION_BASH"] ?? "bash";
 const timeoutSeconds = Number(process.env["MUTATION_TIMEOUT_SECONDS"] ?? "600");
 
 let applied: Applied | null = null;
+let ownsLock = false;
 let running: ChildProcess | null = null;
 
 function say(text: string): void {
@@ -92,8 +108,12 @@ function parseArgs(argv: string[]): { since: string | null; only: string[] | nul
     const value = argv[i + 1];
     if (value === undefined || value === "" || value.startsWith("-")) throw new UsageError(`${arg} needs a value.`);
     i += 1;
-    if (arg === "--since") options.since = value;
-    else options.only = value.split(",").filter((id) => id !== "");
+    if (arg === "--since") {
+      options.since = value;
+      continue;
+    }
+    options.only = value.split(",").filter((id) => id !== "");
+    if (options.only.length === 0) throw new UsageError("--only needs at least one mutant id.");
   }
   return options;
 }
@@ -166,7 +186,7 @@ function select(all: Mutant[], since: string | null, only: string[] | null): Mut
   let chosen = all;
   if (only !== null) {
     const unknown = only.filter((id) => !all.some((m) => m.id === id));
-    if (unknown.length > 0 || only.length === 0) throw new UsageError(`Unknown mutant id: ${unknown.join(", ")}`);
+    if (unknown.length > 0) throw new UsageError(`Unknown mutant id: ${unknown.join(", ")}`);
     chosen = chosen.filter((m) => only.includes(m.id));
   }
   if (since !== null) {
@@ -197,23 +217,114 @@ function isAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
+  } catch (error) {
+    // EPERM: the process exists but belongs to someone else.
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** When the process started, in a form only good for comparing; null when it cannot be read. */
+function processStart(pid: number): string | null {
+  try {
+    if (process.platform === "linux") {
+      const stat = readFileSync(`/proc/${String(pid)}/stat`, "utf8");
+      // Field 22, counted after the command name, which may itself hold spaces and brackets.
+      return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19] ?? null;
+    }
+    const [command, args] =
+      process.platform === "win32"
+        ? ["powershell.exe", ["-NoProfile", "-Command", `(Get-Process -Id ${String(pid)}).StartTime.ToFileTimeUtc()`]]
+        : ["ps", ["-o", "lstart=", "-p", String(pid)]];
+    const out = execFileSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 20000 });
+    return out.trim() || null;
   } catch {
-    return false;
+    return null;
+  }
+}
+
+/** Takes the one-run-per-folder lock, or says why not. */
+function lock(): boolean {
+  const mine = JSON.stringify({ pid: process.pid, started: processStart(process.pid) });
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      writeFileSync(lockPath, mine, { flag: "wx" });
+      ownsLock = true;
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+    let text: string;
+    let holder: { pid: number; started: string | null };
+    try {
+      text = readFileSync(lockPath, "utf8");
+      holder = JSON.parse(text) as { pid: number; started: string | null };
+      if (!Number.isInteger(holder.pid) || holder.pid <= 0) throw new Error("no process id");
+    } catch {
+      process.stderr.write(
+        `The lock file ${lockPath} cannot be read. If no mutation run is active in this folder, delete it and run again.\n`,
+      );
+      return false;
+    }
+    if (isAlive(holder.pid)) {
+      const started = processStart(holder.pid);
+      // An unreadable start time counts as the same process: refusing is the safe side.
+      if (holder.started === null || started === null || started === holder.started) {
+        process.stderr.write(
+          `Another mutation run (process ${String(holder.pid)}) is active in ${root}; wait for it or stop it.\n` +
+            `If there is no such run, delete ${lockPath} and run again; the original bytes of a mutated file stay in ` +
+            `${journalPath}.\n`,
+        );
+        return false;
+      }
+    }
+    // Stale. Only remove the lock that was judged, not one another run has taken since.
+    if (existsSync(lockPath) && readFileSync(lockPath, "utf8") === text) rmSync(lockPath, { force: true });
+  }
+  process.stderr.write(`Could not take the lock ${lockPath}; is another mutation run starting?\n`);
+  return false;
+}
+
+function unlock(): void {
+  if (!ownsLock) return;
+  ownsLock = false;
+  rmSync(lockPath, { force: true });
+}
+
+/** Replaces a file in one step: writes beside it, then renames over it. A kill leaves the old or the new bytes. */
+function writeWhole(path: string, bytes: Buffer): void {
+  const temp = `${path}${TMP_SUFFIX}`;
+  writeFileSync(temp, bytes);
+  if (existsSync(path)) chmodSync(temp, statSync(path).mode);
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      renameSync(temp, path);
+      return;
+    } catch (error) {
+      // Windows refuses while another program (an editor, a virus scanner) briefly holds the file open.
+      if (attempt >= 40) {
+        rmSync(temp, { force: true });
+        throw error;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
   }
 }
 
 /** Puts the original bytes back and drops the journal. False when the file holds something else. */
 function putBack(change: Applied): boolean {
   try {
+    // Left behind only by a kill in the middle of a write.
+    rmSync(`${change.path}${TMP_SUFFIX}`, { force: true });
     const current = existsSync(change.path) ? readFileSync(change.path) : null;
     if (current === null || (!current.equals(change.mutated) && !current.equals(change.original))) {
       process.stderr.write(
         `RESTORE FAILED: ${change.path} was changed by something else, so it was left alone.\n` +
-          `The original bytes are in ${journalPath} (base64, "original"). Restore the file, then delete the journal.\n`,
+          `The original bytes are in ${journalPath} (base64, "original"). Restore the file, then delete the journal.\n` +
+          "If you stashed or switched branch since the run was cut short, check `git stash list` and the branch.\n",
       );
       return false;
     }
-    writeFileSync(change.path, change.original);
+    if (!current.equals(change.original)) writeWhole(change.path, change.original);
     rmSync(journalPath, { force: true });
     return true;
   } catch (error) {
@@ -229,39 +340,50 @@ function restore(): boolean {
   return putBack(change);
 }
 
-/** Restores a file an earlier, killed run left mutated. */
+/** The journal an earlier run left, or null when it is damaged or names a file outside the repo. */
+function readJournal(): { file: string; original: Buffer; mutated: Buffer } | null {
+  try {
+    const journal = JSON.parse(readFileSync(journalPath, "utf8")) as Record<string, unknown>;
+    const { file, original, mutated } = journal;
+    if (typeof file !== "string" || typeof original !== "string" || typeof mutated !== "string") return null;
+    if (!insideRoot(file)) return null;
+    return { file, original: Buffer.from(original, "base64"), mutated: Buffer.from(mutated, "base64") };
+  } catch {
+    return null;
+  }
+}
+
+/** Restores a file an earlier, killed run left mutated. Only called while holding the lock. */
 function recover(): boolean {
   if (!existsSync(journalPath)) return true;
-  const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
-    pid: number;
-    file: string;
-    original: string;
-    mutated: string;
-  };
-  if (isAlive(journal.pid)) {
-    process.stderr.write(`Another mutation run (process ${String(journal.pid)}) is active in ${root}; stop it first.\n`);
+  const journal = readJournal();
+  if (journal === null) {
+    process.stderr.write(
+      `The restore journal ${journalPath} is damaged or names a file outside the repo, so nothing was restored.\n` +
+        "Look at `git status` and `git diff`; if a file still holds a mutant, undo that change (`git checkout -- <file>` " +
+        "also drops your own uncommitted edits to it). Then delete the journal and run again.\n",
+    );
     return false;
   }
-  const ok = putBack({
-    path: join(root, journal.file),
-    original: Buffer.from(journal.original, "base64"),
-    mutated: Buffer.from(journal.mutated, "base64"),
-  });
-  if (ok) say(`Restored ${journal.file}, left mutated by an earlier run.`);
-  return ok;
+  const path = join(root, journal.file);
+  const wasOriginal = existsSync(path) && readFileSync(path).equals(journal.original);
+  if (!putBack({ path, original: journal.original, mutated: journal.mutated })) return false;
+  if (wasOriginal) {
+    say(
+      `${journal.file} already holds its original text; dropped the journal of an earlier run. If you stashed since ` +
+        "that run was cut short, check `git stash list`: a stash may hold the mutant.",
+    );
+  } else {
+    say(`Restored ${journal.file}, left mutated by an earlier run.`);
+  }
+  return true;
 }
 
 function apply(mutant: Mutant, original: Buffer, mutated: Buffer): void {
-  const journal = {
-    pid: process.pid,
-    file: mutant.file,
-    original: original.toString("base64"),
-    mutated: mutated.toString("base64"),
-  };
-  // "wx": fails if another run created the journal in the meantime.
-  writeFileSync(journalPath, JSON.stringify(journal), { flag: "wx" });
+  const journal = { file: mutant.file, original: original.toString("base64"), mutated: mutated.toString("base64") };
+  writeWhole(journalPath, Buffer.from(JSON.stringify(journal), "utf8"));
   applied = { path: join(root, mutant.file), original, mutated };
-  writeFileSync(applied.path, mutated);
+  writeWhole(applied.path, mutated);
 }
 
 function killRunning(): void {
@@ -339,7 +461,7 @@ async function main(): Promise<number> {
   if (!Number.isFinite(timeoutSeconds) || timeoutSeconds <= 0) {
     throw new UsageError("MUTATION_TIMEOUT_SECONDS must be a positive number.");
   }
-  if (!recover()) return 1;
+  if (!lock() || !recover()) return 1;
   const all = loadList();
   const chosen = select(all, options.since, options.only);
   say(`Selected ${String(chosen.length)} of ${String(all.length)} mutants.`);
@@ -363,7 +485,8 @@ async function main(): Promise<number> {
     throw new UsageError("Server mutants are selected: set TEST_DATABASE_URL to a throwaway Postgres.");
   }
   const logs = mkdtempSync(join(tmpdir(), "cv-mutation-"));
-  say(`Logs: ${logs}`);
+  say(`Logs (deleted if the run succeeds): ${logs}`);
+  say(`If this run is cut short, ${RERUN_ADVICE}.`);
   if (!(await baseline(tests, logs, "Baseline"))) {
     say("FAIL: tests must pass before mutating; nothing was changed.");
     return 1;
@@ -425,19 +548,25 @@ async function main(): Promise<number> {
   }
   if (stale.length > 0) say(`FAIL: stale mutants, update tools/mutation/mutants.json: ${stale.join(", ")}`);
   if (!trusted) say("FAIL: tests fail on the unchanged code after the run, so the results above cannot be trusted.");
-  return stale.length > 0 || !trusted ? 1 : 0;
+  if (stale.length > 0 || !trusted) {
+    say(`Logs kept: ${logs}`);
+    return 1;
+  }
+  rmSync(logs, { recursive: true, force: true });
+  return 0;
 }
 
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"] as const) {
   process.on(signal, () => {
     killRunning();
     const ok = restore();
-    process.stderr.write(`Interrupted (${signal}).\n`);
+    process.stderr.write(`Interrupted (${signal}). If a file still looks mutated, ${RERUN_ADVICE}.\n`);
     process.exit(ok ? 130 : 1);
   });
 }
 process.on("exit", () => {
   restore();
+  unlock();
 });
 // The reader of our output went away (for example `| head`): stop, restoring first, without a crash dump.
 process.stdout.on("error", () => {

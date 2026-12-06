@@ -41,8 +41,10 @@ visible.
    mutants need `TEST_DATABASE_URL` as in step 2. Add a test for every survivor that is not equivalent, or mark it
    `equivalent` in the list with the reason. Fix every `STALE` mutant (its code moved): point it at the same rule, or
    remove it if the rule is gone. Add a mutant for each new rule worth guarding. Do not edit the files under test
-   while it runs. *Why:* shows which rules no test would notice breaking. The list is a sample, not a gate: survivors
-   do not fail the run.
+   while it runs. If a run is cut short (Ctrl+C, a closed window), run `bash tools/mutation/run.sh --list` before any
+   `git stash`, commit or branch switch: it puts the mutated file back.
+   *Why:* shows which rules no test would notice breaking. The list is a sample, not a gate: survivors do not fail
+   the run.
 4. **Do the new tests bite?** For each test added this milestone, change the code it guards and confirm it fails.
    Look in the PR diffs for assertions that are already true before the action. *Why:* catches tests that pass
    without the behaviour.
