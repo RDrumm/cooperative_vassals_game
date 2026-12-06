@@ -29,3 +29,8 @@ export_credentials.cfg
 google-services.json
 *service-account*.json
 *firebase-adminsdk*.json
+
+# Mutation runner: the one-run lock, the original bytes of the file being mutated, and half-written files
+.mutation-run.lock
+.mutation-restore.json
+*.mutation-tmp
