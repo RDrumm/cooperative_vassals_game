@@ -54,14 +54,16 @@ const TABLE: readonly Row[] = [
 ];
 
 /** Reads the `METHOD path` of every route out of Fastify's route tree (one line per path, indented by depth). HEAD is the automatic twin of GET and is left out. */
-export function registeredRoutes(app: FastifyInstance): string[] {
+function registeredRoutes(app: FastifyInstance): string[] {
   const routes: string[] = [];
   const prefixes: string[] = [];
   for (const line of app.printRoutes({ commonPrefix: false }).split("\n")) {
-    const match = /^((?:│ {3}| {4})*)[├└]── (\S+) \(([A-Z, ]+)\)$/.exec(line);
-    if (match === null) {
+    if (line === "") {
       continue;
     }
+    const match = /^((?:│ {3}| {4})*)[├└]── (.+) \(([A-Z, ]+)\)$/.exec(line);
+    // A line this cannot read must fail the test: a skipped route would escape the table check.
+    assert.ok(match !== null, `printRoutes line not understood: ${line}`);
     const depth = (match[1] ?? "").length / 4;
     prefixes.length = depth;
     const path = prefixes.join("") + (match[2] ?? "");
@@ -76,7 +78,7 @@ export function registeredRoutes(app: FastifyInstance): string[] {
 }
 
 /** The registered routes that are missing from `TABLE`, and the table rows nothing registers. */
-export function tableGaps(app: FastifyInstance, table: readonly Row[]): { unlisted: string[]; stale: string[] } {
+function tableGaps(app: FastifyInstance, table: readonly Row[]): { unlisted: string[]; stale: string[] } {
   const listed = new Set(table.map((row) => `${row.method} ${row.path}`));
   const registered = new Set(registeredRoutes(app));
   return {

@@ -61,7 +61,10 @@ const UNIT_KEYS = ["id", "kind", "space", "travel"];
 
 /** What the world holds, for a check that no view says more than the table allows. */
 interface Truth {
-  messages: { id: string; body: string; from: number; to: number; delivered: boolean }[];
+  /** `senderKnows`: whether the sender may be shown the delivery time (it saw the delivery, or the bearer is home). */
+  messages: { id: string; body: string; from: number; to: number; delivered: boolean; senderKnows: boolean }[];
+  /** Every bearer; `space` is the one space it is in (its hold while waiting, the space it left while travelling). */
+  bearers: { seat: number; slot: number; away: boolean; space: SpaceId }[];
   units: { id: string; seat: number; space: SpaceId }[];
   enemies: { id: string; space: SpaceId }[];
   /** Every space each seat has an intel row on. */
@@ -87,27 +90,57 @@ function oracleVision(seat: number, units: readonly { seat: number; space: Space
   return seen;
 }
 
+/** How many of each kind of hidden or shown thing a check met, so a test can show its worlds were not empty. */
+interface Tally {
+  hiddenMessages: number;
+  hiddenUnits: number;
+  unseenEnemies: number;
+  foreignIntel: number;
+  hiddenBearers: number;
+  shownBearers: number;
+  hiddenDeliveries: number;
+}
+
+function emptyTally(): Tally {
+  return { hiddenMessages: 0, hiddenUnits: 0, unseenEnemies: 0, foreignIntel: 0, hiddenBearers: 0, shownBearers: 0, hiddenDeliveries: 0 };
+}
+
+function addTally(into: Tally, more: Tally): void {
+  for (const key of Object.keys(into) as (keyof Tally)[]) {
+    into[key] += more[key];
+  }
+}
+
 /** Fails if `view` says anything the table does not let `seat` know. `label` names the world in the failure. */
-function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string): void {
+function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string): Tally {
+  const tally = emptyTally();
   const text = JSON.stringify(view);
   const vision = oracleVision(seat, truth.units);
   assert.deepEqual(Object.keys(view).sort(), VIEW_KEYS, `${label}: view fields`);
   assert.deepEqual(Object.keys(view.units).sort(), UNITS_KEYS, `${label}: unit lists`);
   for (const message of truth.messages) {
     const mayRead = message.from === seat || (message.to === seat && message.delivered);
+    if (message.from === seat && message.delivered) {
+      const mine = view.messages.find((entry) => entry.id === message.id);
+      assert.equal(mine?.deliveredAt !== null, message.senderKnows, `${label}: the sender's delivery time is shown only once learned`);
+      tally.hiddenDeliveries += message.senderKnows ? 0 : 1;
+    }
     if (!mayRead) {
+      tally.hiddenMessages += 1;
       assert.equal(text.includes(message.id), false, `${label}: message id of ${String(message.from)} to ${String(message.to)}`);
       assert.equal(text.includes(message.body), false, `${label}: message body of ${String(message.from)} to ${String(message.to)}`);
     }
   }
   for (const unit of truth.units) {
     if (unit.seat !== seat && !vision.has(unit.space)) {
+      tally.hiddenUnits += 1;
       assert.equal(text.includes(unit.id), false, `${label}: hidden unit in ${unit.space}`);
     }
   }
   const ownFull = new Set(view.intel.filter((entry) => entry.level === FULL_INTEL).map((entry) => entry.space));
   for (const enemy of truth.enemies) {
     if (!vision.has(enemy.space) || !ownFull.has(enemy.space)) {
+      tally.unseenEnemies += 1;
       assert.equal(text.includes(enemy.id), false, `${label}: unseen enemy in ${enemy.space}`);
     }
   }
@@ -115,6 +148,24 @@ function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string)
   for (const entry of view.intel) {
     assert.ok(ownIntel.has(entry.space), `${label}: intel on ${entry.space} is not this seat's`);
   }
+  // One entry per space: another seat's row on a shared space would add a second entry with its own level.
+  assert.equal(new Set(view.intel.map((entry) => entry.space)).size, view.intel.length, `${label}: one intel entry per space`);
+  for (const [other, spaces] of truth.intelSpaces) {
+    tally.foreignIntel += other === seat ? 0 : spaces.size;
+  }
+  // Bearers: the viewer's own list is its own bearers in its vision, and the others' list is foreign bearers away from
+  // their holds in its vision, nothing else.
+  const mayShow = (bearer: Truth["bearers"][number]): boolean => vision.has(bearer.space);
+  const ownShown = truth.bearers.filter((bearer) => bearer.seat === seat && mayShow(bearer)).map((bearer) => bearer.slot);
+  assert.deepEqual(view.units.bearers.map((bearer) => bearer.slot).sort(), ownShown.sort(), `${label}: own bearers`);
+  const foreignShown = truth.bearers.filter((bearer) => bearer.seat !== seat && bearer.away && mayShow(bearer));
+  assert.deepEqual(
+    view.units.others.map((bearer) => bearer.seat).sort(),
+    foreignShown.map((bearer) => bearer.seat).sort(),
+    `${label}: foreign bearers`,
+  );
+  tally.shownBearers += foreignShown.length;
+  tally.hiddenBearers += truth.bearers.filter((bearer) => bearer.seat !== seat && !(bearer.away && mayShow(bearer))).length;
   for (const other of view.units.others) {
     assert.deepEqual(Object.keys(other).sort(), ["seat", "travel"], `${label}: a foreign bearer carries only seat and travel`);
     assert.notEqual(other.seat, seat);
@@ -125,6 +176,7 @@ function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string)
   for (const ally of view.units.allies) {
     assert.deepEqual(Object.keys(ally).sort(), [...UNIT_KEYS, "seat"].sort(), `${label}: ally fields`);
   }
+  return tally;
 }
 
 describe("information-model table", () => {
@@ -410,10 +462,12 @@ describe("property: no view holds what the table hides", () => {
       }
     }
     const enemies = Array.from({ length: rng.nextInt(6) }, (_, index) => ({ id: token("enemy", index), space: pick(UNIT_SPACES) }));
-    const intel = Array.from({ length: rng.nextInt(10) }, () => ({
-      seat: rng.nextInt(3), space: pick(UNIT_SPACES), level: rng.nextInt(2) === 0 ? FULL_INTEL : 300_000,
+    const drawn = Array.from({ length: rng.nextInt(10) }, () => ({
+      seat: rng.nextInt(3), space: pick(UNIT_SPACES), level: rng.nextInt(2) === 0 ? FULL_INTEL : 100_000 * (1 + rng.nextInt(5)),
       since: 0, rising: true,
     }));
+    // One row per seat and space, as the table's key allows.
+    const intel = drawn.filter((row, index) => drawn.findIndex((other) => other.seat === row.seat && other.space === row.space) === index);
     const snapshot: WorldSnapshot = {
       serverTime: 60, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET,
       bearers, units, enemies, intel, roads: [], messages,
@@ -426,7 +480,12 @@ describe("property: no view holds what the table hides", () => {
       snapshot,
       truth: {
         messages: messages.map((message) => ({
-          id: message.id, body: message.body, from: message.fromSeat, to: message.toSeat, delivered: message.deliveredAt !== null,
+          id: message.id, body: message.body, from: message.fromSeat, to: message.toSeat,
+          delivered: message.deliveredAt !== null, senderKnows: message.deliveredAt !== null,
+        })),
+        bearers: bearers.map((bearer) => ({
+          seat: bearer.seat, slot: bearer.slot, away: bearer.route !== null,
+          space: bearer.route === null || bearer.fromIndex === null ? SEAT_HOLDS[bearer.seat] as SpaceId : bearer.route[bearer.fromIndex] as SpaceId,
         })),
         units: units.map((unit) => ({ id: unit.id, seat: unit.seat, space: unit.space })),
         enemies, intelSpaces,
@@ -436,16 +495,20 @@ describe("property: no view holds what the table hides", () => {
 
   /** Guards every hidden-information rule at once over seeded random worlds, with a bearer slot, a message id or body, a unit, an enemy or an intel row of another seat failing it. */
   it("holds over many generated worlds", () => {
-    let shown = 0;
+    const tally = emptyTally();
     for (let seed = 1; seed <= 300; seed += 1) {
       const { snapshot, truth } = generate(seed);
       for (let seat = 0; seat < 3; seat += 1) {
         const seen = buildView(snapshot, seat);
-        assertNoLeak(seen, seat, truth, `world ${String(seed)}, seat ${String(seat)}`);
-        shown += seen.units.allies.length + seen.units.enemies.length + seen.units.others.length + seen.messages.length;
+        addTally(tally, assertNoLeak(seen, seat, truth, `world ${String(seed)}, seat ${String(seat)}`));
+        // Another seat's intel rows, levels included, change nothing in this seat's intel.
+        const alone = buildView({ ...snapshot, intel: snapshot.intel.filter((row) => row.seat === seat) }, seat);
+        assert.deepEqual(seen.intel, alone.intel, `world ${String(seed)}, seat ${String(seat)}: intel levels are the seat's own`);
       }
     }
-    assert.ok(shown > 300, "control: the worlds are busy enough that the filters have something to hide and show");
+    for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers"] as const) {
+      assert.ok(tally[key] > 20, `control: the worlds hide and show every kind of thing (${key} is ${String(tally[key])})`);
+    }
   });
 
   describe("on the real server", () => {
@@ -467,8 +530,14 @@ describe("property: no view holds what the table hides", () => {
     });
 
     async function truthOf(gameId: string): Promise<Truth> {
-      const messages = await db.pool.query<{ id: string; body: string; sender_seat: number; recipient_seat: number; delivered_at: string | null }>(
-        "SELECT id, body, sender_seat, recipient_seat, delivered_at FROM messages WHERE game_id = $1", [gameId]);
+      const messages = await db.pool.query<{
+        id: string; body: string; sender_seat: number; recipient_seat: number; delivered_at: string | null;
+        sender_saw_delivery: boolean; bearer_returned_at: string | null;
+      }>(
+        `SELECT id, body, sender_seat, recipient_seat, delivered_at, sender_saw_delivery, bearer_returned_at
+         FROM messages WHERE game_id = $1`, [gameId]);
+      const bearerRows = await db.pool.query<{ seat: number; slot: number; route: SpaceId[] | null; from_index: number | null }>(
+        "SELECT seat, slot, route, from_index FROM bearers WHERE game_id = $1", [gameId]);
       const units = await db.pool.query<{ id: string; seat: number; space: SpaceId }>(
         "SELECT id, seat, space FROM units WHERE game_id = $1", [gameId]);
       const enemies = await db.pool.query<{ id: string; space: SpaceId }>(
@@ -482,6 +551,11 @@ describe("property: no view holds what the table hides", () => {
       return {
         messages: messages.rows.map((row) => ({
           id: row.id, body: row.body, from: row.sender_seat, to: row.recipient_seat, delivered: row.delivered_at !== null,
+          senderKnows: row.sender_saw_delivery || row.bearer_returned_at !== null,
+        })),
+        bearers: bearerRows.rows.map((row) => ({
+          seat: row.seat, slot: row.slot, away: row.route !== null,
+          space: row.route === null || row.from_index === null ? SEAT_HOLDS[row.seat] as SpaceId : row.route[row.from_index] as SpaceId,
         })),
         units: units.rows, enemies: enemies.rows, intelSpaces,
       };
@@ -498,7 +572,7 @@ describe("property: no view holds what the table hides", () => {
         accountIds.push(registered.account_id);
       }
       let checks = 0;
-      let hidden = 0;
+      const tally = emptyTally();
       for (let seed = 1; seed <= 5; seed += 1) {
         const rng = new Rng(seed);
         const gameId = (await createSandboxGame(world, accountIds, 3, seed)).id;
@@ -540,15 +614,16 @@ describe("property: no view holds what the table hides", () => {
             seen.push(response.json<SeatView>());
           }
           const truth = await truthOf(gameId);
-          hidden += truth.messages.length + truth.units.length + truth.enemies.length;
           for (const [viewer, one] of seen.entries()) {
-            assertNoLeak(one, viewer, truth, `game ${String(seed)}, step ${String(step)}, seat ${String(viewer)}`);
+            addTally(tally, assertNoLeak(one, viewer, truth, `game ${String(seed)}, step ${String(step)}, seat ${String(viewer)}`));
             checks += 1;
           }
         }
       }
       assert.equal(checks, 5 * 14 * 3);
-      assert.ok(hidden > 100, "control: the games hold enough messages, units and enemies to hide");
+      for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers"] as const) {
+        assert.ok(tally[key] > 0, `control: the games hide every kind of thing (${key} is ${String(tally[key])})`);
+      }
     });
   });
 });
