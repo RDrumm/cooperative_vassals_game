@@ -13,7 +13,8 @@ const GAME_ID := "10000000-0000-4000-8000-000000000001"
 var _transport: FakeTransportClient
 var _old_env: String = ""
 var _had_env: bool = false
-## The developer's own identity file, put back untouched after each test.
+## A backup of the developer's own identity file, kept in memory and restored in `after_each`;
+## a run killed before then can leave the file changed (#247).
 var _real_identity: PackedByteArray
 var _had_identity: bool = false
 

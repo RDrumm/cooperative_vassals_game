@@ -260,7 +260,11 @@ func test_picker_failed_reload_keeps_the_list_and_shows_why() -> void:
 	api.queue(ApiResult.success(200, listed))
 	var picker := _picker(api)
 	api.queue(ApiResult.failure(403, "forbidden", "Not allowed."))
-	_buttons(picker, "Reload")[0].pressed.emit()
+	var reload := _buttons(picker, "Reload")
+	assert_eq(reload.size(), 1, "one Reload button")
+	if reload.is_empty():
+		return
+	reload[0].pressed.emit()
 	assert_eq(api.calls.size(), 2)
 	assert_true(_label_texts(picker).has("Not allowed."))
 	assert_eq(_buttons(picker, "Game ").size(), 1, "the list stays")
