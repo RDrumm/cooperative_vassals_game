@@ -196,6 +196,8 @@ destroy the bearer. Arrival is the *outcome of a simulation*, not an input.
 - The message table holds sender seat, recipient seat, body, `sent_at`, `delivered_at` (null until delivered).
   Every read API for a recipient filters `delivered_at IS NOT NULL`. The body never leaves the server before
   delivery, so the delay cannot be bypassed by reading the network traffic.
+- The sender's read shows `delivered_at` only once the sender has learned of the delivery (design OQ-24, see
+  "As built (OQ-24)" below).
 
 **As built (M1-T4).** A seat's bearers are rows in `bearers` (state `at_hold|outbound|returning`, the route, the hop in
 progress and its departure and arrival times). `sendMessage` runs inside a settle's transaction: it takes the lowest-slot
@@ -203,6 +205,17 @@ free bearer, writes the `messages` row and queues the first `bearer_arrive` even
 the delivery time is the sum of the hop times as they were computed at each hop's start. Idempotency keys are stored on
 the message row and are unique per sender seat (the command has no account yet), and a repeat is answered before the
 bearer check. `queryVisibleMessages` is the only read of bodies for a seat and filters on `delivered_at` in its query.
+
+**As built (OQ-24, #123).** A message carries what its sender has learned: `sender_saw_delivery` (their vision covered
+the bearer on its way home, the delivery instant included) and `bearer_returned_at` (when it got home).
+`queryVisibleMessages` gives the sender `deliveredAt` null until one of them is set, so an unseen delivery looks like no
+delivery; the recipient and the view's shape are unchanged. Sight is decided as the world changes, never at read time:
+`noteSeenDeliveries` (`sightings.ts`) runs when a message bearer starts a hop home and when a unit appears, starts a hop
+or stops, with the vision (`visionOf`, `vision.ts`) as it is at that point in event order. Anything new that moves a
+unit or a returning bearer, or widens vision another way, must call it. A bearer destroyed on the way home takes an
+unseen delivery with it. Migration 0012 marked earlier deliveries as seen, except those whose bearer was still
+returning; such a bearer is next judged when something moves. The QA reveal view and event log show the truth, and the
+game-wide `revision` still moves at a delivery.
 
 **As built (M1-T5).** `GET /games/:id/view` (authenticated) first finds the seat the caller's account holds in the game
 (`seats.account_id`); an unknown game, a malformed id and a game without a seat for the caller all return the same 404
@@ -215,8 +228,8 @@ the space it is in is visible (the space it left until it arrives, the hold whil
 bearer is seen at the same distance going out and coming in); a hidden bearer is
 absent from the view with no slot, message id, state or travel. A bearer waiting at the seat's own hold is always shown to
 its owner. Another seat's bearer is shown only while away from its hold, as edge, times and destination, with no slot,
-message or state; bearers at other seats' holds are never shown, so bearer counts stay hidden. The sender's message list
-still includes `deliveredAt` for its own messages (OQ-24 is open). The edge, `seat`, `departedAt` and `arrivesAt` shown for those bearers go beyond "position and destination
+message or state; bearers at other seats' holds are never shown, so bearer counts stay hidden. (The sender's message list
+then showed `deliveredAt` at once; see "As built (OQ-24)" above.) The edge, `seat`, `departedAt` and `arrivesAt` shown for those bearers go beyond "position and destination
 only" and were accepted by the designer. The database enforces one seat per account per game (partial unique index on
 `seats (game_id, account_id)` where the account is set, migration 0004; decided by the designer), so `seatHeldBy` finds
 at most one seat; seats with no account yet are unconstrained.
@@ -236,7 +249,7 @@ losing its payload. Remove when: Milestone 6 respawns destroyed bearers.
 
 **As built (M3-T3).** Replaces M1-T5's hold-only vision. A seat has one combined vision: spaces within
 `vision_radius_hops` of its hold or within `unit_vision_radius_hops` of the space one of its own units is in
-(`visionOf` in `view.ts`, which the OQ-24 rule, #123, is to use). Bearers, enemies and other seats' units add none.
+(`visionOf` in `vision.ts`, also used by the OQ-24 rule). Bearers, enemies and other seats' units add none.
 `buildView` stays the only filter. Another seat's unit is in `units.allies` (`seat`, `id`, `kind`, `space`, `travel`
 with the full destination) only while its space is in vision. An enemy is in `units.enemies` (`id`, `space`) only while
 its space is in vision and at the seat's full intel. `intel` lists the seat's own rows only: `space`, `level` (millionths,
