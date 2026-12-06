@@ -55,7 +55,7 @@ import type { TestDatabase } from "./helpers.ts";
 const BEARER_HOP_MS = 600_000;
 const SECRET = "the-hidden-body";
 /** Every field a view may carry. A new field fails the tests until the designer's table says who may see it. */
-const VIEW_KEYS = ["intel", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "units", "vision"];
+const VIEW_KEYS = ["clockPaused", "clockSpeed", "intel", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "units", "vision"];
 const UNITS_KEYS = ["allies", "bearers", "enemies", "others", "own"];
 const UNIT_KEYS = ["id", "kind", "space", "travel"];
 
@@ -338,7 +338,7 @@ describe("information-model table", () => {
       fromIndex: 0, toIndex: 1, departedAt: 0, arrivesAt: 10,
     };
     const snapshot: WorldSnapshot = {
-      serverTime: 5, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, bearers: [bearer],
+      serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, bearers: [bearer],
       units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null },
         { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null }],
       enemies: [], intel: [], roads: [], messages: [],
@@ -469,7 +469,7 @@ describe("property: no view holds what the table hides", () => {
     // One row per seat and space, as the table's key allows.
     const intel = drawn.filter((row, index) => drawn.findIndex((other) => other.seat === row.seat && other.space === row.space) === index);
     const snapshot: WorldSnapshot = {
-      serverTime: 60, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET,
+      serverTime: 60, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET,
       bearers, units, enemies, intel, roads: [], messages,
     };
     const intelSpaces = new Map<number, Set<SpaceId>>();

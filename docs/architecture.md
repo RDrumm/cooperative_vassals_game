@@ -394,6 +394,9 @@ serverTime }` and nothing else when `<n>` is the game's current revision, and th
 the revision is global (decided 2026-11-07), so this reveals only what every view already does. The client sends
 `since` once it holds a view. Deltas are added only if needed. The view also carries `refreshIntervalMs`, the QA override of the client's refresh interval for a
 sandbox game (null when unset; the QA route bumps the revision, so a polling client sees it).
+It also carries `clockSpeed` (the game clock's multiplier, above 0) and `clockPaused`, the same for every seat and not hidden
+information. The client advances game time at that speed between views and holds it while paused. A speed or pause change moves the
+revision, so the `unchanged` reply (time only) never leaves the client with a stale speed.
 
 **Movement rendering.** For each visible moving unit the client receives the current edge, departure and arrival
 times, and animates locally from the synchronized server clock. For allied units inside vision (decided 2026-10-31), send the

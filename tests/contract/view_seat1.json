@@ -1,5 +1,7 @@
 {
   "serverTime": 5000,
+  "clockSpeed": 1,
+  "clockPaused": false,
   "revision": 7,
   "refreshIntervalMs": 1500,
   "seat": 1,

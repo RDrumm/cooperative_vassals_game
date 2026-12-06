@@ -191,7 +191,7 @@ describe("QA and player refusals kept from before #200", () => {
       assert.equal(response.statusCode, 200);
       const view = response.json<SeatView>();
       assert.deepEqual([view.units.own, view.units.allies, view.units.enemies, view.intel, view.messages], [[], [], [], [], []]);
-      assert.deepEqual(Object.keys(view).sort(), ["intel", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "units", "vision"]);
+      assert.deepEqual(Object.keys(view).sort(), ["clockPaused", "clockSpeed", "intel", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "units", "vision"]);
       for (const secret of [...hidden, SECRET]) {
         assert.equal(response.body.includes(secret), false, secret);
       }

@@ -103,6 +103,10 @@ class Edge:
 
 
 var server_time: int = 0
+## The game clock's speed multiplier at `server_time` (1.0 is real time). Always above zero.
+var clock_speed: float = 1.0
+## True while the game clock is paused at `server_time`.
+var clock_paused: bool = false
 var revision: int = 0
 var seat: int = 0
 ## The server's refresh interval for this game in milliseconds, or -1 when it sets none.
@@ -132,7 +136,13 @@ static func parse(body: Dictionary) -> GameView:
 	for key: String in ["serverTime", "revision", "seat"]:
 		if not is_num(body.get(key)):
 			return null
+	var speed: Variant = body.get("clockSpeed")
+	var paused: Variant = body.get("clockPaused")
+	if not is_num(speed) or float(speed) <= 0.0 or not paused is bool:
+		return null
 	view.server_time = int(body["serverTime"])
+	view.clock_speed = float(speed)
+	view.clock_paused = paused
 	view.revision = int(body["revision"])
 	view.seat = int(body["seat"])
 	var refresh: Variant = body.get("refreshIntervalMs")

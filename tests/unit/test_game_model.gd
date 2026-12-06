@@ -16,6 +16,8 @@ func _travel_dict(edge: Array[String], times: Array[int], destination: String) -
 func _view_body() -> Dictionary:
 	return {
 		"serverTime": 5000,
+		"clockSpeed": 1.0,
+		"clockPaused": false,
 		"revision": 3,
 		"seat": 0,
 		"map": {
@@ -99,6 +101,42 @@ func test_server_clock_offset() -> void:
 	assert_eq(clock.now_ms(7_500), 13_500)
 	clock.observe(20_000, 9_000)
 	assert_eq(clock.now_ms(9_000), 20_000, "each refresh replaces the offset")
+
+
+## At a higher speed game time moves that many times faster than the device clock between views,
+## and a new reading re-anchors it.
+func test_server_clock_runs_at_speed() -> void:
+	var clock := ServerClock.new()
+	clock.observe(10_000, 4_000, 60.0)
+	assert_eq(clock.now_ms(4_000), 10_000)
+	assert_eq(clock.now_ms(4_500), 10_000 + 30_000, "half a second is thirty game seconds")
+	assert_eq(clock.now_ms(9_000), 10_000 + 300_000)
+	clock.observe(400_000, 9_000, 0.5)
+	assert_eq(clock.now_ms(11_000), 401_000, "a slower speed advances less than real time")
+
+
+## While paused game time stays at the reading, however far the device clock moves.
+func test_server_clock_holds_while_paused() -> void:
+	var clock := ServerClock.new()
+	clock.observe(10_000, 4_000, 60.0, true)
+	assert_eq(clock.now_ms(4_000), 10_000)
+	assert_eq(clock.now_ms(99_000), 10_000)
+	clock.observe(10_000, 99_000, 60.0, false)
+	assert_eq(clock.now_ms(100_000), 10_000 + 60_000, "resuming moves it again")
+
+
+## A reading that carries only the time (an unchanged reply) re-anchors but keeps speed and pause,
+## and a device clock that steps back never moves game time back.
+func test_server_clock_time_only_reading_keeps_speed() -> void:
+	var clock := ServerClock.new()
+	clock.observe(10_000, 4_000, 10.0)
+	clock.observe_time(50_000, 8_000)
+	assert_eq(clock.now_ms(9_000), 60_000)
+	assert_eq(clock.now_ms(7_000), 50_000, "no negative elapsed time")
+	clock.observe(70_000, 9_000, 10.0, true)
+	clock.observe_time(70_000, 12_000)
+	assert_true(clock.paused)
+	assert_eq(clock.now_ms(20_000), 70_000)
 
 
 ## Game time reads as H:MM:SS, whole seconds only, and a negative time shows as zero instead of

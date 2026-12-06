@@ -50,6 +50,8 @@ func test_view_seat0_parses() -> void:
 	var view := GameView.parse(_golden("view_seat0.json"))
 	assert_not_null(view)
 	assert_eq(view.server_time, 5000)
+	assert_eq(view.clock_speed, 1.0)
+	assert_false(view.clock_paused)
 	assert_eq(view.revision, 7)
 	assert_eq(view.seat, 0)
 	assert_eq(view.refresh_interval_ms, -1, "null means the client default")

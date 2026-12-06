@@ -44,7 +44,7 @@ function message(fromSeat: number, toSeat: number, deliveredAt: number | null): 
 
 function snapshot(bearers: BearerState[], messages: MessageView[] = [], radius = 2): WorldSnapshot {
   return {
-    serverTime: 5, revision: 3, refreshIntervalMs: null,
+    serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 3, refreshIntervalMs: null,
     config: { ...DEFAULT_RULESET, vision_radius_hops: radius },
     bearers, units: [], enemies: [], intel: [], roads: [], messages,
   };
@@ -61,6 +61,17 @@ describe("buildView (pure fog rules)", () => {
     assert.equal(view.map.edges.length, 8);
     assert.deepEqual(view.units.bearers.map((b) => b.slot), [0, 1]);
     assert.equal(view.units.bearers[0]?.travel, null);
+  });
+
+  /** Guards the clock fields: the snapshot's speed and paused flag are copied into the view, the same for every seat. */
+  it("passes the clock speed and paused flag through unchanged for every seat", () => {
+    for (const [clockSpeed, clockPaused] of [[1, false], [60, false], [0.5, true]] as const) {
+      for (const seat of [0, 1, 2]) {
+        const view = buildView({ ...snapshot([atHold(0, 0)]), clockSpeed, clockPaused }, seat);
+        assert.equal(view.clockSpeed, clockSpeed);
+        assert.equal(view.clockPaused, clockPaused);
+      }
+    }
   });
 
   /** Guards the refresh field: the snapshot's interval (a number or null) is copied into the view, the same for every seat, and is the only new thing in it. */

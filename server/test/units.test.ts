@@ -482,7 +482,7 @@ describe("buildView with units", () => {
     })),
   );
   const world: WorldSnapshot = {
-    serverTime: 0, revision: 0, refreshIntervalMs: null, config: DEFAULT_RULESET,
+    serverTime: 0, clockSpeed: 1, clockPaused: false, revision: 0, refreshIntervalMs: null, config: DEFAULT_RULESET,
     bearers: [], units, enemies: [], intel: [], roads: [], messages: [],
   };
 

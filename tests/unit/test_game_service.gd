@@ -40,6 +40,8 @@ func _view_result(revision: int, server_time: int = 1000) -> ApiResult:
 		200,
 		{
 			"serverTime": server_time,
+			"clockSpeed": 1.0,
+			"clockPaused": false,
 			"revision": revision,
 			"seat": 0,
 			"map": {
@@ -263,6 +265,30 @@ func test_poller_clock_resync_and_signal() -> void:
 	await poller.refresh()
 	assert_signal_emit_count(poller, "view_changed", 2)
 	assert_eq(poller.view.revision, 3)
+
+
+## A full view sets the clock's speed and pause, and an unchanged reply keeps them while it
+## re-anchors the time.
+func test_poller_applies_view_clock_speed_and_pause() -> void:
+	var fast := _view_result(2, 10_000)
+	var body: Dictionary = fast.body
+	body["clockSpeed"] = 60.0
+	var api := FakeApiClient.new()
+	api.queue(fast)
+	api.queue(_unchanged_result(2, 20_000))
+	var clock := ServerClock.new()
+	var poller := _poller(api, clock, 0)
+	await poller.refresh()
+	assert_eq(clock.now_ms(1_000), 10_000 + 60_000)
+	await poller.refresh()
+	assert_eq(clock.speed, 60.0, "the unchanged reply kept the speed")
+	assert_eq(clock.now_ms(1_000), 20_000 + 60_000)
+	var paused := _view_result(3, 30_000)
+	var paused_body: Dictionary = paused.body
+	paused_body["clockPaused"] = true
+	api.queue(paused)
+	await poller.refresh()
+	assert_eq(clock.now_ms(5_000), 30_000, "paused: no advance")
 
 
 ## A failed refresh reports the failure and keeps the view already held.

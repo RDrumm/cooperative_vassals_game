@@ -81,6 +81,8 @@ function fixedSnapshot(refreshIntervalMs: number | null): WorldSnapshot {
   ];
   return {
     serverTime: 5000,
+    clockSpeed: 1,
+    clockPaused: false,
     revision: 7,
     refreshIntervalMs,
     config: DEFAULT_RULESET,

@@ -49,6 +49,8 @@ func _game_screen(frame: Control) -> GameScreen:
 	var api := FakeApiClient.new()
 	api.queue(ApiResult.success(200, {
 		"serverTime": 1000,
+		"clockSpeed": 1.0,
+		"clockPaused": false,
 		"revision": 1,
 		"seat": 0,
 		"map": {
