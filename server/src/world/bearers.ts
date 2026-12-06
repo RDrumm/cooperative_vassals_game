@@ -14,6 +14,7 @@ import { scheduleEvent } from "./game.ts";
 import type { Json } from "./game.ts";
 import { runCommand } from "./settle.ts";
 import type { EventContext, EventHandlers, WorldDeps } from "./settle.ts";
+import { noteSeenDeliveries } from "./sightings.ts";
 import { ownUnitSpace, receiveOrder } from "./units.ts";
 import type { OrderResult } from "./units.ts";
 
@@ -35,7 +36,7 @@ export interface SentMessage {
   sentAt: number;
 }
 
-/** A message as one seat sees it. */
+/** A message as one seat sees it. `deliveredAt` is null until that seat may know of the delivery. */
 export interface MessageView {
   id: string;
   fromSeat: number;
@@ -296,12 +297,22 @@ async function arriveAt(context: EventContext, { seat, slot, bearer }: BearerLoo
       );
     }
     await hop("returning", at - 1);
+    // The bearer is still at the recipient's hold, so this is also where a sender sees the delivery happen.
+    await noteSeenDeliveries(context.client, context.gameId, context.config);
     return { seat, slot, at: space, result: "delivered" };
   }
 
   if (at > 0) {
     await hop("returning", at - 1);
+    await noteSeenDeliveries(context.client, context.gameId, context.config);
     return { seat, slot, at: space, result: "homeward" };
+  }
+  if (bearer.message_id !== null) {
+    // Home with the news: the sender learns of the delivery now, if they did not see it (design OQ-24).
+    await context.client.query(
+      "UPDATE messages SET bearer_returned_at = $2 WHERE id = $1 AND delivered_at IS NOT NULL",
+      [bearer.message_id, context.now],
+    );
   }
   await restAtHold(context, seat, slot);
   return { seat, slot, at: space, result: "home" };
@@ -515,8 +526,9 @@ export const bearerHandlers: EventHandlers = {
 };
 
 /**
- * The messages a seat may see, oldest first: what it sent, and what was sent to it once delivered. This is the one
- * query that reads message bodies for a seat; the delivery filter lives in it so no caller can skip it.
+ * The messages a seat may see, oldest first: what it sent, and what was sent to it once delivered. A message it sent
+ * has a null `deliveredAt` until it has learned of the delivery (design OQ-24, #123: seen, or the bearer is home). This
+ * is the one query that reads message bodies for a seat; both delivery filters live in it so no caller can skip them.
  * It trusts the seat it is given and does not settle: any route exposing it must first check that the logged-in account
  * holds that seat, as `GET /games/:id/view` does (`seatHeldBy`).
  */
@@ -533,7 +545,10 @@ export async function queryVisibleMessages(
     sent_at: string;
     delivered_at: string | null;
   }>(
-    `SELECT id, sender_seat, recipient_seat, body, sent_at, delivered_at FROM messages
+    `SELECT id, sender_seat, recipient_seat, body, sent_at,
+       CASE WHEN recipient_seat = $2 OR sender_saw_delivery OR bearer_returned_at IS NOT NULL
+         THEN delivered_at END AS delivered_at
+     FROM messages
      WHERE game_id = $1 AND (sender_seat = $2 OR (recipient_seat = $2 AND delivered_at IS NOT NULL))
      ORDER BY sent_at, id`,
     [gameId, seat],

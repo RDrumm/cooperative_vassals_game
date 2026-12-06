@@ -16,7 +16,9 @@
  * - which spaces are in its own vision (`vision`), so the client can draw fog; it follows from its hold and own units
  *   alone;
  * - its own intel levels;
- * - its own messages: those it sent, and those delivered to it.
+ * - its own messages: those it sent, and those delivered to it. On one it sent, `deliveredAt` stays null until the seat
+ *   has learned of the delivery (design OQ-24, #123): it saw the bearer on the way home (`sightings.ts`), or the bearer
+ *   is back. Until then it looks exactly like an undelivered one.
  * The envelope (`serverTime`, the game-wide `revision`, `refreshIntervalMs`, `seat`) is sent whatever the vision.
  *
  * Every bearer, the seat's own included, is shown only while the one space it is in is in vision: the space it left
@@ -40,7 +42,7 @@ import type { MessageView } from "./bearers.ts";
 import { loadGame } from "./game.ts";
 import { FULL_INTEL, intelChangesAt, intelLevelAt } from "./intel.ts";
 import type { IntelState } from "./intel.ts";
-import { SPACES, TERRAIN, holdForSeat, hopDistances } from "./map.ts";
+import { SPACES, TERRAIN, holdForSeat } from "./map.ts";
 import type { Edge, SpaceId, Terrain } from "./map.ts";
 import { currentEdges } from "./movement.ts";
 import type { RoadCondition } from "./movement.ts";
@@ -49,6 +51,7 @@ import { settle } from "./settle.ts";
 import type { WorldDeps } from "./settle.ts";
 import { loadRoadConditions } from "./units.ts";
 import type { UnitKind } from "./units.ts";
+import { visionOf } from "./vision.ts";
 
 export interface BearerState {
   seat: number;
@@ -210,28 +213,6 @@ export function ownUnitView(unit: UnitState): OwnUnitView {
 /** The one space a bearer is in: its hold while waiting, the space it left until it arrives while travelling. */
 function spaceOf(bearer: BearerState, travel: Travel | null): SpaceId {
   return travel === null ? holdForSeat(bearer.seat) : travel.from;
-}
-
-/**
- * The seat's one combined vision (decision Q6 in #196): the spaces near its hold and near each of its own units.
- * Bearers, enemies and other seats' units add none.
- */
-export function visionOf(snapshot: Pick<WorldSnapshot, "config" | "units">, seat: number): Set<SpaceId> {
-  const visible = new Set<SpaceId>();
-  const see = (from: SpaceId, radius: number): void => {
-    for (const [space, hops] of hopDistances(from)) {
-      if (hops <= radius) {
-        visible.add(space);
-      }
-    }
-  };
-  see(holdForSeat(seat), snapshot.config.vision_radius_hops);
-  for (const unit of snapshot.units) {
-    if (unit.seat === seat) {
-      see(unit.space, snapshot.config.unit_vision_radius_hops);
-    }
-  }
-  return visible;
 }
 
 /** The seat's own intel levels at the snapshot's time. A level that has drained away is left out. */

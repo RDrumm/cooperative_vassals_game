@@ -23,8 +23,8 @@ import {
   ownUnitView,
   travelOf,
   unitStateOf,
-  visionOf,
 } from "./view.ts";
+import { visionOf } from "./vision.ts";
 import type { BearerDbRow, BearerState, EnemyState, IntelDbRow, IntelView, OwnUnitView, Travel, UnitDbRow } from "./view.ts";
 
 export interface RevealSeat {

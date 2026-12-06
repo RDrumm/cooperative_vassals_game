@@ -20,6 +20,7 @@ import type { RoadCondition } from "./movement.ts";
 import { runCommand } from "./settle.ts";
 import type { CommandContext, CommandOutcome, EventContext, EventHandlers, WorldDeps } from "./settle.ts";
 import type { Ruleset } from "./ruleset.ts";
+import { noteSeenDeliveries } from "./sightings.ts";
 
 export const UNIT_ARRIVE = "unit_arrive";
 
@@ -94,6 +95,12 @@ export interface Moment {
   schedule: Scheduler;
 }
 
+/** Brings what follows from where units are up to date, after one appeared, moved or changed what it is doing. */
+async function afterUnitChange(client: pg.PoolClient, moment: Moment): Promise<void> {
+  await refreshIntel({ client, ...moment });
+  await noteSeenDeliveries(client, moment.gameId, moment.config);
+}
+
 /**
  * Starts a hop: stores it on the unit and queues its arrival, with the travel time fixed at this moment. A unit that
  * moves stops scouting, so intel is brought up to date.
@@ -106,7 +113,7 @@ async function startHop(client: pg.PoolClient, departure: Departure, hop: Hop, m
     [departure.gameId, departure.unitId, departure.space, departure.destination, hop.to, departure.now, arrivesAt],
   );
   await moment.schedule(UNIT_ARRIVE, arrivesAt, { unitId: departure.unitId });
-  await refreshIntel({ client, ...moment });
+  await afterUnitChange(client, moment);
 }
 
 /** Leaves a unit idle in `space`: no destination and no hop. An idle Scout scouts, so intel is brought up to date. */
@@ -116,7 +123,7 @@ async function stopUnit(client: pg.PoolClient, unitId: string, space: SpaceId, m
      WHERE game_id = $1 AND id = $2`,
     [moment.gameId, unitId, space],
   );
-  await refreshIntel({ client, ...moment });
+  await afterUnitChange(client, moment);
 }
 
 export interface SpawnUnitInput {
@@ -148,7 +155,7 @@ export async function createUnit(client: pg.PoolClient, moment: Moment, unit: Ne
      RETURNING id`,
     [moment.gameId, unit.id ?? null, unit.seat, unit.kind, unit.space],
   );
-  await refreshIntel({ client, ...moment });
+  await afterUnitChange(client, moment);
   return (created.rows[0] as { id: string }).id;
 }
 
