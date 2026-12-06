@@ -140,13 +140,15 @@ describe("what a sender learns of delivery", () => {
     assert.equal(await senderSees(), DELIVERY_MS);
   });
 
-  /** Guards "saw it happen": a unit of the sender's whose vision covers the recipient's hold makes the delivery known at once, and it stays known after that unit is gone. */
+  /** Guards "saw it happen": a unit of the sender's whose vision covers the recipient's hold makes the delivery known at once, and it stays known after that unit is gone, while an unwatched delivery to seat 2 stays unknown. */
   it("shows a delivery seen as it happens, for good", async () => {
+    const unwatched = await send(gameId, 2);
     const unitId = await soldier("b1");
     await advanceTo(DELIVERY_MS - 1);
     assert.equal(await senderSees(), null);
     await advanceTo(DELIVERY_MS);
     assert.equal(await senderSees(), DELIVERY_MS);
+    assert.equal(await senderSees(unwatched), null, "control: nothing saw seat 2's delivery");
     await db.pool.query("DELETE FROM units WHERE game_id = $1 AND id = $2", [gameId, unitId]);
     await advanceTo(DELIVERY_MS + HOP_MS);
     assert.equal(await senderSees(), DELIVERY_MS);
@@ -208,8 +210,9 @@ describe("what a sender learns of delivery", () => {
     assert.equal(await senderSees(), null);
   });
 
-  /** Guards the other order at one instant: a unit whose move out of sight was queued after the delivery is still there when the delivery is judged, so it counts. */
+  /** Guards the other order at one instant: a unit whose move out of sight was queued after the delivery is still there when the delivery is judged, so it counts; an unwatched delivery to seat 2 does not. */
   it("counts a unit that leaves in a later event of the same instant", async () => {
+    const unwatched = await send(gameId, 2);
     const unitId = await soldier("b1");
     await advanceTo(DELIVERY_MS - HOP_MS / 2);
     await setUnitDestination(world, { gameId, unitId, destination: "b2" });
@@ -218,6 +221,7 @@ describe("what a sender learns of delivery", () => {
     assert.equal(await senderSees(), null);
     await advanceTo(DELIVERY_MS);
     assert.equal(await senderSees(), DELIVERY_MS);
+    assert.equal(await senderSees(unwatched), null, "control: nothing saw seat 2's delivery");
   });
 
   /** Guards that only the sender's own vision counts: the recipient's and a third seat's units around the delivery teach the sender nothing. */
