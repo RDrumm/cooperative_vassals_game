@@ -122,6 +122,9 @@ func _open_inbox(game_id: String) -> void:
 	if not _session.is_registered():
 		return
 	var answer := await _service.list_games()
+	# A rejected token has already brought back the first-run screen; keep it.
+	if not _session.is_registered():
+		return
 	var games: Array[GameEntry] = answer["games"]
 	for entry in games:
 		if entry.game_id == game_id:
