@@ -1,0 +1,554 @@
+/**
+ * One test per row of the information-model table (`docs/design.md` section 6, issue #201), then a seeded property test
+ * over many generated worlds. Each rule test checks the secret is absent from the seat that may not know it, and (as a
+ * control) present where the table says it is shown, so a filter that hides everything fails too.
+ *
+ * Table row -> test (in the "information-model table" suite):
+ *   1. Terrain, all infrastructure (including damage): everyone, always -> "row 1: ..."
+ *   2. Own units, stockpiles, hold food, training queue: the owner, live -> "row 2: ..." (units; the rest is row 6)
+ *   3. Allied units and their destinations: only inside vision, intel never reveals them -> "row 3: ..."
+ *   4. Raiders and enemy warriors: vision and full intel -> "row 4: ..."
+ *   5. Intel levels: each player sees only their own -> "row 5: ..."
+ *   6. Others' stockpiles, hold food, unit counts, training queues: nobody but the owner -> "row 6: ..." (no such state
+ *      exists yet, so the test pins that no field outside the known list is in any view, and that unit counts are hidden)
+ *   7. Market offers: everyone, live -> no test: the market is not built and no view carries offers. Add the test with it.
+ *   8. A bearer in flight: anyone whose vision covers it; others get its next space as destination -> "row 8: ..."
+ *   9. Message content: sender and recipient only -> "row 9: ..."
+ *  10. Whether a message was delivered: the recipient at delivery; the sender once they see or the bearer is home
+ *      -> "row 10: ..."
+ *  11. Enemy pool size: nobody -> "row 11: ..."
+ *  12. Siege timing, target and size: nobody until warriors are seen -> "row 12: ..." (no siege exists yet, so the test
+ *      pins the field list and that unseen enemies change nothing)
+ *  13. Final battle time: everyone, from the start -> no test: not built, no view field. Add the test with it.
+ *  14. Whether a player is online or inactive: deferred in the table -> no test.
+ *
+ * The property suite (Must 2) checks the same rules over seeded worlds: pure `buildView` over many random snapshots
+ * and the real HTTP view over a few random games. No view may hold a foreign slot, message id or body, a hidden unit,
+ * an unseen enemy or another seat's intel.
+ */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import type { FastifyInstance } from "fastify";
+import { buildApp } from "../src/app.ts";
+import { AppError } from "../src/errors.ts";
+import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
+import { sendMessage } from "../src/world/bearers.ts";
+import { FakeWallClock } from "../src/world/clock.ts";
+import { worldHandlers } from "../src/world/handlers.ts";
+import { FULL_INTEL } from "../src/world/intel.ts";
+import { EDGES, SEAT_HOLDS, SPACES, TERRAIN, hopDistances, shortestPath } from "../src/world/map.ts";
+import type { SpaceId } from "../src/world/map.ts";
+import { createSandboxGame, qaSetIntel, qaSpawnUnit } from "../src/world/qa.ts";
+import { Rng } from "../src/world/rng.ts";
+import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
+import type { WorldDeps } from "../src/world/settle.ts";
+import { setRoadCondition, setUnitDestination, spawnUnit, UNIT_KINDS } from "../src/world/units.ts";
+import type { UnitKind } from "../src/world/units.ts";
+import { buildView } from "../src/world/view.ts";
+import type { BearerState, SeatView, UnitState, WorldSnapshot } from "../src/world/view.ts";
+import type { MessageView } from "../src/world/bearers.ts";
+import { createTestDatabase, testConfig, visibleMessages } from "./helpers.ts";
+import type { TestDatabase } from "./helpers.ts";
+
+/** A bearer's hop: 10 length units at 60 game seconds each. */
+const BEARER_HOP_MS = 600_000;
+const SECRET = "the-hidden-body";
+/** Every field a view may carry. A new field fails the tests until the designer's table says who may see it. */
+const VIEW_KEYS = ["intel", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "units", "vision"];
+const UNITS_KEYS = ["allies", "bearers", "enemies", "others", "own"];
+const UNIT_KEYS = ["id", "kind", "space", "travel"];
+
+/** What the world holds, for a check that no view says more than the table allows. */
+interface Truth {
+  messages: { id: string; body: string; from: number; to: number; delivered: boolean }[];
+  units: { id: string; seat: number; space: SpaceId }[];
+  enemies: { id: string; space: SpaceId }[];
+  /** Every space each seat has an intel row on. */
+  intelSpaces: Map<number, Set<SpaceId>>;
+}
+
+/** The spaces seat `seat` sees: from its hold and its own units. Written from the rule, not from the server's helper. */
+function oracleVision(seat: number, units: readonly { seat: number; space: SpaceId }[]): Set<SpaceId> {
+  const seen = new Set<SpaceId>();
+  const add = (from: SpaceId, radius: number): void => {
+    for (const [space, hops] of hopDistances(from)) {
+      if (hops <= radius) {
+        seen.add(space);
+      }
+    }
+  };
+  add(SEAT_HOLDS[seat] as SpaceId, DEFAULT_RULESET.vision_radius_hops);
+  for (const unit of units) {
+    if (unit.seat === seat) {
+      add(unit.space, DEFAULT_RULESET.unit_vision_radius_hops);
+    }
+  }
+  return seen;
+}
+
+/** Fails if `view` says anything the table does not let `seat` know. `label` names the world in the failure. */
+function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string): void {
+  const text = JSON.stringify(view);
+  const vision = oracleVision(seat, truth.units);
+  assert.deepEqual(Object.keys(view).sort(), VIEW_KEYS, `${label}: view fields`);
+  assert.deepEqual(Object.keys(view.units).sort(), UNITS_KEYS, `${label}: unit lists`);
+  for (const message of truth.messages) {
+    const mayRead = message.from === seat || (message.to === seat && message.delivered);
+    if (!mayRead) {
+      assert.equal(text.includes(message.id), false, `${label}: message id of ${String(message.from)} to ${String(message.to)}`);
+      assert.equal(text.includes(message.body), false, `${label}: message body of ${String(message.from)} to ${String(message.to)}`);
+    }
+  }
+  for (const unit of truth.units) {
+    if (unit.seat !== seat && !vision.has(unit.space)) {
+      assert.equal(text.includes(unit.id), false, `${label}: hidden unit in ${unit.space}`);
+    }
+  }
+  const ownFull = new Set(view.intel.filter((entry) => entry.level === FULL_INTEL).map((entry) => entry.space));
+  for (const enemy of truth.enemies) {
+    if (!vision.has(enemy.space) || !ownFull.has(enemy.space)) {
+      assert.equal(text.includes(enemy.id), false, `${label}: unseen enemy in ${enemy.space}`);
+    }
+  }
+  const ownIntel = truth.intelSpaces.get(seat) ?? new Set<SpaceId>();
+  for (const entry of view.intel) {
+    assert.ok(ownIntel.has(entry.space), `${label}: intel on ${entry.space} is not this seat's`);
+  }
+  for (const other of view.units.others) {
+    assert.deepEqual(Object.keys(other).sort(), ["seat", "travel"], `${label}: a foreign bearer carries only seat and travel`);
+    assert.notEqual(other.seat, seat);
+  }
+  for (const own of view.units.own) {
+    assert.deepEqual(Object.keys(own).sort(), UNIT_KEYS, `${label}: own unit fields`);
+  }
+  for (const ally of view.units.allies) {
+    assert.deepEqual(Object.keys(ally).sort(), [...UNIT_KEYS, "seat"].sort(), `${label}: ally fields`);
+  }
+}
+
+describe("information-model table", () => {
+  let db: TestDatabase;
+  let wall: FakeWallClock;
+  let world: WorldDeps;
+  let app: FastifyInstance;
+  let gameId: string;
+  const tokens: string[] = [];
+
+  beforeEach(async () => {
+    db = await createTestDatabase();
+    await runMigrations(db.pool, MIGRATIONS_DIR);
+    wall = new FakeWallClock();
+    world = { pool: db.pool, wall, handlers: worldHandlers };
+    app = await buildApp({ config: testConfig(), pool: db.pool, wall });
+    tokens.length = 0;
+    const accountIds: string[] = [];
+    for (const name of ["Alice", "Bob", "Cy"]) {
+      const response = await app.inject({ method: "POST", url: "/accounts", payload: { name } });
+      const registered = response.json<{ account_id: string; token: string }>();
+      tokens.push(registered.token);
+      accountIds.push(registered.account_id);
+    }
+    gameId = (await createSandboxGame(world, accountIds, 3, 1)).id;
+  });
+  afterEach(async () => {
+    await app.close();
+    await db.close();
+  });
+
+  async function view(seat: number): Promise<SeatView> {
+    const response = await app.inject({
+      method: "GET",
+      url: `/games/${gameId}/view`,
+      headers: { authorization: `Bearer ${tokens[seat] as string}` },
+    });
+    assert.equal(response.statusCode, 200);
+    return response.json<SeatView>();
+  }
+
+  const spawn = (space: SpaceId, seat: number, kind: UnitKind = "soldier"): Promise<string> =>
+    spawnUnit(world, { gameId, seat, kind, space });
+
+  const send = (fromSeat: number, toSeat: number): Promise<{ messageId: string }> =>
+    sendMessage(world, { gameId, fromSeat, toSeat, body: SECRET, idempotencyKey: randomUUID() });
+
+  /** An enemy marker in `space`, and seat `seat`'s intel on that space at 100%. */
+  async function enemyAt(space: SpaceId, scoutedBy: number | null): Promise<string> {
+    const { unitId } = await qaSpawnUnit(world, gameId, { kind: "enemy", space });
+    if (scoutedBy !== null) {
+      await qaSetIntel(world, gameId, scoutedBy, space, 100);
+    }
+    return unitId;
+  }
+
+  /** Guards row 1: terrain and a damaged road are the same in every seat's view, wherever that seat's vision is. */
+  it("row 1: terrain and road damage are in every seat's view", async () => {
+    await setRoadCondition(world, { gameId, between: ["B_hold", "b1"], condition: 20 });
+    const views = [await view(0), await view(1), await view(2)];
+    for (const seen of views) {
+      assert.deepEqual(seen.map, views[0]?.map);
+      assert.deepEqual(seen.map.spaces, SPACES);
+      assert.deepEqual(seen.map.terrain, TERRAIN);
+      const damaged = seen.map.edges.find((edge) => edge.from === "b1" && edge.to === "B_hold");
+      assert.equal(damaged?.road?.condition, 20, "the damage is in the view of a seat that cannot see the road");
+    }
+    assert.ok(EDGES.length > 0);
+  });
+
+  /** Guards row 2: a seat's units are in its own view wherever they are, and in no other seat's view while outside that seat's vision. */
+  it("row 2: own units are the owner's, live", async () => {
+    const far = await spawn("C_hold", 2);
+    const moving = await spawn("B_hold", 1, "scout");
+    await setUnitDestination(world, { gameId, unitId: moving, destination: "b2" });
+    wall.advance(BEARER_HOP_MS / 2);
+    assert.ok((await view(2)).units.own.some((unit) => unit.id === far), "control: the owner sees it");
+    const mine = (await view(1)).units.own.find((unit) => unit.id === moving);
+    assert.ok(mine?.travel !== null && mine?.travel !== undefined, "the owner sees it live, moving");
+    for (const seat of [0, 1]) {
+      assert.equal(JSON.stringify(await view(seat)).includes(far), false);
+    }
+    assert.equal(JSON.stringify(await view(0)).includes(moving), false);
+    assert.equal(JSON.stringify(await view(2)).includes(moving), false);
+  });
+
+  /** Guards row 3: another seat's unit is shown with its destination while its space is in the viewer's vision, hidden outside it, and not shown by the viewer's intel on its space. */
+  it("row 3: allied units show inside vision only, and intel never reveals them", async () => {
+    const near = await spawn("a2", 1);
+    await setUnitDestination(world, { gameId, unitId: near, destination: "hub" });
+    const faraway = await spawn("hub", 2);
+    await qaSetIntel(world, gameId, 0, "hub", 100);
+    const seen = await view(0);
+    const ally = seen.units.allies.find((unit) => unit.id === near);
+    assert.ok(ally !== undefined, "control: a unit in vision is shown");
+    assert.equal(ally.seat, 1);
+    assert.equal(ally.travel?.destination, "hub", "with its whole destination");
+    assert.equal(JSON.stringify(seen).includes(faraway), false, "full intel on its space does not show it");
+  });
+
+  /** Guards row 4: an enemy is in the view only on a space both in the viewer's vision and at the viewer's full intel; hidden ones leave no id. */
+  it("row 4: enemies need vision and full intel", async () => {
+    const seenEnemy = await enemyAt("a2", 0);
+    const noIntel = await enemyAt("a1", null);
+    const farFull = await enemyAt("b2", 0);
+    const otherSeatsIntel = await enemyAt("A_hold", 1);
+    const mine = await view(0);
+    assert.deepEqual(mine.units.enemies, [{ id: seenEnemy, space: "a2" }], "control: vision and full intel show it");
+    const text = JSON.stringify(mine);
+    for (const hidden of [noIntel, farFull, otherSeatsIntel]) {
+      assert.equal(text.includes(hidden), false);
+    }
+  });
+
+  /** Guards row 5: a seat's intel levels are in its view and in nobody else's. */
+  it("row 5: intel is shown to its own seat only", async () => {
+    await qaSetIntel(world, gameId, 0, "a2", 100);
+    await qaSetIntel(world, gameId, 1, "b1", 60);
+    assert.deepEqual((await view(0)).intel.map((entry) => entry.space), ["a2"], "control");
+    assert.deepEqual((await view(1)).intel.map((entry) => entry.space), ["b1"], "control");
+    assert.deepEqual((await view(2)).intel, []);
+  });
+
+  /** Guards row 6: no view has a field beyond the known list (so no stockpile, food or queue field ever reaches a seat unreviewed), and another seat's unit counts are not readable from it. */
+  it("row 6: other seats' stock, food, counts and queues are in no view", async () => {
+    const before = await view(0);
+    for (const kind of UNIT_KINDS) {
+      await spawn("C_hold", 2, kind);
+      await spawn("B_hold", 1, kind);
+    }
+    const after = await view(0);
+    for (const seen of [before, after, await view(1), await view(2)]) {
+      assert.deepEqual(Object.keys(seen).sort(), VIEW_KEYS);
+      assert.deepEqual(Object.keys(seen.units).sort(), UNITS_KEYS);
+    }
+    assert.deepEqual(after.units, before.units, "unit counts of other seats cannot be read");
+    assert.deepEqual(after.units.bearers.map((bearer) => bearer.slot), [0, 1]);
+  });
+
+  /** Guards row 8: a bearer is in a view only while its space is in that seat's vision, foreign ones as seat and travel only. */
+  it("row 8: a bearer in flight shows only inside vision, foreign ones by travel alone", async () => {
+    await send(1, 2);
+    assert.deepEqual((await view(0)).units.others, [], "outside vision");
+    await spawn("b2", 0, "scout");
+    let seenForeign: SeatView["units"]["others"] = [];
+    for (let hop = 0; hop < 8 && seenForeign.length === 0; hop += 1) {
+      wall.advance(BEARER_HOP_MS);
+      seenForeign = (await view(0)).units.others;
+    }
+    assert.equal(seenForeign.length, 1, "control: it is shown once in vision");
+    assert.deepEqual(Object.keys(seenForeign[0] ?? {}).sort(), ["seat", "travel"]);
+    assert.ok((await view(1)).units.bearers.some((own) => own.messageId !== null), "control: the owner's bearer carries its message");
+  });
+
+  /** Guards the order half of row 8: while an order's bearer is outbound, other seats are given its next space as the destination and its owner the real one. */
+  it("row 8: an outbound order bearer's destination is masked from other seats", () => {
+    const bearer: BearerState = {
+      seat: 1, slot: 0, state: "outbound", messageId: null, orderId: "order-1", route: ["a2", "hub", "c1"],
+      fromIndex: 0, toIndex: 1, departedAt: 0, arrivesAt: 10,
+    };
+    const snapshot: WorldSnapshot = {
+      serverTime: 5, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, bearers: [bearer],
+      units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null },
+        { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null }],
+      enemies: [], intel: [], roads: [], messages: [],
+    };
+    assert.equal(buildView(snapshot, 0).units.others[0]?.travel.destination, "hub");
+    assert.equal(buildView(snapshot, 1).units.bearers[0]?.travel?.destination, "c1");
+  });
+
+  /** Guards row 9: over a message's whole trip from seat 1 to seat 2, the third seat never has its id or body, and the recipient has neither until delivery. */
+  it("row 9: a message's content reaches sender and recipient only", async () => {
+    const { messageId } = await send(1, 2);
+    for (let hop = 0; hop <= 10; hop += 1) {
+      // `visibleMessages` also requires the message query itself to agree with the view, so each filter layer is tested.
+      for (const seat of [0, 1, 2]) {
+        await visibleMessages(world, gameId, seat);
+      }
+      const third = JSON.stringify(await view(0));
+      assert.equal(third.includes(messageId) || third.includes(SECRET), false, `seat 0 at hop ${String(hop)}`);
+      const recipient = await view(2);
+      if (recipient.messages.length === 0) {
+        const text = JSON.stringify(recipient);
+        assert.equal(text.includes(messageId) || text.includes(SECRET), false, `seat 2 before delivery, hop ${String(hop)}`);
+      }
+      wall.advance(BEARER_HOP_MS);
+    }
+    assert.equal((await view(1)).messages[0]?.body, SECRET, "control: the sender has it");
+    assert.equal((await view(2)).messages[0]?.body, SECRET, "control: the recipient has it after delivery");
+  });
+
+  /** Guards row 10: the recipient has the message at delivery, but the sender's copy says nothing of delivery until the sender sees the returning bearer or it is home. */
+  it("row 10: the sender learns of a delivery only by seeing it or when the bearer is home", async () => {
+    await send(1, 2);
+    let delivered = false;
+    for (let hop = 0; hop < 12 && !delivered; hop += 1) {
+      wall.advance(BEARER_HOP_MS);
+      delivered = (await view(2)).messages.length === 1;
+      for (const seat of [0, 1, 2]) {
+        await visibleMessages(world, gameId, seat);
+      }
+    }
+    assert.ok(delivered, "control: the recipient has it");
+    const sender = (await view(1)).messages[0];
+    assert.equal(sender?.deliveredAt, null, "the delivery at a far hold is not shown to the sender");
+    wall.advance(10 * BEARER_HOP_MS);
+    assert.notEqual((await view(1)).messages[0]?.deliveredAt, null, "once the bearer is home, it is");
+    assert.deepEqual((await view(0)).messages, [], "a third seat never learns of it");
+  });
+
+  /** Guards row 11: how many enemies there are is not readable: any number of enemies the seat cannot see leaves its view exactly as it was. */
+  it("row 11: unseen enemies change nothing in a view", async () => {
+    const strip = (seen: SeatView): Partial<SeatView> => {
+      const rest: Partial<SeatView> = { ...seen };
+      delete rest.revision;
+      delete rest.serverTime;
+      return rest;
+    };
+    const before = strip(await view(0));
+    for (const space of ["hub", "b2", "b1", "B_hold", "c1", "C_hold"] as const) {
+      await enemyAt(space, null);
+    }
+    await enemyAt("a1", null);
+    assert.deepEqual(strip(await view(0)), before);
+    const withIntel = (await view(0)).units;
+    await enemyAt("c1", 0);
+    assert.deepEqual((await view(0)).units, withIntel, "own full intel outside vision still shows no enemy");
+    assert.equal((await view(2)).units.enemies.length, 0);
+  });
+
+  /** Guards row 12: no siege field exists in a view, and nothing about unseen enemies (the only warriors) reaches a seat, so nothing of a siege's timing, target or size can. */
+  it("row 12: no siege information is in a view", async () => {
+    await enemyAt("b1", 1);
+    for (const seat of [0, 1, 2]) {
+      const seen = await view(seat);
+      assert.deepEqual(Object.keys(seen).sort(), VIEW_KEYS);
+      assert.equal(/siege|raid|warrior|pool|battle/i.test(JSON.stringify(Object.keys(seen))), false);
+    }
+    assert.equal((await view(0)).units.enemies.length, 0);
+  });
+});
+
+describe("property: no view holds what the table hides", () => {
+  const UNIT_SPACES: readonly SpaceId[] = SPACES;
+
+  /** A seeded random snapshot: units (some moving), bearers (some on orders, some carrying messages), enemies, intel and messages for three seats. */
+  function generate(seed: number): { snapshot: WorldSnapshot; truth: Truth } {
+    const rng = new Rng(seed);
+    const pick = <T,>(items: readonly T[]): T => items[rng.nextInt(items.length)] as T;
+    const token = (kind: string, index: number): string => `${kind}-${String(seed)}-${String(index)}-${randomUUID()}`;
+    const units: UnitState[] = [];
+    for (let index = 0, count = rng.nextInt(10); index < count; index += 1) {
+      const space = pick(UNIT_SPACES);
+      const neighbours = EDGES.filter((edge) => edge.from === space || edge.to === space);
+      const edge = neighbours.length === 0 || rng.nextInt(3) > 0 ? undefined : pick(neighbours);
+      const next = edge === undefined ? null : edge.from === space ? edge.to : edge.from;
+      units.push({
+        seat: rng.nextInt(3), id: token("unit", index), kind: pick(UNIT_KINDS), space,
+        destination: next, nextSpace: next, departedAt: next === null ? null : 0, arrivesAt: next === null ? null : 100,
+      });
+    }
+    const messages: MessageView[] = [];
+    for (let index = 0, count = rng.nextInt(7); index < count; index += 1) {
+      const from = rng.nextInt(3);
+      messages.push({
+        id: token("msg", index), fromSeat: from, toSeat: (from + 1 + rng.nextInt(2)) % 3, body: token("body", index),
+        sentAt: 0, deliveredAt: rng.nextInt(2) === 0 ? null : 50,
+      });
+    }
+    const bearers: BearerState[] = [];
+    for (let seat = 0; seat < 3; seat += 1) {
+      for (let slot = 0; slot < 2; slot += 1) {
+        const route = shortestPath(pick(UNIT_SPACES), pick(UNIT_SPACES)) ?? [pick(UNIT_SPACES)];
+        const away = route.length > 1 && rng.nextInt(3) > 0;
+        const carried = messages.find((message) => message.fromSeat === seat);
+        bearers.push({
+          seat, slot, state: away ? (rng.nextInt(2) === 0 ? "outbound" : "returning") : "at_hold",
+          messageId: away && carried !== undefined && rng.nextInt(2) === 0 ? carried.id : null,
+          orderId: away && rng.nextInt(3) === 0 ? token("order", slot) : null,
+          route: away ? route : null, fromIndex: away ? 0 : null, toIndex: away ? 1 : null,
+          departedAt: away ? 0 : null, arrivesAt: away ? 100 : null,
+        });
+      }
+    }
+    const enemies = Array.from({ length: rng.nextInt(6) }, (_, index) => ({ id: token("enemy", index), space: pick(UNIT_SPACES) }));
+    const intel = Array.from({ length: rng.nextInt(10) }, () => ({
+      seat: rng.nextInt(3), space: pick(UNIT_SPACES), level: rng.nextInt(2) === 0 ? FULL_INTEL : 300_000,
+      since: 0, rising: true,
+    }));
+    const snapshot: WorldSnapshot = {
+      serverTime: 60, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET,
+      bearers, units, enemies, intel, roads: [], messages,
+    };
+    const intelSpaces = new Map<number, Set<SpaceId>>();
+    for (const row of intel) {
+      intelSpaces.set(row.seat, (intelSpaces.get(row.seat) ?? new Set<SpaceId>()).add(row.space));
+    }
+    return {
+      snapshot,
+      truth: {
+        messages: messages.map((message) => ({
+          id: message.id, body: message.body, from: message.fromSeat, to: message.toSeat, delivered: message.deliveredAt !== null,
+        })),
+        units: units.map((unit) => ({ id: unit.id, seat: unit.seat, space: unit.space })),
+        enemies, intelSpaces,
+      },
+    };
+  }
+
+  /** Guards every hidden-information rule at once over seeded random worlds, with a bearer slot, a message id or body, a unit, an enemy or an intel row of another seat failing it. */
+  it("holds over many generated worlds", () => {
+    let shown = 0;
+    for (let seed = 1; seed <= 300; seed += 1) {
+      const { snapshot, truth } = generate(seed);
+      for (let seat = 0; seat < 3; seat += 1) {
+        const seen = buildView(snapshot, seat);
+        assertNoLeak(seen, seat, truth, `world ${String(seed)}, seat ${String(seat)}`);
+        shown += seen.units.allies.length + seen.units.enemies.length + seen.units.others.length + seen.messages.length;
+      }
+    }
+    assert.ok(shown > 300, "control: the worlds are busy enough that the filters have something to hide and show");
+  });
+
+  describe("on the real server", () => {
+    let db: TestDatabase;
+    let wall: FakeWallClock;
+    let world: WorldDeps;
+    let app: FastifyInstance;
+
+    beforeEach(async () => {
+      db = await createTestDatabase();
+      await runMigrations(db.pool, MIGRATIONS_DIR);
+      wall = new FakeWallClock();
+      world = { pool: db.pool, wall, handlers: worldHandlers };
+      app = await buildApp({ config: testConfig(), pool: db.pool, wall });
+    });
+    afterEach(async () => {
+      await app.close();
+      await db.close();
+    });
+
+    async function truthOf(gameId: string): Promise<Truth> {
+      const messages = await db.pool.query<{ id: string; body: string; sender_seat: number; recipient_seat: number; delivered_at: string | null }>(
+        "SELECT id, body, sender_seat, recipient_seat, delivered_at FROM messages WHERE game_id = $1", [gameId]);
+      const units = await db.pool.query<{ id: string; seat: number; space: SpaceId }>(
+        "SELECT id, seat, space FROM units WHERE game_id = $1", [gameId]);
+      const enemies = await db.pool.query<{ id: string; space: SpaceId }>(
+        "SELECT id, space FROM enemies WHERE game_id = $1", [gameId]);
+      const intel = await db.pool.query<{ seat: number; space: SpaceId }>(
+        "SELECT seat, space FROM intel WHERE game_id = $1", [gameId]);
+      const intelSpaces = new Map<number, Set<SpaceId>>();
+      for (const row of intel.rows) {
+        intelSpaces.set(row.seat, (intelSpaces.get(row.seat) ?? new Set<SpaceId>()).add(row.space));
+      }
+      return {
+        messages: messages.rows.map((row) => ({
+          id: row.id, body: row.body, from: row.sender_seat, to: row.recipient_seat, delivered: row.delivered_at !== null,
+        })),
+        units: units.rows, enemies: enemies.rows, intelSpaces,
+      };
+    }
+
+    /** Guards the same rules on the real HTTP view: seeded random games where units spawn and move, messages fly, enemies appear and intel is set, and after every step no seat's view holds a foreign message, hidden unit, unseen enemy or other intel. */
+    it("holds in random games, step by step", async () => {
+      const tokens: string[] = [];
+      const accountIds: string[] = [];
+      for (const name of ["Alice", "Bob", "Cy"]) {
+        const response = await app.inject({ method: "POST", url: "/accounts", payload: { name } });
+        const registered = response.json<{ account_id: string; token: string }>();
+        tokens.push(registered.token);
+        accountIds.push(registered.account_id);
+      }
+      let checks = 0;
+      let hidden = 0;
+      for (let seed = 1; seed <= 5; seed += 1) {
+        const rng = new Rng(seed);
+        const gameId = (await createSandboxGame(world, accountIds, 3, seed)).id;
+        for (let step = 0; step < 14; step += 1) {
+          const seat = rng.nextInt(3);
+          const space = SPACES[rng.nextInt(SPACES.length)] as SpaceId;
+          switch (rng.nextInt(5)) {
+            case 0: {
+              const id = await spawnUnit(world, { gameId, seat, kind: UNIT_KINDS[rng.nextInt(3)] as UnitKind, space });
+              if (rng.nextInt(2) === 0) {
+                await setUnitDestination(world, { gameId, unitId: id, destination: SPACES[rng.nextInt(SPACES.length)] as SpaceId });
+              }
+              break;
+            }
+            case 1:
+              // A seat whose bearers are all away may not send; that refusal is a rule, not a leak.
+              await sendMessage(world, {
+                gameId, fromSeat: seat, toSeat: (seat + 1 + rng.nextInt(2)) % 3, body: `body-${randomUUID()}`, idempotencyKey: randomUUID(),
+              }).catch((error: unknown) => {
+                assert.ok(error instanceof AppError && error.code === "no_bearer_available");
+              });
+              break;
+            case 2:
+              await qaSpawnUnit(world, gameId, { kind: "enemy", space });
+              break;
+            case 3:
+              await qaSetIntel(world, gameId, seat, space, rng.nextInt(2) === 0 ? 100 : 40);
+              break;
+            default:
+              wall.advance((1 + rng.nextInt(4)) * BEARER_HOP_MS);
+          }
+          // Views first: a view settles the game, which can move units; the world is read after that, at the same time.
+          const seen: SeatView[] = [];
+          for (let viewer = 0; viewer < 3; viewer += 1) {
+            const response = await app.inject({
+              method: "GET", url: `/games/${gameId}/view`, headers: { authorization: `Bearer ${tokens[viewer] as string}` },
+            });
+            assert.equal(response.statusCode, 200);
+            seen.push(response.json<SeatView>());
+          }
+          const truth = await truthOf(gameId);
+          hidden += truth.messages.length + truth.units.length + truth.enemies.length;
+          for (const [viewer, one] of seen.entries()) {
+            assertNoLeak(one, viewer, truth, `game ${String(seed)}, step ${String(step)}, seat ${String(viewer)}`);
+            checks += 1;
+          }
+        }
+      }
+      assert.equal(checks, 5 * 14 * 3);
+      assert.ok(hidden > 100, "control: the games hold enough messages, units and enemies to hide");
+    });
+  });
+});
