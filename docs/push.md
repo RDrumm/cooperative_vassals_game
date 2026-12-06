@@ -51,8 +51,8 @@ only `type: message_received` and the `game_id`, so the app can open that game's
   configured: pushes are dropped and the server says so at start) and `FirebasePushSender` (FCM HTTP v1 through a
   service-account key, 5 s timeouts).
 - **Payload** (`server/src/push/notification.ts`) is built by one function that takes only the game id. A test pins it.
-- **OQ-24 (#123)**: whether a sender learns of delivery is undecided. This push goes to the recipient only and adds no
-  sender-visible signal.
+- **Delivery stays hidden from the sender** until they see it or the bearer is home (OQ-24, #123). This push goes to
+  the recipient only and adds no sender-visible signal.
 
 ## Designer steps (needs you; neither file is ever committed)
 

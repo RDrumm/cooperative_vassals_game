@@ -208,6 +208,21 @@ func test_inbox() -> void:
 	assert_eq(Inbox.sent_state(sent[1]), "on its way")
 
 
+## Delivery state comes from the message's `deliveredAt` alone (#123): a bearer already on its way
+## back with a message, or one missing from the view, never makes the client show it as delivered.
+func test_inbox_does_not_guess_delivery_from_bearers() -> void:
+	var body := _view_body()
+	var units: Dictionary = body["units"]
+	var returning := _travel_dict(["a1", "A_hold"], [1000, 3000], "A_hold")
+	var bearer := { "slot": 1, "state": "returning", "messageId": "m1", "travel": returning }
+	for bearers: Array in [[bearer], []]:
+		units["bearers"] = bearers
+		var sent := Inbox.sent(GameView.parse(body))
+		assert_eq(sent[1].id, "m1")
+		assert_eq(Inbox.sent_state(sent[1]), "on its way", "bearers: %d" % bearers.size())
+		assert_eq(Inbox.sent_state(sent[0]), "delivered", "its bearer is not in the view")
+
+
 ## The draft keeps its text and its chosen recipient across a refresh that offers the same seats,
 ## and falls back to the first seat only when the chosen one disappears.
 func test_message_draft_survives_refresh() -> void:

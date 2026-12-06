@@ -109,8 +109,9 @@ describe("loadView snapshot", () => {
     return { old, seen, fresh };
   }
 
-  /** Guards the snapshot for the sender: a settle committing after the revision was read does not move the bearer (or the delivery time) into that same view; the whole view is the one from before, and the next view is the one from after. */
+  /** Guards the snapshot for the sender: a settle committing after the revision was read does not move the bearer (or the delivery time) into that same view; the whole view is the one from before, and the next view is the one from after. A soldier near the recipient's hold lets the sender see the delivery. */
   it("shows the sender the state before a settle that commits between the game and bearer reads", async () => {
+    await spawnUnit(world, { gameId, seat: 0, kind: "soldier", space: "b1" });
     const { old, seen, fresh } = await readDuringDelivery("bearers", 0);
     assert.deepEqual(data(seen), data(old));
     assert.equal(fresh.revision, old.revision + 1);

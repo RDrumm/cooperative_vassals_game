@@ -9,7 +9,8 @@ import { FULL_INTEL } from "../src/world/intel.ts";
 import { SEAT_HOLDS, SPACES, hopDistances } from "../src/world/map.ts";
 import type { SpaceId } from "../src/world/map.ts";
 import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
-import { buildView, visionOf } from "../src/world/view.ts";
+import { buildView } from "../src/world/view.ts";
+import { visionOf } from "../src/world/vision.ts";
 import type {
   BearerState, EnemyState, SeatIntelState, UnitState, ViewConfig, WorldSnapshot,
 } from "../src/world/view.ts";
