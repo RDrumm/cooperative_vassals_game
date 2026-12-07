@@ -99,6 +99,24 @@ func test_register_when_already_registered_sends_nothing() -> void:
 	assert_eq(_api.calls.size(), 0)
 
 
+## Only one registration runs at a time: a second `register` while the first is still unanswered is
+## refused as `busy` and nothing more is posted, so a double tap cannot create two accounts.
+func test_register_one_at_a_time() -> void:
+	var api := DeferredApiClient.new()
+	var session := Session.new(api, _store)
+	var answers: Array[ApiResult] = []
+	# Not awaited: without the guard the second call is held too, and awaiting it would hang.
+	var register := func() -> void: answers.append(await session.register("Alice"))
+	register.call()
+	register.call()
+	assert_eq(api.calls.size(), 1, "one POST")
+	assert_eq(answers.size(), 1, "the second call was answered at once")
+	if answers.size() == 1:
+		assert_eq([answers[0].ok, answers[0].error_code], [false, "busy"])
+	for index in api.calls.size():
+		api.answer(index, _registered_result("id-1", "tok-1"))
+
+
 ## A saved identity is loaded and its token is sent as the bearer token on requests.
 func test_saved_identity_is_used() -> void:
 	_store.write("id-9", "tok-9")
