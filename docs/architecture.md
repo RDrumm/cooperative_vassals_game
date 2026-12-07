@@ -111,7 +111,7 @@ multiplier. Uses: (1) end-to-end tests that run a month in minutes; (2) the admi
 outage ("compensation"), with players told about the pause (MH-24); (3) fast playtests. Adding this abstraction late means finding every timestamp.
 
 Rule: all stored timestamps are UTC, and all durations are in game time. Clients receive the server's current
-game time with every response and compute offsets from it (never trust the device clock).
+game time with every response and re-anchor their clock to the latest reading (never trust the device clock).
 
 ### A4. Rules/config snapshot per game (one-way)
 

@@ -109,6 +109,8 @@ func test_view_seat1_parses() -> void:
 	assert_not_null(view)
 	assert_eq(view.seat, 1)
 	assert_eq(view.refresh_interval_ms, 1500)
+	assert_eq(view.clock_speed, 60.0)
+	assert_true(view.clock_paused)
 	assert_eq(view.own_bearers.size(), 1, "its other bearer is out of its vision, so absent")
 	assert_eq(view.others.size(), 2)
 	assert_eq([view.others[0].seat, view.others[1].seat], [0, 2])

@@ -12,6 +12,8 @@ var speed: float = 1.0
 var paused: bool = false
 var _anchor_server_ms: int = 0
 var _anchor_device_ms: int = 0
+## While the clock runs at an unchanged speed, game time never reads below this (see `observe`).
+var _floor_ms: int = 0
 
 
 ## The device clock in milliseconds since the Unix epoch.
@@ -34,6 +36,11 @@ func observe(
 		p_speed: float = 1.0,
 		p_paused: bool = false,
 ) -> void:
+	# At high speed, network delay times the speed would step the shown time back at each refresh.
+	# So while the clock runs at the same speed before and after, the old reading is a floor; a
+	# pause, a resume or a speed change re-anchors fully.
+	var keep_floor := synced and not paused and not p_paused and is_equal_approx(speed, p_speed)
+	_floor_ms = now_ms(device_ms) if keep_floor else -1
 	_anchor_server_ms = server_time_ms
 	_anchor_device_ms = device_ms
 	speed = p_speed
@@ -48,9 +55,10 @@ func observe_time(server_time_ms: int, device_ms: int) -> void:
 
 
 ## Server time now, given the device clock reading: the last reading plus the device time since,
-## times the speed, and nothing added while paused.
+## times the speed, and nothing added while paused. It does not step back at a refresh that lands
+## slightly behind the time already shown.
 func now_ms(device_ms: int) -> int:
 	if paused:
 		return _anchor_server_ms
 	var elapsed := maxi(device_ms - _anchor_device_ms, 0)
-	return _anchor_server_ms + int(float(elapsed) * speed)
+	return maxi(_anchor_server_ms + int(float(elapsed) * speed), _floor_ms)

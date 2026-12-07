@@ -443,13 +443,17 @@ describe("QA API", () => {
   it("pauses, resumes and changes speed, logging each", async () => {
     const id = await makeGame();
     wall.advance(1000);
+    const start = (await loadView(world(), id, 0))?.revision ?? -1;
     const paused = (await qa("POST", `/qa/games/${id}/pause`, {})).json<{ gameNow: number }>();
     assert.equal(paused.gameNow, 1000);
+    const afterPause = (await loadView(world(), id, 0))?.revision;
+    assert.equal(afterPause, start + 1, "a pause moves the revision, so a client polling with since sees it");
     wall.advance(5000);
     assert.equal(((await qa("POST", `/qa/games/${id}/speed`, { speed: 10 })).json<{ gameNow: number }>()).gameNow, 1000);
     const held = await loadView(world(), id, 0);
-    assert.ok((held?.revision ?? 0) > 0, "a clock change moves the revision, so a client polling with since sees it");
-    assert.deepEqual([held?.clockSpeed, held?.clockPaused], [10, true]);
+    assert.ok(held !== null);
+    assert.equal(held.revision, start + 2, "a speed change moves the revision too");
+    assert.deepEqual([held.clockSpeed, held.clockPaused], [10, true]);
     await qa("POST", `/qa/games/${id}/resume`, {});
     wall.advance(1000);
     const view = (await qa("GET", `/qa/games/${id}/view/0`)).json<{ serverTime: number }>();

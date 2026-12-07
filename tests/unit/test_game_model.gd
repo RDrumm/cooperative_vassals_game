@@ -90,9 +90,9 @@ func test_bearer_summary_ignores_missing_and_other_seats() -> void:
 	assert_eq(BearerSummary.at_hold_count(view), 1)
 
 
-## The clock keeps the offset from the last observation and reads time through it, even when the
-## device clock moves on.
-func test_server_clock_offset() -> void:
+## The clock keeps the last reading and the device time it was taken at, and reads time from them,
+## even when the device clock moves on.
+func test_server_clock_anchor() -> void:
 	var clock := ServerClock.new()
 	assert_false(clock.synced)
 	clock.observe(10_000, 4_000)
@@ -100,7 +100,7 @@ func test_server_clock_offset() -> void:
 	assert_eq(clock.now_ms(4_000), 10_000)
 	assert_eq(clock.now_ms(7_500), 13_500)
 	clock.observe(20_000, 9_000)
-	assert_eq(clock.now_ms(9_000), 20_000, "each refresh replaces the offset")
+	assert_eq(clock.now_ms(9_000), 20_000, "each refresh re-anchors to its reading")
 
 
 ## At a higher speed game time moves that many times faster than the device clock between views,
@@ -310,3 +310,31 @@ func test_idempotency_key_format() -> void:
 	var first := IdempotencyKey.generate()
 	assert_not_null(pattern.search(first), first)
 	assert_ne(first, IdempotencyKey.generate())
+
+
+## A refresh that lands slightly behind the time already shown (network delay times the speed)
+## does not step the clock back while it runs at the same speed; time catches up and moves on.
+func test_server_clock_never_steps_back_at_same_speed() -> void:
+	var clock := ServerClock.new()
+	clock.observe(0, 0, 60.0)
+	assert_eq(clock.now_ms(5_000), 300_000)
+	clock.observe(295_000, 5_000, 60.0)
+	assert_eq(clock.now_ms(5_000), 300_000, "the late reading is behind, so the shown time holds")
+	assert_eq(clock.now_ms(5_050), 300_000, "and keeps holding until the new anchor catches up")
+	assert_eq(clock.now_ms(6_000), 355_000, "then it runs on from the new reading")
+	clock.observe_time(350_000, 6_000)
+	assert_eq(clock.now_ms(6_000), 355_000, "a time-only reading is guarded the same way")
+
+
+## A pause still holds at its reading even when that is behind, and a speed change re-anchors
+## backward as well as forward.
+func test_server_clock_guard_yields_to_pause_and_speed_change() -> void:
+	var clock := ServerClock.new()
+	clock.observe(0, 0, 60.0)
+	clock.observe(250_000, 5_000, 60.0, true)
+	assert_eq(clock.now_ms(9_000), 250_000, "pause holds at the server's reading")
+	clock.observe(250_000, 9_000, 60.0, false)
+	assert_eq(clock.now_ms(10_000), 310_000, "resume re-anchors")
+	clock.observe(200_000, 10_000, 10.0)
+	assert_eq(clock.now_ms(10_000), 200_000, "a speed change takes the new reading even if lower")
+	assert_eq(clock.now_ms(11_000), 210_000)

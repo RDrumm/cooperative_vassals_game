@@ -72,7 +72,7 @@ function idleUnit(seat: number, id: string, kind: UnitState["kind"], space: Unit
  * an idle and a moving unit, seats 1 and 2 one idle unit each, and one road is damaged. Seat 0 holds one enemy's space
  * at full intel and so sees it; seat 1's intel is draining.
  */
-function fixedSnapshot(refreshIntervalMs: number | null): WorldSnapshot {
+function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPaused = false): WorldSnapshot {
   const messages: MessageView[] = [
     { id: M1, fromSeat: 0, toSeat: 1, body: "undelivered from 0 to 1", sentAt: 100, deliveredAt: null },
     { id: M2, fromSeat: 1, toSeat: 0, body: "delivered from 1 to 0", sentAt: 200, deliveredAt: 900 },
@@ -81,8 +81,8 @@ function fixedSnapshot(refreshIntervalMs: number | null): WorldSnapshot {
   ];
   return {
     serverTime: 5000,
-    clockSpeed: 1,
-    clockPaused: false,
+    clockSpeed,
+    clockPaused,
     revision: 7,
     refreshIntervalMs,
     config: DEFAULT_RULESET,
@@ -134,9 +134,9 @@ describe("golden contract fixtures", () => {
     checkGolden("view_seat0.json", buildView(fixedSnapshot(null), 0));
   });
 
-  /** Guards the per-seat view: seat 1 (refreshIntervalMs a number) as the real `buildView` produces it. */
+  /** Guards the per-seat view: seat 1 (refreshIntervalMs a number, clock at speed 60 and paused) as the real `buildView` produces it. */
   it("matches the golden view for seat 1", () => {
-    checkGolden("view_seat1.json", buildView(fixedSnapshot(1500), 1));
+    checkGolden("view_seat1.json", buildView(fixedSnapshot(1500, 60, true), 1));
   });
 
   /** Guards the refresh limits the client duplicates: the QA range the server accepts, in seconds. */
