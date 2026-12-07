@@ -90,7 +90,7 @@ func refresh() -> void:
 	var result: ApiResult = answer["result"]
 	if answer["unchanged"]:
 		var server_time: int = answer["server_time"]
-		clock.observe(server_time, int(_device_now.call()))
+		clock.observe_time(server_time, int(_device_now.call()))
 		refresh_accepted.emit()
 		return
 	var fetched: GameView = answer["view"]
@@ -101,7 +101,8 @@ func refresh() -> void:
 		return
 	var changed := view == null or fetched.revision > view.revision
 	view = fetched
-	clock.observe(fetched.server_time, int(_device_now.call()))
+	var device_ms := int(_device_now.call())
+	clock.observe(fetched.server_time, device_ms, fetched.clock_speed, fetched.clock_paused)
 	refresh_accepted.emit()
 	if changed:
 		view_changed.emit(fetched)

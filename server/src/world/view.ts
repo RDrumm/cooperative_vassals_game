@@ -19,7 +19,7 @@
  * - its own messages: those it sent, and those delivered to it. On one it sent, `deliveredAt` stays null until the seat
  *   has learned of the delivery (design OQ-24, #123): it saw the bearer on the way home (`sightings.ts`), or the bearer
  *   is back. Until then it looks exactly like an undelivered one.
- * The envelope (`serverTime`, the game-wide `revision`, `refreshIntervalMs`, `seat`) is sent whatever the vision.
+ * The envelope (`serverTime`, `clockSpeed`, `clockPaused`, the game-wide `revision`, `refreshIntervalMs`, `seat`) is sent whatever the vision.
  *
  * Every bearer, the seat's own included, is shown only while the one space it is in is in vision: the space it left
  * until it arrives (`travel.from`), or its hold while it waits there. The far end of its road does not matter, so a
@@ -101,6 +101,10 @@ export type ViewConfig = Pick<
 /** Everything `buildView` needs; it may hold other seats' secrets, which is why the function filters. */
 export interface WorldSnapshot {
   serverTime: number;
+  /** The game clock's speed multiplier at `serverTime`; the client advances game time at this rate between views. */
+  clockSpeed: number;
+  /** True while the game clock is paused at `serverTime`; the client then holds game time still. */
+  clockPaused: boolean;
   revision: number;
   /** The QA refresh interval for this game in milliseconds, or null when unset. */
   refreshIntervalMs: number | null;
@@ -168,6 +172,10 @@ export interface IntelView {
 
 export interface SeatView {
   serverTime: number;
+  /** The game clock's speed multiplier (1 is real time); the same for every seat. */
+  clockSpeed: number;
+  /** True while the game clock is paused; the same for every seat. */
+  clockPaused: boolean;
   revision: number;
   /** How often the client should refresh, in milliseconds; null when the client uses its own default. */
   refreshIntervalMs: number | null;
@@ -262,6 +270,8 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
   const full = new Set(intel.filter((entry) => entry.level === FULL_INTEL).map((entry) => entry.space));
   return {
     serverTime: snapshot.serverTime,
+    clockSpeed: snapshot.clockSpeed,
+    clockPaused: snapshot.clockPaused,
     revision: snapshot.revision,
     refreshIntervalMs: snapshot.refreshIntervalMs,
     seat,
@@ -397,6 +407,8 @@ export async function loadView(deps: WorldDeps, gameId: string, seat: number): P
     return buildView(
       {
         serverTime: new GameClock(game.clock, deps.wall).now(),
+        clockSpeed: game.clock.speed,
+        clockPaused: game.clock.paused,
         revision: game.revision,
         refreshIntervalMs: game.refreshIntervalMs,
         config: game.config,

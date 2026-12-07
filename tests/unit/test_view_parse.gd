@@ -213,6 +213,28 @@ func test_own_travel_is_optional_but_checked() -> void:
 		assert_null(GameView.parse(_with(OWN_TRAVEL, bad)), "travel = %s" % var_to_str(bad))
 
 
+## The clock fields parse from the golden view, and a missing, mistyped or non-positive one rejects
+## the body (the server always sends both).
+func test_clock_fields() -> void:
+	if not _golden_shape_ok():
+		return
+	var view := GameView.parse(_with(["clockSpeed"], 60))
+	assert_not_null(view)
+	if view != null:
+		assert_eq(view.clock_speed, 60.0)
+		assert_false(view.clock_paused)
+	var paused := GameView.parse(_with(["clockPaused"], true))
+	assert_not_null(paused)
+	if paused != null:
+		assert_true(paused.clock_paused)
+	assert_null(GameView.parse(_without(["clockSpeed"])))
+	assert_null(GameView.parse(_without(["clockPaused"])))
+	for bad: Variant in ["1", 0, -2.5, true, null]:
+		assert_null(GameView.parse(_with(["clockSpeed"], bad)), "clockSpeed = %s" % var_to_str(bad))
+	for bad: Variant in [1, "false", null]:
+		assert_null(GameView.parse(_with(["clockPaused"], bad)), "clockPaused = %s" % var_to_str(bad))
+
+
 ## refreshIntervalMs may be absent, null or a number; a value of another type rejects the body.
 ## The range 500 to 60000 includes both ends, and a number outside it is ignored.
 func test_refresh_interval_boundaries() -> void:

@@ -30,6 +30,8 @@ func _view(revision: int, messages: Array) -> ApiResult:
 		200,
 		{
 			"serverTime": 1000,
+			"clockSpeed": 1.0,
+			"clockPaused": false,
 			"revision": revision,
 			"seat": 0,
 			"map": {
