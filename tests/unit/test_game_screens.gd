@@ -2,7 +2,8 @@ extends GutTest
 ## Smoke-tests the two game screens against the fake API client: the picker lists the account's
 ## games and reports the choice (with a "Sign out" button only when asked for, as debug builds do,
 ## #128), and the game screen names the open game in its header (#232), polls, shows the inbox, and
-## sends a message with an idempotency key while a refresh leaves a half-typed draft alone.
+## sends a message with an idempotency key while a refresh leaves a half-typed draft alone. An
+## accepted message cannot be sent again from the emptied box (#256).
 
 const STORE_PATH := "user://test_game_screens.json"
 
@@ -145,6 +146,60 @@ func test_game_screen_polls_sends_and_keeps_draft() -> void:
 	assert_eq(body["body"], "draft in progress")
 	assert_true(str(body["idempotencyKey"]).length() == 36)
 	assert_eq(edit.text, "", "an accepted send clears the box")
+
+
+## An accepted send forgets the draft, not only the text in the box: sending again without typing
+## makes no second message POST and Send stays disabled (#256).
+func test_game_screen_does_not_resend_from_the_emptied_box() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view(1, []))
+	var entry := GameEntry.new()
+	entry.game_id = "g1"
+	entry.seat = 0
+	entry.seat_count = 2
+	var screen := GameScreen.new()
+	screen.service = _service(api)
+	screen.entry = entry
+	add_child_autofree(screen)
+	await wait_process_frames(2)
+	var edit: LineEdit = null
+	for node in screen.find_children("*", "LineEdit", true, false):
+		var candidate: LineEdit = node as LineEdit
+		if candidate != null and candidate.placeholder_text == "Message":
+			edit = candidate
+	assert_not_null(edit)
+	var send_button: Button = null
+	for node in screen.find_children("*", "Button", true, false):
+		var candidate: Button = node as Button
+		if (
+				candidate != null
+				and candidate.text == "Send"
+				and candidate.get_parent() == edit.get_parent()
+		):
+			send_button = candidate
+	assert_not_null(send_button)
+	edit.text = "once only"
+	edit.text_changed.emit("once only")
+	assert_false(send_button.disabled, "a typed message can be sent")
+
+	api.queue(ApiResult.success(200, { "messageId": "m1", "sentAt": 5 }))
+	api.queue(_view(2, []))
+	await screen.send()
+	assert_eq(_message_posts(api), 1)
+	assert_eq(edit.text, "", "an accepted send clears the box")
+	assert_true(send_button.disabled, "Send is disabled once the message is accepted")
+
+	await screen.send()
+	assert_eq(_message_posts(api), 1, "the sent message is not posted again")
+	assert_true(send_button.disabled)
+
+
+func _message_posts(api: FakeApiClient) -> int:
+	var posts := 0
+	for call in api.calls:
+		if call["method"] == "POST" and call["path"] == "/games/g1/messages":
+			posts += 1
+	return posts
 
 
 ## Opens a game screen for `game_id` at seat 0 and returns the texts of the header label holding the
