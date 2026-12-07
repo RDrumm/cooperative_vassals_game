@@ -148,8 +148,8 @@ func test_game_screen_polls_sends_and_keeps_draft() -> void:
 	assert_eq(edit.text, "", "an accepted send clears the box")
 
 
-## An accepted send forgets the draft, not only the text in the box: sending again without typing
-## makes no second message POST and Send stays disabled (#256).
+## An accepted send forgets the draft, not only the text in the box: submitting the emptied box
+## (Enter) makes no second message POST and Send stays disabled (#256).
 func test_game_screen_does_not_resend_from_the_emptied_box() -> void:
 	var api := FakeApiClient.new()
 	api.queue(_view(1, []))
@@ -189,9 +189,10 @@ func test_game_screen_does_not_resend_from_the_emptied_box() -> void:
 	assert_eq(edit.text, "", "an accepted send clears the box")
 	assert_true(send_button.disabled, "Send is disabled once the message is accepted")
 
-	await screen.send()
+	edit.text_submitted.emit(edit.text)
+	await wait_process_frames(1)
 	assert_eq(_message_posts(api), 1, "the sent message is not posted again")
-	assert_true(send_button.disabled)
+	assert_true(send_button.disabled, "Send stays disabled after the refused resend")
 
 
 func _message_posts(api: FakeApiClient) -> int:
