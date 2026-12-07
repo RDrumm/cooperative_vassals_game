@@ -1,6 +1,7 @@
 extends GutTest
-## Covers SessionStore and Session with the fake API client: first run, a saved identity, atomic
-## saving, and 401 handling. Also drives the first-run screen.
+## Covers SessionStore and Session with fake API clients: first run, a saved identity, atomic
+## saving, 401 handling, and refusing to register when already registered or a second registration
+## while one is running. Also drives the first-run screen.
 
 const STORE_PATH := "user://test_session.json"
 
