@@ -1,8 +1,7 @@
 extends GutTest
 ## Covers the pure client game logic: the server clock, view parsing, the idle bearer count, the
 ## space a bearer is in, the inbox lists, the message draft and the game list entries. The draft's
-## empty recipient list is in test_message_draft.gd, and an entry with a bad `seatCount` is in
-## test_game_entry.gd.
+## empty recipient list is in test_message_draft.gd.
 
 
 func _travel_dict(edge: Array[String], times: Array[int], destination: String) -> Dictionary:
