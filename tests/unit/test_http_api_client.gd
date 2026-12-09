@@ -31,6 +31,12 @@ func test_is_allowed_url() -> void:
 	assert_false(HttpApiClient.is_allowed_url("http://[::1]x"))
 
 
+## 0.0.0.0 looks local but is not on the loopback list, so the token is never sent to it over plain
+## http without cleartext permission. `test_is_allowed_url` covers the hosts that are on the list.
+func test_http_to_unspecified_address_is_refused() -> void:
+	assert_false(HttpApiClient.is_allowed_url("http://0.0.0.0:3000"), "0.0.0.0 is not loopback")
+
+
 ## Plain http to another host (a phone debug build on the home network) is allowed only when
 ## cleartext is permitted, and
 ## the permission never loosens the checks against a URL that hides its real host, an empty host or
