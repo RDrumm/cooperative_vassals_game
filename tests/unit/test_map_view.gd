@@ -1,5 +1,6 @@
 extends GutTest
-## Covers MapView's idle bearer dots: how many there are and where they go in the own hold.
+## Covers MapView's idle bearer dots (how many there are and where they go in the own hold) and
+## which space gets the own-hold outline.
 
 const AREA := Rect2(4, 4, 352, 300)
 
@@ -45,3 +46,18 @@ func test_no_dots_without_a_waiting_bearer_or_a_hold() -> void:
 	var no_hold := _map(0, ["at_hold"])
 	no_hold.view.spaces.erase(MapLayout.hold_for_seat(0))
 	assert_eq(no_hold.idle_bearer_positions(AREA, radius).size(), 0, "hold not in view")
+
+
+## The outline goes on the hold of the view's own seat, so each seat gets a different one.
+func test_each_seat_has_its_own_hold_outlined() -> void:
+	var holds: Array[String] = ["A_hold", "B_hold", "C_hold"]
+	for seat in holds.size():
+		var map := _map(seat, [])
+		assert_eq(map.outlined_own_hold(), holds[seat], "seat %d" % seat)
+
+
+## Nothing is outlined when the view does not contain the own hold, even if it has other holds.
+func test_no_outline_without_the_own_hold_in_view() -> void:
+	var map := _map(1, [])
+	map.view.spaces.erase("B_hold")
+	assert_eq(map.outlined_own_hold(), "")

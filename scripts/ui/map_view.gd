@@ -107,12 +107,21 @@ func _draw_ground(area: Rect2, radius: float) -> void:
 			draw_colored_polygon(MapLayout.corners(space, area), FOG_COLOR)
 
 
+## The space that gets the own-hold outline: the seat's hold, or "" when the view does not contain
+## it. Needs `view`.
+func outlined_own_hold() -> String:
+	var own_hold := MapLayout.hold_for_seat(view.seat)
+	if view.spaces.has(own_hold):
+		return own_hold
+	return ""
+
+
 func _draw_outlines(area: Rect2) -> void:
 	for space in view.spaces:
 		if MapLayout.has_space(space):
 			_draw_outline(space, area, BORDER_COLOR, 1.5)
-	var own_hold := MapLayout.hold_for_seat(view.seat)
-	if view.spaces.has(own_hold):
+	var own_hold := outlined_own_hold()
+	if not own_hold.is_empty():
 		_draw_outline(own_hold, area, OWN_HOLD_COLOR, 3.0)
 	if order != null and MapLayout.has_space(order.destination):
 		_draw_outline(order.destination, area, DESTINATION_COLOR, 4.0)
