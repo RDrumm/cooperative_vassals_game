@@ -234,7 +234,7 @@ func _travel(from_space: String, to_space: String, departed: int, arrives: int) 
 
 
 ## Received lists only this seat's delivered messages, newest delivery first; sent lists this
-## seat's own messages newest first, "on its way" until delivered.
+## seat's own messages newest first, "dispatched" until it has a `deliveredAt`.
 func test_inbox() -> void:
 	var view := GameView.parse(_view_body())
 	var received := Inbox.received(view)
@@ -245,7 +245,7 @@ func test_inbox() -> void:
 	assert_eq(sent.size(), 2)
 	assert_eq(sent[0].id, "m2")
 	assert_eq(Inbox.sent_state(sent[0]), "delivered")
-	assert_eq(Inbox.sent_state(sent[1]), "on its way")
+	assert_eq(Inbox.sent_state(sent[1]), "dispatched")
 
 
 ## Delivery state comes from the message's `deliveredAt` alone (#123): a bearer already on its way
@@ -259,7 +259,7 @@ func test_inbox_does_not_guess_delivery_from_bearers() -> void:
 		units["bearers"] = bearers
 		var sent := Inbox.sent(GameView.parse(body))
 		assert_eq(sent[1].id, "m1")
-		assert_eq(Inbox.sent_state(sent[1]), "on its way", "bearers: %d" % bearers.size())
+		assert_eq(Inbox.sent_state(sent[1]), "dispatched", "bearers: %d" % bearers.size())
 		assert_eq(Inbox.sent_state(sent[0]), "delivered", "its bearer is not in the view")
 
 
