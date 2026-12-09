@@ -106,8 +106,10 @@ APPDATA="$(cygpath -w "$HOME/cv-client-extra")" .godot-engine/4.7.2-stable/Godot
    refreshes every 5 seconds.
 2. In window 1 pick the recipient seat for window 2, type a message, press Send. A bearer leaves seat 0's hold on the
    map, and the Sent list shows "dispatched". Window 2's Received list stays empty until the bearer arrives.
-3. `bash tools/local/dev.sh qa advance 10m` (or `speed 60`) until the bearer arrives: the Sent entry becomes
-   "delivered" and the message shows in window 2's Received list.
+3. `bash tools/local/dev.sh qa advance 10m` (or `speed 60`) until the bearer arrives: the message shows in window 2's
+   Received list, and window 1's Sent entry still says "dispatched". Keep advancing: it becomes "delivered" once seat 0
+   sees the bearer on its way home (it reappears on window 1's map). Seeing the delivery happen, or the bearer being
+   back at seat 0's hold, does the same.
 4. `bash tools/local/dev.sh qa view 2` (seats are numbered 0, 1, 2, so this is window 3's seat): its JSON contains
    neither the message nor seat 0's bearer (unless it is inside that seat's vision).
 5. `bash tools/local/dev.sh down`.
