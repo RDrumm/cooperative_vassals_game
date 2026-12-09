@@ -105,7 +105,7 @@ APPDATA="$(cygpath -w "$HOME/cv-client-extra")" .godot-engine/4.7.2-stable/Godot
    fog outside your vision), the composer (recipient, message, Send) and the Received and Sent lists. The view
    refreshes every 5 seconds.
 2. In window 1 pick the recipient seat for window 2, type a message, press Send. A bearer leaves seat 0's hold on the
-   map, and the Sent list shows "on its way". Window 2's Received list stays empty until the bearer arrives.
+   map, and the Sent list shows "dispatched". Window 2's Received list stays empty until the bearer arrives.
 3. `bash tools/local/dev.sh qa advance 10m` (or `speed 60`) until the bearer arrives: the Sent entry becomes
    "delivered" and the message shows in window 2's Received list.
 4. `bash tools/local/dev.sh qa view 2` (seats are numbered 0, 1, 2, so this is window 3's seat): its JSON contains
