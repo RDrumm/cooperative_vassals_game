@@ -145,16 +145,23 @@ func _draw_texts(area: Rect2, radius: float, server_ms: int) -> void:
 		_draw_intel(center, radius, text, entry.rising, color)
 
 
-## One dot in the own hold for each own bearer waiting there.
-func _draw_idle_bearers(area: Rect2, radius: float) -> void:
+## The pixel centres of the idle bearer dots: one in the own hold for each own bearer waiting there,
+## in a centred row. Empty when the view does not contain the hold. Needs `view`.
+func idle_bearer_positions(area: Rect2, radius: float) -> Array[Vector2]:
+	var positions: Array[Vector2] = []
 	var hold := MapLayout.hold_for_seat(view.seat)
 	if not view.spaces.has(hold):
-		return
+		return positions
 	var count := BearerSummary.at_hold_count(view)
 	var center := MapLayout.center_of(hold, area)
 	for index in count:
 		var x := (index - (count - 1) / 2.0) * IDLE_BEARER_STEP
-		var at := center + Vector2(x, IDLE_BEARER_Y) * radius
+		positions.append(center + Vector2(x, IDLE_BEARER_Y) * radius)
+	return positions
+
+
+func _draw_idle_bearers(area: Rect2, radius: float) -> void:
+	for at in idle_bearer_positions(area, radius):
 		draw_circle(at, radius * IDLE_BEARER_RADIUS, OWN_BEARER_COLOR)
 
 
