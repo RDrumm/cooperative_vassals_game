@@ -32,7 +32,6 @@
       {
         "from": "A_hold",
         "to": "a1",
-        "length": 10,
         "road": {
           "condition": 100
         }
@@ -40,7 +39,6 @@
       {
         "from": "a1",
         "to": "a2",
-        "length": 10,
         "road": {
           "condition": 40
         }
@@ -48,7 +46,6 @@
       {
         "from": "a2",
         "to": "hub",
-        "length": 10,
         "road": {
           "condition": 100
         }
@@ -56,7 +53,6 @@
       {
         "from": "hub",
         "to": "b2",
-        "length": 10,
         "road": {
           "condition": 100
         }
@@ -64,7 +60,6 @@
       {
         "from": "b2",
         "to": "b1",
-        "length": 10,
         "road": {
           "condition": 100
         }
@@ -72,7 +67,6 @@
       {
         "from": "b1",
         "to": "B_hold",
-        "length": 10,
         "road": {
           "condition": 100
         }
@@ -80,7 +74,6 @@
       {
         "from": "hub",
         "to": "c1",
-        "length": 10,
         "road": {
           "condition": 50
         }
@@ -88,7 +81,6 @@
       {
         "from": "c1",
         "to": "C_hold",
-        "length": 10,
         "road": null
       }
     ]

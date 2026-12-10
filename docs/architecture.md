@@ -106,8 +106,7 @@ edge for every seat. (Unit vision, allies and enemies: see M3-T3 under C1. QA sp
 **As built (#222).** Bearers are timed and routed like units: a hop takes `bearer_seconds_per_hop`, scaled by the same
 terrain and road numbers (ruleset version 4; older games are not supported), and each hop starts on the first step of the
 least-time path under the roads as they are then, going out and coming home. A bearer's row still stores that path (hold
-first on the way home), replaced at every hop. No server rule reads `edges[].length`; the view still sends it because the
-client requires it (#281).
+first on the way home), replaced at every hop.
 
 ### A3. GameClock (one-way)
 
@@ -455,8 +454,8 @@ body, idempotencyKey}`; the sender seat comes from the account's seat, never the
 game screen shows while requests fail with a network, timeout or 5xx result and hides on the next success; other failures
 stay in the screen's status line. The game screen keeps polling at its normal interval; the picker reloads the game list
 at the client's default poll interval while the server cannot be reached. Neither backs off; the picker's reloads cost the
-server no more than a game screen polling at that default. Any other server answer (bad JSON, 4xx, 401) hides the banner,
-since the server was reached. A send is never resent by itself, so a send that cannot get through says "Message not sent"
+server no more than a game screen polling at that default. Any other server answer (bad JSON, 4xx, 401, a refused
+redirect) hides the banner, since something answered; after a redirect the picker waits for the player to tap Reload. A send is never resent by itself, so a send that cannot get through says "Message not sent"
 in the status line instead of showing the banner.
 
 **Phone layout (decided 2026-11-12, issue #59).** On a phone one UI unit is one Android dp: `main.gd` sets the window's

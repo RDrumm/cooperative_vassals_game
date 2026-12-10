@@ -69,6 +69,12 @@ func _view(revision: int) -> ApiResult:
 	)
 
 
+## The result the real client builds for a redirect it did not follow.
+func _redirect() -> ApiResult:
+	var response := { "result": HTTPRequest.RESULT_REDIRECT_LIMIT_REACHED, "status": 302 }
+	return HttpApiClient.interpret(response)
+
+
 func _banner(screen: Control) -> ConnectionBanner:
 	var found := screen.find_children("*", "ConnectionBanner", true, false)
 	assert_eq(found.size(), 1, "one banner per screen")
@@ -96,8 +102,9 @@ func _has_label(screen: Control, text: String) -> bool:
 
 
 ## Network, timeout and 5xx failures show the banner with the error text. Any other server answer
-## (a success, bad JSON, a 4xx, a 401) proves the server was reached and hides it, so the banner
-## never says "Retrying" while nothing retries (review finding 1); a local refusal leaves it alone.
+## (a success, bad JSON, a 4xx, a 401, a refused redirect) proves the server was reached and hides
+## it, so the banner never says "Retrying" while nothing retries (review finding 1); a local refusal
+## leaves it alone.
 func test_banner_kinds() -> void:
 	var banner := ConnectionBanner.new()
 	add_child_autofree(banner)
@@ -121,6 +128,9 @@ func test_banner_kinds() -> void:
 	banner.observe(ApiResult.network_failure())
 	assert_false(banner.observe(ApiResult.failure(401, "unauthorized", "Sign in again.")))
 	assert_false(banner.visible, "a 401 hides it")
+	banner.observe(ApiResult.network_failure())
+	assert_false(banner.observe(_redirect()))
+	assert_false(banner.visible, "a redirect hides it")
 	banner.observe(ApiResult.network_failure())
 	var busy := ApiResult.failure(0, "busy", "Busy.", ApiResult.KIND_LOCAL)
 	assert_false(banner.observe(busy))
@@ -237,6 +247,40 @@ func test_picker_retries_until_server_answers() -> void:
 	assert_eq(api.calls.size(), 3, "no more automatic reloads after a success")
 
 
+## After a redirect answer the picker's Reload button asks again and lists the games, which is how
+## the player gets going again since nothing reloads by itself (#284).
+func test_picker_reload_after_redirect() -> void:
+	var api := FakeApiClient.new()
+	api.queue(ApiResult.network_failure())
+	api.queue(_redirect())
+	api.queue(_games(1))
+	var picker := GamePickerScreen.new()
+	picker.service = _service(api)
+	add_child_autofree(picker)
+	_manual_retry(picker)
+	await wait_process_frames(2)
+	_tick_retry(picker)
+	await wait_process_frames(2)
+	assert_true(_has_label(picker, "The server tried to redirect the request."))
+	assert_false(_banner(picker).visible, "the redirect hides the banner")
+	_tick_retry(picker)
+	await wait_process_frames(2)
+	assert_eq(api.calls.size(), 2, "nothing reloads by itself after a redirect")
+	var reload: Button = null
+	for node in picker.find_children("*", "Button", true, false):
+		var button: Button = node as Button
+		if button != null and button.text == "Reload":
+			reload = button
+	assert_not_null(reload, "the picker has a Reload button")
+	if reload == null:
+		return
+	reload.pressed.emit()
+	await wait_process_frames(2)
+	assert_eq(api.calls.size(), 3, "Reload asked again")
+	assert_eq(_game_button_count(picker), 1)
+	assert_false(_banner(picker).visible)
+
+
 ## A failure that is not network loss (here a 400) shows its error and does not start
 ## automatic reloads.
 func test_picker_does_not_retry_other_failures() -> void:
@@ -254,8 +298,8 @@ func test_picker_does_not_retry_other_failures() -> void:
 	assert_eq(api.calls.size(), 1, "no automatic reload")
 
 
-## After polls lose the connection, a poll answered with a 4xx or with bad JSON proves the server is
-## reachable: the banner hides and the error goes to the status line (review finding 1).
+## After polls lose the connection, a poll answered with a 4xx, bad JSON or a redirect proves the
+## server is reachable: the banner hides and the error goes to the status line (review finding 1).
 func test_game_screen_http_error_after_loss_hides_banner() -> void:
 	var api := FakeApiClient.new()
 	api.queue(_view(1))
@@ -265,6 +309,7 @@ func test_game_screen_http_error_after_loss_hides_banner() -> void:
 	var answers: Array[ApiResult] = [
 		ApiResult.failure(404, "game_not_found", "No such game."),
 		ApiResult.bad_json_failure(200),
+		_redirect(),
 	]
 	for answer in answers:
 		api.queue(ApiResult.network_failure())
@@ -278,12 +323,13 @@ func test_game_screen_http_error_after_loss_hides_banner() -> void:
 		assert_true(_has_label(screen, answer.error_message), "error in the status line")
 
 
-## After the picker loses the connection, a reload answered with a 4xx or with bad JSON hides the
-## banner, shows the error and stops the automatic reloads (review finding 1).
+## After the picker loses the connection, a reload answered with a 4xx, bad JSON or a redirect hides
+## the banner, shows the error and stops the automatic reloads (review finding 1).
 func test_picker_http_error_after_loss_hides_banner() -> void:
 	var answers: Array[ApiResult] = [
 		ApiResult.failure(400, "bad_request", "Bad request."),
 		ApiResult.bad_json_failure(200),
+		_redirect(),
 	]
 	for answer in answers:
 		var api := FakeApiClient.new()
