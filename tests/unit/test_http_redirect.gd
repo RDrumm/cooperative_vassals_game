@@ -38,6 +38,8 @@ func test_real_redirects_are_refused() -> void:
 		var request := await _answer_one_request(status)
 		await _wait_for(done)
 		assert_string_contains(request, "Authorization: Bearer secret-token")
+		# Before the no-result return: a followed redirect hangs on the target and gives no result.
+		assert_false(_target.is_connection_available(), "followed %d" % status)
 		if done.is_empty():
 			fail_test("no result for %d" % status)
 			return
@@ -46,7 +48,6 @@ func test_real_redirects_are_refused() -> void:
 		assert_eq(result.status, status)
 		assert_false(result.ok)
 		assert_false(result.is_retryable(), "status %d" % status)
-		assert_false(_target.is_connection_available(), "followed %d" % status)
 
 
 ## The engine's redirect result only counts as a redirect together with a 3xx status; with any
@@ -63,8 +64,9 @@ func test_redirect_result_without_redirect_status_is_a_network_failure() -> void
 		assert_eq(result.error_code, "network_error", "status %d" % status)
 
 
-## Accepts one connection, reads the request headers, answers with `status` and a `Location`
-## pointing at the target listener, and returns what was read.
+## Accepts one connection, reads the whole request, answers with `status` and a `Location`
+## pointing at the target listener, closes the connection and returns what was read. Closing with
+## unread bytes could reset the connection before the client reads the answer.
 func _answer_one_request(status: int) -> String:
 	var deadline := Time.get_ticks_msec() + DEADLINE_MSEC
 	var peer: StreamPeerTCP = null
@@ -77,7 +79,7 @@ func _answer_one_request(status: int) -> String:
 			var available := peer.get_available_bytes()
 			if available > 0:
 				received += peer.get_utf8_string(available)
-			if received.contains("\r\n\r\n"):
+			if _is_whole_request(received):
 				break
 		await get_tree().process_frame
 	if peer == null:
@@ -88,7 +90,20 @@ func _answer_one_request(status: int) -> String:
 		% [status, location]
 	)
 	peer.put_data(answer.to_utf8_buffer())
+	peer.disconnect_from_host()
 	return received
+
+
+## True once `text` holds the headers and as many body bytes as `Content-Length` says.
+func _is_whole_request(text: String) -> bool:
+	var head_end := text.find("\r\n\r\n")
+	if head_end == -1:
+		return false
+	var length := 0
+	for line: String in text.substr(0, head_end).split("\r\n"):
+		if line.to_lower().begins_with("content-length:"):
+			length = line.get_slice(":", 1).strip_edges().to_int()
+	return text.substr(head_end + 4).to_utf8_buffer().size() >= length
 
 
 ## Waits until `done` holds a result or the deadline passes.
