@@ -59,7 +59,7 @@ visible.
 7. **Contract drift.** Diff the golden contract fixtures against the server output and the duplicated constants
    (refresh range, space ids, name rules). *Why:* client and server keep copies that can drift apart. The golden
    fixtures in `tests/contract/` are checked by both test suites (`server/test/contract.test.ts`,
-   `tests/unit/test_contract.gd`); compare by hand the copies they do not cover, such as the name rules (#206), or say
+   `tests/unit/test_contract.gd`); compare by hand the copies they do not cover, or say
    in the tracking issue that you skipped it.
 
 8. **Hygiene sweep** (about 30 minutes; decision 2026-11-09, from the designer's worry that leftovers and bloat pile
