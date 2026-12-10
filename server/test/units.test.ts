@@ -94,7 +94,7 @@ describe("hop times and paths", () => {
 
   /** Guards the designer's rule (2026-11-29): the shortest path is the quickest one, even when it has more hops than another. */
   it("takes more hops when that is quicker", () => {
-    const direct: Edge = { from: "A_hold", to: "a2", length: 10, road: null };
+    const direct: Edge = { from: "A_hold", to: "a2", road: null };
     // Into rough a2: 20 minutes direct, 15 minutes by road through a1.
     assert.deepEqual(nextHop(unitPace(DEFAULT_RULESET), [...EDGES, direct], "A_hold", "a2"), { to: "a1", durationMs: ROAD_MS });
     const damaged = currentEdges([
@@ -467,7 +467,7 @@ describe("units in a game", () => {
       for (const seat of [0, 1, 2]) {
         const map = (await view(seat)).map;
         assert.deepEqual(map.terrain, TERRAIN);
-        assert.deepEqual(map.edges[6], { from: "hub", to: "c1", length: 10, road: { condition: 5 } });
+        assert.deepEqual(map.edges[6], { from: "hub", to: "c1", road: { condition: 5 } });
         assert.equal(map.edges[7]?.road, null);
       }
     });

@@ -49,7 +49,6 @@ func _numbers() -> Array[Array]:
 		paths.append(travel + ["arrivesAt"])
 	for key: String in ["fromSeat", "toSeat", "sentAt"]:
 		paths.append(["messages", 0, key])
-	paths.append(["map", "edges", 0, "length"])
 	paths.append(["units", "bearers", 0, "slot"])
 	paths.append(["units", "others", 0, "seat"])
 	paths.append(["units", "allies", 0, "seat"])
@@ -274,8 +273,8 @@ func test_copies_each_checked_field() -> void:
 		"spaces": ["s1", "s2"],
 		"terrain": { "s1": "rough", "s2": "open" },
 		"edges": [
-			{ "from": "s1", "to": "s2", "length": 7, "road": { "condition": 35 } },
-			{ "from": "s2", "to": "s1", "length": 8, "road": null },
+			{ "from": "s1", "to": "s2", "road": { "condition": 35 } },
+			{ "from": "s2", "to": "s1", "road": null },
 		],
 	}
 	body["vision"] = ["s2"]
@@ -324,7 +323,6 @@ func test_copies_each_checked_field() -> void:
 	assert_eq([read.id, read.body], ["m9", "text"])
 	assert_eq([read.from_seat, read.to_seat, read.sent_at], [1, 2, 41])
 	assert_eq(read.delivered_at, 42)
-	assert_eq(view.edges[0].length, 7.0)
 	assert_eq([view.own_bearers[1].slot, view.own_bearers[1].state], [3, "returning"])
 	assert_eq(view.others[0].seat, 4)
 	assert_eq(view.terrain, { "s1": "rough", "s2": "open" } as Dictionary[String, String])

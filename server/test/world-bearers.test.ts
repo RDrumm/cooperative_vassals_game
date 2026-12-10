@@ -51,7 +51,7 @@ describe("bearer routes", () => {
   /** Guards the designer's rule (#222): a bearer takes the quickest route, even when it has more hops than another. */
   it("takes more hops when that is quicker", () => {
     // Into rough a2 without a road: 20 minutes direct, 15 minutes by road through a1.
-    const direct: Edge = { from: "A_hold", to: "a2", length: 10, road: null };
+    const direct: Edge = { from: "A_hold", to: "a2", road: null };
     assert.deepEqual(fastestRoute(bearerPace(DEFAULT_RULESET), [...EDGES, direct], "A_hold", "a2"), {
       path: ["A_hold", "a1", "a2"],
       first: { to: "a1", durationMs: ROAD_MS },
