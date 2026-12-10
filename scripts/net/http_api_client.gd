@@ -123,9 +123,16 @@ static func interpret(response: Dictionary) -> ApiResult:
 	var transport_result: int = response.get("result", HTTPRequest.RESULT_CANT_CONNECT)
 	if transport_result == HTTPRequest.RESULT_TIMEOUT:
 		return ApiResult.timeout_failure()
-	if transport_result != HTTPRequest.RESULT_SUCCESS:
-		return ApiResult.network_failure()
 	var status: int = response.get("status", 0)
+	# With `max_redirects = 0` the engine reports 301, 302, 303, 305, 307 and 308 with this result,
+	# not with success. It is the server's refusal to answer here, not a network failure.
+	var unfollowed_redirect := (
+		transport_result == HTTPRequest.RESULT_REDIRECT_LIMIT_REACHED
+		and status >= 300
+		and status < 400
+	)
+	if transport_result != HTTPRequest.RESULT_SUCCESS and not unfollowed_redirect:
+		return ApiResult.network_failure()
 	var raw: PackedByteArray = response.get("body", PackedByteArray())
 	if status >= 300 and status < 400:
 		return ApiResult.failure(status, "redirect_refused", "The server tried to redirect the request.")
