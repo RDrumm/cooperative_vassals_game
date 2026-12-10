@@ -1,7 +1,7 @@
 ---
 name: auto-implement
-description: Orchestrate the implementation of one GitHub issue from this chat - start an implementer session, relay its questions to the designer, then start an independent review session. Manual use only.
-argument-hint: "<issue-number>"
+description: Orchestrate the implementation of one or more GitHub issues from this chat - for each, start an implementer session, relay its questions to the designer, then start an independent review session. Several issues run as a serial queue. Manual use only.
+argument-hint: "<issue-number>..."
 arguments: [issue]
 disable-model-invocation: true
 ---
