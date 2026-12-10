@@ -57,17 +57,8 @@ export interface Road {
 export interface Edge {
   from: SpaceId;
   to: SpaceId;
-  length: number;
   road: Road | null;
 }
-
-/**
- * Every edge is the same length on a hex grid. No server rule reads it; the view sends it and the client's parser
- * requires it.
- *
- * Remove when: the client no longer requires `edges[].length` (#281).
- */
-const EDGE_LENGTH = 10;
 
 /**
  * Each edge with the starting condition of its road, or null for no road. A game's later changes are stored per game
@@ -87,7 +78,6 @@ const EDGE_ROADS: readonly (readonly [SpaceId, SpaceId, number | null])[] = [
 export const EDGES: readonly Edge[] = EDGE_ROADS.map(([from, to, condition]) => ({
   from,
   to,
-  length: EDGE_LENGTH,
   road: condition === null ? null : { condition },
 }));
 

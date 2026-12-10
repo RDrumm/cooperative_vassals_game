@@ -208,12 +208,12 @@ describe("ruleset", () => {
 });
 
 describe("fixed map", () => {
-  /** Guards the map data against the issue: nine spaces, eight edges of length 10, and every edge joining known spaces. */
+  /** Guards the map data against the issue: nine spaces, eight edges carrying only their ends and road (#281), and every edge joining known spaces. */
   it("has the specified spaces and edges", () => {
     assert.deepEqual([...SPACES], ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold", "c1", "C_hold"]);
     assert.equal(EDGES.length, 8);
     for (const edge of EDGES) {
-      assert.equal(edge.length, 10);
+      assert.deepEqual(Object.keys(edge).sort(), ["from", "road", "to"]);
       assert.ok(SPACES.includes(edge.from) && SPACES.includes(edge.to));
     }
     assert.deepEqual(

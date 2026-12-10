@@ -106,8 +106,7 @@ edge for every seat. (Unit vision, allies and enemies: see M3-T3 under C1. QA sp
 **As built (#222).** Bearers are timed and routed like units: a hop takes `bearer_seconds_per_hop`, scaled by the same
 terrain and road numbers (ruleset version 4; older games are not supported), and each hop starts on the first step of the
 least-time path under the roads as they are then, going out and coming home. A bearer's row still stores that path (hold
-first on the way home), replaced at every hop. No server rule reads `edges[].length`; the view still sends it because the
-client requires it (#281).
+first on the way home), replaced at every hop.
 
 ### A3. GameClock (one-way)
 
