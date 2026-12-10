@@ -97,7 +97,6 @@ class Edge:
 	extends RefCounted
 	var from_space: String = ""
 	var to_space: String = ""
-	var length: float = 0.0
 	## The road's condition from 0 to 100, or -1 where there is no road.
 	var road_condition: float = -1.0
 
@@ -269,12 +268,9 @@ static func _parse_edge(raw: Variant) -> Edge:
 	var data: Dictionary = raw
 	if not (data.get("from") is String and data.get("to") is String):
 		return null
-	if not is_num(data.get("length")):
-		return null
 	var edge := Edge.new()
 	edge.from_space = str(data["from"])
 	edge.to_space = str(data["to"])
-	edge.length = float(data["length"])
 	# Always sent; null means no road.
 	if not data.has("road"):
 		return null

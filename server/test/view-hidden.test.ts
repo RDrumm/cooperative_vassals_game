@@ -23,7 +23,7 @@ import type { SeatView } from "../src/world/view.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
-/** A bearer's hop: 10 length units at 60 game seconds each. */
+/** The clock step, equal to the base `bearer_seconds_per_hop` (600 game seconds). A hop varies with terrain and road. */
 const BEARER_HOP_MS = 600_000;
 const SECRET = "the-hidden-body";
 const VIEW_KEYS_FOR_BEARER = ["seat", "travel"];

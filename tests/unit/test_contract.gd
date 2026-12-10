@@ -69,7 +69,7 @@ func test_view_seat0_parses() -> void:
 	assert_eq(view.spaces.size(), 9)
 	assert_eq(view.edges.size(), 8)
 	assert_eq(view.edges[0].from_space, "A_hold")
-	assert_eq(view.edges[0].length, 10.0)
+	assert_eq(view.edges[0].to_space, "a1")
 	assert_eq(view.own_bearers.size(), 2)
 	assert_eq(view.own_bearers[0].state, "at_hold")
 	assert_null(view.own_bearers[0].travel)
