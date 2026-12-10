@@ -1,7 +1,7 @@
 ---
 name: auto-implement
-description: Orchestrate the implementation of one GitHub issue from this chat - start an implementer session, relay its questions to the designer, then start an independent review session. Manual use only.
-argument-hint: "<issue-number>"
+description: Orchestrate the implementation of one or more GitHub issues from this chat - for each, start an implementer session, relay its questions to the designer, then start an independent review session. Several issues run as a serial queue. Manual use only.
+argument-hint: "<issue-number>..."
 arguments: [issue]
 disable-model-invocation: true
 ---
@@ -62,6 +62,8 @@ this check at the start of every run (before step 1) and again before every `sta
   count as dirty.
 
 STEP 1 - CHECK THE ISSUE IS STARTABLE
+Before step 1, if `auto-implement-queue.md` (see QUEUE) lists an unfinished issue, do the QUEUE resume step first and
+ask the designer whether to continue that queue or replace it. `/auto-implement` with no number only resumes.
 Run the FRESHNESS CHECK above first. Then run `gh issue view $issue --json number,title,state,labels,body` and `gh pr list --state all --search "Closes #$issue"`.
 Refuse, and tell the designer why in one or two lines, if any of these hold:
 - the issue is closed, or has the `tracking` label;
@@ -72,7 +74,7 @@ Refuse, and tell the designer why in one or two lines, if any of these hold:
   by a merged PR. If the issue has no such line, fall back to the tracking issue (#20 for Milestone 1) and ask the
   designer whether an earlier task it relies on is unmerged, rather than guessing;
 - its body has an open design question (docs/design.md section 7) that is not answered.
-Start only one issue at a time unless the designer says the issues are independent.
+With more than one issue number, read the QUEUE section before going on.
 
 STEP 1B - CONFIRM WITH THE DESIGNER
 A mistyped issue number would start a whole implementation of the wrong task, so never start from the number alone.
@@ -122,11 +124,13 @@ STEP 4 - VERIFY, THEN REVIEW
 When the implementer reports `DONE:`, check it yourself: `gh pr view` for the body (it must contain
 `Closes #$issue`), and the app's PR tools for CI: call `mcp__ccd_pr__get_status` and, if it does not report the PR,
 `mcp__ccd_pr__bind_pr`. Do not poll CI with `gh` or a timer, and do not turn on Auto-fix or auto-merge; the designer
-decides those. A report is not proof. If CI is red or pending, send it back to the implementer.
+decides those. A report is not proof. If CI is red or pending, send it back to the implementer. The `review-note` check
+(workflow `PR body review check`) is the exception: it stays red until the review is recorded.
 Also read the PR diff yourself (`gh pr diff`) and check the changed files against the issue's Must and Out-of-scope
 lists. This is a sanity check on the brief and the implementer's report; it does not count as the independent review.
 You never edit a PR body yourself: a wrong or stale one goes back to the reviewer or implementer.
-Then run the FRESHNESS CHECK and start a review session: fresh, `use_worktree` true (it must check out the PR branch to run lint and tests, and
+Once CI is green and you have read the diff, start the review without asking the designer.
+Run the FRESHNESS CHECK and start a review session: fresh, `use_worktree` true (it must check out the PR branch to run lint and tests, and
 that must never switch the branch in the master chat's folder), name `review-$issue`, model per the code review row
 of SESSION MODELS. Its brief says:
 - Invoke the `review-pr` skill with the Skill tool (skill `review-pr`, args `<pr>`). It runs forked as the read-only
@@ -204,6 +208,38 @@ back to the reviewer or implementer. End by telling the designer: the PR link, C
 blocks say, the review findings and how each was handled (the same "Outcome: ..." summary line as the blocks), and
 anything unverified. At "ready for merge" also post that outcome line on the issue. The merge is the designer's
 decision.
+
+QUEUE
+Numbers typed: `$ARGUMENTS`. This section applies when there is more than one. The steps are written for #$issue,
+the first number; run them for each issue in turn, with that issue's number everywhere in place of the first one.
+A queue has no length cap and runs one issue after another, not in parallel.
+
+Starting a queue:
+- Run step 1 for every issue. Refuse a `security-sensitive` issue with a one-line reason: it runs alone, and the rest
+  of the queue goes on. Refuse the whole queue if any other number fails step 1. A "Depends on" an issue earlier in the
+  queue does not fail it. A Should or review item does not fail it either; mark it on the card.
+- Ask once with `AskUserQuestion`, in place of step 1B: each issue as in step 1B, in order, plus your judgment of which
+  issues share files or build on each other. A yes approves starting any marked item. The card says
+  that the designer can stop the queue, or remove or add an issue, at any time. An added issue goes through step 1.
+
+Running it:
+- Just before each issue starts, recheck its "Depends on" lines and its file overlap against every unmerged PR, in
+  the queue or not. Do not rely on the judgment made at confirmation.
+- Start the next implementer when the previous PR is ready for merge (step 6), not when it is merged. If the two share
+  files or one builds on the other, wait until the previous PR is merged.
+- At most two issues are live: one building or in review, one waiting for the designer's merge.
+- After each merge, fast-forward the main folder (FRESHNESS CHECK). Then have the implementer of any still-open queue
+  PR update its branch from `main`, and wait for CI before you call it ready for merge again.
+
+Keeping track:
+- Each closing message carries a short status table: issue, PR, stage (building, in review, findings, ready for merge,
+  merged, waiting).
+- Post PROGRESS NOTES on each issue, plus "queued behind #N" when an issue waits.
+- Keep the queue (order, each issue's PR and stage) in your context and in `auto-implement-queue.md`, in this project's
+  Claude Code folder under `~/.claude/projects/`: next to its `memory/` folder, not inside it. Update the file whenever
+  the queue changes. Never put the queue in the repository or on the issues.
+- Resume: after a stop, compaction or a fresh master chat, rebuild the queue from that file, the PRs, the issue notes
+  and the session states. Show the designer the status table and ask before restarting or messaging any session.
 
 DESIGN FORKS
 This applies to every issue, and is lighter than the security-control note below. Before building, the implementer
