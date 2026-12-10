@@ -32,25 +32,26 @@ model, edit its row and nothing else; the steps below only point here and never 
 
 PROGRESS NOTES. This chat may be compacted or closed, so keep the process resumable: at each stage below, post one
 short comment on issue #$issue with `gh issue comment` (stage reached, the session ids and names, the PR link).
-Stages: started, question asked or answered, PR opened, review started, findings forwarded, ready for merge. Before
-starting anything, read the issue's existing comments: if a run is already in progress, report where it stands
-and ask the designer whether to continue it instead of starting a second one.
+Stages: started (every parked session), question asked or answered, PR opened, review started, findings forwarded,
+ready for merge. Before starting anything, read the issue's existing comments: if a run is already in progress, report
+where it stands and ask the designer whether to continue it instead of starting a second one.
 
 NAMING SESSIONS. Several runs may be in flight at once, so every session you start for this issue carries the
 issue and the PR in its title, in one fixed format, so the designer can tell at a glance what belongs together:
 `#$issue | PR <n> | <role> | <short issue title>`, where role is `implement`, `review` or `security review`
 (for example `#13 | PR 32 | review | Per-seat view`). Before the PR exists write `PR -`. Rules:
 - Pass this as the `title` of every `start_session` (keep the `name` handles `impl-$issue`, `review-$issue`,
-  `secreview-$issue`). The review sessions start after the PR exists, so their titles have the PR number from the start.
+  `secreview-$issue`). Every session starts before the PR exists (step 2), so every title starts as `PR -`.
 - As soon as the implementer's PR exists, rename the implement session with `mcp__ccd_session_mgmt__set_session_title`
-  so its title shows the PR number too (load that tool with ToolSearch if needed).
+  so its title shows the PR number (load that tool with ToolSearch if needed). Rename each review session the same way
+  when you send it `GO` (step 4).
 - Use the same short issue title in every session of the run.
 - Do not create sidebar groups; the title alone carries the grouping, and sorting by title keeps a run together.
 Renaming is for tidiness and must never block the work: if it fails, say so and carry on.
 
 FRESHNESS CHECK. Every session reads the project's skills from the main folder (the repository's primary checkout,
 where this chat runs), not from its own worktree, so a stale main folder means stale skills for every session. Run
-this check at the start of every run (before step 1) and again before every `start_session` call:
+this check at the start of every run (before step 1), again before every `start_session` call and before every `GO`:
 `bash tools/git/main_folder_check.sh`. It fetches `origin`, finds the primary checkout itself (the first entry of
 `git worktree list`), and prints one line starting with the status; it never switches, stashes, discards or merges.
 - `up-to-date` (exit 0): carry on.
@@ -81,20 +82,35 @@ A mistyped issue number would start a whole implementation of the wrong task, so
 If step 1 refused the issue, say why and stop: do not ask. Otherwise, before starting any session or posting any
 comment, show the designer: the issue number and title, its labels, its GitHub milestone, a one-line summary of the
 Musts, whether it is `security-sensitive` (a security review session will also run), and what you are about to
-start (one implementer session, then review sessions). Also give a one-line judgment of whether this is security-control
-work (see "SECURITY-CONTROL WORK" below), so the designer can see it and correct it. Ask for confirmation with
-`AskUserQuestion`, with the options "Yes, start #$issue" and "No, cancel". Only a clear yes continues. Anything else
+start (every session of the run at once, parked: implementer and review sessions). Also give a one-line judgment of
+whether this is security-control work (see "SECURITY-CONTROL WORK" below), so the designer can see it and correct it. Ask for
+confirmation with `AskUserQuestion`, with the options "Yes, start #$issue" and "No, cancel". Only a clear yes continues. Anything else
 (no, a different number, no answer) cancels: say that nothing was started and stop.
 
-STEP 2 - START THE IMPLEMENTER
-Run the FRESHNESS CHECK above. Then call `mcp__ccd_session__start_session` (load it with ToolSearch first if needed): initiation `user_asked`, context
-`fresh`, `use_worktree` true, name `impl-$issue`, `wake_when_done` true, model per the implementer row of SESSION
-MODELS. Before the call write a bold title line
-and one sentence. The brief must say:
-- Read AGENTS.md, then the sections of docs/design.md and docs/architecture.md the issue names.
+STEP 2 - START EVERY SESSION PARKED, THEN SEND THE IMPLEMENTER GO
+Why: the app only allows `start_session` on a turn the designer typed. A turn begun by a session's report or message is
+refused, and `SendMessage` works from any turn. So on the designer's yes, start every session the run needs in that
+same turn and wake each one later:
+- the implementer, as below;
+- the code review session and, if the issue is `security-sensitive`, the security review session, with the settings and
+  briefs in step 4.
+Every brief opens with: "Reply `WAITING` and end your turn. Do nothing (no reads, no commands) until a message starting
+with `GO`." A `WAITING` reply needs no action.
+Waking a session means `SendMessage` to its id with a message starting `GO` (load the tool with ToolSearch if needed).
+Check it is still there first (`mcp__ccd_session_mgmt__get_session`). If it is gone (archived or failed), say so in one
+line and post a card for a replacement (`start_session`, initiation `own_initiative`, same title and brief); do not ask
+about anything else. Send the replacement its `GO` once it replies `WAITING`, if one is due. A start the app refuses is
+handled the same way.
+
+For the implementer, run the FRESHNESS CHECK above. Then call `mcp__ccd_session__start_session` (load it with
+ToolSearch first if needed): initiation `user_asked`, context `fresh`, `use_worktree` true, name `impl-$issue`,
+`wake_when_done` true, model per the implementer row of SESSION MODELS. Before the call write a bold title line
+and one sentence. After the parked opening, the brief must say:
+- After `GO`, first run `git fetch origin` and branch from `origin/main`: the worktree was made earlier.
+- Then read AGENTS.md, then the sections of docs/design.md and docs/architecture.md the issue names.
 - Implement issue #$issue: do the Must items and stop. No Should items, nothing out of scope. Do not guess at open
   design questions.
-- Branch from an up-to-date `main`, add tests with the change, run lint and the tests, open a PR whose body
+- Add tests with the change, run lint and the tests, open a PR whose body
   contains `Closes #$issue`, then wait for CI and fix failures.
 - Do only this issue's items. If you notice a worthwhile extra, do not add it to the PR: open or extend the task's
   `-S` issue as AGENTS.md describes ("Musts and Shoulds are separate issues") and mention it in the PR body.
@@ -113,6 +129,7 @@ and one sentence. The brief must say:
 - If you are blocked or need a decision, end your turn with a message that begins `QUESTION:` followed by the
   question and the options you see, and do nothing else until answered.
 - When finished, end with `DONE:` and the PR link, CI status, and anything left undone or unverified.
+When every session is started, send the implementer `GO` (QUEUE: only the first issue's).
 
 STEP 3 - RELAY QUESTIONS
 When the implementer ends a turn with `QUESTION:`, read its full message (`mcp__ccd_session_mgmt__get_session` or
@@ -129,10 +146,13 @@ decides those. A report is not proof. If CI is red or pending, send it back to t
 Also read the PR diff yourself (`gh pr diff`) and check the changed files against the issue's Must and Out-of-scope
 lists. This is a sanity check on the brief and the implementer's report; it does not count as the independent review.
 You never edit a PR body yourself: a wrong or stale one goes back to the reviewer or implementer.
-Once CI is green and you have read the diff, start the review without asking the designer.
-Run the FRESHNESS CHECK and start a review session: fresh, `use_worktree` true (it must check out the PR branch to run lint and tests, and
+Once CI is green and you have read the diff, start the review without asking the designer: run the FRESHNESS CHECK,
+send each review session `GO PR <pr>` (step 2) and rename it with the PR number.
+The review sessions were started in step 2, parked. The code review session: initiation `user_asked`, context `fresh`,
+`use_worktree` true (it must check out the PR branch to run lint and tests, and
 that must never switch the branch in the master chat's folder), name `review-$issue`, model per the code review row
-of SESSION MODELS. Its brief says:
+of SESSION MODELS. After the parked opening, its brief says:
+- `<pr>` is the number in the `GO` message. After `GO`, run `git fetch origin` before checking out the PR branch.
 - Invoke the `review-pr` skill with the Skill tool (skill `review-pr`, args `<pr>`). It runs forked as the read-only
   `pr-reviewer` agent and returns its report; it does not post anything.
 - If the Skill call is refused, or its result does not say "forked execution", stop: end the turn with `QUESTION:`,
@@ -159,9 +179,10 @@ says it was refused or reviewed by hand is not a review: do not count it. On a r
 `/review-pr <pr>` in that review session, and check its next report the same way. Then read the PR
 body's review block yourself (`gh pr view <pr> --json body`; do not just search for the word "review") and check it
 matches the report; if it still says "not yet reviewed", send it back.
-If the issue has the `security-sensitive` label, start a second session the same way (FRESHNESS CHECK first) that
-checks out the PR branch, name `secreview-$issue`, model per the security review row of SESSION MODELS.
-Its brief says:
+If the issue has the `security-sensitive` label, there is a second session, started the same way, that
+checks out the PR branch: name `secreview-$issue`, model per the security review row of SESSION MODELS.
+After the parked opening, its brief says:
+- `<pr>` is the number in the `GO` message. After `GO`, run `git fetch origin` before checking out the PR branch.
 - Invoke the built-in `security-review` skill with the Skill tool (no args), with the worktree on the PR branch and
   `origin` fetched: it reviews the current branch's diff against the default branch. It runs inline in the session,
   not forked, so nothing but the brief stops it editing: change no code and push nothing.
@@ -220,14 +241,18 @@ Starting a queue:
   queue does not fail it. A Should or review item does not fail it either; mark it on the card.
 - Ask once with `AskUserQuestion`, in place of step 1B: each issue as in step 1B, in order, plus your judgment of which
   issues share files or build on each other. A yes approves starting any marked item. The card says
-  that the designer can stop the queue, or remove or add an issue, at any time. An added issue goes through step 1.
+  that the designer can stop the queue, or remove or add an issue, at any time.
+- On the yes, start every session of every issue in the queue, parked (step 2), in that same turn.
+- An added issue goes through step 1, and its sessions start, parked, on the designer's message that adds it. A removed
+  issue's parked sessions get no `GO`.
 
 Running it:
-- Just before each issue starts, recheck its "Depends on" lines and its file overlap against every unmerged PR, in
-  the queue or not. Do not rely on the judgment made at confirmation.
-- Start the next implementer when the previous PR is ready for merge (step 6), not when it is merged. If the two share
-  files or one builds on the other, wait until the previous PR is merged.
-- At most two issues are live: one building or in review, one waiting for the designer's merge.
+- Just before each issue's implementer gets `GO`, recheck its "Depends on" lines and its file overlap against every
+  unmerged PR, in the queue or not. Do not rely on the judgment made at confirmation.
+- Send the next implementer `GO` when the previous PR is ready for merge (step 6), not when it is merged. If the two
+  share files or one builds on the other, wait until the previous PR is merged.
+- At most two issues are live: one building or in review, one waiting for the designer's merge. A parked session does
+  not make its issue live.
 - After each merge, fast-forward the main folder (FRESHNESS CHECK). Then have the implementer of any still-open queue
   PR update its branch from `main`, and wait for CI before you call it ready for merge again.
 
@@ -235,9 +260,9 @@ Keeping track:
 - Each closing message carries a short status table: issue, PR, stage (building, in review, findings, ready for merge,
   merged, waiting).
 - Post PROGRESS NOTES on each issue, plus "queued behind #N" when an issue waits.
-- Keep the queue (order, each issue's PR and stage) in your context and in `auto-implement-queue.md`, in this project's
-  Claude Code folder under `~/.claude/projects/`: next to its `memory/` folder, not inside it. Update the file whenever
-  the queue changes. Never put the queue in the repository or on the issues.
+- Keep the queue (order, each issue's PR, stage and parked session ids) in your context and in
+  `auto-implement-queue.md`, in this project's Claude Code folder under `~/.claude/projects/`: next to its `memory/` folder, not inside it.
+  Update the file whenever the queue changes. Never put the queue in the repository or on the issues.
 - Resume: after a stop, compaction or a fresh master chat, rebuild the queue from that file, the PRs, the issue notes
   and the session states. Show the designer the status table and ask before restarting or messaging any session.
 
