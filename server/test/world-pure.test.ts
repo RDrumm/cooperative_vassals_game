@@ -177,6 +177,13 @@ describe("ruleset", () => {
     }
   });
 
+  /** Guards the bearer speed setting (#222): it is required with its placeholder, and the per-length setting it replaced is refused. */
+  it("requires the bearer speed", () => {
+    assert.equal(DEFAULT_RULESET.bearer_seconds_per_hop, 600);
+    assert.throws(() => resolveRuleset({ bearer_seconds_per_hop: 0 }), /bearer_seconds_per_hop/);
+    assert.throws(() => parseRuleset({ ...DEFAULT_RULESET, bearer_seconds_per_length: 60 }), /unknown setting/);
+  });
+
   /** Guards the terrain bound: rough ground may cost the same as open (100) but never less, and a value outside the general range is reported once. */
   it("requires rough_terrain_time_percent of at least 100", () => {
     assert.equal(resolveRuleset({ rough_terrain_time_percent: 100 }).rough_terrain_time_percent, 100);

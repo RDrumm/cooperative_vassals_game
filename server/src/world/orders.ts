@@ -6,7 +6,7 @@
  */
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
-import { pathBetween, startHop, takeFreeBearer } from "./bearers.ts";
+import { startHop, takeFreeBearer } from "./bearers.ts";
 import { scheduleEvent } from "./game.ts";
 import { holdForSeat } from "./map.ts";
 import type { SpaceId } from "./map.ts";
@@ -143,12 +143,11 @@ export async function sendOrder(deps: WorldDeps, input: SendOrderInput): Promise
       const outcome = { seat: input.fromSeat, slot, at: hold, result };
       await logAction(client, game.id, record, now, outcome, "system");
     } else {
-      const route = pathBetween(hold, target);
       await startHop(
         client,
         game.id,
-        game.config.bearer_seconds_per_length,
-        { seat: input.fromSeat, slot, state: "outbound", messageId: null, orderId, route, fromIndex: 0, toIndex: 1, now },
+        game.config,
+        { seat: input.fromSeat, slot, state: "outbound", messageId: null, orderId, from: hold, target, now },
         schedule,
       );
     }

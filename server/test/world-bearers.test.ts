@@ -1,4 +1,4 @@
-/** Covers message bearers against a real Postgres: shortest paths on the fixed map, hop-by-hop delivery timing, the return trip, bearer exhaustion and recovery, idempotent replay, validation, that an undelivered body never reaches anyone but its sender, and determinism. */
+/** Covers message bearers against a real Postgres: least-time routes on the fixed map, hop times from terrain, roads and road damage, hop-by-hop delivery timing, the return trip, bearer exhaustion and recovery, idempotent replay, validation, that an undelivered body never reaches anyone but its sender, and determinism. */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -8,18 +8,27 @@ import { FakeWallClock } from "../src/world/clock.ts";
 import { bearerHandlers, sendMessage } from "../src/world/bearers.ts";
 import type { SentMessage } from "../src/world/bearers.ts";
 import { createGame, loadGame } from "../src/world/game.ts";
-import { shortestPath } from "../src/world/map.ts";
+import { sendOrder } from "../src/world/orders.ts";
+import { setRoadCondition, spawnUnit } from "../src/world/units.ts";
+import { EDGES } from "../src/world/map.ts";
+import type { Edge, SpaceId } from "../src/world/map.ts";
+import { bearerPace, fastestRoute } from "../src/world/movement.ts";
+import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
 import { qaViewAs } from "../src/world/qa.ts";
 import { settle } from "../src/world/settle.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import { createTestDatabase, visibleMessages } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
-/** One edge is 10 long and the default speed is 60 s per unit, so a hop takes 10 minutes. */
+/** The default bearer hop into open ground without a road; rough ground doubles it and an undamaged road halves it. */
 const HOP_MS = 600_000;
-/** Seat 0 (A_hold) to seat 1 (B_hold) is six hops; seat 0 to seat 2 (C_hold) is five. */
-const A_TO_B_MS = 6 * HOP_MS;
-const A_TO_C_MS = 5 * HOP_MS;
+const ROAD_MS = 300_000;
+/** Seat 0 (A_hold) to seat 1 (B_hold): six road hops, one of them (a1 to a2) into rough ground, so 35 minutes. */
+const A_TO_B_MS = 7 * ROAD_MS;
+/** Seat 0 to seat 2 (C_hold): three road hops (one rough), then rough c1 along a half road and open ground without one. */
+const A_TO_C_MS = 4 * ROAD_MS + 900_000 + HOP_MS;
+/** The way back differs, because it is the space entered that counts: rough c1 without a road, then hub by a half road. */
+const C_TO_A_MS = 2 * HOP_MS + 450_000 + 4 * ROAD_MS;
 
 interface BearerRow {
   seat: number;
@@ -28,12 +37,31 @@ interface BearerRow {
   arrives_at: string | null;
 }
 
-describe("shortestPath", () => {
+describe("bearer routes", () => {
+  const path = (from: "A_hold" | "C_hold" | "hub", to: "B_hold" | "A_hold" | "hub", edges = EDGES): string[] | undefined =>
+    fastestRoute(bearerPace(DEFAULT_RULESET), edges, from, to)?.path;
+
   /** Guards route finding on the fixed map: hold to hold goes through the hub, in order, both directions. */
   it("finds the route between holds", () => {
-    assert.deepEqual(shortestPath("A_hold", "B_hold"), ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold"]);
-    assert.deepEqual(shortestPath("C_hold", "A_hold"), ["C_hold", "c1", "hub", "a2", "a1", "A_hold"]);
-    assert.deepEqual(shortestPath("hub", "hub"), ["hub"]);
+    assert.deepEqual(path("A_hold", "B_hold"), ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold"]);
+    assert.deepEqual(path("C_hold", "A_hold"), ["C_hold", "c1", "hub", "a2", "a1", "A_hold"]);
+    assert.equal(path("hub", "hub"), undefined);
+  });
+
+  /** Guards the designer's rule (#222): a bearer takes the quickest route, even when it has more hops than another. */
+  it("takes more hops when that is quicker", () => {
+    // Into rough a2 without a road: 20 minutes direct, 15 minutes by road through a1.
+    const direct: Edge = { from: "A_hold", to: "a2", length: 10, road: null };
+    assert.deepEqual(fastestRoute(bearerPace(DEFAULT_RULESET), [...EDGES, direct], "A_hold", "a2"), {
+      path: ["A_hold", "a1", "a2"],
+      first: { to: "a1", durationMs: ROAD_MS },
+    });
+  });
+
+  /** Guards that bearers have their own base speed: it follows bearer_seconds_per_hop, not the units' number. */
+  it("times hops from the bearer's own base speed", () => {
+    const config = { ...DEFAULT_RULESET, bearer_seconds_per_hop: 100, unit_seconds_per_hop: 999 };
+    assert.equal(fastestRoute(bearerPace(config), EDGES, "A_hold", "a1")?.first.durationMs, 50_000);
   });
 });
 
@@ -120,12 +148,12 @@ describe("bearers and messages", () => {
       assert.deepEqual(
         arrivals.rows.map((row) => [Number(row.due_at), row.outcome.result]),
         [
-          [HOP_MS, "onward"],
-          [2 * HOP_MS, "onward"],
-          [3 * HOP_MS, "onward"],
-          [4 * HOP_MS, "onward"],
-          [5 * HOP_MS, "onward"],
-          [6 * HOP_MS, "delivered"],
+          [ROAD_MS, "onward"],
+          [3 * ROAD_MS, "onward"],
+          [4 * ROAD_MS, "onward"],
+          [5 * ROAD_MS, "onward"],
+          [6 * ROAD_MS, "onward"],
+          [A_TO_B_MS, "delivered"],
         ],
       );
     });
@@ -133,7 +161,7 @@ describe("bearers and messages", () => {
     /** Guards the route choice and the config snapshot: a shorter trip to seat 2 takes five hops, and a game created with a faster bearer uses its own stored speed. */
     it("uses the shortest route and the game's own speed", async () => {
       const slow = await createGame(db.pool, wall, { seed: 1 });
-      const fast = await createGame(db.pool, wall, { seed: 1, ruleset: { bearer_seconds_per_length: 30 } });
+      const fast = await createGame(db.pool, wall, { seed: 1, ruleset: { bearer_seconds_per_hop: 300 } });
       await send(slow, 0, 2);
       await send(fast, 0, 2);
       wall.advance(A_TO_C_MS / 2);
@@ -179,6 +207,69 @@ describe("bearers and messages", () => {
     });
   });
 
+  describe("terrain and roads", () => {
+    /** The times (game ms) at which the game's bearers arrived somewhere, once everything has had time to happen. */
+    async function arrivalTimes(gameId: string): Promise<number[]> {
+      wall.advance(100 * HOP_MS);
+      await settle(deps(), gameId);
+      const arrivals = await db.pool.query<{ due_at: string }>(
+        "SELECT due_at FROM event_log WHERE game_id = $1 AND kind = 'bearer_arrive' ORDER BY due_at, sequence",
+        [gameId],
+      );
+      return arrivals.rows.map((row) => Number(row.due_at));
+    }
+
+    /** The length of each of the first `count` hops. */
+    async function hopTimes(gameId: string, count: number): Promise<number[]> {
+      const times = await arrivalTimes(gameId);
+      return times.slice(0, count).map((time, index) => time - (times[index - 1] ?? 0));
+    }
+
+    const damage = (gameId: string, between: [SpaceId, SpaceId], condition: number): Promise<void> =>
+      setRoadCondition(deps(), { gameId, between, condition });
+
+    /** Guards the timing rule (#222): a hop into rough ground takes twice as long as one into open ground, a road halves it, a half-condition road gives half the speed-up and no road gives none. */
+    it("times each hop from the terrain entered and the road", async () => {
+      const id = await createGame(db.pool, wall, { seed: 1 });
+      await send(id, 0, 2);
+      // a1 (open, road), a2 (rough, road), hub (open, road), c1 (rough, half road), C_hold (open, no road).
+      assert.deepEqual(await hopTimes(id, 5), [ROAD_MS, HOP_MS, ROAD_MS, 900_000, HOP_MS]);
+    });
+
+    /** Guards road damage: a damaged road gives a bearer less speed-up and a ruined one none, in the game that damaged it only. */
+    it("slows a hop along a damaged road", async () => {
+      const id = await createGame(db.pool, wall, { seed: 1 });
+      const other = await createGame(db.pool, wall, { seed: 1 });
+      await damage(id, ["A_hold", "a1"], 50);
+      await damage(id, ["a1", "a2"], 0);
+      await send(id, 0, 2);
+      await send(other, 0, 2);
+      assert.deepEqual(await hopTimes(id, 2), [450_000, 2 * HOP_MS]);
+      assert.deepEqual(await hopTimes(other, 2), [ROAD_MS, HOP_MS]);
+    });
+
+    /** Guards when roads are read: damage done while a bearer is on its way leaves the hop under way alone and slows the later ones, the way home included. */
+    it("times each hop from the roads as it starts", async () => {
+      const id = await createGame(db.pool, wall, { seed: 1, ruleset: { bearers_per_seat: 1 } });
+      await send(id, 0, 1);
+      await damage(id, ["A_hold", "a1"], 0);
+      await damage(id, ["a1", "a2"], 0);
+      const times = await arrivalTimes(id);
+      assert.deepEqual(times.slice(0, 2), [ROAD_MS, ROAD_MS + 2 * HOP_MS]);
+      // Home through the ruined a2 to a1 and a1 to A_hold hops, both open ground without a speed-up.
+      assert.deepEqual(times.slice(-2).map((time, index) => time - (times.at(index - 3) as number)), [HOP_MS, HOP_MS]);
+    });
+
+    /** Guards that an order's bearer is timed like a message's, going out and coming back. */
+    it("times an order's bearer the same way", async () => {
+      const id = await createGame(db.pool, wall, { seed: 1 });
+      const unitId = await spawnUnit(deps(), { gameId: id, seat: 0, kind: "soldier", space: "a2" });
+      await sendOrder(deps(), { gameId: id, fromSeat: 0, unitId, destination: "a2", idempotencyKey: randomUUID() });
+      // Out: a1 by road, then rough a2 by road. Back: a1, then A_hold.
+      assert.deepEqual(await hopTimes(id, 4), [ROAD_MS, HOP_MS, ROAD_MS, ROAD_MS]);
+    });
+  });
+
   describe("bearer supply", () => {
     /** Guards exhaustion and recovery: with two bearers a third send fails with 409 no_bearer_available and leaves no trace, other seats are unaffected, and the first bearer back at the hold makes sending possible again. */
     it("runs out of bearers and recovers", async () => {
@@ -193,7 +284,7 @@ describe("bearers and messages", () => {
 
       await send(id, 2, 0);
 
-      wall.advance(2 * A_TO_C_MS);
+      wall.advance(A_TO_C_MS + C_TO_A_MS);
       await send(id, 0, 1);
       assert.deepEqual(await states(id, 0), ["outbound", "at_hold"]);
     });
