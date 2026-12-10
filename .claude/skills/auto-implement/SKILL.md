@@ -83,9 +83,9 @@ If step 1 refused the issue, say why and stop: do not ask. Otherwise, before sta
 comment, show the designer: the issue number and title, its labels, its GitHub milestone, a one-line summary of the
 Musts, whether it is `security-sensitive` (a security review session will also run), and what you are about to
 start (every session of the run at once, parked: implementer and review sessions). Also give a one-line judgment of
-whether this is security-control work (see "SECURITY-CONTROL WORK" below), so the designer can see it and correct it. Ask for
-confirmation with `AskUserQuestion`, with the options "Yes, start #$issue" and "No, cancel". Only a clear yes continues. Anything else
-(no, a different number, no answer) cancels: say that nothing was started and stop.
+whether this is security-control work (see "SECURITY-CONTROL WORK" below), so the designer can see it and correct it.
+Ask for confirmation with `AskUserQuestion`, with the options "Yes, start #$issue" and "No, cancel". Only a clear yes
+continues. Anything else (no, a different number, no answer) cancels: say that nothing was started and stop.
 
 STEP 2 - START EVERY SESSION PARKED, THEN SEND THE IMPLEMENTER GO
 Why: the app only allows `start_session` on a turn the designer typed. A turn begun by a session's report or message is
