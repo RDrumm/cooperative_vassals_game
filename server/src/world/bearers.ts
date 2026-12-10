@@ -70,9 +70,9 @@ export type BearerScheduler = (kind: string, dueAt: number, payload: { seat: num
  * Starts a hop now: picks the fastest route from where the bearer is under the current roads, stores it on the bearer and
  * queues the arrival, with the travel time fixed at this moment. A route is stored hold-first on the way home and walked
  * from its far end, so `route[0]` is always where a returning bearer is heading. Returns false, doing nothing, when
- * there is no hop to make.
+ * there is no hop to make; only a caller that can refuse its command uses this, every other one calls `startHop`.
  */
-export async function startHop(
+export async function tryStartHop(
   client: pg.PoolClient,
   gameId: string,
   config: Ruleset,
@@ -97,6 +97,21 @@ export async function startHop(
   );
   await schedule(BEARER_ARRIVE, arrivesAt, { seat: hop.seat, slot: hop.slot });
   return true;
+}
+
+/** As `tryStartHop`, but throws when there is no hop to make: a bearer must never be left travelling with no arrival. */
+export async function startHop(
+  client: pg.PoolClient,
+  gameId: string,
+  config: Ruleset,
+  hop: Hop,
+  schedule: BearerScheduler,
+): Promise<void> {
+  if (!(await tryStartHop(client, gameId, config, hop, schedule))) {
+    throw new Error(
+      `No route for bearer ${String(hop.seat)}/${String(hop.slot)} from ${hop.from} to ${hop.target} (game ${gameId})`,
+    );
+  }
 }
 
 /** The seat's lowest-slot bearer waiting at the hold, locked; a 409 when every one is away. */
@@ -174,7 +189,7 @@ export async function sendMessage(deps: WorldDeps, input: SendMessageInput): Pro
       [game.id, input.fromSeat, input.toSeat, input.body, now, key],
     );
     const messageId = (created.rows[0] as { id: string }).id;
-    const started = await startHop(
+    const started = await tryStartHop(
       client,
       game.id,
       game.config,
@@ -252,7 +267,7 @@ async function onArrive(context: EventContext): Promise<ArrivalOutcome> {
 async function arriveAt(context: EventContext, { seat, slot, bearer }: BearerLookup, at: number): Promise<ArrivalOutcome> {
   const route = bearer.route as SpaceId[];
   const space = route[at] as SpaceId;
-  const hop = (state: Direction): Promise<boolean> =>
+  const hop = (state: Direction): Promise<void> =>
     startHop(
       context.client,
       context.gameId,
@@ -359,13 +374,13 @@ interface CarriedOrder {
 }
 
 /** Starts one hop of an order's bearer now, from where it is towards `target`. */
-async function walkWithOrder(
+function walkWithOrder(
   context: EventContext,
   { seat, slot, orderId, here }: OrderErrand,
   state: Direction,
   target: SpaceId,
 ): Promise<void> {
-  await startHop(
+  return startHop(
     context.client,
     context.gameId,
     context.config,

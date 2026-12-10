@@ -207,6 +207,20 @@ describe("bearers and messages", () => {
     });
   });
 
+  describe("a missing route", () => {
+    /** Guards the loud failure on the event path: an arrival that cannot start the next hop fails the settle and rolls back, so the bearer keeps its pending arrival instead of travelling for ever. */
+    it("fails the settle when a bearer has nowhere to go", async () => {
+      const id = await createGame(db.pool, wall, { seed: 1 });
+      await send(id, 0, 1);
+      // The fixed map is connected, so only a destination that is not on it has no route.
+      await db.pool.query("UPDATE bearers SET route = array_append(route, 'nowhere') WHERE game_id = $1 AND state = 'outbound'", [id]);
+      wall.advance(HOP_MS);
+      await assert.rejects(settle(deps(), id), /No route for bearer 0\/0 from a1 to nowhere/);
+      const pending = await db.pool.query<{ due_at: string }>("SELECT due_at FROM events WHERE game_id = $1", [id]);
+      assert.deepEqual(pending.rows.map((row) => Number(row.due_at)), [ROAD_MS]);
+    });
+  });
+
   describe("terrain and roads", () => {
     /** The times (game ms) at which the game's bearers arrived somewhere, once everything has had time to happen. */
     async function arrivalTimes(gameId: string): Promise<number[]> {
