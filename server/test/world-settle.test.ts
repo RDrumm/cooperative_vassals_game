@@ -5,9 +5,9 @@ import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame, loadGame, loadSeats, scheduleEvent } from "../src/world/game.ts";
 import type { Json } from "../src/world/game.ts";
-import { qaPause, qaResume, qaSetSpeed } from "../src/world/qa.ts";
+import { qaAdvance, qaPause, qaResume, qaSetSpeed } from "../src/world/qa.ts";
 import { DEFAULT_RULESET, RulesetError } from "../src/world/ruleset.ts";
-import { advanceBy, lockGame, settle } from "../src/world/settle.ts";
+import { lockGame, settle } from "../src/world/settle.ts";
 import type { EventHandlers, WorldDeps } from "../src/world/settle.ts";
 import { createTestDatabase, defineHandlers, payloadText } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
@@ -362,13 +362,13 @@ describe("world core", () => {
       assert.equal(game.revision, 0);
     });
 
-    /** Guards the jump: advanceBy settles a month of events in order, including ones scheduled during the jump, in a single call with no wall time passing. */
+    /** Guards the jump: qaAdvance settles a month of events in order, including ones scheduled during the jump, in a single call with no wall time passing. */
     it("jumps a month and settles everything in order", async () => {
       const month = 30 * 24 * 3_600_000;
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { seed: 1, sandbox: true });
       await scheduleEvent(db.pool, id, "chain", 0, { count: 29 });
       await scheduleEvent(db.pool, id, "note", 12 * 3_600_000, "mid");
-      await advanceBy(deps(), id, month);
+      await qaAdvance(deps(), id, month);
       assert.equal(seen.filter((entry) => entry.startsWith("chain")).length, 30);
       assert.equal(seen[seen.length - 1], "mid@43200000");
     assert.ok(seen.includes("chain0@29000"));

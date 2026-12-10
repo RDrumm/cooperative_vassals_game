@@ -85,7 +85,7 @@ export class GameClock {
 
   /**
    * Jumps game time forward by `durationMs` (works while paused). This only moves the clock; the caller settles the
-   * events that became due (see `advanceBy` in settle.ts, which does both under the game lock).
+   * events that became due (see `runQaAction` in settle.ts, which does both under the game lock).
    */
   advanceBy(durationMs: number): void {
     if (!Number.isSafeInteger(durationMs) || durationMs < 0) {
