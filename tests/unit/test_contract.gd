@@ -2,8 +2,9 @@ extends GutTest
 ## Covers the golden contract fixtures in tests/contract/, which the server test
 ## (server/test/contract.test.ts) produces from the real server code: the client parsers
 ## (GameView.parse, GameEntry.parse_list, ApiResult.from_response, GameService.fetch_view and the
-## view poller) read the real response shapes, and the client's duplicated constants (the map space
-## ids and their hexes, and the refresh bounds) equal the server's. Never edit the JSON by hand;
+## view poller) read the real response shapes, and the client's duplicated constants and rules (the
+## map space ids and their hexes, the refresh bounds, the name length and control characters, the
+## push channel id, tap type and device platform) equal the server's. Never edit the JSON by hand;
 ## regenerate it with `cd server && UPDATE_CONTRACT=1 npm test` and review this test when it
 ## changes.
 
@@ -246,3 +247,41 @@ func test_refresh_bounds_match_server() -> void:
 	var limits := _golden("limits.json")
 	assert_eq(ClientConfig.MIN_REFRESH_SEC, float(limits["minRefreshSec"]))
 	assert_eq(ClientConfig.MAX_REFRESH_SEC, float(limits["maxRefreshSec"]))
+
+
+## The client's name length limit and refused control characters equal the server's. Every code
+## point a Godot String can hold is tried inside a name (not U+0000 or surrogates). The
+## trimmed-character set is not covered here: see #280.
+func test_name_rules_match_server() -> void:
+	var golden := _golden("name_rules.json")
+	var max_length := int(golden["maxLength"])
+	assert_eq(NameRules.MAX_LENGTH, max_length)
+	assert_ne(NameRules.normalize("a".repeat(max_length)), "")
+	assert_eq(NameRules.normalize("a".repeat(max_length + 1)), "")
+	var server_refused: Array[int] = []
+	for span: Array in golden["refusedInside"]:
+		for code in range(int(span[0]), int(span[1]) + 1):
+			if code > 0:
+				server_refused.append(code)
+	var client_refused: Array[int] = []
+	for code in range(1, 0x110000):
+		if code >= 0xd800 and code <= 0xdfff:
+			continue
+		if NameRules.normalize("a%sa" % String.chr(code)).is_empty():
+			client_refused.append(code)
+	assert_eq(client_refused, server_refused)
+
+
+## The client's notification channel id and tap type equal the ones in the server's push, and the
+## server's tap data opens its game.
+func test_push_constants_match_server() -> void:
+	var golden := _golden("push.json")
+	var data: Dictionary = golden["data"]
+	assert_eq(PushService.CHANNEL_ID, golden["channelId"])
+	assert_eq(PushTap.TYPE_MESSAGE_RECEIVED, data["type"])
+	assert_eq(PushTap.game_id_from(data), "00000000-0000-4000-8000-0000000000aa")
+
+
+## The platform the client registers its device with is the one the server accepts and stores.
+func test_device_platform_matches_server() -> void:
+	assert_eq(DeviceRegistration.PLATFORM, _golden("device.json")["platform"])

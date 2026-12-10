@@ -1,11 +1,13 @@
-/** Covers the golden contract fixtures in `tests/contract/`, which the Godot client tests also load (`tests/unit/test_contract.gd`): the real `buildView` for two seats of one fixed snapshot, and, through `app.inject`, `GET /games`, the `?since=` unchanged reply, an error body, the message-send reply and the QA refresh limits. The output must deepEqual the committed files; `UPDATE_CONTRACT=1` rewrites them (never automatic). */
+/** Covers the golden contract fixtures in `tests/contract/`, which the Godot client tests also load (`tests/unit/test_contract.gd`): the real `buildView` for two seats of one fixed snapshot, and, through `app.inject`, `GET /games`, the `?since=` unchanged reply, an error body, the message-send reply, the QA refresh limits, the display name rules, the push channel id and tap data, and the registered device platform. The output must deepEqual the committed files; `UPDATE_CONTRACT=1` rewrites them (never automatic). */
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
+import { MAX_NAME_LENGTH, validateDisplayName } from "../src/accounts.ts";
 import { buildApp } from "../src/app.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
+import { messageReceivedPush } from "../src/push/notification.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
 import { MAX_REFRESH_SEC, MIN_REFRESH_SEC } from "../src/world/qa.ts";
@@ -128,6 +130,23 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
   };
 }
 
+/** Every code point `validateDisplayName` refuses in the middle of a name, as inclusive [first, last] ranges. */
+function refusedInsideName(): [number, number][] {
+  const ranges: [number, number][] = [];
+  for (let code = 0; code <= 0x10ffff; code += 1) {
+    if (validateDisplayName(`a${String.fromCodePoint(code)}a`) !== null) {
+      continue;
+    }
+    const last = ranges.at(-1);
+    if (last?.[1] === code - 1) {
+      last[1] = code;
+    } else {
+      ranges.push([code, code]);
+    }
+  }
+  return ranges;
+}
+
 describe("golden contract fixtures", () => {
   /** Guards the per-seat view: seat 0 (refreshIntervalMs null) as the real `buildView` produces it. */
   it("matches the golden view for seat 0", () => {
@@ -142,6 +161,18 @@ describe("golden contract fixtures", () => {
   /** Guards the refresh limits the client duplicates: the QA range the server accepts, in seconds. */
   it("matches the golden refresh limits", () => {
     checkGolden("limits.json", { minRefreshSec: MIN_REFRESH_SEC, maxRefreshSec: MAX_REFRESH_SEC });
+  });
+
+  /** Guards the name rules the client duplicates: the length limit and the refused control characters. */
+  it("matches the golden name rules", () => {
+    // The trimmed-character set is not covered here: see #280.
+    checkGolden("name_rules.json", { maxLength: MAX_NAME_LENGTH, refusedInside: refusedInsideName() });
+  });
+
+  /** Guards the channel id and tap data the client duplicates, as the real `messageReceivedPush` builds them. */
+  it("matches the golden push notification", () => {
+    const { channelId, data } = messageReceivedPush(FIXED_GAME_ID);
+    checkGolden("push.json", { channelId, data });
   });
 
   describe("through the routes", () => {
@@ -184,6 +215,19 @@ describe("golden contract fixtures", () => {
         headers: { authorization: `Bearer ${token}` },
         payload: { toSeat: 1, body, idempotencyKey },
       });
+
+    /** Guards the device platform the client sends: `POST /devices` accepts it and the server stores it. */
+    it("matches the golden device platform", async () => {
+      const response = await app.inject({
+        method: "POST",
+        url: "/devices",
+        headers: { authorization: `Bearer ${token}` },
+        payload: { token: "contract-device-token", platform: "android" },
+      });
+      assert.equal(response.statusCode, 204);
+      const stored = await db.pool.query<{ platform: string }>("SELECT platform FROM device_tokens");
+      checkGolden("device.json", stored.rows[0]);
+    });
 
     /** Guards `GET /games`: the list body the client's `GameEntry.parse_list` reads. */
     it("matches the golden game list", async () => {
