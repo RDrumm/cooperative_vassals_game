@@ -463,8 +463,8 @@ content scale size to the window size divided by `dpi / 160` (`scripts/ui/touch_
 `project.godot` stretch settings (`canvas_items`, `expand`). Handhelds run in portrait. Each frame on a phone the screens
 are inset away from the display safe area (camera cutout, system bars) and the on-screen keyboard height. Buttons and
 text boxes are at least 48 dp in both directions. The game screen puts the composer in the bottom row, so it sits just
-above the keyboard. The debug server check is a top strip above the screens. Later touch UI (Milestone 3) builds on
-these dp units.
+above the keyboard. While the keyboard is open the map stays visible but ignores taps (#235). The debug server check is
+a top strip above the screens. Later touch UI (Milestone 3) builds on these dp units.
 
 **As built (M3-T6).** The view also carries `vision`, the spaces in the viewing seat's vision in map order, so the client
 draws fog without knowing the vision ranges; it follows from the seat's hold and own units alone (designer, 2026-11-29).

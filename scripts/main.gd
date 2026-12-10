@@ -74,7 +74,7 @@ func _process(_delta: float) -> void:
 	var window := get_window()
 	var clear := _insets.current(
 		Rect2i(window.position, window.size),
-		DisplayServer.virtual_keyboard_get_height(),
+		TouchLayout.keyboard_height(),
 		get_viewport_rect().size,
 	)
 	TouchLayout.apply_insets(self, clear)
