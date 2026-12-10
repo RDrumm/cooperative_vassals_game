@@ -16,10 +16,10 @@ import { buildView } from "../src/world/view.ts";
 import { visionOf } from "../src/world/vision.ts";
 import type { BearerState, SeatView, WorldSnapshot } from "../src/world/view.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
-import { createTestDatabase, testConfig } from "./helpers.ts";
+import { FLAT_GROUND, createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
-/** One edge is 10 long and the default speed is 60 s per unit, so a hop takes 10 minutes. */
+/** A bearer hop on flat ground (`FLAT_GROUND`): 10 minutes. */
 const HOP_MS = 600_000;
 const SECRET = "the-secret-body";
 
@@ -326,7 +326,7 @@ describe("GET /games/:id/view", () => {
     wall = new FakeWallClock();
     world = { pool: db.pool, wall, handlers: { ...bearerHandlers } };
     app = await buildApp({ config: testConfig(), pool: db.pool, wall });
-    gameId = await createGame(db.pool, wall, { seed: 1 });
+    gameId = await createGame(db.pool, wall, { seed: 1, ruleset: FLAT_GROUND });
     tokens.length = 0;
     for (const [index, name] of ["Alice", "Bob", "Cy"].entries()) {
       const response = await app.inject({ method: "POST", url: "/accounts", payload: { name } });

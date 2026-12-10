@@ -61,7 +61,12 @@ export interface Edge {
   road: Road | null;
 }
 
-/** Every edge is the same length on a hex grid; only bearers read it. */
+/**
+ * Every edge is the same length on a hex grid. No server rule reads it; the view sends it and the client's parser
+ * requires it.
+ *
+ * Remove when: the client no longer requires `edges[].length` (#281).
+ */
 const EDGE_LENGTH = 10;
 
 /**
@@ -161,11 +166,6 @@ export function cheapestPath<S extends string, E extends { from: S; to: S }>(
     at = before;
   }
   return path;
-}
-
-/** A bearer's path: the cheapest by edge length. */
-export function shortestPath(start: SpaceId, goal: SpaceId): SpaceId[] | null {
-  return cheapestPath({ spaces: SPACES, edges: EDGES }, start, goal, (edge) => edge.length);
 }
 
 /** The number of hops (edges) from `start` to every space it can reach, `start` itself being 0. */

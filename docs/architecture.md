@@ -101,8 +101,13 @@ coordinates and terrain and each edge an optional road; spaces share an edge exa
 game's changed road conditions are rows in `road_conditions`. `spawnUnit`, `setUnitDestination` and `setRoadCondition`
 are server functions with no route, and they do not check ownership (players' orders go through bearers, C2). The view adds `units.own` (`id`, `kind`,
 `space`, `travel`) for the caller's units wherever they are, `map.terrain`, and `road` (`{condition}` or null) on each
-edge for every seat. (Unit vision, allies and enemies: see M3-T3 under C1. QA spawns and orders units: 10.2.) Bearers still take
-`length * bearer_seconds_per_length` per hop.
+edge for every seat. (Unit vision, allies and enemies: see M3-T3 under C1. QA spawns and orders units: 10.2.)
+
+**As built (#222).** Bearers are timed and routed like units: a hop takes `bearer_seconds_per_hop`, scaled by the same
+terrain and road numbers (ruleset version 4; older games are not supported), and each hop starts on the first step of the
+least-time path under the roads as they are then, going out and coming home. A bearer's row still stores that path (hold
+first on the way home), replaced at every hop. No server rule reads `edges[].length`; the view still sends it because the
+client requires it (#281).
 
 ### A3. GameClock (one-way)
 
@@ -234,12 +239,12 @@ only" and were accepted by the designer. The database enforces one seat per acco
 at most one seat; seats with no account yet are unconstrained.
 
 **As built (M3-T2).** A bearer carries a message or an order (`bearers.order_id`, never both). It leaves along the
-shortest path by edge length to the space the unit is in, and at every space it re-plans to where the unit is then (the
-space it left, while it is on an edge), rewriting its stored route; after meeting the unit, or finding it gone, it takes
-the shortest path home. **Meeting** (designer, 2026-11-29): the order is handed over as soon as bearer and unit are in
+fastest path (see "As built (#222)" under A2) to the space the unit is in, and at every space it re-plans to where the unit
+is then (the space it left, while it is on an edge), rewriting its stored route; after meeting the unit, or finding it
+gone, it takes the fastest path home. **Meeting** (designer, 2026-11-29): the order is handed over as soon as bearer and unit are in
 the same space, each counted in the space it left while on an edge (MH-22). It is checked when the bearer arrives and
 when the unit arrives (`deliverToArrivedUnit`, joined to `unit_arrive` in `handlers.ts`); in the second case the bearer
-drops the hop it is on and turns home from that space at once. So two walking head-on cannot pass each other. Bearer timing is unchanged (terrain and roads are #222). A unit in the sender's own hold
+drops the hop it is on and turns home from that space at once. So two walking head-on cannot pass each other. A unit in the sender's own hold
 receives its order at send and the bearer never leaves, though one must be free. Because an outbound order bearer
 heads for its unit, **other seats that see it get `travel.destination` = `travel.to`** (decided 2026-11-29, #198); its
 owner gets the real destination, a returning one shows the sender's hold to everyone, and no view carries an order id or

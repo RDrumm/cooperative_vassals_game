@@ -77,14 +77,14 @@ describe("intel levels (pure)", () => {
     assert.equal(intelChangesAt(DEFAULT_RULESET, "open", { level: 0, since: 7, rising: false }), 7);
   });
 
-  /** Guards ruleset version 3: the unit vision range and the three intel numbers are required, configurable settings, and rough ground is never scouted faster than open. */
+  /** Guards the intel settings of the current ruleset version: the unit vision range and the three intel numbers are required, configurable settings, and rough ground is never scouted faster than open. */
   it("takes its numbers from the ruleset", () => {
     const {
       version, unit_vision_radius_hops, intel_rise_seconds, rough_intel_time_percent, intel_drain_seconds,
     } = DEFAULT_RULESET;
     assert.deepEqual(
       [version, unit_vision_radius_hops, intel_rise_seconds, rough_intel_time_percent, intel_drain_seconds],
-      [3, 1, 3600, 200, 7200],
+      [4, 1, 3600, 200, 7200],
     );
     for (const key of [
       "unit_vision_radius_hops", "intel_rise_seconds", "rough_intel_time_percent", "intel_drain_seconds",
@@ -290,8 +290,8 @@ describe("scouting", () => {
   });
 
   describe("when an order moves a Scout", () => {
-    /** A bearer's hop: 10 length units at 60 game seconds each. */
-    const BEARER_HOP = 600_000;
+    /** A bearer's hop along an undamaged road into open ground, as from A_hold to a1. */
+    const BEARER_HOP = 300_000;
 
     function send(unitId: string, destination: SpaceId): Promise<unknown> {
       return sendOrder(world, { gameId, fromSeat: 0, unitId, destination, idempotencyKey: randomUUID() });

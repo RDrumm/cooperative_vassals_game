@@ -7,8 +7,8 @@ export interface Ruleset {
    * #197 and #199).
    */
   version: number;
-  /** Game seconds a bearer needs per unit of edge length. */
-  bearer_seconds_per_length: number;
+  /** Game seconds a bearer needs to hop into an open space without a road; terrain and roads then scale it. */
+  bearer_seconds_per_hop: number;
   bearers_per_seat: number;
   message_max_length: number;
   /** How far from its seat's hold a space is in vision. */
@@ -31,12 +31,12 @@ export interface Ruleset {
 
 /**
  * Placeholder numbers until the designer tunes them.
- * Remove when: set at playtest (OQ-12, OQ-19; vision ranges and intel rates, MH-03 and OQ-06; unit speed,
- * rough-terrain and road numbers).
+ * Remove when: set at playtest (OQ-12, OQ-19; vision ranges and intel rates, MH-03 and OQ-06; unit and bearer
+ * speed, rough-terrain and road numbers).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 3,
-  bearer_seconds_per_length: 60,
+  version: 4,
+  bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   message_max_length: 280,
   vision_radius_hops: 2,

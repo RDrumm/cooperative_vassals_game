@@ -1,7 +1,7 @@
 /**
  * Covers when a sender learns that a message was delivered (design OQ-24, #123): by seeing the bearer on its way home,
  * the delivery instant included, or by the bearer getting home. Seat 0 sends to seat 1 along A_hold, a1, a2, hub, b2,
- * b1, B_hold, one hop per `HOP_MS`; the bearer is delivered after six hops, comes back into seat 0's hold vision (a2)
+ * b1, B_hold on flat ground, one hop per `HOP_MS`; the bearer is delivered after six hops, comes back into seat 0's hold vision (a2)
  * after four more and is home after six. Until the sender has learned, their view must look as if undelivered.
  */
 import assert from "node:assert/strict";
@@ -24,7 +24,7 @@ import type { WorldDeps } from "../src/world/settle.ts";
 import { setUnitDestination, spawnUnit } from "../src/world/units.ts";
 import { loadView } from "../src/world/view.ts";
 import type { SeatView } from "../src/world/view.ts";
-import { createTestDatabase, visibleMessages } from "./helpers.ts";
+import { FLAT_GROUND, createTestDatabase, visibleMessages } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
 const HOP_MS = 600_000;
@@ -59,7 +59,7 @@ describe("what a sender learns of delivery", () => {
 
   /** A new sandbox game with one message from seat 0 to seat 1 just sent. */
   async function start(ruleset: CreateGameOptions["ruleset"] = {}): Promise<void> {
-    gameId = await createGame(db.pool, wall, { seed: 1, sandbox: true, ruleset });
+    gameId = await createGame(db.pool, wall, { seed: 1, sandbox: true, ruleset: { ...FLAT_GROUND, ...ruleset } });
     messageId = await send(gameId, 1);
     elapsed = 0;
   }
@@ -168,12 +168,12 @@ describe("what a sender learns of delivery", () => {
 
   /** Guards a unit moving to where it sees the returning bearer: the delivery is learned when the unit arrives, between two of the bearer's own arrivals. */
   it("shows the delivery when a unit walks into sight of the returning bearer", async () => {
-    // C_hold to c1 takes two hops' time (rough, no road). The bearer is in hub from 3 to 4 hops after delivery.
+    // C_hold to c1 takes half a bearer hop on flat ground. The bearer is in hub from 3 to 4 hops after delivery.
     const unitId = await soldier("C_hold");
-    const departs = DELIVERY_MS + 1.5 * HOP_MS;
+    const departs = DELIVERY_MS + 3 * HOP_MS;
     await advanceTo(departs);
     await setUnitDestination(world, { gameId, unitId, destination: "c1" });
-    const arrives = departs + 2 * HOP_MS;
+    const arrives = departs + HOP_MS / 2;
     await advanceTo(arrives - 1);
     assert.equal(await senderSees(), null);
     await advanceTo(arrives);
@@ -202,7 +202,7 @@ describe("what a sender learns of delivery", () => {
   /** Guards event order at one instant: a unit whose move out of sight was queued before the delivery has already left when the delivery is judged. */
   it("does not count a unit that left in an earlier event of the same instant", async () => {
     // A road hop takes 1.5 hops' time here, queued at 4.5 hops: before the bearer's last arrival is queued at 5.
-    await start({ unit_seconds_per_hop: 1800 });
+    await start({ unit_seconds_per_hop: 900 });
     const unitId = await soldier("b1");
     await advanceTo(DELIVERY_MS - 1.5 * HOP_MS);
     await setUnitDestination(world, { gameId, unitId, destination: "b2" });

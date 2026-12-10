@@ -37,7 +37,7 @@ import { sendMessage } from "../src/world/bearers.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
 import { FULL_INTEL } from "../src/world/intel.ts";
-import { EDGES, SEAT_HOLDS, SPACES, TERRAIN, hopDistances, shortestPath } from "../src/world/map.ts";
+import { EDGES, SEAT_HOLDS, SPACES, TERRAIN, cheapestPath, hopDistances } from "../src/world/map.ts";
 import type { SpaceId } from "../src/world/map.ts";
 import { createSandboxGame, qaSetIntel, qaSpawnUnit } from "../src/world/qa.ts";
 import { Rng } from "../src/world/rng.ts";
@@ -51,7 +51,7 @@ import type { MessageView } from "../src/world/bearers.ts";
 import { createTestDatabase, testConfig, visibleMessages } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
-/** A bearer's hop: 10 length units at 60 game seconds each. */
+/** The default bearer base hop time; terrain and roads then scale each real hop. */
 const BEARER_HOP_MS = 600_000;
 const SECRET = "the-hidden-body";
 /** Every field a view may carry. A new field fails the tests until the designer's table says who may see it. */
@@ -449,7 +449,7 @@ describe("property: no view holds what the table hides", () => {
     const bearers: BearerState[] = [];
     for (let seat = 0; seat < 3; seat += 1) {
       for (let slot = 0; slot < 2; slot += 1) {
-        const route = shortestPath(pick(UNIT_SPACES), pick(UNIT_SPACES)) ?? [pick(UNIT_SPACES)];
+        const route = cheapestPath({ spaces: SPACES, edges: EDGES }, pick(UNIT_SPACES), pick(UNIT_SPACES), () => 1) ?? [pick(UNIT_SPACES)];
         const away = route.length > 1 && rng.nextInt(3) > 0;
         const carried = messages.find((message) => message.fromSeat === seat);
         bearers.push({

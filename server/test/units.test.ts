@@ -12,7 +12,7 @@ import type { CreateGameOptions } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
 import { EDGES, HEXES, SPACES, TERRAIN, cheapestPath, sharesSide } from "../src/world/map.ts";
 import type { Edge, SpaceId } from "../src/world/map.ts";
-import { currentEdges, hopTimeMs, nextHop } from "../src/world/movement.ts";
+import { currentEdges, hopTimeMs, nextHop, unitPace } from "../src/world/movement.ts";
 import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
 import { settle } from "../src/world/settle.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
@@ -67,16 +67,16 @@ describe("hop times and paths", () => {
     ];
     for (const [terrain, condition, expected] of cases) {
       const road = condition === null ? null : { condition };
-      assert.equal(hopTimeMs(DEFAULT_RULESET, terrain, road), expected, `${terrain} ${String(condition)}`);
+      assert.equal(hopTimeMs(unitPace(DEFAULT_RULESET), terrain, road), expected, `${terrain} ${String(condition)}`);
     }
   });
 
   /** Guards that the numbers come from the ruleset, and that no setting can produce a hop that takes no time. */
   it("uses the ruleset numbers and never returns zero", () => {
-    const config = { unit_seconds_per_hop: 100, rough_terrain_time_percent: 300, road_time_percent: 20 };
+    const config = { seconds_per_hop: 100, rough_terrain_time_percent: 300, road_time_percent: 20 };
     assert.equal(hopTimeMs(config, "rough", { condition: 100 }), 60_000);
     assert.equal(hopTimeMs(config, "open", { condition: 25 }), 80_000);
-    const tiny = { unit_seconds_per_hop: 1, rough_terrain_time_percent: 1, road_time_percent: 1 };
+    const tiny = { seconds_per_hop: 1, rough_terrain_time_percent: 1, road_time_percent: 1 };
     assert.equal(hopTimeMs(tiny, "rough", { condition: 100 }), 1);
   });
 
@@ -96,18 +96,18 @@ describe("hop times and paths", () => {
   it("takes more hops when that is quicker", () => {
     const direct: Edge = { from: "A_hold", to: "a2", length: 10, road: null };
     // Into rough a2: 20 minutes direct, 15 minutes by road through a1.
-    assert.deepEqual(nextHop(DEFAULT_RULESET, [...EDGES, direct], "A_hold", "a2"), { to: "a1", durationMs: ROAD_MS });
+    assert.deepEqual(nextHop(unitPace(DEFAULT_RULESET), [...EDGES, direct], "A_hold", "a2"), { to: "a1", durationMs: ROAD_MS });
     const damaged = currentEdges([
       { from: "A_hold", to: "a1", condition: 0 },
       { from: "a1", to: "a2", condition: 0 },
     ]);
-    assert.deepEqual(nextHop(DEFAULT_RULESET, [...damaged, direct], "A_hold", "a2"), { to: "a2", durationMs: 1_200_000 });
+    assert.deepEqual(nextHop(unitPace(DEFAULT_RULESET), [...damaged, direct], "A_hold", "a2"), { to: "a2", durationMs: 1_200_000 });
   });
 
   /** Guards the edges of path finding: nowhere to go from the destination itself, ties go to the earlier-listed route, and unconnected spaces have no path. */
   it("breaks ties by listing order and reports no path", () => {
-    assert.equal(nextHop(DEFAULT_RULESET, EDGES, "hub", "hub"), null);
-    assert.equal(nextHop(DEFAULT_RULESET, [], "hub", "a2"), null);
+    assert.equal(nextHop(unitPace(DEFAULT_RULESET), EDGES, "hub", "hub"), null);
+    assert.equal(nextHop(unitPace(DEFAULT_RULESET), [], "hub", "a2"), null);
     const edges = [
       { from: "s", to: "x" }, { from: "s", to: "y" }, { from: "y", to: "g" }, { from: "x", to: "g" },
     ] as const;
