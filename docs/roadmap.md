@@ -38,7 +38,9 @@ visible.
    validation, settle, parser and poller points) on the files changed this milestone:
    `bash tools/mutation/run.sh --since <ref>`, where `<ref>` is the commit that last wrote the previous milestone's
    `docs/stats/milestone-<N-1>.md` (`git log -1 --format=%h -- docs/stats/milestone-<N-1>.md`). Server
-   mutants need `TEST_DATABASE_URL` as in step 2. Add a test for every survivor that is not equivalent, or mark it
+   mutants need `TEST_DATABASE_URL` as in step 2. Add a test for every survivor that is not equivalent, through issues
+   cut one per file or area (at most about five mutants each, one checklist item per mutant: its test and its `CAUGHT`
+   result; a survivor in security code, or one that needs a design decision first, gets its own issue), or mark it
    `equivalent` in the list with the reason. Fix every `STALE` mutant (its code moved): point it at the same rule, or
    remove it if the rule is gone. Add a mutant for each new rule worth guarding. Do not edit the files under test
    while it runs. If a run is cut short (Ctrl+C, a closed window), run `bash tools/mutation/run.sh --list` before any
