@@ -38,13 +38,13 @@ visible.
    validation, settle, parser and poller points) on the files changed this milestone:
    `bash tools/mutation/run.sh --since <ref>`, where `<ref>` is the commit that last wrote the previous milestone's
    `docs/stats/milestone-<N-1>.md` (`git log -1 --format=%h -- docs/stats/milestone-<N-1>.md`). Server
-   mutants need `TEST_DATABASE_URL` as in step 2. Add a test for every survivor that is not equivalent, or mark it
-   `equivalent` in the list with the reason. Open survivors that need tests as one issue per file or area, with at most
-   about five mutants each and one checklist item per mutant (its test and its `CAUGHT` result); a survivor in security
-   code, or one that needs a design decision first, gets its own issue. Fix every `STALE` mutant (its code moved):
-   point it at the same rule, or remove it if the rule is gone. Add a mutant for each new rule worth guarding. Do not
-   edit the files under test while it runs. If a run is cut short (Ctrl+C, a closed window), run
-   `bash tools/mutation/run.sh --list` before any `git stash`, commit or branch switch: it puts the mutated file back.
+   mutants need `TEST_DATABASE_URL` as in step 2. Add a test for every survivor that is not equivalent, through issues
+   cut one per file or area (at most about five mutants each, one checklist item per mutant: its test and its `CAUGHT`
+   result; a survivor in security code, or one that needs a design decision first, gets its own issue), or mark it
+   `equivalent` in the list with the reason. Fix every `STALE` mutant (its code moved): point it at the same rule, or
+   remove it if the rule is gone. Add a mutant for each new rule worth guarding. Do not edit the files under test
+   while it runs. If a run is cut short (Ctrl+C, a closed window), run `bash tools/mutation/run.sh --list` before any
+   `git stash`, commit or branch switch: it puts the mutated file back.
    *Why:* shows which rules no test would notice breaking. The list is a sample, not a gate: survivors do not fail
    the run.
 4. **Do the new tests bite?** For each test added this milestone, change the code it guards and confirm it fails.
