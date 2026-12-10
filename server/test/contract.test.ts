@@ -130,11 +130,11 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
   };
 }
 
-/** Every code point `validateDisplayName` refuses in the middle of a name, as inclusive [first, last] ranges. */
-function refusedInsideName(): [number, number][] {
+/** Every code point whose character matches `test`, as inclusive [first, last] ranges. */
+function codeRanges(test: (char: string) => boolean): [number, number][] {
   const ranges: [number, number][] = [];
   for (let code = 0; code <= 0x10ffff; code += 1) {
-    if (validateDisplayName(`a${String.fromCodePoint(code)}a`) !== null) {
+    if (!test(String.fromCodePoint(code))) {
       continue;
     }
     const last = ranges.at(-1);
@@ -163,10 +163,13 @@ describe("golden contract fixtures", () => {
     checkGolden("limits.json", { minRefreshSec: MIN_REFRESH_SEC, maxRefreshSec: MAX_REFRESH_SEC });
   });
 
-  /** Guards the name rules the client duplicates: the length limit and the refused control characters. */
+  /** Guards the name rules the client duplicates: the length limit, refused control characters and trimmed characters. */
   it("matches the golden name rules", () => {
-    // The trimmed-character set is not covered here: see #280.
-    checkGolden("name_rules.json", { maxLength: MAX_NAME_LENGTH, refusedInside: refusedInsideName() });
+    checkGolden("name_rules.json", {
+      maxLength: MAX_NAME_LENGTH,
+      refusedInside: codeRanges((char) => validateDisplayName(`a${char}a`) === null),
+      trimmed: codeRanges((char) => validateDisplayName(`${char}a${char}`) === "a"),
+    });
   });
 
   /** Guards the channel id and tap data the client duplicates, as the real `messageReceivedPush` builds them. */
