@@ -262,11 +262,18 @@ func test_picker_reload_after_redirect() -> void:
 	_tick_retry(picker)
 	await wait_process_frames(2)
 	assert_true(_has_label(picker, "The server tried to redirect the request."))
+	assert_false(_banner(picker).visible, "the redirect hides the banner")
+	_tick_retry(picker)
+	await wait_process_frames(2)
+	assert_eq(api.calls.size(), 2, "nothing reloads by itself after a redirect")
 	var reload: Button = null
 	for node in picker.find_children("*", "Button", true, false):
 		var button: Button = node as Button
 		if button != null and button.text == "Reload":
 			reload = button
+	assert_not_null(reload, "the picker has a Reload button")
+	if reload == null:
+		return
 	reload.pressed.emit()
 	await wait_process_frames(2)
 	assert_eq(api.calls.size(), 3, "Reload asked again")

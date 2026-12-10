@@ -10,7 +10,8 @@ const KIND_UNAUTHORIZED := "unauthorized"
 const KIND_CLIENT_ERROR := "client_error"
 const KIND_SERVER_ERROR := "server_error"
 const KIND_BAD_JSON := "bad_json"
-## Refused before anything was sent (bad name, insecure address, nothing registered).
+## Refused before anything was sent (bad name, insecure address, nothing registered), with status 0.
+## A refused redirect also has this kind, with its 3xx status: something did answer.
 const KIND_LOCAL := "local"
 
 var ok: bool = false
