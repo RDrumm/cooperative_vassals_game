@@ -2,7 +2,7 @@ extends GutTest
 ## Covers the order flow on the game screen with the fake API clients and the golden seat 0 view:
 ## taps on the map select a unit and a destination, the order row confirms or cancels, an accepted
 ## order is reported as sent, a failed one can be retried with the same key, and a poll updates or
-## drops the selection.
+## drops the selection. Map taps do nothing while the on-screen keyboard is open.
 
 const STORE_PATH := "user://test_order_screen.json"
 const GOLDEN := "res://tests/contract/view_seat0.json"
@@ -140,6 +140,30 @@ func test_select_destination_and_cancel() -> void:
 	bar.cancel_button().pressed.emit()
 	assert_false(bar.visible)
 	assert_eq(_posts(api).size(), 0)
+
+
+## While the keyboard is open a map tap neither selects a unit nor picks a destination, and a
+## selection or an open order row is kept (#235); with the keyboard closed again taps work.
+func test_map_taps_do_nothing_while_the_keyboard_is_open() -> void:
+	var api := FakeApiClient.new()
+	var screen := await _ready_screen(api)
+	var bar := _bar(screen)
+	var keyboard := { "px": 700 }
+	screen.read_keyboard_height = func() -> int: return keyboard["px"]
+	_tap(screen, "B_hold")
+	assert_false(bar.visible, "no selection while typing")
+	keyboard["px"] = 0
+	_tap(screen, "B_hold")
+	keyboard["px"] = 700
+	_tap(screen, "b1")
+	assert_eq(bar.prompt_text(), "Sct at B_hold: tap a destination", "selection kept, no target")
+	keyboard["px"] = 0
+	_tap(screen, "b1")
+	keyboard["px"] = 700
+	_tap(screen, "c1")
+	assert_true(bar.visible, "order row kept")
+	assert_eq(bar.prompt_text(), "Send Sct to b1?")
+	assert_eq(_map(screen).order.destination, "b1")
 
 
 ## Several own units in one hex get a button each; pressing one orders that unit.

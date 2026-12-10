@@ -17,6 +17,12 @@ static func is_phone() -> bool:
 	return OS.has_feature("mobile")
 
 
+## The on-screen keyboard's height in screen pixels, 0 while it is closed. Only a phone has one;
+## elsewhere the display server is not asked, as it reports an error without keyboard support.
+static func keyboard_height() -> int:
+	return DisplayServer.virtual_keyboard_get_height() if is_phone() else 0
+
+
 ## Physical pixels per UI unit for a screen of `dpi`. Never below 1, so a low or unknown dpi keeps
 ## pixels as they are.
 static func density(dpi: int) -> float:

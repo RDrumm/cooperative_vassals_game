@@ -5,6 +5,7 @@ extends Control
 ## The composer is built once and never rebuilt by a refresh, so a refresh cannot overwrite a draft.
 ## Orders (#202): tapping the map fills the `OrderDraft`, and the `OrderBar` above the composer
 ## confirms it. After the server accepts an order the status line says only that it was sent.
+## While the on-screen keyboard is open the map ignores taps (#235); a selection stays as it was.
 ## Portrait phone layout (#59): the header wraps, the inbox is one scroll (Received above Sent) and
 ## the composer sits at the bottom, so it stays just above the on-screen keyboard when `main.gd`
 ## insets the screen. The map and inbox have no minimum height, so while the keyboard is open they
@@ -26,6 +27,8 @@ const MAP_STRETCH := 2.0
 
 var service: GameService
 var entry: GameEntry
+## Returns the on-screen keyboard's height, 0 while it is closed; tests pass a fake.
+var read_keyboard_height: Callable = TouchLayout.keyboard_height
 
 var _poller: ViewPoller
 var _draft := MessageDraft.new()
@@ -239,6 +242,9 @@ func _on_view_changed(view: GameView) -> void:
 
 
 func _on_space_tapped(space: String) -> void:
+	var keyboard_px: int = read_keyboard_height.call()
+	if keyboard_px > 0:
+		return
 	var was_selecting := _orders.is_selecting()
 	_orders.tap(_poller.view, space)
 	if not was_selecting and _orders.is_selecting() and _status_label.text == ORDER_SENT_TEXT:
