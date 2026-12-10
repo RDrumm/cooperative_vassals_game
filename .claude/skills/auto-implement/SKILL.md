@@ -62,6 +62,8 @@ this check at the start of every run (before step 1) and again before every `sta
   count as dirty.
 
 STEP 1 - CHECK THE ISSUE IS STARTABLE
+Before step 1, if `auto-implement-queue.md` (see QUEUE) lists an unfinished issue, do the QUEUE resume step first and
+ask the designer whether to continue that queue or replace it. `/auto-implement` with no number only resumes.
 Run the FRESHNESS CHECK above first. Then run `gh issue view $issue --json number,title,state,labels,body` and `gh pr list --state all --search "Closes #$issue"`.
 Refuse, and tell the designer why in one or two lines, if any of these hold:
 - the issue is closed, or has the `tracking` label;
@@ -122,8 +124,8 @@ STEP 4 - VERIFY, THEN REVIEW
 When the implementer reports `DONE:`, check it yourself: `gh pr view` for the body (it must contain
 `Closes #$issue`), and the app's PR tools for CI: call `mcp__ccd_pr__get_status` and, if it does not report the PR,
 `mcp__ccd_pr__bind_pr`. Do not poll CI with `gh` or a timer, and do not turn on Auto-fix or auto-merge; the designer
-decides those. A report is not proof. If CI is red or pending, send it back to the implementer. The `PR body review
-check` is the exception: it stays red until the review is recorded.
+decides those. A report is not proof. If CI is red or pending, send it back to the implementer. The `review-note` check
+(workflow `PR body review check`) is the exception: it stays red until the review is recorded.
 Also read the PR diff yourself (`gh pr diff`) and check the changed files against the issue's Must and Out-of-scope
 lists. This is a sanity check on the brief and the implementer's report; it does not count as the independent review.
 You never edit a PR body yourself: a wrong or stale one goes back to the reviewer or implementer.
@@ -213,10 +215,11 @@ the first number; run them for each issue in turn, with that issue's number ever
 A queue has no length cap and runs one issue after another, not in parallel.
 
 Starting a queue:
-- Run step 1 for every issue. Refuse a `security-sensitive` issue with a one-line reason: it runs alone. Refuse the
-  whole queue if any number fails step 1. A "Depends on" an issue earlier in the queue does not fail it.
+- Run step 1 for every issue. Refuse a `security-sensitive` issue with a one-line reason: it runs alone, and the rest
+  of the queue goes on. Refuse the whole queue if any other number fails step 1. A "Depends on" an issue earlier in the
+  queue does not fail it. A Should or review item does not fail it either; mark it on the card.
 - Ask once with `AskUserQuestion`, in place of step 1B: each issue as in step 1B, in order, plus your judgment of which
-  issues share files or build on each other. Mark any Should or review item; a yes approves starting it. The card says
+  issues share files or build on each other. A yes approves starting any marked item. The card says
   that the designer can stop the queue, or remove or add an issue, at any time. An added issue goes through step 1.
 
 Running it:
