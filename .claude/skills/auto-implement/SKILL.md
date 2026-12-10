@@ -1,6 +1,6 @@
 ---
 name: auto-implement
-description: Orchestrate the implementation of one or more GitHub issues from this chat - for each, start an implementer session, relay its questions to the designer, then start an independent review session. Several issues run as a serial queue. Manual use only.
+description: Orchestrate the implementation of one or more GitHub issues from this chat - for each, start the implementer and independent review sessions parked, wake each with GO when it is due and relay questions to the designer. Several issues run as a serial queue. Manual use only.
 argument-hint: "<issue-number>..."
 arguments: [issue]
 disable-model-invocation: true
@@ -99,8 +99,10 @@ with `GO`." A `WAITING` reply needs no action.
 Waking a session means `SendMessage` to its id with a message starting `GO` (load the tool with ToolSearch if needed).
 Check it is still there first (`mcp__ccd_session_mgmt__get_session`). If it is gone (archived or failed), say so in one
 line and post a card for a replacement (`start_session`, initiation `own_initiative`, same title and brief); do not ask
-about anything else. Send the replacement its `GO` once it replies `WAITING`, if one is due. A start the app refuses is
-handled the same way.
+about anything else. A start the app refuses is handled the same way.
+Send a `GO` that is due as soon as the session exists; do not wait for its `WAITING`, since messages queue. A card's
+session exists once the designer starts it: its `WAITING` continues this chat, and
+`mcp__ccd_session_mgmt__list_sessions` {"linked": true} gives its id.
 
 For the implementer, run the FRESHNESS CHECK above. Then call `mcp__ccd_session__start_session` (load it with
 ToolSearch first if needed): initiation `user_asked`, context `fresh`, `use_worktree` true, name `impl-$issue`,
@@ -125,7 +127,7 @@ and one sentence. After the parked opening, the brief must say:
 - Only for security-control work (see "SECURITY-CONTROL WORK" below), add its two rules to the brief: the approach
   note before any code, and never weaken. Do not add them to an ordinary issue.
 - Do not merge, do not enable auto-merge, and do not review your own PR (do not run `/review-pr` or
-  `/security-review` on it); an independent review is started separately.
+  `/security-review` on it); an independent review session, already parked, reviews it after you report `DONE:`.
 - If you are blocked or need a decision, end your turn with a message that begins `QUESTION:` followed by the
   question and the options you see, and do nothing else until answered.
 - When finished, end with `DONE:` and the PR link, CI status, and anything left undone or unverified.
@@ -150,8 +152,8 @@ Once CI is green and you have read the diff, start the review without asking the
 send each review session `GO PR <pr>` (step 2) and rename it with the PR number.
 The review sessions were started in step 2, parked. The code review session: initiation `user_asked`, context `fresh`,
 `use_worktree` true (it must check out the PR branch to run lint and tests, and
-that must never switch the branch in the master chat's folder), name `review-$issue`, model per the code review row
-of SESSION MODELS. After the parked opening, its brief says:
+that must never switch the branch in the master chat's folder), name `review-$issue`, `wake_when_done` true, model per
+the code review row of SESSION MODELS. After the parked opening, its brief says:
 - `<pr>` is the number in the `GO` message. After `GO`, run `git fetch origin` before checking out the PR branch.
 - Invoke the `review-pr` skill with the Skill tool (skill `review-pr`, args `<pr>`). It runs forked as the read-only
   `pr-reviewer` agent and returns its report; it does not post anything.
