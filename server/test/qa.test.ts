@@ -21,9 +21,10 @@ import { createTestDatabase, LogCapture, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
 const TOKEN = "qa-token-0123456789-abcdef";
-/** A hop on the fixed map is 10 minutes; hold to hold is 5 or 6 hops. */
-const HOP_MS = 600_000;
-const A_TO_B_MS = 6 * HOP_MS;
+/** A bearer hop along an undamaged road into open ground. */
+const HOP_MS = 300_000;
+/** Six road hops, one of them into rough ground. */
+const A_TO_B_MS = 7 * HOP_MS;
 const IDEMPOTENCY_KEY = "11111111-1111-4111-8111-111111111111";
 
 interface LogRow {

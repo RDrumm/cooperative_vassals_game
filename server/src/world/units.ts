@@ -15,8 +15,8 @@ import { scheduleEvent } from "./game.ts";
 import { refreshIntel } from "./intel.ts";
 import { SPACES, edgeBetween } from "./map.ts";
 import type { SpaceId } from "./map.ts";
-import { currentEdges, nextHop } from "./movement.ts";
-import type { RoadCondition } from "./movement.ts";
+import { currentEdges, nextHop, unitPace } from "./movement.ts";
+import type { Hop, RoadCondition } from "./movement.ts";
 import { runCommand } from "./settle.ts";
 import type { CommandContext, CommandOutcome, EventContext, EventHandlers, WorldDeps } from "./settle.ts";
 import type { Ruleset } from "./ruleset.ts";
@@ -72,15 +72,10 @@ interface Departure {
   now: number;
 }
 
-interface Hop {
-  to: SpaceId;
-  durationMs: number;
-}
-
 /** The hop a unit would start now, from the road conditions as they are now. */
 async function planHop(client: pg.PoolClient, config: Ruleset, departure: Departure): Promise<Hop> {
   const edges = currentEdges(await loadRoadConditions(client, departure.gameId));
-  const hop = nextHop(config, edges, departure.space, departure.destination);
+  const hop = nextHop(unitPace(config), edges, departure.space, departure.destination);
   if (hop === null) {
     throw new Error(`No hop from ${departure.space} to ${departure.destination} (game ${departure.gameId})`);
   }

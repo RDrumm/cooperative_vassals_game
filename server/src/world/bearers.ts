@@ -1,21 +1,24 @@
 /**
  * Bearers (architecture C1, C2, design MH-02): a seat has a fixed number of them, each carrying a message or an order
- * one hop at a time; each arrival is an event that starts the next hop. A message's bearer takes the shortest path to
- * the recipient's hold, delivers there and walks the same route home. An order's bearer (launched by `orders.ts`)
- * chases its unit: at every space it heads for the space the unit is in now. It hands the order over as soon as the two
- * are in the same space, whether the bearer or the unit arrived there, and takes the shortest path home. Each is in the
+ * one hop at a time; each arrival is an event that starts the next hop. A bearer's path is the one with the least total
+ * travel time under the current terrain and roads, chosen again when each hop starts, as a unit's is (`movement.ts`). A
+ * message's bearer heads for the recipient's hold, delivers there and heads home. An order's bearer (launched by
+ * `orders.ts`) chases its unit: at every space it heads for the space the unit is in now. It hands the order over as
+ * soon as the two are in the same space, whether the bearer or the unit arrived there, and heads home. Each is in the
  * space it left until it arrives (MH-22).
  */
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
-import { edgeBetween, holdForSeat, shortestPath } from "./map.ts";
+import { holdForSeat } from "./map.ts";
 import type { SpaceId } from "./map.ts";
 import { scheduleEvent } from "./game.ts";
 import type { Json } from "./game.ts";
+import { bearerPace, currentEdges, fastestRoute } from "./movement.ts";
+import type { Ruleset } from "./ruleset.ts";
 import { runCommand } from "./settle.ts";
 import type { EventContext, EventHandlers, WorldDeps } from "./settle.ts";
 import { noteSeenDeliveries } from "./sightings.ts";
-import { ownUnitSpace, receiveOrder } from "./units.ts";
+import { loadRoadConditions, ownUnitSpace, receiveOrder } from "./units.ts";
 import type { OrderResult } from "./units.ts";
 
 export const BEARER_ARRIVE = "bearer_arrive";
@@ -54,49 +57,61 @@ interface Hop {
   state: Direction;
   messageId: string | null;
   orderId: string | null;
-  route: readonly SpaceId[];
-  fromIndex: number;
-  toIndex: number;
+  from: SpaceId;
+  /** Where the bearer is heading: the far end going out, its own hold coming back. */
+  target: SpaceId;
   now: number;
 }
 
 /** Where a started hop's arrival event gets queued: the settle's own `schedule`, or a plain insert for a command. */
 export type BearerScheduler = (kind: string, dueAt: number, payload: { seat: number; slot: number }) => Promise<void>;
 
-/** Starts a hop now: stores it on the bearer and queues its arrival, with the travel time fixed at this moment. */
-export async function startHop(
+/**
+ * Starts a hop now: picks the fastest route from where the bearer is under the current roads, stores it on the bearer and
+ * queues the arrival, with the travel time fixed at this moment. A route is stored hold-first on the way home and walked
+ * from its far end, so `route[0]` is always where a returning bearer is heading. Returns false, doing nothing, when
+ * there is no hop to make; only a caller that can refuse its command uses this, every other one calls `startHop`.
+ */
+export async function tryStartHop(
   client: pg.PoolClient,
   gameId: string,
-  secondsPerLength: number,
+  config: Ruleset,
   hop: Hop,
   schedule: BearerScheduler,
-): Promise<void> {
-  const from = hop.route[hop.fromIndex];
-  const to = hop.route[hop.toIndex];
-  const edge = from === undefined || to === undefined ? undefined : edgeBetween(from, to);
-  if (edge === undefined) {
-    throw new Error(`Bearer route ${hop.route.join(">")} has no edge at ${String(hop.fromIndex)}>${String(hop.toIndex)}`);
+): Promise<boolean> {
+  const edges = currentEdges(await loadRoadConditions(client, gameId));
+  const fastest = fastestRoute(bearerPace(config), edges, hop.from, hop.target);
+  if (fastest === null) {
+    return false;
   }
-  const arrivesAt = hop.now + edge.length * secondsPerLength * 1000;
+  const returning = hop.state === "returning";
+  const route = returning ? fastest.path.toReversed() : fastest.path;
+  const fromIndex = returning ? route.length - 1 : 0;
+  const toIndex = returning ? route.length - 2 : 1;
+  const arrivesAt = hop.now + fastest.first.durationMs;
   await client.query(
     `UPDATE bearers SET state = $4, message_id = $5, route = $6, from_index = $7, to_index = $8,
        departed_at = $9, arrives_at = $10, order_id = $11
      WHERE game_id = $1 AND seat = $2 AND slot = $3`,
-    [
-      gameId,
-      hop.seat,
-      hop.slot,
-      hop.state,
-      hop.messageId,
-      hop.route,
-      hop.fromIndex,
-      hop.toIndex,
-      hop.now,
-      arrivesAt,
-      hop.orderId,
-    ],
+    [gameId, hop.seat, hop.slot, hop.state, hop.messageId, route, fromIndex, toIndex, hop.now, arrivesAt, hop.orderId],
   );
   await schedule(BEARER_ARRIVE, arrivesAt, { seat: hop.seat, slot: hop.slot });
+  return true;
+}
+
+/** As `tryStartHop`, but throws when there is no hop to make: a bearer must never be left travelling with no arrival. */
+export async function startHop(
+  client: pg.PoolClient,
+  gameId: string,
+  config: Ruleset,
+  hop: Hop,
+  schedule: BearerScheduler,
+): Promise<void> {
+  if (!(await tryStartHop(client, gameId, config, hop, schedule))) {
+    throw new Error(
+      `No route for bearer ${String(hop.seat)}/${String(hop.slot)} from ${hop.from} to ${hop.target} (game ${gameId})`,
+    );
+  }
 }
 
 /** The seat's lowest-slot bearer waiting at the hold, locked; a 409 when every one is away. */
@@ -168,33 +183,32 @@ export async function sendMessage(deps: WorldDeps, input: SendMessageInput): Pro
 
     const slot = await takeFreeBearer(client, game.id, input.fromSeat);
 
-    const route = shortestPath(holdForSeat(input.fromSeat), holdForSeat(input.toSeat));
-    if (route === null || route.length < 2) {
-      throw new AppError(409, "no_route", "There is no route to that hold.");
-    }
     const created = await client.query<{ id: string }>(
       `INSERT INTO messages (game_id, sender_seat, recipient_seat, body, sent_at, idempotency_key)
        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
       [game.id, input.fromSeat, input.toSeat, input.body, now, key],
     );
     const messageId = (created.rows[0] as { id: string }).id;
-    await startHop(
+    const started = await tryStartHop(
       client,
       game.id,
-      game.config.bearer_seconds_per_length,
+      game.config,
       {
         seat: input.fromSeat,
         slot,
         state: "outbound",
         messageId,
         orderId: null,
-        route,
-        fromIndex: 0,
-        toIndex: 1,
+        from: holdForSeat(input.fromSeat),
+        target: holdForSeat(input.toSeat),
         now,
       },
       (kind, dueAt, payload) => scheduleEvent(client, game.id, kind, dueAt, payload),
     );
+    if (!started) {
+      // Rolls back the message with the rest of the command.
+      throw new AppError(409, "no_route", "There is no route to that hold.");
+    }
     return { value: { messageId, sentAt: now }, changed: true };
   });
   if (sent === null) {
@@ -252,34 +266,33 @@ async function onArrive(context: EventContext): Promise<ArrivalOutcome> {
 /** Handles a bearer being at route index `at`: the shared body of a normal arrival and a QA delivery. */
 async function arriveAt(context: EventContext, { seat, slot, bearer }: BearerLookup, at: number): Promise<ArrivalOutcome> {
   const route = bearer.route as SpaceId[];
-  const space = route[at] as string;
-  const hop = (state: Direction, toIndex: number): Promise<void> =>
+  const space = route[at] as SpaceId;
+  const hop = (state: Direction): Promise<void> =>
     startHop(
       context.client,
       context.gameId,
-      context.config.bearer_seconds_per_length,
+      context.config,
       {
         seat,
         slot,
         state,
         messageId: bearer.message_id,
         orderId: bearer.order_id,
-        route,
-        fromIndex: at,
-        toIndex,
+        from: space,
+        target: state === "returning" ? holdForSeat(seat) : (route[route.length - 1] as SpaceId),
         now: context.now,
       },
       context.schedule,
     );
 
   if (bearer.state === "outbound" && bearer.order_id !== null) {
-    const result = await chaseUnit(context, { seat, slot, orderId: bearer.order_id, here: space as SpaceId });
+    const result = await chaseUnit(context, { seat, slot, orderId: bearer.order_id, here: space });
     return { seat, slot, at: space, result };
   }
 
   if (bearer.state === "outbound") {
     if (at < route.length - 1) {
-      await hop("outbound", at + 1);
+      await hop("outbound");
       return { seat, slot, at: space, result: "onward" };
     }
     if (bearer.message_id !== null) {
@@ -296,14 +309,14 @@ async function arriveAt(context: EventContext, { seat, slot, bearer }: BearerLoo
         [bearer.message_id],
       );
     }
-    await hop("returning", at - 1);
+    await hop("returning");
     // The bearer is still at the recipient's hold, so this is also where a sender sees the delivery happen.
     await noteSeenDeliveries(context.client, context.gameId, context.config);
     return { seat, slot, at: space, result: "delivered" };
   }
 
   if (at > 0) {
-    await hop("returning", at - 1);
+    await hop("returning");
     await noteSeenDeliveries(context.client, context.gameId, context.config);
     return { seat, slot, at: space, result: "homeward" };
   }
@@ -337,7 +350,7 @@ interface OrderErrand {
 }
 
 /**
- * An order's bearer at a space (Q1 in #196). If its unit is elsewhere, the bearer takes one hop along the shortest path
+ * An order's bearer at a space (Q1 in #196). If its unit is elsewhere, the bearer takes one hop along the fastest path
  * to where the unit is now (the space it left, while it is on an edge); the route is replaced at every space. If the
  * unit is here or gone, the errand ends (`handOver`).
  */
@@ -348,7 +361,7 @@ async function chaseUnit(context: EventContext, errand: OrderErrand): Promise<st
   const order = found.rows[0] as CarriedOrder;
   const target = await ownUnitSpace(context.client, context.gameId, errand.seat, order.unit_id);
   if (target !== null && target !== errand.here) {
-    await walkWithOrder(context, errand, "outbound", pathBetween(errand.here, target), 0, 1);
+    await walkWithOrder(context, errand, "outbound", target);
     return "onward";
   }
   return handOver(context, errand, order);
@@ -360,20 +373,18 @@ interface CarriedOrder {
   seq: string;
 }
 
-/** Starts one hop of an order's bearer now. */
+/** Starts one hop of an order's bearer now, from where it is towards `target`. */
 function walkWithOrder(
   context: EventContext,
-  { seat, slot, orderId }: OrderErrand,
+  { seat, slot, orderId, here }: OrderErrand,
   state: Direction,
-  route: SpaceId[],
-  fromIndex: number,
-  toIndex: number,
+  target: SpaceId,
 ): Promise<void> {
   return startHop(
     context.client,
     context.gameId,
-    context.config.bearer_seconds_per_length,
-    { seat, slot, state, messageId: null, orderId, route, fromIndex, toIndex, now: context.now },
+    context.config,
+    { seat, slot, state, messageId: null, orderId, from: here, target, now: context.now },
     context.schedule,
   );
 }
@@ -396,9 +407,7 @@ async function handOver(context: EventContext, errand: OrderErrand, order: Carri
   if (here === hold) {
     await restAtHold(context, seat, slot);
   } else {
-    // The way home is stored hold-first, like a message's route, and walked from its far end.
-    const route = pathBetween(hold, here);
-    await walkWithOrder(context, errand, "returning", route, route.length - 1, route.length - 2);
+    await walkWithOrder(context, errand, "returning", hold);
   }
   return result;
 }
@@ -446,15 +455,6 @@ async function cancelArrival(client: pg.PoolClient, gameId: string, seat: number
     [gameId, BEARER_ARRIVE, seat, slot],
   );
   return cancelled.rows.map((row) => Number(row.due_at));
-}
-
-/** The shortest path between two spaces. The fixed map is connected, so there always is one. */
-export function pathBetween(from: SpaceId, to: SpaceId): SpaceId[] {
-  const route = shortestPath(from, to);
-  if (route === null) {
-    throw new Error(`No route from ${from} to ${to}`);
-  }
-  return route;
 }
 
 export interface DestroyBearerInput {

@@ -13,10 +13,10 @@ import type { WorldDeps } from "../src/world/settle.ts";
 import { setRoadCondition, setUnitDestination, spawnUnit } from "../src/world/units.ts";
 import { loadView } from "../src/world/view.ts";
 import type { SeatView } from "../src/world/view.ts";
-import { createTestDatabase } from "./helpers.ts";
+import { FLAT_GROUND, createTestDatabase } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
-/** One edge is 10 long and the default speed is 60 s per unit, so a hop takes 10 minutes. */
+/** A bearer hop on flat ground (`FLAT_GROUND`): 10 minutes. */
 const HOP_MS = 600_000;
 
 /** The view's own queries, by a fragment of their SQL that no settle query contains. */
@@ -41,7 +41,7 @@ describe("loadView snapshot", () => {
     await runMigrations(db.pool, MIGRATIONS_DIR);
     wall = new FakeWallClock();
     world = { pool: db.pool, wall, handlers: worldHandlers };
-    gameId = await createGame(db.pool, wall, { seed: 1 });
+    gameId = await createGame(db.pool, wall, { seed: 1, ruleset: FLAT_GROUND });
     // Seat 0's bearer is one hop from seat 1's hold: the next settle delivers the message and turns it round.
     await sendMessage(world, { gameId, fromSeat: 0, toSeat: 1, body: "news", idempotencyKey: randomUUID() });
     wall.advance(5 * HOP_MS);

@@ -10,6 +10,12 @@ import type { Json } from "../src/world/game.ts";
 import type { EventHandlers, WorldDeps } from "../src/world/settle.ts";
 import { loadView } from "../src/world/view.ts";
 
+/**
+ * Ground where every hop takes its base time (600 s for a bearer), for tests of rules that are not about terrain or
+ * roads. Units keep their hop on an open road (300 s).
+ */
+export const FLAT_GROUND = { rough_terrain_time_percent: 100, road_time_percent: 100, unit_seconds_per_hop: 300 } as const;
+
 export function testDatabaseUrl(): string {
   const url = process.env["TEST_DATABASE_URL"];
   if (url === undefined || url === "") {

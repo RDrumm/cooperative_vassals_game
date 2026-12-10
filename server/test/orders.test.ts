@@ -16,10 +16,10 @@ import { settle } from "../src/world/settle.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import { setUnitDestination, spawnUnit } from "../src/world/units.ts";
 import type { SeatView } from "../src/world/view.ts";
-import { createTestDatabase, testConfig } from "./helpers.ts";
+import { FLAT_GROUND, createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
-/** One bearer hop with the default ruleset. */
+/** One bearer hop on flat ground (`FLAT_GROUND`). */
 const HOP = 600_000;
 const NOT_FOUND = { error: { code: "game_not_found", message: "That game does not exist." } };
 
@@ -53,7 +53,7 @@ describe("orders through bearers", () => {
     wall = new FakeWallClock();
     world = { pool: db.pool, wall, handlers: worldHandlers };
     app = await buildApp({ config: testConfig(), pool: db.pool, wall });
-    gameId = await createGame(db.pool, wall, { seed: 1 });
+    gameId = await createGame(db.pool, wall, { seed: 1, ruleset: FLAT_GROUND });
     tokens.length = 0;
     for (const [index, name] of ["Alice", "Bob", "Cy"].entries()) {
       const response = await app.inject({ method: "POST", url: "/accounts", payload: { name } });
@@ -180,7 +180,7 @@ describe("orders through bearers", () => {
     assert.deepEqual((await bearer()).route, ["A_hold", "a1", "a2"]);
     const routes: [number, string[]][] = [
       [HOP, ["a1", "a2", "hub"]],
-      [2 * HOP, ["a2", "hub", "c1"]],
+      [2 * HOP, ["a2", "hub", "c1", "C_hold"]],
       [3 * HOP, ["hub", "c1", "C_hold"]],
       [4 * HOP, ["c1", "C_hold"]],
     ];
@@ -205,9 +205,12 @@ describe("orders through bearers", () => {
    */
   it("delivers when a unit walking head-on enters the bearer's space", async () => {
     const id = await spawn("B_hold");
-    await setUnitDestination(world, { gameId, unitId: id, destination: "A_hold" });
     const orderId = await send(id, "c1");
-    const met = 1_500_000;
+    // The unit sets off just under half a hop later, so it enters a2 while the bearer is on its way out of it.
+    const left = 299_000;
+    await advanceTo(left);
+    await setUnitDestination(world, { gameId, unitId: id, destination: "A_hold" });
+    const met = left + 1_200_000;
     await advanceTo(met - 1);
     assert.deepEqual([(await bearer()).route, await results()], [["a2", "hub"], []]);
     await advanceTo(met);

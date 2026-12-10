@@ -28,7 +28,7 @@ async function register(app: FastifyInstance, name: string): Promise<{ id: strin
   return { id: body.account_id, token: body.token };
 }
 
-/** Longer than a whole round trip between two holds (12 hops of 10 minutes). */
+/** Longer than a whole round trip between two holds (12 hops). */
 const ROUND_TRIP_MS = 8_000_000;
 const HOPS_PER_ROUND_TRIP = 12;
 

@@ -18,7 +18,7 @@ import { FakePushSender, FirebasePushSender, parseServiceAccount } from "../src/
 import type { FetchFn } from "../src/push/sender.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
-import { createTestDatabase, LogCapture, testConfig } from "./helpers.ts";
+import { FLAT_GROUND, createTestDatabase, LogCapture, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
 const SECRET_BODY = "secret-battle-plan-body";
@@ -134,7 +134,7 @@ describe("push notifications", () => {
       },
     });
     app = await buildApp({ config: testConfig(), pool: db.pool, wall, push, logStream: logs });
-    gameId = await createGame(db.pool, wall, { seed: 1 });
+    gameId = await createGame(db.pool, wall, { seed: 1, ruleset: FLAT_GROUND });
     tokens.length = 0;
     accountIds.length = 0;
     for (const [index, name] of names.entries()) {
