@@ -287,11 +287,6 @@ export function settle(deps: WorldDeps, gameId: string): Promise<SettleResult> {
   return run(deps, gameId, {});
 }
 
-/** Settles, jumps game time forward by `durationMs`, then settles everything that became due, in order. */
-export function advanceBy(deps: WorldDeps, gameId: string, durationMs: number): Promise<SettleResult> {
-  return run(deps, gameId, { mutate: (clock) => { clock.advanceBy(durationMs); } });
-}
-
 /**
  * A QA action (architecture 10.2): settles, optionally changes the clock and queues events, settles again, and logs
  * a clock change with actor `qa`. Callers must have checked that the game is a sandbox game (`requireSandbox`). That
