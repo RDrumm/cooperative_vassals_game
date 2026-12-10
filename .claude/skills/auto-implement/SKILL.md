@@ -103,6 +103,8 @@ about anything else. A start the app refuses is handled the same way.
 Send a `GO` that is due as soon as the session exists; do not wait for its `WAITING`, since messages queue. A card's
 session exists once the designer starts it: its `WAITING` continues this chat, and
 `mcp__ccd_session_mgmt__list_sessions` {"linked": true} gives its id.
+When parked sessions will not get a `GO` (a removed issue, a stopped queue, a cancelled run), ask the designer to archive
+them.
 
 For the implementer, run the FRESHNESS CHECK above. Then call `mcp__ccd_session__start_session` (load it with
 ToolSearch first if needed): initiation `user_asked`, context `fresh`, `use_worktree` true, name `impl-$issue`,
@@ -155,6 +157,8 @@ The review sessions were started in step 2, parked. The code review session: ini
 that must never switch the branch in the master chat's folder), name `review-$issue`, `wake_when_done` true, model per
 the code review row of SESSION MODELS. After the parked opening, its brief says:
 - `<pr>` is the number in the `GO` message. After `GO`, run `git fetch origin` before checking out the PR branch.
+- After the fetch, read AGENTS.md from `origin/main` (`git show origin/main:AGENTS.md`): your context is from when you
+  were started.
 - Invoke the `review-pr` skill with the Skill tool (skill `review-pr`, args `<pr>`). It runs forked as the read-only
   `pr-reviewer` agent and returns its report; it does not post anything.
 - If the Skill call is refused, or its result does not say "forked execution", stop: end the turn with `QUESTION:`,
@@ -185,6 +189,8 @@ If the issue has the `security-sensitive` label, there is a second session, star
 checks out the PR branch: name `secreview-$issue`, model per the security review row of SESSION MODELS.
 After the parked opening, its brief says:
 - `<pr>` is the number in the `GO` message. After `GO`, run `git fetch origin` before checking out the PR branch.
+- After the fetch, read AGENTS.md from `origin/main` (`git show origin/main:AGENTS.md`): your context is from when you
+  were started.
 - Invoke the built-in `security-review` skill with the Skill tool (no args), with the worktree on the PR branch and
   `origin` fetched: it reviews the current branch's diff against the default branch. It runs inline in the session,
   not forked, so nothing but the brief stops it editing: change no code and push nothing.
@@ -243,7 +249,8 @@ Starting a queue:
   queue does not fail it. A Should or review item does not fail it either; mark it on the card.
 - Ask once with `AskUserQuestion`, in place of step 1B: each issue as in step 1B, in order, plus your judgment of which
   issues share files or build on each other. A yes approves starting any marked item. The card says
-  that the designer can stop the queue, or remove or add an issue, at any time.
+  that the designer can stop the queue, or remove or add an issue, at any time. It also notes the up-front cost: every
+  session starts at once, each running the start-up hook in its own worktree.
 - On the yes, start every session of every issue in the queue, parked (step 2), in that same turn.
 - An added issue goes through step 1, and its sessions start, parked, on the designer's message that adds it. A removed
   issue's parked sessions get no `GO`.
