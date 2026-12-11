@@ -269,22 +269,36 @@ check 2 main "$notebook_in"
 check 0 feature/x "$notebook_in"
 
 # --- Milestone 3 close-out probes (#196) that are already blocked. The forms that get through are on #100. ---
+# Each blocked form is followed by the same shape acting on the feature worktree, which must stay allowed.
 # Wrappers and git options before the subcommand.
 check_real 2 "$MAIN" 'command git commit -m x'
 check_real 2 "$MAIN" 'git --no-pager commit -m x'
 check_real 2 "$MAIN" 'time git commit -m x'
-# Folder changes: chained -C (each relative to the last), a bare `cd` to a HOME set just before, an upper-case path.
+check_real 0 "$WT" 'command git commit -m x'
+check_real 0 "$WT" 'git --no-pager commit -m x'
+check_real 0 "$WT" 'time git commit -m x'
+# Chained -C: each one is relative to the last.
 check_real 2 "$WT" "git -C $WT -C ../repo commit -m x"
-check_real 2 "$WT" "HOME=$MAIN; cd; git commit -m x"
+check_real 0 "$MAIN" "git -C $MAIN -C ../wt commit -m x"
+# A bare `cd` goes to HOME, which the hook does not read: it is judged by the project folder (here the main
+# checkout), so this blocks whatever HOME is. No allowed partner: the project folder is always main in check_real.
+check_real 2 "$WT" 'cd; git commit -m x'
 # Windows paths ignore case (elsewhere an upper-case path is another folder, so the case is not run there).
 if [[ "$MAIN" =~ ^[A-Za-z]: ]]; then
 	check_real 2 "$WT" "git -C ${MAIN^^} commit -m x"
+	check_real 0 "$MAIN" "git -C ${WT^^} commit -m x"
+else
+	echo "SKIP: not a Windows path; upper-case path cases not checked."
 fi
-# Pushes to remote main written other ways.
+# Pushes to remote main written other ways, and the same spellings for a feature branch.
 check_real 2 "$WT" 'git push origin +main'
 check_real 2 "$WT" 'git push origin -- HEAD:main'
 check_real 2 "$WT" 'git push origin "HEAD:main"'
 check_real 2 "$WT" 'git push --set-upstream origin HEAD:main'
+check_real 0 "$WT" 'git push origin +feature/wt'
+check_real 0 "$WT" 'git push origin -- HEAD:feature/wt'
+check_real 0 "$WT" 'git push origin "HEAD:feature/wt"'
+check_real 0 "$WT" 'git push --set-upstream origin HEAD:feature/wt'
 
 # --- #214 regressions: forms blocked before the stricter second reading was added; they must stay blocked. ---
 # The old reading follows these `cd`s even though bash does not. That false block is kept on purpose.
@@ -538,6 +552,8 @@ check_edit_json() {
 if [[ "$MAIN" =~ ^[A-Za-z]: ]]; then
 	check_edit_json 2 "${MAIN//\//\\}\\x.md"
 	check_edit_json 2 "${MAIN,}/x.md"
+	check_edit_json 0 "${WT//\//\\}\\x.md"
+	check_edit_json 0 "${WT,}/x.md"
 else
 	echo "SKIP: not a Windows path; backslash and drive-letter edit cases not checked."
 fi
