@@ -122,7 +122,8 @@ function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string)
     const mayRead = message.from === seat || (message.to === seat && message.delivered);
     if (message.from === seat && message.delivered) {
       const mine = view.messages.find((entry) => entry.id === message.id);
-      assert.equal(mine?.deliveredAt !== null, message.senderKnows, `${label}: the sender's delivery time is shown only once learned`);
+      assert.ok(mine !== undefined, `${label}: the sender's own message is in its view`);
+      assert.equal(mine.deliveredAt !== null, message.senderKnows, `${label}: the sender's delivery time is shown only once learned`);
       tally.hiddenDeliveries += message.senderKnows ? 0 : 1;
     }
     if (!mayRead) {
