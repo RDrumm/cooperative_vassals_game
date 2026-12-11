@@ -413,7 +413,7 @@ minutes to hours and motion is interpolated, so streaming adds mobile-lifecycle 
 A WebSocket or SSE channel can be added later without changing the view.
 
 **Push.** When the server settles an event that matters to a seat (a message delivered, a siege warrior
-seen, a bearer lost, a hold under attack, a vote started against you), it sends a push through the platform
+seen, a bearer lost, a hold under attack; not a vote, whose target gets an in-game notice only, decided 2026-12-11), it sends a push through the platform
 service (Firebase Cloud Messaging for Android). The notification text must reveal only what that seat is already allowed to know.
 
 **Push implementation (decided 2026-11-07 for Android, issue #57; details in `docs/push.md`).** Sent through FCM HTTP v1
