@@ -258,22 +258,27 @@ keeps running); a new account joins the running game with an invite code and tak
 Until email sign-up arrives (milestone 10) this is the player-facing way back into a game after a lost device: register a
 new profile, have allies kick the old one, and take its place.
 
-**Design questions first.** The default value of N (config), how the kicked player is warned when a vote starts, and
-how replacements are invited (currently: an invite code for the running game). OQ-22, the replacement bonus, can stay
-undecided: no bonus is built until it is answered.
+**Design questions (answered 2026-12-11).** N defaults to 3 days (config). The target of a vote gets an in-game notice
+only, seen the next time they open the game; no push. A vote is instant, and a vote short of a majority expires after
+a config time. Replacements join with the running game's invite code, which only the host can see; the public listing
+of frozen seats waits for public games (#305, milestone 10). OQ-22, the replacement bonus, stays undecided: no bonus is
+built until it is answered.
 
 **Tasks.**
 1. *Must* – Track last login per account; kick an account automatically after N days (config); record it in the event
    log; remember kicked accounts per game so they cannot rejoin.
-2. *Must* – Ally vote: any member can start a vote against another; a majority of the other players kicks
-   immediately; the target is warned once a vote starts.
+2. *Must* – Ally vote: any member can start a vote against another; a majority of the other players that
+   currently have a player kicks immediately (frozen seats neither vote nor count); a vote short of a majority expires
+   after a config time, and a new one can then be started; the target gets an in-game notice, no push.
 3. *Must* – Frozen seat: no orders are accepted for it, its units still act on their own, and it can still be a
    siege target (when sieges exist).
-4. *Must* – Invite code for a running game and a claim-a-frozen-seat flow: the replacement inherits the realm, the
-   map knowledge and the full message history.
+4. *Must* – Invite code for a running game, visible only to the host (the public listing of frozen seats waits for
+   public games, #305), and a claim-a-frozen-seat flow: the replacement inherits the realm, the
+   map knowledge and the full message history. When the host's seat freezes, the host role and the code pass to another
+   seat that has a player (which seat: settled in #302).
 5. *Must* – QA: force a kick, set an account's last-login time, list frozen seats.
-6. *Should* – Client screens for starting and answering a vote, and for claiming a seat. *Should* – push notification
-   for a vote (if milestone 2 is done).
+6. *Should* – Client screens for starting and answering a vote, and for claiming a seat. (No push for a vote: dropped
+   2026-12-11.)
 7. *Later* – the replacement bonus (OQ-22), once decided.
 
 **You click through.** In a sandbox game with four seats, set one account's last login back past N days and watch it
