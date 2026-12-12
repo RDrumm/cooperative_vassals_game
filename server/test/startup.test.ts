@@ -10,6 +10,7 @@ import { createPool } from "../src/db.ts";
 import { MIGRATIONS_DIR, listMigrationFiles, runMigrations } from "../src/migrate.ts";
 import { systemWallClock } from "../src/world/clock.ts";
 import { createGame, scheduleEvent } from "../src/world/game.ts";
+import { ALIVE_MARGIN_MS } from "../src/world/heartbeat.ts";
 import { QA_EVENT_CREATE_GAME } from "../src/world/qa.ts";
 import { createTestDatabase, testDatabaseUrl } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
@@ -149,6 +150,35 @@ describe("startup files", () => {
     assert.equal(await server.exited, 0, server.output());
     assert.match(server.output(), /shutting down/);
     assert.doesNotMatch(server.output(), /shutdown failed|database pool error/);
+  });
+
+  /** Guards the downtime wiring: the started server moves a game's clock past the gap before anything settles it, and records that it is running. */
+  it("index.ts skips the time the server was down and starts beating", { timeout: 60_000 }, async () => {
+    const first = run("src/migrate-cli.ts", { DATABASE_URL: schemaUrl(db.schema) });
+    assert.equal(await first.exited, 0, first.output());
+    const gap = 10 * 86_400_000;
+    const stoppedAt = Date.now() - gap;
+    const stopped = { nowMs: (): number => stoppedAt };
+    const gameId = await createGame(db.pool, stopped, { seed: 1 });
+    await db.pool.query("INSERT INTO server_heartbeat (alive_until) VALUES ($1)", [stoppedAt]);
+
+    const server = run(
+      "src/index.ts",
+      { DATABASE_URL: schemaUrl(db.schema), PORT: String(await freePort()) },
+      ["--import", SIGNAL_ON_MESSAGE],
+    );
+    await server.printed(/Server listening at/);
+    const skipped = await db.pool.query<{ downtime: string }>(
+      "SELECT payload->>'downtimeMs' AS downtime FROM event_log WHERE game_id = $1 AND kind = 'server_downtime'",
+      [gameId],
+    );
+    const downtime = Number(skipped.rows[0]?.downtime);
+    assert.ok(downtime >= gap, server.output());
+    server.child.send("stop");
+    assert.equal(await server.exited, 0, server.output());
+    const alive = await db.pool.query<{ alive_until: string }>("SELECT alive_until FROM server_heartbeat");
+    // The start itself marks the server alive up to then; only a beat reaches further.
+    assert.ok(Number(alive.rows[0]?.alive_until) >= stoppedAt + downtime + ALIVE_MARGIN_MS, server.output());
   });
 
   /** Guards that the server migrates an empty database itself, with no separate migration step. */

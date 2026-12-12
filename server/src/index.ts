@@ -8,6 +8,7 @@ import { FirebasePushSender, NullPushSender } from "./push/sender.ts";
 import { startListening } from "./listen.ts";
 import { createShutdown } from "./shutdown.ts";
 import { worldHandlers } from "./world/handlers.ts";
+import { Heartbeat, recoverDowntime } from "./world/heartbeat.ts";
 import { systemWallClock } from "./world/clock.ts";
 import { SettleTimer } from "./world/timer.ts";
 
@@ -20,6 +21,8 @@ try {
     console.error("database pool error:", error.message);
   });
   await runMigrations(pool, MIGRATIONS_DIR);
+  // Before anything can settle: the time the server was down is not game time.
+  const resumedGames = await recoverDowntime(pool, systemWallClock);
   const sender =
     config.fcmServiceAccountFile === null ? new NullPushSender() : await FirebasePushSender.fromFile(config.fcmServiceAccountFile);
   const push = new PushDispatcher(pool, sender, {
@@ -40,7 +43,13 @@ try {
       push.notify();
     },
   });
-  timers.push(settleTimer, push);
+  const heartbeat = new Heartbeat(pool, systemWallClock, (error) => {
+    app.log.warn({ err: error }, "server heartbeat failed");
+  });
+  if (resumedGames > 0) {
+    app.log.info({ games: resumedGames }, "game clocks moved past the server downtime");
+  }
+  timers.push(settleTimer, push, heartbeat);
   // Sends anything a crash left in the outbox.
   push.notify();
 
@@ -67,6 +76,7 @@ try {
   }
 
   await startListening(app, config);
+  await heartbeat.start();
   settleTimer.start();
 } catch (error) {
   console.error(error instanceof ConfigError ? error.message : error);

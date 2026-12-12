@@ -72,8 +72,8 @@ trade fires, bearer delivers, siege spawns, inactivity timer fires. Processing a
 
 **Catch-up.** Before any read or write, the server settles every event with a timestamp at or before "now"
 (per game, serially). A timer also wakes the process for the next event so notifications and hold
-destruction do not wait for someone to open the app. Correctness never depends on the timer: if it is late,
-or the server was down, the next request settles the backlog in timestamp order.
+destruction do not wait for someone to open the app. Correctness never depends on the timer: if it is late, the
+next request settles the backlog in timestamp order. A server that was down leaves no backlog of that time (A3).
 
 **Determinism.** One seeded PRNG per game; the seed and RNG state are persisted. Same state, same events and
 same seed give the same outcome. This makes bugs reproducible and a 30-day game testable in milliseconds.
@@ -112,11 +112,17 @@ first on the way home), replaced at every hop.
 ### A3. GameClock (one-way)
 
 Rules use an injected `GameClock` that converts wall time to game time. It supports pause and a speed
-multiplier. Uses: (1) end-to-end tests that run a month in minutes; (2) the admin pausing a game after an
-outage ("compensation"), with players told about the pause (MH-24); (3) fast playtests. Adding this abstraction late means finding every timestamp.
+multiplier. Uses: (1) end-to-end tests that run a month in minutes; (2) standing still while the server is down,
+and the admin pausing a game when something else is wrong, with players told about the pause (MH-24); (3) fast playtests. Adding this abstraction late means finding every timestamp.
 
 Rule: all stored timestamps are UTC, and all durations are in game time. Clients receive the server's current
 game time with every response and re-anchor their clock to the latest reading (never trust the device clock).
+
+**As built (server downtime, #299; designer, PR 307 review, 2026-12-12).** Game time does not advance while the server
+is down. The running server writes "alive until" (`server_heartbeat`, migration 0014) 10 seconds ahead, every 5 seconds.
+At the next start, before anything settles, every running, unpaused game's clock skips the time since then
+(`heartbeat.ts`), its revision moves and `event_log` gets a `server_downtime` row. A restart can give a game up to 10
+seconds, never take any back. A sleeping host or a lost database under a live server process is not counted as down.
 
 ### A4. Rules/config snapshot per game (one-way)
 
@@ -361,8 +367,8 @@ volume for anything the app itself stores; a reachable Postgres; HTTPS; push sen
 exist). Build one Docker image that is host-agnostic, and keep host files in `deploy/<host>/`. It is two-way
 because the image and the storage interface keep the host swappable.
 
-**Operational requirements.** A health endpoint; a deploy that tolerates a brief restart (restart implies
-catch-up, which the simulation is built for, and nothing is lost because state is never cached); an admin way to pause/resume a game and to read the event log;
+**Operational requirements.** A health endpoint; a deploy that tolerates a brief restart (game time stands still
+while the server is down, and nothing is lost because state is never cached); an admin way to pause/resume a game and to read the event log;
 backups to storage off the host; an uptime alert.
 
 **When to deploy (decided 2026-10-31).** No paid hosting until it is needed: development and the early milestones run
