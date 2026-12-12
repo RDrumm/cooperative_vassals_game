@@ -319,7 +319,8 @@ would then look like an inactive player and be kicked permanently. An account mu
 **Decision (2026-10-31).** Recovery codes were rejected: players are not used to them and would not save them.
 - **Until Milestone 10 there is no recovery through normal means** (accepted by the designer). An account is a device
   secret only; lose the device and that account is gone. The way back is social: register a new profile, have allies
-  kick the old one (vote or inactivity timer, milestone 4), and take over its frozen seat with an invite code. An
+  kick the old one (vote or inactivity timer, milestone 4), and take over its frozen seat with an invite code. If the
+  frozen seat is the host's, the host role and the code pass to another seat that has a player (2026-12-11). An
   admin command that re-issues a device secret also exists for known testers. This must be stated to any early tester.
 - **The saved identity belongs to one server (#61, decided 2026-11-17).** `SessionStore` saves the server URL with
   the account. The URLs are compared as exact, case-sensitive text after trimming surrounding spaces and trailing `/`.

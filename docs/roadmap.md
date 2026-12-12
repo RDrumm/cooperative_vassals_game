@@ -274,7 +274,8 @@ built until it is answered.
    siege target (when sieges exist).
 4. *Must* – Invite code for a running game, visible only to the host (the public listing of frozen seats waits for
    public games, #305), and a claim-a-frozen-seat flow: the replacement inherits the realm, the
-   map knowledge and the full message history.
+   map knowledge and the full message history. When the host's seat freezes, the host role and the code pass to another
+   seat that has a player (which seat: settled in #302).
 5. *Must* – QA: force a kick, set an account's last-login time, list frozen seats.
 6. *Should* – Client screens for starting and answering a vote, and for claiming a seat. (No push for a vote: dropped
    2026-12-11.)
