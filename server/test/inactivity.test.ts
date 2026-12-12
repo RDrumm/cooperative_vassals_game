@@ -97,6 +97,14 @@ describe("the inactivity kick", () => {
     return result.rows[0]?.account_id ?? null;
   }
 
+  async function lastOpenedAt(seat = 0, game = gameId): Promise<number> {
+    const result = await db.pool.query<{ last_opened_at: string }>(
+      "SELECT last_opened_at FROM seats WHERE game_id = $1 AND index = $2",
+      [game, seat],
+    );
+    return Number(result.rows[0]?.last_opened_at);
+  }
+
   async function kicks(game = gameId): Promise<{ account_id: string; kicked_at: string }[]> {
     const result = await db.pool.query<{ account_id: string; kicked_at: string }>(
       "SELECT account_id, kicked_at FROM kicked_accounts WHERE game_id = $1 ORDER BY kicked_at, account_id",
@@ -253,6 +261,7 @@ describe("the inactivity kick", () => {
       assert.equal(reply.status, 404);
       assert.deepEqual(reply.body, NOT_FOUND);
       assert.equal(await seatAccount(0), null);
+      assert.equal(await lastOpenedAt(0), 0, "a refused request is not the seat being opened");
       assert.equal((await kicks()).length, 2);
       assert.equal((await db.pool.query("SELECT 1 FROM messages")).rowCount, 0);
       assert.equal((await db.pool.query("SELECT 1 FROM orders")).rowCount, 0);
@@ -322,6 +331,24 @@ describe("the inactivity kick", () => {
       [gameId],
     );
     assert.deepEqual(pending.rows, [{ seat: "1" }]);
+  });
+
+  /** Guards a check that lands on a seat emptied by other means: it kicks nobody and queues no further check. */
+  it("drops a check that lands on an empty seat", async () => {
+    await db.pool.query("UPDATE seats SET account_id = NULL WHERE game_id = $1 AND index = 0", [gameId]);
+    await pass(N);
+    const log = await db.pool.query<{ outcome: unknown }>(
+      `SELECT outcome FROM event_log
+       WHERE game_id = $1 AND kind = 'seat_inactivity' AND payload->>'seat' = '0'`,
+      [gameId],
+    );
+    assert.deepEqual(log.rows, [{ outcome: { seat: 0, kicked: false } }]);
+    const pending = await db.pool.query(
+      "SELECT 1 FROM events WHERE game_id = $1 AND kind = 'seat_inactivity' AND payload->>'seat' = '0'",
+      [gameId],
+    );
+    assert.equal(pending.rowCount, 0);
+    assert.deepEqual((await kicks()).map((row) => row.account_id), [bob().id], "control: the occupied seat is kicked");
   });
 
   /** Guards empty seats and finished games: neither is ever kicked. */
