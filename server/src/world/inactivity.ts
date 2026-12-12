@@ -32,6 +32,16 @@ export async function startInactivityTimer(
   await scheduleEvent(client, gameId, SEAT_INACTIVITY, now + graceMs(config), { seat });
 }
 
+/**
+ * Passed in place of an account by a caller that acts for a seat without a player: QA view-as, system paths and tests.
+ * A symbol, not null or an omitted argument, so no route can skip the seat check by leaving the account out or by
+ * passing on an empty column.
+ */
+export const NO_PLAYER: unique symbol = Symbol("no player");
+
+/** Who acts for a seat: the account that must still hold it, or nobody's (`NO_PLAYER`). */
+export type SeatActor = string | typeof NO_PLAYER;
+
 /** Whether the account holds that seat now. Call inside the transaction that acts on the answer. */
 export async function holdsSeat(
   db: pg.Pool | pg.PoolClient,

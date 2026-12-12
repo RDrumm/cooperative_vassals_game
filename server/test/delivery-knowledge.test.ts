@@ -24,6 +24,7 @@ import type { WorldDeps } from "../src/world/settle.ts";
 import { setUnitDestination, spawnUnit } from "../src/world/units.ts";
 import { loadView } from "../src/world/view.ts";
 import type { SeatView } from "../src/world/view.ts";
+import { NO_PLAYER } from "../src/world/inactivity.ts";
 import { FLAT_GROUND, createTestDatabase, visibleMessages } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -65,7 +66,7 @@ describe("what a sender learns of delivery", () => {
   }
 
   async function send(game: string, toSeat: number): Promise<string> {
-    const sent = await sendMessage(world, { gameId: game, fromSeat: 0, toSeat, body: "word", idempotencyKey: randomUUID() });
+    const sent = await sendMessage(world, { gameId: game, fromSeat: 0, toSeat, body: "word", accountId: NO_PLAYER, idempotencyKey: randomUUID() });
     return sent.messageId;
   }
 
@@ -97,7 +98,7 @@ describe("what a sender learns of delivery", () => {
 
   /** A view without the two fields that move whenever anything at all happens. */
   async function stable(seat: number): Promise<Partial<SeatView>> {
-    const view: Partial<SeatView> = { ...(await loadView(world, gameId, seat)) };
+    const view: Partial<SeatView> = { ...(await loadView(world, gameId, seat, NO_PLAYER)) };
     delete view.revision;
     delete view.serverTime;
     return view;

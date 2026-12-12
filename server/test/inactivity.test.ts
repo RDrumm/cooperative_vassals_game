@@ -12,9 +12,11 @@ import type pg from "pg";
 import { buildApp } from "../src/app.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
+import { sendMessage } from "../src/world/bearers.ts";
 import { createGame } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
 import { DAY_MS, kickSeat } from "../src/world/inactivity.ts";
+import { sendOrder } from "../src/world/orders.ts";
 import { qaPause, qaResume, qaSetSpeed } from "../src/world/qa.ts";
 import { settle } from "../src/world/settle.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
@@ -226,6 +228,22 @@ describe("the inactivity kick", () => {
     await pass(1, game);
     assert.equal(await seatAccount(0, game), null);
     assert.equal(await seatAccount(0), alice().id, "the default game is unaffected");
+  });
+
+  /**
+   * Guards the seat check against being skipped by omission: each of these fails `npm run lint` (an unused
+   * `@ts-expect-error`) if the account becomes optional again. The calls are only type-checked, never run.
+   */
+  it("does not let a caller leave the account out", () => {
+    const omitted = (): unknown[] => [
+      // @ts-expect-error the account is required
+      sendMessage(world, { gameId, fromSeat: 0, toSeat: 1, body: "hello", idempotencyKey: randomUUID() }),
+      // @ts-expect-error the account is required
+      sendOrder(world, { gameId, fromSeat: 0, unitId: randomUUID(), destination: "a1", idempotencyKey: randomUUID() }),
+      // @ts-expect-error the viewer is required
+      loadView(world, gameId, 0),
+    ];
+    assert.equal(typeof omitted, "function");
   });
 
   /** Guards the refusals: the kicked account gets the non-member 404 on view, messages and orders, replays included. */

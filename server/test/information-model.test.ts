@@ -48,6 +48,7 @@ import type { UnitKind } from "../src/world/units.ts";
 import { buildView } from "../src/world/view.ts";
 import type { BearerState, SeatView, UnitState, WorldSnapshot } from "../src/world/view.ts";
 import type { MessageView } from "../src/world/bearers.ts";
+import { NO_PLAYER } from "../src/world/inactivity.ts";
 import { createTestDatabase, testConfig, visibleMessages } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -223,7 +224,7 @@ describe("information-model table", () => {
     spawnUnit(world, { gameId, seat, kind, space });
 
   const send = (fromSeat: number, toSeat: number): Promise<{ messageId: string }> =>
-    sendMessage(world, { gameId, fromSeat, toSeat, body: SECRET, idempotencyKey: randomUUID() });
+    sendMessage(world, { gameId, fromSeat, toSeat, body: SECRET, accountId: NO_PLAYER, idempotencyKey: randomUUID() });
 
   /** An enemy marker in `space`, and seat `seat`'s intel on that space at 100%. */
   async function enemyAt(space: SpaceId, scoutedBy: number | null): Promise<string> {
@@ -591,7 +592,7 @@ describe("property: no view holds what the table hides", () => {
             case 1:
               // A seat whose bearers are all away may not send; that refusal is a rule, not a leak.
               await sendMessage(world, {
-                gameId, fromSeat: seat, toSeat: (seat + 1 + rng.nextInt(2)) % 3, body: `body-${randomUUID()}`, idempotencyKey: randomUUID(),
+                gameId, fromSeat: seat, toSeat: (seat + 1 + rng.nextInt(2)) % 3, body: `body-${randomUUID()}`, accountId: NO_PLAYER, idempotencyKey: randomUUID(),
               }).catch((error: unknown) => {
                 assert.ok(error instanceof AppError && error.code === "no_bearer_available");
               });

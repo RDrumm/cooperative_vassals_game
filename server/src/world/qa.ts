@@ -10,7 +10,7 @@ import { QA_DELIVER_NOW } from "./bearers.ts";
 import { createEnemy, removeEnemy } from "./enemies.ts";
 import { createGame, loadGame, loadSeats, scheduleEvent } from "./game.ts";
 import type { GameStatus, Json } from "./game.ts";
-import { recordAllOpened } from "./inactivity.ts";
+import { NO_PLAYER, recordAllOpened } from "./inactivity.ts";
 import { FULL_INTEL, setIntel } from "./intel.ts";
 import { SEAT_HOLDS } from "./map.ts";
 import type { SpaceId } from "./map.ts";
@@ -403,7 +403,7 @@ export async function qaViewAs(deps: WorldDeps, gameId: string, seat: number): P
   if (!seats.some((candidate) => candidate.index === seat)) {
     throw new AppError(404, "seat_not_found", "That seat is not in this game.");
   }
-  const view = await loadView(deps, gameId, seat);
+  const view = await loadView(deps, gameId, seat, NO_PLAYER);
   if (view === null) {
     throw gameNotFound();
   }

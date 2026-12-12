@@ -9,6 +9,7 @@ import type { MessageView } from "../src/world/bearers.ts";
 import type { Json } from "../src/world/game.ts";
 import type { EventHandlers, WorldDeps } from "../src/world/settle.ts";
 import { loadView } from "../src/world/view.ts";
+import { NO_PLAYER } from "../src/world/inactivity.ts";
 
 /**
  * Ground where every hop takes its base time (600 s for a bearer), for tests of rules that are not about terrain or
@@ -106,7 +107,7 @@ export function payloadText(payload: Json): string {
  * view alone would hide a broken delivery filter in the query.
  */
 export async function visibleMessages(deps: WorldDeps, gameId: string, seat: number): Promise<MessageView[]> {
-  const view = await loadView(deps, gameId, seat);
+  const view = await loadView(deps, gameId, seat, NO_PLAYER);
   assert.ok(view !== null, "the game exists");
   assert.deepEqual(await queryVisibleMessages(deps.pool, gameId, seat), view.messages);
   return view.messages;

@@ -40,7 +40,8 @@ import { GameClock } from "./clock.ts";
 import { queryVisibleMessages } from "./bearers.ts";
 import type { MessageView } from "./bearers.ts";
 import { loadGame } from "./game.ts";
-import { holdsSeat, recordOpened } from "./inactivity.ts";
+import { NO_PLAYER, holdsSeat, recordOpened } from "./inactivity.ts";
+import type { SeatActor } from "./inactivity.ts";
 import { FULL_INTEL, intelChangesAt, intelLevelAt } from "./intel.ts";
 import type { IntelState } from "./intel.ts";
 import { SPACES, TERRAIN, holdForSeat } from "./map.ts";
@@ -383,7 +384,7 @@ async function openAsViewer(deps: WorldDeps, gameId: string, seat: number, accou
 /**
  * Settles the game, then reads one consistent snapshot (a single repeatable-read transaction, so the revision matches
  * the data) and builds the view for `seat`. A player's request passes `viewer`, their account id: it must still hold
- * the seat after the settle, and the request counts as opening the game. Without it (QA view-as) neither happens.
+ * the seat after the settle, and the request counts as opening the game. With `NO_PLAYER` (QA view-as) neither happens.
  * Returns null when the game does not exist or the viewer no longer holds the seat. Events that fall due between the
  * settle and the read show up in the next view; the revision is the one the data belongs to.
  */
@@ -391,9 +392,9 @@ export async function loadView(
   deps: WorldDeps,
   gameId: string,
   seat: number,
-  viewer?: string,
+  viewer: SeatActor,
 ): Promise<SeatView | null> {
-  if (viewer === undefined) {
+  if (viewer === NO_PLAYER) {
     if (!(await settle(deps, gameId)).found) {
       return null;
     }
@@ -406,7 +407,7 @@ export async function loadView(
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
     const game = await loadGame(client, gameId);
     // The seat is checked again in the snapshot the view is read from: a kick may have committed since.
-    if (game === null || (viewer !== undefined && !(await holdsSeat(client, gameId, seat, viewer)))) {
+    if (game === null || (viewer !== NO_PLAYER && !(await holdsSeat(client, gameId, seat, viewer)))) {
       await client.query("ROLLBACK");
       return null;
     }

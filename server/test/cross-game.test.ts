@@ -17,6 +17,7 @@ import type { WorldDeps } from "../src/world/settle.ts";
 import { SettleTimer } from "../src/world/timer.ts";
 import type { Scheduler } from "../src/world/timer.ts";
 import type { SeatView } from "../src/world/view.ts";
+import { NO_PLAYER } from "../src/world/inactivity.ts";
 import { createTestDatabase, defineHandlers, payloadText, testConfig, visibleMessages } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -61,7 +62,7 @@ describe("two games side by side", () => {
       fromSeat: 0,
       toSeat: 1,
       body,
-      idempotencyKey: randomUUID(),
+      accountId: NO_PLAYER, idempotencyKey: randomUUID(),
       ...extra,
     });
     return sent.messageId;

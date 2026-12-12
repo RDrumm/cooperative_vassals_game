@@ -15,6 +15,7 @@ import { loadRevealView } from "../src/world/qa-reveal.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import { loadView } from "../src/world/view.ts";
 import type { SeatView } from "../src/world/view.ts";
+import { NO_PLAYER } from "../src/world/inactivity.ts";
 import { FLAT_GROUND, createTestDatabase, visibleMessages } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -38,7 +39,7 @@ describe("what delivery keeps hidden and shown", () => {
     wall = new FakeWallClock();
     world = { pool: db.pool, wall, handlers: worldHandlers };
     gameId = await createGame(db.pool, wall, { seed: 1, sandbox: true, ruleset: FLAT_GROUND });
-    const sent = await sendMessage(world, { gameId, fromSeat: 0, toSeat: 1, body: SECRET, idempotencyKey: randomUUID() });
+    const sent = await sendMessage(world, { gameId, fromSeat: 0, toSeat: 1, body: SECRET, accountId: NO_PLAYER, idempotencyKey: randomUUID() });
     messageId = sent.messageId;
     elapsed = 0;
   });
@@ -52,7 +53,7 @@ describe("what delivery keeps hidden and shown", () => {
   }
 
   async function view(seat: number): Promise<SeatView> {
-    const seen = await loadView(world, gameId, seat);
+    const seen = await loadView(world, gameId, seat, NO_PLAYER);
     assert.ok(seen !== null);
     return seen;
   }

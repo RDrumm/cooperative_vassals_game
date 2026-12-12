@@ -25,6 +25,7 @@ import type { WorldDeps } from "../src/world/settle.ts";
 import { setRoadCondition, setUnitDestination, spawnUnit } from "../src/world/units.ts";
 import type { UnitKind } from "../src/world/units.ts";
 import type { SeatView } from "../src/world/view.ts";
+import { NO_PLAYER } from "../src/world/inactivity.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -294,7 +295,7 @@ describe("scouting", () => {
     const BEARER_HOP = 300_000;
 
     function send(unitId: string, destination: SpaceId): Promise<unknown> {
-      return sendOrder(world, { gameId, fromSeat: 0, unitId, destination, idempotencyKey: randomUUID() });
+      return sendOrder(world, { gameId, fromSeat: 0, unitId, destination, accountId: NO_PLAYER, idempotencyKey: randomUUID() });
     }
 
     const rising = async (): Promise<[string, boolean][]> => (await rows()).map((entry) => [entry[1], entry[4]]);

@@ -20,6 +20,7 @@ import type { WorldDeps } from "../src/world/settle.ts";
 import { setUnitDestination, spawnUnit } from "../src/world/units.ts";
 import type { UnitKind } from "../src/world/units.ts";
 import type { SeatView } from "../src/world/view.ts";
+import { NO_PLAYER } from "../src/world/inactivity.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -81,7 +82,7 @@ describe("what the view keeps hidden", () => {
   }
 
   function send(fromSeat: number, toSeat: number): Promise<{ messageId: string }> {
-    return sendMessage(world, { gameId, fromSeat, toSeat, body: SECRET, idempotencyKey: randomUUID() });
+    return sendMessage(world, { gameId, fromSeat, toSeat, body: SECRET, accountId: NO_PLAYER, idempotencyKey: randomUUID() });
   }
 
   /** Guards "everything outside your vision is hidden": other seats' units of every kind, idle and moving, far from seat 0's hold and units, leave seat 0's view exactly as it was, so neither they nor their number can be read from it. */

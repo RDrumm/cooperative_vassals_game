@@ -18,6 +18,7 @@ import { worldHandlers } from "../src/world/handlers.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import { spawnUnit } from "../src/world/units.ts";
 import type { SeatView } from "../src/world/view.ts";
+import { NO_PLAYER } from "../src/world/inactivity.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -177,7 +178,7 @@ describe("QA and player refusals kept from before #200", () => {
       // Inside seat 0's vision, but seat 0 has no intel on it.
       await spawnEnemy(world, { gameId: id, space: "A_hold" }),
     ];
-    await sendMessage(world, { gameId: id, fromSeat: 1, toSeat: 2, body: SECRET, idempotencyKey: randomUUID() });
+    await sendMessage(world, { gameId: id, fromSeat: 1, toSeat: 2, body: SECRET, accountId: NO_PLAYER, idempotencyKey: randomUUID() });
     return { id, hidden };
   }
 
