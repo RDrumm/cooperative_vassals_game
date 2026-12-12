@@ -72,8 +72,8 @@ trade fires, bearer delivers, siege spawns, inactivity timer fires. Processing a
 
 **Catch-up.** Before any read or write, the server settles every event with a timestamp at or before "now"
 (per game, serially). A timer also wakes the process for the next event so notifications and hold
-destruction do not wait for someone to open the app. Correctness never depends on the timer: if it is late,
-or the server was down, the next request settles the backlog in timestamp order.
+destruction do not wait for someone to open the app. Correctness never depends on the timer: if it is late, the
+next request settles the backlog in timestamp order. A server that was down leaves no backlog of that time (A3).
 
 **Determinism.** One seeded PRNG per game; the seed and RNG state are persisted. Same state, same events and
 same seed give the same outcome. This makes bugs reproducible and a 30-day game testable in milliseconds.
@@ -93,8 +93,8 @@ arrival times. No route is stored, unlike a bearer's: the next hop is chosen whe
 the path with the least total travel time (`movement.ts`), and each `unit_arrive` event starts the following one. Hop
 time is `unit_seconds_per_hop`, scaled by `rough_terrain_time_percent` when the space entered is rough and by the road:
 from 100% at condition 0 or no road, in a straight line to `road_time_percent` at condition 100 (added in ruleset
-version 2, placeholders; the rough percentage is at least 100 and the road one at most 100). The current version is 4
-(#222); games of earlier versions are not supported.
+version 2, placeholders; the rough percentage is at least 100 and the road one at most 100). The current version is 5
+(#299); games of earlier versions are not supported.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
 drops it and starts again. Unit ids are random, so they reveal no counts. The fixed map (`map.ts`) gives each space hex
@@ -112,11 +112,17 @@ first on the way home), replaced at every hop.
 ### A3. GameClock (one-way)
 
 Rules use an injected `GameClock` that converts wall time to game time. It supports pause and a speed
-multiplier. Uses: (1) end-to-end tests that run a month in minutes; (2) the admin pausing a game after an
-outage ("compensation"), with players told about the pause (MH-24); (3) fast playtests. Adding this abstraction late means finding every timestamp.
+multiplier. Uses: (1) end-to-end tests that run a month in minutes; (2) standing still while the server is down,
+and the admin pausing a game when something else is wrong, with players told about the pause (MH-24); (3) fast playtests. Adding this abstraction late means finding every timestamp.
 
 Rule: all stored timestamps are UTC, and all durations are in game time. Clients receive the server's current
 game time with every response and re-anchor their clock to the latest reading (never trust the device clock).
+
+**As built (server downtime, #299; designer, PR 307 review, 2026-12-12).** Game time does not advance while the server
+is down. The running server writes "alive until" (`server_heartbeat`, migration 0014) 10 seconds ahead, every 5 seconds.
+At the next start, before anything settles, every running, unpaused game's clock skips the time since then
+(`heartbeat.ts`), its revision moves and `event_log` gets a `server_downtime` row. A restart can give a game up to 10
+seconds, never take any back. A sleeping host or a lost database under a live server process is not counted as down.
 
 ### A4. Rules/config snapshot per game (one-way)
 
@@ -269,7 +275,7 @@ are events: `intel_full` at the fill time, `intel_lost` 1 ms after coverage of a
 which deletes the row. They also move the revision, so a polling client refetches; this adds to the global revision
 signal accepted 2026-11-07 and kept at its Milestone 3 revisit (2026-11-29). Enemy markers (`enemies` table, spawned and removed by QA, 10.2) stand in for raiders.
 The database refuses an event or event-log payload whose `seat` is not a
-whole number from 0 to 32767 (migration 0011). The intel settings came in ruleset version 3 (now 4, #222). Scouting does not change the hold: it gives no intel.
+whole number from 0 to 32767 (migration 0011). The intel settings came in ruleset version 3 (now 5, #299). Scouting does not change the hold: it gives no intel.
 
 **Message content and the seat.** Messages address a *seat*, not an account, so a replacement player (MH-13)
 finds the inbox with its full history, sent and received (decided 2026-10-31).
@@ -313,6 +319,18 @@ alone.
 seat's account; everything the game tracks hangs off the seat. Kicks are recorded against (game, account) so
 a kicked person cannot rejoin that game.
 
+**As built (M4-T1).** The inactivity kick (`server/src/world/inactivity.ts`, migration 0013, ruleset version 5,
+`inactivity_kick_days`, 3). `seats.last_opened_at` is the game time the seat's account last fetched
+`GET /games/:id/view`, a `since` poll included; sending messages or orders and QA view-as do not count, and noting it
+moves no revision. Each seat with an account has one pending `seat_inactivity` event. When it fires it queues itself
+again if the game was opened since, and otherwise kicks: `kickSeat` clears the seat's account, records
+`kicked_accounts(game_id, account_id, kicked_at)` and drops the seat's pending check, and the event log holds the
+outcome. A database trigger on `seats` refuses to seat a kicked (game, account) pair, whoever writes. The game routes
+find the seat before the game is settled, so view, messages and orders check the account again inside their own
+transaction: a request that settles the kick is refused with the non-member 404, and the kick is kept. A QA `advance`
+counts as every seated account opening the game. There are no exemptions, sandbox games included. The server code
+that seats a replacement (#302) must call `startInactivityTimer`.
+
 **Why recovery matters.** A lost, reset or replaced phone would lock a player out of a month-long game, and they
 would then look like an inactive player and be kicked permanently. An account must be recoverable.
 
@@ -349,8 +367,8 @@ volume for anything the app itself stores; a reachable Postgres; HTTPS; push sen
 exist). Build one Docker image that is host-agnostic, and keep host files in `deploy/<host>/`. It is two-way
 because the image and the storage interface keep the host swappable.
 
-**Operational requirements.** A health endpoint; a deploy that tolerates a brief restart (restart implies
-catch-up, which the simulation is built for, and nothing is lost because state is never cached); an admin way to pause/resume a game and to read the event log;
+**Operational requirements.** A health endpoint; a deploy that tolerates a brief restart (game time stands still
+while the server is down, and nothing is lost because state is never cached); an admin way to pause/resume a game and to read the event log;
 backups to storage off the host; an uptime alert.
 
 **When to deploy (decided 2026-10-31).** No paid hosting until it is needed: development and the early milestones run

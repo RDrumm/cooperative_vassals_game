@@ -151,6 +151,56 @@ describe("startup files", () => {
     assert.doesNotMatch(server.output(), /shutdown failed|database pool error/);
   });
 
+  /** Guards the downtime wiring: the started server moves a game's clock past the gap before anything settles it, and records that it is running. */
+  it("index.ts skips the time the server was down and starts beating", { timeout: 60_000 }, async () => {
+    const first = run("src/migrate-cli.ts", { DATABASE_URL: schemaUrl(db.schema) });
+    assert.equal(await first.exited, 0, first.output());
+    const gap = 10 * 86_400_000;
+    const stoppedAt = Date.now() - gap;
+    const stopped = { nowMs: (): number => stoppedAt };
+    const gameId = await createGame(db.pool, stopped, { seed: 1 });
+    await db.pool.query("INSERT INTO server_heartbeat (alive_until) VALUES ($1)", [stoppedAt]);
+
+    const server = run(
+      "src/index.ts",
+      { DATABASE_URL: schemaUrl(db.schema), PORT: String(await freePort()) },
+      ["--import", SIGNAL_ON_MESSAGE],
+    );
+    await server.printed(/Server listening at/);
+    const skipped = await db.pool.query<{ downtime: string }>(
+      "SELECT payload->>'downtimeMs' AS downtime FROM event_log WHERE game_id = $1 AND kind = 'server_downtime'",
+      [gameId],
+    );
+    const downtime = Number(skipped.rows[0]?.downtime);
+    assert.ok(downtime >= gap, server.output());
+    // The start writes this once itself; only the running heartbeat moves it on.
+    const aliveUntil = async (): Promise<number> =>
+      Number((await db.pool.query<{ alive_until: string }>("SELECT alive_until FROM server_heartbeat")).rows[0]?.alive_until);
+    const firstSeen = await aliveUntil();
+    const deadline = Date.now() + SETTLE_WAIT_MS;
+    while ((await aliveUntil()) === firstSeen) {
+      assert.ok(Date.now() < deadline, `no beat after the start:\n${server.output()}`);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    server.child.send("stop");
+    assert.equal(await server.exited, 0, server.output());
+  });
+
+  /** Guards the failed start: a server that cannot listen served nothing, so it does not count itself as alive. */
+  it("index.ts records that it stopped when it cannot listen", { timeout: 60_000 }, async () => {
+    const taken = createServer();
+    await new Promise<void>((resolve) => taken.listen(0, "127.0.0.1", resolve));
+    const { port } = taken.address() as AddressInfo;
+    try {
+      const server = run("src/index.ts", { DATABASE_URL: schemaUrl(db.schema), PORT: String(port) });
+      assert.equal(await server.exited, 1, server.output());
+      const alive = await db.pool.query<{ alive_until: string }>("SELECT alive_until FROM server_heartbeat");
+      assert.ok(Number(alive.rows[0]?.alive_until) <= Date.now(), server.output());
+    } finally {
+      await new Promise((resolve) => taken.close(resolve));
+    }
+  });
+
   /** Guards that the server migrates an empty database itself, with no separate migration step. */
   it("index.ts applies the migrations to an empty database", { timeout: 60_000 }, async () => {
     const server = run(

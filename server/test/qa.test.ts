@@ -17,6 +17,7 @@ import { AppError } from "../src/errors.ts";
 import { loadView } from "../src/world/view.ts";
 import { qaHandlers, qaSetRefresh } from "../src/world/qa.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
+import { NO_PLAYER } from "../src/world/inactivity.ts";
 import { createTestDatabase, LogCapture, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -444,14 +445,14 @@ describe("QA API", () => {
   it("pauses, resumes and changes speed, logging each", async () => {
     const id = await makeGame();
     wall.advance(1000);
-    const start = (await loadView(world(), id, 0))?.revision ?? -1;
+    const start = (await loadView(world(), id, 0, NO_PLAYER))?.revision ?? -1;
     const paused = (await qa("POST", `/qa/games/${id}/pause`, {})).json<{ gameNow: number }>();
     assert.equal(paused.gameNow, 1000);
-    const afterPause = (await loadView(world(), id, 0))?.revision;
+    const afterPause = (await loadView(world(), id, 0, NO_PLAYER))?.revision;
     assert.equal(afterPause, start + 1, "a pause moves the revision, so a client polling with since sees it");
     wall.advance(5000);
     assert.equal(((await qa("POST", `/qa/games/${id}/speed`, { speed: 10 })).json<{ gameNow: number }>()).gameNow, 1000);
-    const held = await loadView(world(), id, 0);
+    const held = await loadView(world(), id, 0, NO_PLAYER);
     assert.ok(held !== null);
     assert.equal(held.revision, start + 2, "a speed change moves the revision too");
     assert.deepEqual([held.clockSpeed, held.clockPaused], [10, true]);
@@ -461,7 +462,7 @@ describe("QA API", () => {
     assert.equal(view.serverTime, 11_000);
     const kinds = (await qaLog(id)).map((row) => `${row.kind}:${row.actor}`);
     assert.deepEqual(new Set(kinds), new Set(["qa_create_game:qa", "qa_pause:qa", "qa_set_speed:qa", "qa_resume:qa"]));
-    const after = await loadView(world(), id, 0);
+    const after = await loadView(world(), id, 0, NO_PLAYER);
     assert.deepEqual([after?.clockSpeed, after?.clockPaused], [10, false]);
     const speedRow = (await qaLog(id)).find((row) => row.kind === "qa_set_speed");
     assert.deepEqual(speedRow?.payload, { speed: 10 });
@@ -470,7 +471,7 @@ describe("QA API", () => {
   /** Guards advance: game time jumps, a bearer's arrivals settle in order, and the advance itself is logged with actor qa. */
   it("advances game time and settles what became due", async () => {
     const id = await makeGame();
-    await sendMessage(world(), { gameId: id, fromSeat: 0, toSeat: 1, body: "hello", idempotencyKey: IDEMPOTENCY_KEY });
+    await sendMessage(world(), { gameId: id, fromSeat: 0, toSeat: 1, body: "hello", accountId: NO_PLAYER, idempotencyKey: IDEMPOTENCY_KEY });
     const result = (await qa("POST", `/qa/games/${id}/advance`, { durationMs: A_TO_B_MS })).json<{
       gameNow: number;
       processedEvents: number;
@@ -490,7 +491,7 @@ describe("QA API", () => {
   /** Guards view-as: each seat gets its own view, an undelivered message is hidden from the recipient, and it appears once delivered. */
   it("shows any seat's view with the normal fog rules", async () => {
     const id = await makeGame();
-    await sendMessage(world(), { gameId: id, fromSeat: 0, toSeat: 1, body: "secret plan", idempotencyKey: IDEMPOTENCY_KEY });
+    await sendMessage(world(), { gameId: id, fromSeat: 0, toSeat: 1, body: "secret plan", accountId: NO_PLAYER, idempotencyKey: IDEMPOTENCY_KEY });
     const sender = (await qa("GET", `/qa/games/${id}/view/0`)).json<{ seat: number; messages: unknown[] }>();
     const recipient = (await qa("GET", `/qa/games/${id}/view/1`)).json<{ seat: number; messages: unknown[] }>();
     assert.equal(sender.seat, 0);
@@ -505,7 +506,7 @@ describe("QA API", () => {
   /** Guards deliver-now: the message arrives at once, the stale arrival event is gone, the bearer heads home, and the event is logged with actor qa. */
   it("delivers a bearer's message now", async () => {
     const id = await makeGame();
-    await sendMessage(world(), { gameId: id, fromSeat: 0, toSeat: 1, body: "now please", idempotencyKey: IDEMPOTENCY_KEY });
+    await sendMessage(world(), { gameId: id, fromSeat: 0, toSeat: 1, body: "now please", accountId: NO_PLAYER, idempotencyKey: IDEMPOTENCY_KEY });
     wall.advance(1000);
     const result = (await qa("POST", `/qa/games/${id}/deliver`, { seat: 0, slot: 0 })).json<{ gameNow: number }>();
     assert.equal(result.gameNow, 1000);
@@ -517,7 +518,7 @@ describe("QA API", () => {
     );
     assert.equal(bearer.rows[0]?.state, "returning");
     assert.equal(Number(bearer.rows[0].arrives_at), 1000 + HOP_MS);
-    const pending = await db.pool.query("SELECT 1 FROM events WHERE game_id = $1", [id]);
+    const pending = await db.pool.query("SELECT 1 FROM events WHERE game_id = $1 AND kind <> 'seat_inactivity'", [id]);
     assert.equal(pending.rowCount, 1);
     const recipient = (await qa("GET", `/qa/games/${id}/view/1`)).json<{ messages: { body: string }[] }>();
     assert.deepEqual(recipient.messages.map((m) => m.body), ["now please"]);
@@ -545,7 +546,7 @@ describe("QA API", () => {
   /** Guards that deliver-now on a bearer that is already returning home (its message delivered at the end of its route, not at its hold) answers 409 nothing_to_deliver and leaves the message's `deliveredAt` untouched. Fails if a returning bearer can be delivered again. */
   it("refuses to deliver for a returning bearer and keeps deliveredAt", async () => {
     const id = await makeGame();
-    await sendMessage(world(), { gameId: id, fromSeat: 0, toSeat: 1, body: "once", idempotencyKey: IDEMPOTENCY_KEY });
+    await sendMessage(world(), { gameId: id, fromSeat: 0, toSeat: 1, body: "once", accountId: NO_PLAYER, idempotencyKey: IDEMPOTENCY_KEY });
     await qa("POST", `/qa/games/${id}/advance`, { durationMs: A_TO_B_MS + HOP_MS });
     const bearer = await db.pool.query<{ state: string }>("SELECT state FROM bearers WHERE game_id = $1 AND seat = 0 AND slot = 0", [id]);
     assert.equal(bearer.rows[0]?.state, "returning");
@@ -628,7 +629,7 @@ describe("QA API", () => {
     await run(["resume", game.id]);
     assert.equal((JSON.parse((await run(["advance", game.id, "90s"])).out) as { gameNow: number }).gameNow >= 90_000, true);
     assert.equal((JSON.parse((await run(["view", game.id, "2"])).out) as { seat: number }).seat, 2);
-    await sendMessage(world(), { gameId: game.id, fromSeat: 0, toSeat: 2, body: "hi", idempotencyKey: IDEMPOTENCY_KEY });
+    await sendMessage(world(), { gameId: game.id, fromSeat: 0, toSeat: 2, body: "hi", accountId: NO_PLAYER, idempotencyKey: IDEMPOTENCY_KEY });
     assert.equal((JSON.parse((await run(["deliver", game.id, "0", "0"])).out) as { gameId: string }).gameId, game.id);
 
     await db.pool.query("UPDATE games SET status = 'finished' WHERE id = $1", [game.id]);

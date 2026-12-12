@@ -10,6 +10,7 @@ import { QA_DELIVER_NOW } from "./bearers.ts";
 import { createEnemy, removeEnemy } from "./enemies.ts";
 import { createGame, loadGame, loadSeats, scheduleEvent } from "./game.ts";
 import type { GameStatus, Json } from "./game.ts";
+import { NO_PLAYER, recordAllOpened } from "./inactivity.ts";
 import { FULL_INTEL, setIntel } from "./intel.ts";
 import { SEAT_HOLDS } from "./map.ts";
 import type { SpaceId } from "./map.ts";
@@ -260,12 +261,18 @@ export async function qaSetSpeed(deps: WorldDeps, gameId: string, speed: number)
   return clockResult(gameId, result);
 }
 
+/**
+ * Jumps game time. It counts as every seated account opening the game at the new time (decided 2026-12-12), so an
+ * advance never kicks anyone for inactivity.
+ */
 export async function qaAdvance(deps: WorldDeps, gameId: string, durationMs: number): Promise<QaClockResult> {
   await requireSandbox(deps.pool, gameId);
   const result = await runQaAction(deps, gameId, {
     mutate: (clock) => {
       clock.advanceBy(durationMs);
     },
+    // Runs after the jump and before what became due is settled, so a due inactivity check sees the seat as open.
+    enqueue: ({ client, now }) => recordAllOpened(client, gameId, now),
     record: { kind: "qa_advance", payload: { durationMs } },
   });
   return clockResult(gameId, result);
@@ -396,7 +403,7 @@ export async function qaViewAs(deps: WorldDeps, gameId: string, seat: number): P
   if (!seats.some((candidate) => candidate.index === seat)) {
     throw new AppError(404, "seat_not_found", "That seat is not in this game.");
   }
-  const view = await loadView(deps, gameId, seat);
+  const view = await loadView(deps, gameId, seat, NO_PLAYER);
   if (view === null) {
     throw gameNotFound();
   }

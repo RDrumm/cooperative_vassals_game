@@ -21,6 +21,7 @@ import { qaSpawnUnit } from "../src/world/qa.ts";
 import type { RevealView } from "../src/world/qa-reveal.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import type { SeatView } from "../src/world/view.ts";
+import { NO_PLAYER } from "../src/world/inactivity.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -253,7 +254,7 @@ describe("QA tools for units, orders and fog", () => {
       (error: unknown) => error instanceof AppError && error.statusCode === 409 && error.code === "game_finished",
     );
     assert.equal((await db.pool.query("SELECT 1 FROM units")).rowCount, 0);
-    assert.equal((await db.pool.query("SELECT 1 FROM events")).rowCount, 0);
+    assert.equal((await db.pool.query("SELECT 1 FROM events WHERE kind <> 'seat_inactivity'")).rowCount, 0);
     assert.equal((await db.pool.query("SELECT 1 FROM event_log")).rowCount, 0);
   });
 
@@ -362,7 +363,7 @@ describe("QA tools for units, orders and fog", () => {
     const id = await game();
     await ok("POST", `/qa/games/${id}/pause`, {});
     const unit = await spawn(id, "soldier", "hub", 0);
-    await sendOrder(world, { gameId: id, fromSeat: 0, unitId: unit, destination: "B_hold", idempotencyKey: randomUUID() });
+    await sendOrder(world, { gameId: id, fromSeat: 0, unitId: unit, destination: "B_hold", accountId: NO_PLAYER, idempotencyKey: randomUUID() });
     await order(id, unit, "c1");
     await order(id, unit, "hub");
     await ok("POST", `/qa/games/${id}/advance`, { durationMs: 10 * HOUR });
@@ -373,7 +374,7 @@ describe("QA tools for units, orders and fog", () => {
     );
     assert.ok(arrivals.rows.some((row) => JSON.stringify(row.outcome).includes("ignored")));
 
-    await sendOrder(world, { gameId: id, fromSeat: 0, unitId: unit, destination: "a1", idempotencyKey: randomUUID() });
+    await sendOrder(world, { gameId: id, fromSeat: 0, unitId: unit, destination: "a1", accountId: NO_PLAYER, idempotencyKey: randomUUID() });
     await ok("POST", `/qa/games/${id}/advance`, { durationMs: 10 * HOUR });
     assert.deepEqual(await unitRow(unit), { space: "a1", destination: null });
   });
@@ -413,7 +414,7 @@ describe("QA tools for units, orders and fog", () => {
     await setIntel(id, 0, "a1", 0);
     assert.deepEqual((await viewAs(id, 0)).intel, []);
     assert.equal((await db.pool.query("SELECT 1 FROM intel")).rowCount, 0);
-    assert.equal((await db.pool.query("SELECT 1 FROM events WHERE game_id = $1", [id])).rowCount, 0);
+    assert.equal((await db.pool.query("SELECT 1 FROM events WHERE game_id = $1 AND kind <> 'seat_inactivity'", [id])).rowCount, 0);
     const log = await qaLog(id, "qa_set_intel");
     assert.deepEqual(log.map((row) => row.actor), ["qa", "qa", "qa"]);
     assert.deepEqual(log[0]?.payload, { seat: 0, space: "a1", percent: 100 });
@@ -485,8 +486,8 @@ describe("QA tools for units, orders and fog", () => {
     const far = await spawn(id, "soldier", "C_hold", 2);
     const scout = await spawn(id, "scout", "B_hold", 1);
     const enemy = await spawn(id, "enemy", "c1");
-    const sent = await sendMessage(world, { gameId: id, fromSeat: 1, toSeat: 2, body: SECRET, idempotencyKey: randomUUID() });
-    const ordered = await sendOrder(world, { gameId: id, fromSeat: 0, unitId: await spawn(id, "soldier", "hub", 0), destination: "a1", idempotencyKey: randomUUID() });
+    const sent = await sendMessage(world, { gameId: id, fromSeat: 1, toSeat: 2, body: SECRET, accountId: NO_PLAYER, idempotencyKey: randomUUID() });
+    const ordered = await sendOrder(world, { gameId: id, fromSeat: 0, unitId: await spawn(id, "soldier", "hub", 0), destination: "a1", accountId: NO_PLAYER, idempotencyKey: randomUUID() });
     const response = await asQa("GET", `/qa/games/${id}/reveal`);
     assert.equal(response.statusCode, 200);
     assert.equal(response.headers["cache-control"], "no-store");

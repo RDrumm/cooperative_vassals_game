@@ -13,6 +13,7 @@ import type { WorldDeps } from "../src/world/settle.ts";
 import { setRoadCondition, setUnitDestination, spawnUnit } from "../src/world/units.ts";
 import { loadView } from "../src/world/view.ts";
 import type { SeatView } from "../src/world/view.ts";
+import { NO_PLAYER } from "../src/world/inactivity.ts";
 import { FLAT_GROUND, createTestDatabase } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -43,7 +44,7 @@ describe("loadView snapshot", () => {
     world = { pool: db.pool, wall, handlers: worldHandlers };
     gameId = await createGame(db.pool, wall, { seed: 1, ruleset: FLAT_GROUND });
     // Seat 0's bearer is one hop from seat 1's hold: the next settle delivers the message and turns it round.
-    await sendMessage(world, { gameId, fromSeat: 0, toSeat: 1, body: "news", idempotencyKey: randomUUID() });
+    await sendMessage(world, { gameId, fromSeat: 0, toSeat: 1, body: "news", accountId: NO_PLAYER, idempotencyKey: randomUUID() });
     wall.advance(5 * HOP_MS);
     await settle(world, gameId);
   });
@@ -94,7 +95,7 @@ describe("loadView snapshot", () => {
     before: ViewRead,
     seat: number,
   ): Promise<{ old: SeatView; seen: SeatView; fresh: SeatView }> {
-    const old = await loadView(world, gameId, seat);
+    const old = await loadView(world, gameId, seat, NO_PLAYER);
     assert.ok(old !== null);
     const { deps, fired } = interrupted(before, async () => {
       wall.advance(HOP_MS);
@@ -102,9 +103,9 @@ describe("loadView snapshot", () => {
       assert.equal(settled.processed, 1, "control: the settle committed during the read");
       assert.equal((await loadGame(db.pool, gameId))?.revision, old.revision + 1);
     });
-    const seen = await loadView(deps, gameId, seat);
+    const seen = await loadView(deps, gameId, seat, NO_PLAYER);
     assert.ok(fired(), "the settle ran in the middle of the view's read");
-    const fresh = await loadView(world, gameId, seat);
+    const fresh = await loadView(world, gameId, seat, NO_PLAYER);
     assert.ok(seen !== null && fresh !== null);
     return { old, seen, fresh };
   }
@@ -131,29 +132,29 @@ describe("loadView snapshot", () => {
   it("keeps a unit arrival that commits mid-read out of the old revision", async () => {
     const unitId = await spawnUnit(world, { gameId, seat: 0, kind: "scout", space: "c1" });
     await setUnitDestination(world, { gameId, unitId, destination: "C_hold" });
-    const old = await loadView(world, gameId, 0);
+    const old = await loadView(world, gameId, 0, NO_PLAYER);
     assert.ok(old !== null);
     const { deps, fired } = interrupted("units", async () => {
       wall.advance(HOP_MS);
       await settle(world, gameId);
     });
-    const seen = await loadView(deps, gameId, 0);
+    const seen = await loadView(deps, gameId, 0, NO_PLAYER);
     assert.ok(fired(), "the settle ran in the middle of the view's read");
     assert.deepEqual(data(seen), data(old));
-    assert.equal((await loadView(world, gameId, 0))?.units.own[0]?.space, "C_hold", "control: the unit arrived");
+    assert.equal((await loadView(world, gameId, 0, NO_PLAYER))?.units.own[0]?.space, "C_hold", "control: the unit arrived");
   });
 
   /** Guards the snapshot for roads: a condition change that commits just before the road read is not mixed into a view that carries the old revision. */
   it("keeps a road change that commits mid-read out of the old revision", async () => {
-    const old = await loadView(world, gameId, 0);
+    const old = await loadView(world, gameId, 0, NO_PLAYER);
     assert.ok(old !== null);
     const { deps, fired } = interrupted("roads", async () => {
       await setRoadCondition(world, { gameId, between: ["a1", "a2"], condition: 10 });
     });
-    const seen = await loadView(deps, gameId, 0);
+    const seen = await loadView(deps, gameId, 0, NO_PLAYER);
     assert.ok(fired(), "the change ran in the middle of the view's read");
     assert.deepEqual(data(seen), data(old));
-    assert.notDeepEqual((await loadView(world, gameId, 0))?.map.edges, old.map.edges, "control: the road changed");
+    assert.notDeepEqual((await loadView(world, gameId, 0, NO_PLAYER))?.map.edges, old.map.edges, "control: the road changed");
   });
 
   /** Guards the other side of "before or after": a settle that commits before the view's first read is seen completely, with the new revision, bearers and message together. */

@@ -8,6 +8,8 @@ import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
 import { startHop, takeFreeBearer } from "./bearers.ts";
 import { scheduleEvent } from "./game.ts";
+import { NO_PLAYER, holdsSeat } from "./inactivity.ts";
+import type { SeatActor } from "./inactivity.ts";
 import { holdForSeat } from "./map.ts";
 import type { SpaceId } from "./map.ts";
 import { logAction, runCommand } from "./settle.ts";
@@ -25,6 +27,11 @@ export interface SendOrderInput {
   gameId: string;
   /** The caller must already have checked that the account holds this seat. */
   fromSeat: number;
+  /**
+   * The signed-in account sending it: it must still hold `fromSeat` once the game is settled, or the call is refused
+   * like a non-member's (a kick, #299). A caller with no player says so with `NO_PLAYER`.
+   */
+  accountId: SeatActor;
   unitId: string;
   destination: string;
   /** A client-generated UUID; repeating it returns the first result and creates nothing. */
@@ -95,7 +102,11 @@ export async function orderAtOnce(
  * gets the same 404 as a game the caller is not in.
  */
 export async function sendOrder(deps: WorldDeps, input: SendOrderInput): Promise<SentOrder> {
-  const sent = await runCommand<SentOrder>(deps, input.gameId, async ({ client, game, now }) => {
+  const sent = await runCommand<SentOrder | null>(deps, input.gameId, async ({ client, game, now }) => {
+    // First, and answered instead of thrown, so a kick the settle just made is kept.
+    if (input.accountId !== NO_PLAYER && !(await holdsSeat(client, game.id, input.fromSeat, input.accountId))) {
+      return { value: null, changed: false };
+    }
     if (!UUID.test(input.idempotencyKey)) {
       throw new AppError(400, "bad_request", "The idempotency key must be a UUID.");
     }

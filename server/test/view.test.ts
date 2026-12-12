@@ -16,6 +16,7 @@ import { buildView } from "../src/world/view.ts";
 import { visionOf } from "../src/world/vision.ts";
 import type { BearerState, SeatView, WorldSnapshot } from "../src/world/view.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
+import { NO_PLAYER } from "../src/world/inactivity.ts";
 import { FLAT_GROUND, createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -343,7 +344,7 @@ describe("GET /games/:id/view", () => {
   });
 
   async function send(from: number, to: number, body = SECRET): Promise<void> {
-    await sendMessage(world, { gameId, fromSeat: from, toSeat: to, body, idempotencyKey: randomUUID() });
+    await sendMessage(world, { gameId, fromSeat: from, toSeat: to, body, accountId: NO_PLAYER, idempotencyKey: randomUUID() });
   }
 
   /** Guards authentication: no token is a 401 and never a view. */

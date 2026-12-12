@@ -31,7 +31,8 @@ function parseSince(raw: unknown): number | undefined {
 }
 
 /**
- * The seat the account holds in the game, or null. This is the seat-to-account check the world calls rely on.
+ * The seat the account holds in the game, or null. This runs before the game is settled, so the world calls check the
+ * account again inside their own transaction: the settle may kick it (#299).
  * The database enforces one seat per account per game (a unique index, migration 0004), so there is at most one.
  */
 export async function seatHeldBy(pool: pg.Pool, gameId: string, accountId: string): Promise<number | null> {
@@ -95,7 +96,7 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
       throw new AppError(400, "bad_request", "The message may not contain NUL characters.");
     }
     void reply.header("cache-control", "no-store");
-    return sendMessage(world, { gameId, fromSeat, toSeat, body, idempotencyKey });
+    return sendMessage(world, { gameId, fromSeat, accountId: account.id, toSeat, body, idempotencyKey });
   });
 
   scope.post<{ Params: { id: string } }>("/games/:id/orders", async (request, reply): Promise<SentOrder> => {
@@ -116,7 +117,7 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
       throw new AppError(400, "bad_request", "unitId, destination and idempotencyKey (all text) are required.");
     }
     void reply.header("cache-control", "no-store");
-    return sendOrder(world, { gameId, fromSeat, unitId, destination, idempotencyKey });
+    return sendOrder(world, { gameId, fromSeat, accountId: account.id, unitId, destination, idempotencyKey });
   });
 
   scope.get<{ Params: { id: string }; Querystring: { since?: unknown } }>("/games/:id/view", async (request, reply): Promise<SeatView | UnchangedReply> => {
@@ -131,7 +132,7 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
     }
     // Checked after the seat, so a non-member learns nothing, not even whether `since` is well formed.
     const since = parseSince(request.query.since);
-    const view = await loadView(world, gameId, seat);
+    const view = await loadView(world, gameId, seat, account.id);
     if (view === null) {
       throw gameNotFound();
     }

@@ -16,6 +16,7 @@ import { settle } from "../src/world/settle.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import { setUnitDestination, spawnUnit } from "../src/world/units.ts";
 import type { SeatView } from "../src/world/view.ts";
+import { NO_PLAYER } from "../src/world/inactivity.ts";
 import { FLAT_GROUND, createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -326,7 +327,7 @@ describe("orders through bearers", () => {
     const stored = await db.pool.query<{ order_seq: string }>("SELECT order_seq FROM units WHERE id = $1", [id]);
     assert.equal(stored.rows[0]?.order_seq, "0");
     for (const body of ["one", "two"]) {
-      await sendMessage(world, { gameId, fromSeat: 0, toSeat: 1, body, idempotencyKey: randomUUID() });
+      await sendMessage(world, { gameId, fromSeat: 0, toSeat: 1, body, accountId: NO_PLAYER, idempotencyKey: randomUUID() });
     }
     const refused = await post(tokens[0] as string, gameId, payload(id, "A_hold"));
     assert.equal(refused.status, 409);
@@ -547,7 +548,7 @@ describe("orders through bearers", () => {
   /** Guards that destroying one bearer touches only it: another seat's bearer in the same slot still delivers, and a destroyed message bearer's message stays undelivered. */
   it("destroys only the named bearer, message or order", async () => {
     for (const [fromSeat, toSeat] of [[0, 1], [1, 0]] as const) {
-      await sendMessage(world, { gameId, fromSeat, toSeat, body: "hello", idempotencyKey: randomUUID() });
+      await sendMessage(world, { gameId, fromSeat, toSeat, body: "hello", accountId: NO_PLAYER, idempotencyKey: randomUUID() });
     }
     await destroyBearer(world, { gameId, seat: 0, slot: 0 });
     await advanceTo(20 * HOP);

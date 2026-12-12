@@ -17,6 +17,7 @@ import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
 import { qaViewAs } from "../src/world/qa.ts";
 import { settle } from "../src/world/settle.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
+import { NO_PLAYER } from "../src/world/inactivity.ts";
 import { createTestDatabase, visibleMessages } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -95,7 +96,7 @@ describe("bearers and messages", () => {
   }
 
   function send(gameId: string, fromSeat: number, toSeat: number, body = "hello", key: string = randomUUID()): Promise<SentMessage> {
-    return sendMessage(deps(), { gameId, fromSeat, toSeat, body, idempotencyKey: key });
+    return sendMessage(deps(), { gameId, fromSeat, toSeat, body, accountId: NO_PLAYER, idempotencyKey: key });
   }
 
   async function rejectsWith(promise: Promise<unknown>, status: number, code: string): Promise<void> {
@@ -278,7 +279,7 @@ describe("bearers and messages", () => {
     it("times an order's bearer the same way", async () => {
       const id = await createGame(db.pool, wall, { seed: 1 });
       const unitId = await spawnUnit(deps(), { gameId: id, seat: 0, kind: "soldier", space: "a2" });
-      await sendOrder(deps(), { gameId: id, fromSeat: 0, unitId, destination: "a2", idempotencyKey: randomUUID() });
+      await sendOrder(deps(), { gameId: id, fromSeat: 0, unitId, destination: "a2", accountId: NO_PLAYER, idempotencyKey: randomUUID() });
       // Out: a1 by road, then rough a2 by road. Back: a1, then A_hold.
       assert.deepEqual(await hopTimes(id, 4), [ROAD_MS, HOP_MS, ROAD_MS, ROAD_MS]);
     });

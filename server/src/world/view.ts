@@ -40,6 +40,8 @@ import { GameClock } from "./clock.ts";
 import { queryVisibleMessages } from "./bearers.ts";
 import type { MessageView } from "./bearers.ts";
 import { loadGame } from "./game.ts";
+import { NO_PLAYER, holdsSeat, recordOpened } from "./inactivity.ts";
+import type { SeatActor } from "./inactivity.ts";
 import { FULL_INTEL, intelChangesAt, intelLevelAt } from "./intel.ts";
 import type { IntelState } from "./intel.ts";
 import { SPACES, TERRAIN, holdForSeat } from "./map.ts";
@@ -47,7 +49,7 @@ import type { Edge, SpaceId, Terrain } from "./map.ts";
 import { currentEdges } from "./movement.ts";
 import type { RoadCondition } from "./movement.ts";
 import type { Ruleset } from "./ruleset.ts";
-import { settle } from "./settle.ts";
+import { runCommand, settle } from "./settle.ts";
 import type { WorldDeps } from "./settle.ts";
 import { loadRoadConditions } from "./units.ts";
 import type { UnitKind } from "./units.ts";
@@ -363,14 +365,40 @@ export function intelStateOf(row: IntelDbRow): SeatIntelState {
 }
 
 /**
- * Settles the game, then reads one consistent snapshot (a single repeatable-read transaction, so the revision matches
- * the data) and builds the view for `seat`. The caller must already have checked that the account holds the seat.
- * Returns null when the game does not exist. Events that fall due between the settle and the read show up in the
- * next view; the revision is the one the data belongs to.
+ * Settles the game and, under the same lock, records that the account opened it (the inactivity kick, MH-13). The
+ * settle runs first, so an account whose time was already up is kicked and not saved by this request: then nothing is
+ * recorded and the answer is false. Recording it does not bump the revision.
  */
-export async function loadView(deps: WorldDeps, gameId: string, seat: number): Promise<SeatView | null> {
-  const settled = await settle(deps, gameId);
-  if (!settled.found) {
+async function openAsViewer(deps: WorldDeps, gameId: string, seat: number, accountId: string): Promise<boolean> {
+  const opened = await runCommand<boolean>(deps, gameId, async ({ client, now }) => {
+    // Answered, not thrown: throwing would roll back the settle, and with it the kick.
+    const held = await holdsSeat(client, gameId, seat, accountId);
+    if (held) {
+      await recordOpened(client, gameId, seat, now);
+    }
+    return { value: held, changed: false };
+  });
+  return opened === true;
+}
+
+/**
+ * Settles the game, then reads one consistent snapshot (a single repeatable-read transaction, so the revision matches
+ * the data) and builds the view for `seat`. A player's request passes `viewer`, their account id: it must still hold
+ * the seat after the settle, and the request counts as opening the game. With `NO_PLAYER` (QA view-as) neither happens.
+ * Returns null when the game does not exist or the viewer no longer holds the seat. Events that fall due between the
+ * settle and the read show up in the next view; the revision is the one the data belongs to.
+ */
+export async function loadView(
+  deps: WorldDeps,
+  gameId: string,
+  seat: number,
+  viewer: SeatActor,
+): Promise<SeatView | null> {
+  if (viewer === NO_PLAYER) {
+    if (!(await settle(deps, gameId)).found) {
+      return null;
+    }
+  } else if (!(await openAsViewer(deps, gameId, seat, viewer))) {
     return null;
   }
   const client = await deps.pool.connect();
@@ -378,7 +406,8 @@ export async function loadView(deps: WorldDeps, gameId: string, seat: number): P
   try {
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
     const game = await loadGame(client, gameId);
-    if (game === null) {
+    // The seat is checked again in the snapshot the view is read from: a kick may have committed since.
+    if (game === null || (viewer !== NO_PLAYER && !(await holdsSeat(client, gameId, seat, viewer)))) {
       await client.query("ROLLBACK");
       return null;
     }
