@@ -93,8 +93,8 @@ arrival times. No route is stored, unlike a bearer's: the next hop is chosen whe
 the path with the least total travel time (`movement.ts`), and each `unit_arrive` event starts the following one. Hop
 time is `unit_seconds_per_hop`, scaled by `rough_terrain_time_percent` when the space entered is rough and by the road:
 from 100% at condition 0 or no road, in a straight line to `road_time_percent` at condition 100 (added in ruleset
-version 2, placeholders; the rough percentage is at least 100 and the road one at most 100). The current version is 4
-(#222); games of earlier versions are not supported.
+version 2, placeholders; the rough percentage is at least 100 and the road one at most 100). The current version is 5
+(#299); games of earlier versions are not supported.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
 drops it and starts again. Unit ids are random, so they reveal no counts. The fixed map (`map.ts`) gives each space hex
@@ -312,6 +312,18 @@ alone.
 **Seat** = a realm in one game, which at any moment is held by zero or one account. Replacement changes the
 seat's account; everything the game tracks hangs off the seat. Kicks are recorded against (game, account) so
 a kicked person cannot rejoin that game.
+
+**As built (M4-T1).** The inactivity kick (`server/src/world/inactivity.ts`, migration 0013, ruleset version 5,
+`inactivity_kick_days`, 3). `seats.last_opened_at` is the game time the seat's account last fetched
+`GET /games/:id/view`, a `since` poll included; sending messages or orders and QA view-as do not count, and noting it
+moves no revision. Each seat with an account has one pending `seat_inactivity` event. When it fires it queues itself
+again if the game was opened since, and otherwise kicks: `kickSeat` clears the seat's account, records
+`kicked_accounts(game_id, account_id, kicked_at)` and drops the seat's pending check, and the event log holds the
+outcome. A database trigger on `seats` refuses to seat a kicked (game, account) pair, whoever writes. The game routes
+find the seat before the game is settled, so view, messages and orders check the account again inside their own
+transaction: a request that settles the kick is refused with the non-member 404, and the kick is kept. A QA `advance`
+counts as every seated account opening the game. There are no exemptions, sandbox games included. The server code
+that seats a replacement (#302) must call `startInactivityTimer`.
 
 **Why recovery matters.** A lost, reset or replaced phone would lock a player out of a month-long game, and they
 would then look like an inactive player and be kicked permanently. An account must be recoverable.

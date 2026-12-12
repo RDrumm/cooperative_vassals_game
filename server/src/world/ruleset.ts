@@ -27,6 +27,8 @@ export interface Ruleset {
   rough_terrain_time_percent: number;
   /** Hop time along an undamaged road, as a percentage of the time without a road (1 to 100). */
   road_time_percent: number;
+  /** Game days a seat's account may go without opening the game before it is kicked (MH-13; 3 by default). */
+  inactivity_kick_days: number;
 }
 
 /**
@@ -35,7 +37,7 @@ export interface Ruleset {
  * speed, rough-terrain and road numbers).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 4,
+  version: 5,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   message_max_length: 280,
@@ -47,6 +49,8 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   intel_rise_seconds: 3600,
   rough_intel_time_percent: 200,
   intel_drain_seconds: 7200,
+  // Not a placeholder: the designer chose 3 (2026-12-11).
+  inactivity_kick_days: 3,
 };
 
 const KEYS = Object.keys(DEFAULT_RULESET) as (keyof Ruleset)[];

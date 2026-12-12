@@ -253,7 +253,7 @@ describe("QA tools for units, orders and fog", () => {
       (error: unknown) => error instanceof AppError && error.statusCode === 409 && error.code === "game_finished",
     );
     assert.equal((await db.pool.query("SELECT 1 FROM units")).rowCount, 0);
-    assert.equal((await db.pool.query("SELECT 1 FROM events")).rowCount, 0);
+    assert.equal((await db.pool.query("SELECT 1 FROM events WHERE kind <> 'seat_inactivity'")).rowCount, 0);
     assert.equal((await db.pool.query("SELECT 1 FROM event_log")).rowCount, 0);
   });
 
@@ -413,7 +413,7 @@ describe("QA tools for units, orders and fog", () => {
     await setIntel(id, 0, "a1", 0);
     assert.deepEqual((await viewAs(id, 0)).intel, []);
     assert.equal((await db.pool.query("SELECT 1 FROM intel")).rowCount, 0);
-    assert.equal((await db.pool.query("SELECT 1 FROM events WHERE game_id = $1", [id])).rowCount, 0);
+    assert.equal((await db.pool.query("SELECT 1 FROM events WHERE game_id = $1 AND kind <> 'seat_inactivity'", [id])).rowCount, 0);
     const log = await qaLog(id, "qa_set_intel");
     assert.deepEqual(log.map((row) => row.actor), ["qa", "qa", "qa"]);
     assert.deepEqual(log[0]?.payload, { seat: 0, space: "a1", percent: 100 });

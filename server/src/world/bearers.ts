@@ -9,6 +9,7 @@
  */
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
+import { holdsSeat } from "./inactivity.ts";
 import { holdForSeat } from "./map.ts";
 import type { SpaceId } from "./map.ts";
 import { scheduleEvent } from "./game.ts";
@@ -28,6 +29,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export interface SendMessageInput {
   gameId: string;
   fromSeat: number;
+  /**
+   * The signed-in account sending it. The routes always pass it: it must still hold `fromSeat` once the game is
+   * settled, or the call is refused like a non-member's (a kick, #299). Server-side callers with no account omit it.
+   */
+  accountId?: string;
   toSeat: number;
   body: string;
   /** A client-generated UUID; repeating it returns the first result and creates nothing. */
@@ -135,7 +141,11 @@ interface MessageDbRow {
 
 /** Sends a message: validates, takes a free bearer from the sender's hold and launches it. */
 export async function sendMessage(deps: WorldDeps, input: SendMessageInput): Promise<SentMessage> {
-  const sent = await runCommand<SentMessage>(deps, input.gameId, async ({ client, game, now }) => {
+  const sent = await runCommand<SentMessage | null>(deps, input.gameId, async ({ client, game, now }) => {
+    // First, and answered instead of thrown, so a kick the settle just made is kept.
+    if (input.accountId !== undefined && !(await holdsSeat(client, game.id, input.fromSeat, input.accountId))) {
+      return { value: null, changed: false };
+    }
     if (typeof input.idempotencyKey !== "string" || !UUID.test(input.idempotencyKey)) {
       throw new AppError(400, "bad_request", "The idempotency key must be a UUID.");
     }

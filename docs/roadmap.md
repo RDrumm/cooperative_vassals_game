@@ -265,8 +265,8 @@ of frozen seats waits for public games (#305, milestone 10). OQ-22, the replacem
 built until it is answered.
 
 **Tasks.**
-1. *Must* – Track last login per account; kick an account automatically after N days (config); record it in the event
-   log; remember kicked accounts per game so they cannot rejoin.
+1. *Must* – Track, per seat, when its account last opened that game; kick an account automatically after N days of
+   that game's time (config); record it in the event log; remember kicked accounts per game so they cannot rejoin.
 2. *Must* – Ally vote: any member can start a vote against another; a majority of the other players that
    currently have a player kicks immediately (frozen seats neither vote nor count); a vote short of a majority expires
    after a config time, and a new one can then be started; the target gets an in-game notice, no push.
@@ -276,12 +276,12 @@ built until it is answered.
    public games, #305), and a claim-a-frozen-seat flow: the replacement inherits the realm, the
    map knowledge and the full message history. When the host's seat freezes, the host role and the code pass to another
    seat that has a player (which seat: settled in #302).
-5. *Must* – QA: force a kick, set an account's last-login time, list frozen seats.
+5. *Must* – QA: force a kick, set when a seat's account last opened the game, list frozen seats.
 6. *Should* – Client screens for starting and answering a vote, and for claiming a seat. (No push for a vote: dropped
    2026-12-11.)
 7. *Later* – the replacement bonus (OQ-22), once decided.
 
-**You click through.** In a sandbox game with four seats, set one account's last login back past N days and watch it
+**You click through.** In a sandbox game with four seats, set when one seat's account last opened the game back past N days and watch it
 get kicked and its realm freeze. Start a vote against another seat and watch a majority kick it. Register a new
 profile, join with the code, and confirm the realm and the old inbox are yours. Confirm the kicked account cannot
 rejoin.

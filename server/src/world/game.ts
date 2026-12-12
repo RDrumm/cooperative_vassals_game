@@ -1,5 +1,6 @@
 /** Creating games and reading their rows. Every read of the ruleset comes from the game's own stored snapshot. */
 import type pg from "pg";
+import { startInactivityTimer } from "./inactivity.ts";
 import { isUint32 } from "./rng.ts";
 import { SEAT_HOLDS, holdForSeat } from "./map.ts";
 import { parseRuleset, resolveRuleset } from "./ruleset.ts";
@@ -117,6 +118,9 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
         options.accountIds?.[index] ?? null,
         holdForSeat(index),
       ]);
+      if (options.accountIds?.[index] !== undefined) {
+        await startInactivityTimer(client, config, id, index, 0);
+      }
       for (let slot = 0; slot < config.bearers_per_seat; slot += 1) {
         await client.query("INSERT INTO bearers (game_id, seat, slot) VALUES ($1, $2, $3)", [id, index, slot]);
       }

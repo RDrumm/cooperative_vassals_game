@@ -79,7 +79,10 @@ export interface CommandContext {
   rng: Rng;
 }
 
-/** `changed` is false when the command wrote nothing (an idempotent replay), so the revision does not move. */
+/**
+ * `changed` is false when the command wrote nothing a view shows (an idempotent replay, or noting that a seat opened
+ * the game), so the revision does not move.
+ */
 export interface CommandOutcome<T> {
   value: T;
   changed: boolean;
