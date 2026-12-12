@@ -9,7 +9,7 @@ import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
-import { ALIVE_MARGIN_MS, Heartbeat, beat, recoverDowntime } from "../src/world/heartbeat.ts";
+import { ALIVE_MARGIN_MS, Heartbeat, beat, markStopped, recoverDowntime } from "../src/world/heartbeat.ts";
 import { DAY_MS } from "../src/world/inactivity.ts";
 import { qaPause, qaResume, qaSetSpeed } from "../src/world/qa.ts";
 import { settle } from "../src/world/settle.ts";
@@ -124,14 +124,42 @@ describe("server downtime", () => {
     assert.equal(await gameNow(gameId), HOUR + ALIVE_MARGIN_MS);
   });
 
-  /** Guards a start that dies before its first beat: the next one skips only what has not been skipped. */
-  it("skips each gap once, and counts a start that failed as downtime", async () => {
+  /** Guards a start that served nothing (the port was taken): it is downtime, and the earlier gap is not skipped twice. */
+  it("skips each gap once, and counts a start that could not listen as downtime", async () => {
     const gameId = await newGame();
     await outage(HOUR);
     const resumedAt = await gameNow(gameId);
+    await markStopped(db.pool, wall);
     wall.advance(HOUR);
     await recoverDowntime(db.pool, wall);
     assert.equal(await gameNow(gameId), resumedAt);
+  });
+
+  /** Guards against time running backwards: a process that dies before its first beat takes back nothing it showed. */
+  it("never takes back time after a start that died before its first beat", async () => {
+    const gameId = await newGame();
+    await outage(HOUR);
+    wall.advance(ALIVE_MARGIN_MS - 1);
+    const seen = await gameNow(gameId);
+    await recoverDowntime(db.pool, wall);
+    assert.equal(await gameNow(gameId), seen);
+  });
+
+  /** Guards the start itself: one running game with a ruleset this server cannot read does not stop it. */
+  it("starts, and moves every clock, when a game has a ruleset it cannot read", async () => {
+    const old = await newGame();
+    const current = await newGame();
+    await db.pool.query(
+      "UPDATE games SET config = jsonb_set(config - 'inactivity_kick_days', '{version}', '4') WHERE id = $1",
+      [old],
+    );
+    assert.equal(await outage(HOUR), 2);
+    assert.equal(await gameNow(current), HOUR + ALIVE_MARGIN_MS);
+    const log = await db.pool.query<{ outcome: unknown }>(
+      "SELECT outcome FROM event_log WHERE game_id = $1 AND kind = 'server_downtime'",
+      [old],
+    );
+    assert.deepEqual(log.rows, [{ outcome: { gameNow: HOUR + ALIVE_MARGIN_MS } }]);
   });
 
   /** Guards a game made, or re-based by QA, after the last beat: only the time after that is skipped. */
@@ -189,7 +217,7 @@ describe("server downtime", () => {
     const gameId = await newGame();
     wall.advance(HOUR);
     assert.equal(await recoverDowntime(db.pool, wall), 0);
-    assert.equal(await aliveUntil(), wall.nowMs());
+    assert.equal(await aliveUntil(), wall.nowMs() + ALIVE_MARGIN_MS);
     assert.equal(await gameNow(gameId), HOUR);
   });
 

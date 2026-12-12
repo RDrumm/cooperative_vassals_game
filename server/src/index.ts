@@ -8,7 +8,7 @@ import { FirebasePushSender, NullPushSender } from "./push/sender.ts";
 import { startListening } from "./listen.ts";
 import { createShutdown } from "./shutdown.ts";
 import { worldHandlers } from "./world/handlers.ts";
-import { Heartbeat, recoverDowntime } from "./world/heartbeat.ts";
+import { Heartbeat, markStopped, recoverDowntime } from "./world/heartbeat.ts";
 import { systemWallClock } from "./world/clock.ts";
 import { SettleTimer } from "./world/timer.ts";
 
@@ -75,7 +75,13 @@ try {
     });
   }
 
-  await startListening(app, config);
+  try {
+    await startListening(app, config);
+  } catch (error) {
+    // Nothing was served. A failure to record that must not hide why the start failed.
+    await markStopped(pool, systemWallClock).catch(() => undefined);
+    throw error;
+  }
   await heartbeat.start();
   settleTimer.start();
 } catch (error) {

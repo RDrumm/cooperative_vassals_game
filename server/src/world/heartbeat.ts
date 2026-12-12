@@ -11,7 +11,6 @@
 import type pg from "pg";
 import { GameClock } from "./clock.ts";
 import type { WallClock } from "./clock.ts";
-import { GAME_COLUMNS, toGameRow } from "./game.ts";
 import { lockGame, logAction } from "./settle.ts";
 
 export const HEARTBEAT_INTERVAL_MS = 5_000;
@@ -29,7 +28,26 @@ export async function beat(pool: pg.Pool, wall: WallClock): Promise<void> {
   await writeAliveUntil(pool, wall.nowMs() + ALIVE_MARGIN_MS);
 }
 
-/** Moves one game's clock past the downtime. Returns whether it moved. */
+/**
+ * Records that the server stopped before it served anything (a port already taken), so the time until a start that
+ * works is downtime too.
+ */
+export async function markStopped(pool: pg.Pool, wall: WallClock): Promise<void> {
+  await writeAliveUntil(pool, wall.nowMs());
+}
+
+interface ClockRow {
+  status: string;
+  clock_base_game_ms: string;
+  clock_base_wall_ms: string;
+  clock_speed: number;
+  clock_paused: boolean;
+}
+
+/**
+ * Moves one game's clock past the downtime. Returns whether it moved. It reads the clock alone, not the whole game: a
+ * game whose stored ruleset this server cannot read must not stop the server from starting.
+ */
 async function skipDowntime(
   client: pg.PoolClient,
   gameId: string,
@@ -37,21 +55,28 @@ async function skipDowntime(
   wall: WallClock,
 ): Promise<boolean> {
   await lockGame(client, gameId);
-  const loaded = await client.query<Parameters<typeof toGameRow>[0]>(
-    `SELECT ${GAME_COLUMNS} FROM games WHERE id = $1`,
+  const loaded = await client.query<ClockRow>(
+    `SELECT status, clock_base_game_ms, round(extract(epoch FROM clock_base_wall_at) * 1000)::bigint AS clock_base_wall_ms,
+       clock_speed, clock_paused
+     FROM games WHERE id = $1`,
     [gameId],
   );
   const row = loaded.rows[0];
   if (row === undefined) {
     return false;
   }
-  const game = toGameRow(row);
+  const clock = {
+    baseGameMs: Number(row.clock_base_game_ms),
+    baseWallMs: Number(row.clock_base_wall_ms),
+    speed: row.clock_speed,
+    paused: row.clock_paused,
+  };
   // From the clock's own base when that is later: a game made or re-based since then only skips what came after.
-  const downtimeMs = wall.nowMs() - Math.max(game.clock.baseWallMs, aliveUntil);
-  if (game.status !== "running" || game.clock.paused || downtimeMs <= 0) {
+  const downtimeMs = wall.nowMs() - Math.max(clock.baseWallMs, aliveUntil);
+  if (row.status !== "running" || clock.paused || downtimeMs <= 0) {
     return false;
   }
-  const state = { ...game.clock, baseWallMs: game.clock.baseWallMs + downtimeMs };
+  const state = { ...clock, baseWallMs: clock.baseWallMs + downtimeMs };
   // The revision moves so a client that polls with `since` picks up the new game time.
   await client.query(
     `UPDATE games SET revision = revision + 1, clock_base_wall_at = to_timestamp($2::double precision / 1000)
@@ -65,8 +90,8 @@ async function skipDowntime(
 
 /**
  * Call once at start, after the migrations and before the first settle or request. Returns how many games had their
- * clock moved. Also marks the server alive up to now, in the same transaction, so the same downtime is never skipped
- * twice and a start that fails later is itself downtime.
+ * clock moved. Also marks the server alive, with the margin, in the same transaction: the same downtime is never
+ * skipped twice, and game time cannot go back even if the process dies before its first beat.
  */
 export async function recoverDowntime(pool: pg.Pool, wall: WallClock): Promise<number> {
   const client = await pool.connect();
@@ -86,7 +111,7 @@ export async function recoverDowntime(pool: pg.Pool, wall: WallClock): Promise<n
         }
       }
     }
-    await writeAliveUntil(client, wall.nowMs());
+    await writeAliveUntil(client, wall.nowMs() + ALIVE_MARGIN_MS);
     await client.query("COMMIT");
     return moved;
   } catch (error) {
