@@ -3,6 +3,8 @@
  * view) for `inactivity_kick_days` days of game time is kicked: the seat's account is cleared and the (game, account)
  * pair is recorded, so the account can never take a seat in that game again (a database trigger, migration 0013).
  *
+ * Allies can also vote a seat out (#300, `kick-votes.ts`); a passed vote kicks through here.
+ *
  * A kicked seat is frozen (#301): no orders or messages are accepted for it, its bearers still on the way out are
  * dropped, and every other seat's view names it and the reason. The one exception is the QA order (`orderAtOnce`), kept
  * as a tester tool (designer, 2026-12-12).
@@ -15,11 +17,15 @@ import { dropOutboundBearers } from "./bearers.ts";
 import type { BearerContext } from "./bearers.ts";
 import type { Json } from "./game.ts";
 import { scheduleEvent } from "./game.ts";
+import { passedVoteTarget, removeSeatFromVotes } from "./kick-votes.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { FreezeReason } from "./seat-access.ts";
+import { logAction } from "./settle.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
 
 export const SEAT_INACTIVITY = "seat_inactivity";
+/** The event-log kind for a kick that an ally vote caused (#300). */
+export const VOTE_KICK = "vote_kick";
 
 export const DAY_MS = 86_400_000;
 
@@ -72,11 +78,10 @@ export async function setLastOpened(context: EventContext, seat: number, openedA
 }
 
 /**
- * Removes the account from its seat for good and freezes the seat: whatever it has on the way out is dropped. Returns
- * the account kicked, or null, doing nothing, when the seat has none. The ally vote (#300) kicks through this too,
- * with the reason "vote", and the forced QA kick (#303) with "qa". Call under the game lock.
+ * Removes the account from its seat for good and freezes the seat: whatever it has on the way out is dropped and it
+ * leaves the open votes. Returns the account kicked, or null, doing nothing, when the seat has none.
  */
-export async function kickSeat(context: BearerContext, seat: number, reason: FreezeReason): Promise<string | null> {
+async function freezeSeat(context: BearerContext, seat: number, reason: FreezeReason): Promise<string | null> {
   const { client, gameId, now } = context;
   const held = await client.query<{ account_id: string | null }>(
     "SELECT account_id FROM seats WHERE game_id = $1 AND index = $2",
@@ -98,7 +103,39 @@ export async function kickSeat(context: BearerContext, seat: number, reason: Fre
   ]);
   // A kick by other means (#300) leaves this seat's check pending; it must not reach whoever takes the seat next.
   await dropPendingCheck(client, gameId, seat);
+  await removeSeatFromVotes(client, gameId, seat);
   await dropOutboundBearers(context, seat);
+  return accountId;
+}
+
+/**
+ * Kicks the target of every open vote that has its majority, oldest vote first, checking again after each kick: one
+ * freeze can give another vote its majority (designer, 2026-12-13). Call under the game lock.
+ */
+export async function passKickVotes(context: BearerContext): Promise<void> {
+  const { client, gameId, now } = context;
+  for (;;) {
+    const target = await passedVoteTarget(client, gameId);
+    if (target === null) {
+      return;
+    }
+    const accountId = await freezeSeat(context, target, "vote");
+    if (accountId === null) {
+      throw new Error(`A vote is open against seat ${String(target)}, which has no player (game ${gameId})`);
+    }
+    await logAction(client, gameId, { kind: VOTE_KICK, payload: { seat: target } }, now, { accountId }, "system");
+  }
+}
+
+/**
+ * Kicks a seat (see `freezeSeat`), then passes any vote that a smaller electorate now carries. Every kick goes through
+ * here: inactivity, and the forced QA kick (#303) with the reason "qa". Call under the game lock.
+ */
+export async function kickSeat(context: BearerContext, seat: number, reason: FreezeReason): Promise<string | null> {
+  const accountId = await freezeSeat(context, seat, reason);
+  if (accountId !== null) {
+    await passKickVotes(context);
+  }
   return accountId;
 }
 

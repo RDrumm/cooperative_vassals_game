@@ -54,6 +54,8 @@ function atHold(seat: number, slot: number): BearerState {
   };
 }
 
+const V1 = "70000000-0000-4000-8000-000000000001";
+const V2 = "70000000-0000-4000-8000-000000000002";
 const M1 = "10000000-0000-4000-8000-000000000001";
 const M2 = "10000000-0000-4000-8000-000000000002";
 const M3 = "10000000-0000-4000-8000-000000000003";
@@ -90,6 +92,10 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
     config: DEFAULT_RULESET,
     messages,
     frozenSeats: [{ seat: 1, reason: "qa" }, { seat: 2, reason: "inactivity" }],
+    kickVotes: [
+      { voteId: V1, target: 1, yes: 2, needed: 3, youVoted: true },
+      { voteId: V2, target: 0, yes: 0, needed: 2, youVoted: false },
+    ],
     units: [
       idleUnit(0, U1, "scout", "B_hold"),
       {

@@ -77,7 +77,7 @@ describe("a frozen seat", () => {
     return createGame(db.pool, wall, { seed: 1, sandbox, accountIds: accounts.map((account) => account.id) });
   }
 
-  /** Kicks a seat now, as the ally vote (#300) will: under the game lock, at the game's time. */
+  /** Kicks a seat now, as the ally vote does: under the game lock, at the game's time. */
   async function freeze(seat = 0, reason: FreezeReason = "vote", game = gameId): Promise<void> {
     await runCommand(world, game, async ({ client, game: row, now }) => {
       const schedule = (kind: string, dueAt: number, payload?: Json): Promise<void> =>

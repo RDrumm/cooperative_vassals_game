@@ -18,6 +18,8 @@
  * - its own intel levels;
  * - which other seats are frozen and why (`frozenSeats`, #301), whatever the vision: the seat number and the reason,
  *   nothing else about the seat;
+ * - the open kick votes (`kickVotes`, #300), the one against the seat included: the target seat, the yes count, the
+ *   number needed and whether this seat's own yes is in. Never who started a vote or who else voted;
  * - its own messages: those it sent, and those delivered to it. On one it sent, `deliveredAt` stays null until the seat
  *   has learned of the delivery (design OQ-24, #123): it saw the bearer on the way home (`sightings.ts`), or the bearer
  *   is back. Until then it looks exactly like an undelivered one.
@@ -44,6 +46,8 @@ import { queryVisibleMessages } from "./bearers.ts";
 import type { MessageView } from "./bearers.ts";
 import { loadGame } from "./game.ts";
 import { recordOpened } from "./inactivity.ts";
+import { loadKickVotes } from "./kick-votes.ts";
+import type { KickVote } from "./kick-votes.ts";
 import { NO_PLAYER, holdsSeat } from "./seat-access.ts";
 import type { FreezeReason, SeatActor } from "./seat-access.ts";
 import { FULL_INTEL, intelChangesAt, intelLevelAt } from "./intel.ts";
@@ -129,6 +133,8 @@ export interface WorldSnapshot {
   messages: readonly MessageView[];
   /** The game's frozen seats. */
   frozenSeats: readonly FrozenSeat[];
+  /** The open kick votes, tallied for the viewing seat: no other seat's yes is in the snapshot. */
+  kickVotes: readonly KickVote[];
 }
 
 /** A bearer's or unit's travel on its current edge. */
@@ -208,6 +214,8 @@ export interface SeatView {
   messages: MessageView[];
   /** The other seats that are frozen, in seat order (#301). */
   frozenSeats: FrozenSeat[];
+  /** The open kick votes, in target seat order (#300); the one with `target` equal to `seat` is against this seat. */
+  kickVotes: KickVote[];
 }
 
 export function travelOf(bearer: BearerState): Travel | null {
@@ -312,6 +320,16 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
     frozenSeats: snapshot.frozenSeats
       .filter((frozen) => frozen.seat !== seat)
       .map((frozen) => ({ seat: frozen.seat, reason: frozen.reason })),
+    // Field by field again. The target never has a yes on its own vote.
+    kickVotes: snapshot.kickVotes
+      .map(({ voteId, target, yes, needed, youVoted }) => ({
+        voteId,
+        target,
+        yes,
+        needed,
+        youVoted: target !== seat && youVoted,
+      }))
+      .sort((a, b) => a.target - b.target),
   };
 }
 
@@ -459,6 +477,7 @@ export async function loadView(
     );
     const roads = await loadRoadConditions(client, gameId);
     const frozenSeats = await loadFrozenSeats(client, gameId);
+    const kickVotes = await loadKickVotes(client, gameId, seat);
     const messages = await queryVisibleMessages(client, gameId, seat);
     await client.query("COMMIT");
     return buildView(
@@ -476,6 +495,7 @@ export async function loadView(
         roads,
         messages,
         frozenSeats,
+        kickVotes,
       },
       seat,
     );

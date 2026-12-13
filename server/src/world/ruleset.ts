@@ -29,6 +29,8 @@ export interface Ruleset {
   road_time_percent: number;
   /** Game days a seat's account may go without opening the game before it is kicked (MH-13; 3 by default). */
   inactivity_kick_days: number;
+  /** Game hours a kick vote stays open before it expires (MH-13). */
+  kick_vote_hours: number;
 }
 
 /**
@@ -37,7 +39,7 @@ export interface Ruleset {
  * speed, rough-terrain and road numbers).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 5,
+  version: 6,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   message_max_length: 280,
@@ -51,6 +53,8 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   intel_drain_seconds: 7200,
   // Not a placeholder: the designer chose 3 (2026-12-11).
   inactivity_kick_days: 3,
+  // Remove when: the designer sets the time a kick vote stays open (MH-13).
+  kick_vote_hours: 48,
 };
 
 const KEYS = Object.keys(DEFAULT_RULESET) as (keyof Ruleset)[];

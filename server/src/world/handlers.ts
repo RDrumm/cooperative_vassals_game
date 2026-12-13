@@ -3,6 +3,7 @@ import { bearerHandlers, deliverToArrivedUnit } from "./bearers.ts";
 import type { UnitDelivery } from "./bearers.ts";
 import { inactivityHandlers } from "./inactivity.ts";
 import { intelHandlers } from "./intel.ts";
+import { kickVoteHandlers } from "./kick-votes.ts";
 import { qaHandlers } from "./qa.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
 import { UNIT_ARRIVE, onUnitArrive, unitHandlers } from "./units.ts";
@@ -25,4 +26,5 @@ export const worldHandlers: EventHandlers = {
   [UNIT_ARRIVE]: onUnitArriveWithOrders,
   ...intelHandlers,
   ...inactivityHandlers,
+  ...kickVoteHandlers,
 };

@@ -37,6 +37,9 @@ const TABLE: readonly Row[] = [
   { method: "GET", path: "/games/:id/view", guard: "member" },
   { method: "POST", path: "/games/:id/messages", guard: "member" },
   { method: "POST", path: "/games/:id/orders", guard: "member" },
+  { method: "POST", path: "/games/:id/kick-votes", guard: "member" },
+  { method: "POST", path: "/games/:id/kick-votes/:voteId/yes", guard: "member" },
+  { method: "POST", path: "/games/:id/kick-votes/:voteId/withdraw", guard: "member" },
   { method: "POST", path: "/qa/games", guard: "qa" },
   { method: "GET", path: "/qa/games", guard: "qa" },
   { method: "POST", path: "/qa/games/:id/pause", guard: "qa" },
@@ -125,7 +128,7 @@ describe("route table", () => {
   });
 
   const url = (row: Row, id: string = gameId): string =>
-    row.path.replace(":id", id).replace(":seat", "0").replace(":unit", randomUUID());
+    row.path.replace(":id", id).replace(":seat", "0").replace(":unit", randomUUID()).replace(":voteId", randomUUID());
 
   /** A syntactically bad body for every route that takes one, so a refusal that comes first is the guard, not validation. */
   const BAD_BODY = { junk: true };

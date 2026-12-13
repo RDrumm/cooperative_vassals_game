@@ -331,9 +331,27 @@ transaction: a request that settles the kick is refused with the non-member 404,
 counts as every seated account opening the game. There are no exemptions, sandbox games included. The server code
 that seats a replacement (#302) must call `startInactivityTimer`.
 
+**As built (M4-T2).** The ally kick vote (#300, migration 0017, ruleset version 6, `kick_vote_hours`, placeholder 48).
+Routes: `POST /games/:id/kick-votes` (`{targetSeat, idempotencyKey}`), `.../kick-votes/:voteId/yes` and
+`.../kick-votes/:voteId/withdraw` (`{idempotencyKey}`), each replying `{voteId}` and nothing else. Naming the vote by
+id means a late retry or tap cannot land on a newer vote against the same seat. The voter is the account's seat. A
+non-member or kicked account gets the usual 404; refusals are 409 `seat_frozen`, `seat_empty`, `own_vote` (the target
+starting, saying yes or withdrawing), `vote_already_open` and `game_finished`, and 404 `seat_not_found` and
+`vote_not_found`. A repeated yes or withdraw succeeds and changes nothing, and so does a repeated key, which returns
+the first reply even after the vote is gone (`kick_vote_keys`). `kick_votes` holds one row per open vote (target and
+expiry, no starter) and `kick_vote_yes` the seats that said yes. Every command runs under the game lock, so of two
+last votes at once one kicks and the other gets `vote_not_found`. A vote passes when its yes count reaches
+`max(2, floor(other held seats / 2) + 1)` (`votesNeeded`, `server/src/world/kick-votes.ts`): `passKickVotes` then
+kicks with the reason `vote`, logs `vote_kick`, and looks again, oldest vote first. It runs after a yes and after
+every kick (`kickSeat`), since a freeze shrinks the electorate. A freeze also closes the vote against that seat and
+takes out its yes on the others. An expiry is a `kick_vote_expiry` event at the game time the vote ends. Every view
+lists `kickVotes: [{voteId, target, yes, needed, youVoted}]` in target order, the target's own entry included
+(`youVoted` false); the other seats' yes are never read into the view. Only 3 seats fit the fixed map, so counts for
+4 to 12 seats are tested with bare seat rows.
+
 **As built (M4-T3).** The frozen seat (#301, migrations 0015 and 0016). `seats.frozen_reason` (`inactivity`, `vote` or `qa`, else null)
-marks a frozen seat; `kickSeat(context, seat, reason)` sets it, so the ally vote (#300) freezes through the same call (the
-forced QA kick of 10.2 passes `qa`), and
+marks a frozen seat; `kickSeat(context, seat, reason)` sets it (the
+forced QA kick of 10.2 passes `qa`). A passed ally vote (#300) sets it through `freezeSeat`, the step `kickSeat` runs first, and
 the claim of #302 must set it back to null. `sendMessage` and `sendOrder` refuse a frozen sender seat with 409
 `seat_frozen`, repeats included; a kicked account still gets the non-member 404 first. **Exemption** (designer,
 2026-12-12): the QA order (`orderAtOnce`) still moves a frozen seat's unit, as a tester tool. The server functions with

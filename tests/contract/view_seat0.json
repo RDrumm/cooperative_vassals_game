@@ -230,5 +230,21 @@
       "seat": 2,
       "reason": "inactivity"
     }
+  ],
+  "kickVotes": [
+    {
+      "voteId": "70000000-0000-4000-8000-000000000002",
+      "target": 0,
+      "yes": 0,
+      "needed": 2,
+      "youVoted": false
+    },
+    {
+      "voteId": "70000000-0000-4000-8000-000000000001",
+      "target": 1,
+      "yes": 2,
+      "needed": 3,
+      "youVoted": true
+    }
   ]
 }
