@@ -16,8 +16,9 @@
  * - which spaces are in its own vision (`vision`), so the client can draw fog; it follows from its hold and own units
  *   alone;
  * - its own intel levels;
- * - whether it is the host (`isHost`, #302) and, if so, the invite code (`inviteCode`). No seat is told who the host is,
- *   and the code is in no other seat's view;
+ * - whether it is the host (`isHost`, #302) and, if so, the invite code (`inviteCode`). The code is in no other seat's
+ *   view. No view names the host, but who it is is not secret: it follows from the frozen seats and the public handover
+ *   rule;
  * - which other seats are frozen and why (`frozenSeats`, #301), whatever the vision: the seat number and the reason,
  *   nothing else about the seat;
  * - the open kick votes (`kickVotes`, #300), the one against the seat included: the target seat, the yes count, the

@@ -165,7 +165,7 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
 |An open kick vote: its target, the yes count and the number needed|Every held seat, the target included, while the vote is open (2026-12-13)|
 |Who started a kick vote, and who voted|Nobody; a seat sees only its own yes (2026-12-13)|
 |The game's invite code|The host seat only (2026-12-11)|
-|Who the host is|Each seat learns only whether it is the host itself (2026-12-13)|
+|Who the host is|Not secret: no view names the host, but it can be worked out from the frozen seats and the public handover rule. Only the invite code is hidden (2026-12-13)|
 
 **The server is authoritative over:** the world clock; all movement and arrival times; bearer routing, travel and interception; order handling (newest send time wins per target unit); combat rolls; raider and warrior spawns; the siege schedule and targets; per-player intel levels; market matching (first bearer to arrive wins); resource caps, production and upkeep; training queues; hold destruction; the final battle; inactivity, kicks and votes; and the filtered view each player receives.
 

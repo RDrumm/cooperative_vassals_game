@@ -221,7 +221,7 @@ describe("claiming a frozen seat with an invite code", () => {
     await db.close();
   });
 
-  /** Guards Must 1: seat 0 is the host and reads a code that stays the same; no other seat's view carries it or says who the host is. */
+  /** Guards Must 1: seat 0 is the host and reads a code that stays the same; no other seat's view carries it. Only the code is hidden: who is host follows from the frozen seats. */
   it("shows the code to the host seat only", async () => {
     const code = await codeOf(alice);
     assert.match(code, CODE);
