@@ -1,5 +1,6 @@
 /** Environment-only configuration, validated once at startup with every problem reported together. */
 import { isIP } from "node:net";
+import { INVITE_KEY_BYTES } from "./world/invite-code.ts";
 
 export interface Config {
   port: number;
@@ -28,6 +29,13 @@ export interface Config {
   accountWriteRateLimit: number;
   /** Path of the Firebase service-account key file (outside the repo), or null: pushes are then dropped. */
   fcmServiceAccountFile: string | null;
+  /**
+   * The key invite codes are encrypted and hashed with (`INVITE_CODE_KEY`, base64 of 32 random bytes, never committed),
+   * or null: then no code is made or shown and claims answer 503.
+   */
+  inviteCodeKey: Buffer | null;
+  /** Failed invite codes allowed per account and per client IP per hour. */
+  claimFailureLimitPerHour: number;
 }
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -186,6 +194,19 @@ export function parseConfig(env: Env): Config {
 
   const fcmServiceAccountFile = get("FCM_SERVICE_ACCOUNT_FILE") ?? null;
 
+  let inviteCodeKey: Buffer | null = null;
+  const inviteKeyRaw = get("INVITE_CODE_KEY");
+  if (inviteKeyRaw !== undefined) {
+    const decoded = /^[A-Za-z0-9+/_-]+={0,2}$/.test(inviteKeyRaw) ? Buffer.from(inviteKeyRaw, "base64") : null;
+    if (decoded === null || decoded.length !== INVITE_KEY_BYTES) {
+      // The value is a secret: it is never part of the message.
+      problems.push(`INVITE_CODE_KEY must be ${String(INVITE_KEY_BYTES)} bytes in base64`);
+    } else {
+      inviteCodeKey = decoded;
+    }
+  }
+  const claimFailureLimitPerHour = numberSetting("CLAIM_FAILURE_LIMIT_PER_HOUR", 10, 1, 1_000_000);
+
   if (problems.length > 0) {
     throw new ConfigError(problems);
   }
@@ -207,5 +228,7 @@ export function parseConfig(env: Env): Config {
     accountReadRateLimit,
     accountWriteRateLimit,
     fcmServiceAccountFile,
+    inviteCodeKey,
+    claimFailureLimitPerHour,
   };
 }

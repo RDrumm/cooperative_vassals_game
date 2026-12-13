@@ -34,6 +34,7 @@ const TABLE: readonly Row[] = [
   { method: "GET", path: "/games", guard: "account" },
   { method: "POST", path: "/devices", guard: "account" },
   { method: "DELETE", path: "/devices", guard: "account" },
+  { method: "POST", path: "/claims", guard: "account" },
   { method: "GET", path: "/games/:id/view", guard: "member" },
   { method: "POST", path: "/games/:id/messages", guard: "member" },
   { method: "POST", path: "/games/:id/orders", guard: "member" },

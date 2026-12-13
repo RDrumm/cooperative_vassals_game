@@ -10,6 +10,7 @@ import { authenticated } from "./auth.ts";
 import { AppError, installErrorHandling } from "./errors.ts";
 import { buildLoggerOptions, clientIpOf } from "./logging.ts";
 import { registerGameRoutes } from "./game-routes.ts";
+import { registerClaimRoutes } from "./claim-routes.ts";
 import { registerQaRoutes } from "./qa-routes.ts";
 import { registerDeviceRoutes } from "./push/device-routes.ts";
 import type { PushDispatcher } from "./push/dispatcher.ts";
@@ -91,6 +92,7 @@ export async function buildApp(deps: Dependencies): Promise<FastifyInstance> {
     pool,
     wall: deps.wall ?? systemWallClock,
     handlers: worldHandlers,
+    inviteKey: config.inviteCodeKey,
     ...(deps.push === undefined ? {} : { onSettled: (): void => { deps.push?.notify(); } }),
   };
   registerQaRoutes(app, config, world);
@@ -98,6 +100,7 @@ export async function buildApp(deps: Dependencies): Promise<FastifyInstance> {
     authenticated({ config, pool }, (scope) => {
       registerGameRoutes(scope, world);
       registerDeviceRoutes(scope, pool);
+      registerClaimRoutes(scope, world, config);
     }),
   );
 

@@ -189,5 +189,7 @@
       "needed": 3,
       "youVoted": false
     }
-  ]
+  ],
+  "isHost": false,
+  "inviteCode": null
 }

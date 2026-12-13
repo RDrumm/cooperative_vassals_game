@@ -67,6 +67,9 @@ and the on-device results. An Android build needs the git-ignored `google-servic
 The server reads the Firebase service-account key path from `FCM_SERVICE_ACCOUNT_FILE`; neither that key nor
 `google-services.json` is ever committed (`.gitignore` covers them).
 
+Invite codes (#302) need `INVITE_CODE_KEY` (32 random bytes in base64, never committed) on the server; without it no
+code is shown and claims answer 503. `dev.sh up` makes one.
+
 ## Layout
 
 - `scripts/` - game GDScript. Every `.gd` here is loaded by `tests/unit/test_scripts_parse.gd`.

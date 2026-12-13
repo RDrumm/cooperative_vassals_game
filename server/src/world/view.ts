@@ -16,6 +16,8 @@
  * - which spaces are in its own vision (`vision`), so the client can draw fog; it follows from its hold and own units
  *   alone;
  * - its own intel levels;
+ * - whether it is the host (`isHost`, #302) and, if so, the invite code (`inviteCode`). No seat is told who the host is,
+ *   and the code is in no other seat's view;
  * - which other seats are frozen and why (`frozenSeats`, #301), whatever the vision: the seat number and the reason,
  *   nothing else about the seat;
  * - the open kick votes (`kickVotes`, #300), the one against the seat included: the target seat, the yes count, the
@@ -46,6 +48,8 @@ import { queryVisibleMessages } from "./bearers.ts";
 import type { MessageView } from "./bearers.ts";
 import { loadGame } from "./game.ts";
 import { recordOpened } from "./inactivity.ts";
+import { ensureCode, loadInvite } from "./invites.ts";
+import type { Invite } from "./invites.ts";
 import { loadKickVotes } from "./kick-votes.ts";
 import type { KickVote } from "./kick-votes.ts";
 import { NO_PLAYER, holdsSeat } from "./seat-access.ts";
@@ -135,6 +139,8 @@ export interface WorldSnapshot {
   frozenSeats: readonly FrozenSeat[];
   /** The open kick votes, tallied for the viewing seat: no other seat's yes is in the snapshot. */
   kickVotes: readonly KickVote[];
+  /** The host seat and code, read only when the viewing seat is the host (`loadInvite`). */
+  invite: Invite;
 }
 
 /** A bearer's or unit's travel on its current edge. */
@@ -216,6 +222,10 @@ export interface SeatView {
   frozenSeats: FrozenSeat[];
   /** The open kick votes, in target seat order (#300); the one with `target` equal to `seat` is against this seat. */
   kickVotes: KickVote[];
+  /** Whether this seat is the game's host (#302). */
+  isHost: boolean;
+  /** The game's invite code as `XXXX-XXXX`; null for every seat but the host, and when the server has no key for it. */
+  inviteCode: string | null;
 }
 
 export function travelOf(bearer: BearerState): Travel | null {
@@ -330,6 +340,9 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
         youVoted: target !== seat && youVoted,
       }))
       .sort((a, b) => a.target - b.target),
+    // Filtered again, as for enemies.
+    isHost: snapshot.invite.hostSeat === seat,
+    inviteCode: snapshot.invite.hostSeat === seat ? snapshot.invite.code : null,
   };
 }
 
@@ -413,15 +426,23 @@ export async function loadFrozenSeats(db: pg.Pool | pg.PoolClient, gameId: strin
  * Settles the game and, under the same lock, records that the account opened it (the inactivity kick, MH-13). The
  * settle runs first, so an account whose time was already up is kicked and not saved by this request: then nothing is
  * recorded and the answer is false. Recording it does not bump the revision.
+ *
+ * A host that has no invite code gets one here (#302). That does bump the revision: a client that polled between the
+ * change of host and this would otherwise be told nothing changed and never show the code.
  */
 async function openAsViewer(deps: WorldDeps, gameId: string, seat: number, accountId: string): Promise<boolean> {
-  const opened = await runCommand<boolean>(deps, gameId, async ({ client, now }) => {
+  const opened = await runCommand<boolean>(deps, gameId, async ({ client, game, now }) => {
     // Answered, not thrown: throwing would roll back the settle, and with it the kick.
     const held = await holdsSeat(client, gameId, seat, accountId);
+    let changed = false;
     if (held) {
       await recordOpened(client, gameId, seat, now);
+      const key = deps.inviteKey ?? null;
+      if (key !== null && game.status === "running") {
+        changed = await ensureCode(client, key, gameId, seat);
+      }
     }
-    return { value: held, changed: false };
+    return { value: held, changed };
   });
   return opened === true;
 }
@@ -479,6 +500,7 @@ export async function loadView(
     const frozenSeats = await loadFrozenSeats(client, gameId);
     const kickVotes = await loadKickVotes(client, gameId, seat);
     const messages = await queryVisibleMessages(client, gameId, seat);
+    const invite = await loadInvite(client, deps.inviteKey ?? null, gameId, seat);
     await client.query("COMMIT");
     return buildView(
       {
@@ -496,6 +518,7 @@ export async function loadView(
         messages,
         frozenSeats,
         kickVotes,
+        invite,
       },
       seat,
     );

@@ -5,6 +5,8 @@
  *
  * Allies can also vote a seat out (#300, `kick-votes.ts`); a passed vote kicks through here.
  *
+ * If the kicked seat was the host, the host role passes on and the invite code goes (#302, `invites.ts`).
+ *
  * A kicked seat is frozen (#301): no orders or messages are accepted for it, its bearers still on the way out are
  * dropped, and every other seat's view names it and the reason. The one exception is the QA order (`orderAtOnce`), kept
  * as a tester tool (designer, 2026-12-12).
@@ -17,6 +19,7 @@ import { dropOutboundBearers } from "./bearers.ts";
 import type { BearerContext } from "./bearers.ts";
 import type { Json } from "./game.ts";
 import { scheduleEvent } from "./game.ts";
+import { handOverHost } from "./invites.ts";
 import { passedVoteTarget, removeSeatFromVotes } from "./kick-votes.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { FreezeReason } from "./seat-access.ts";
@@ -104,6 +107,7 @@ async function freezeSeat(context: BearerContext, seat: number, reason: FreezeRe
   // A kick by other means (#300) leaves this seat's check pending; it must not reach whoever takes the seat next.
   await dropPendingCheck(client, gameId, seat);
   await removeSeatFromVotes(client, gameId, seat);
+  await handOverHost(client, gameId, seat);
   await dropOutboundBearers(context, seat);
   return accountId;
 }

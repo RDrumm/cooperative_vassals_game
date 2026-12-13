@@ -47,7 +47,7 @@ function snapshot(bearers: BearerState[], messages: MessageView[] = [], radius =
   return {
     serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 3, refreshIntervalMs: null,
     config: { ...DEFAULT_RULESET, vision_radius_hops: radius },
-    bearers, units: [], enemies: [], intel: [], roads: [], messages, frozenSeats: [], kickVotes: [],
+    bearers, units: [], enemies: [], intel: [], roads: [], messages, frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
   };
 }
 

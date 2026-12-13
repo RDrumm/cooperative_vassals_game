@@ -92,6 +92,8 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
     config: DEFAULT_RULESET,
     messages,
     frozenSeats: [{ seat: 1, reason: "qa" }, { seat: 2, reason: "inactivity" }],
+    // Seat 0 is the host: the code is in its view and not in seat 1's.
+    invite: { hostSeat: 0, code: "K7QM-2XPA" },
     kickVotes: [
       { voteId: V1, target: 1, yes: 2, needed: 3, youVoted: true },
       { voteId: V2, target: 0, yes: 0, needed: 2, youVoted: false },

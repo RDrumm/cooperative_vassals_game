@@ -17,6 +17,9 @@ import { NO_PLAYER } from "../src/world/seat-access.ts";
  */
 export const FLAT_GROUND = { rough_terrain_time_percent: 100, road_time_percent: 100, unit_seconds_per_hop: 300 } as const;
 
+/** A fresh invite code key per test run; no key is ever committed. */
+export const TEST_INVITE_KEY = randomBytes(32);
+
 export function testDatabaseUrl(): string {
   const url = process.env["TEST_DATABASE_URL"];
   if (url === undefined || url === "") {
@@ -70,6 +73,8 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     accountReadRateLimit: 120,
     accountWriteRateLimit: 60,
     fcmServiceAccountFile: null,
+    inviteCodeKey: TEST_INVITE_KEY,
+    claimFailureLimitPerHour: 10,
     ...overrides,
   };
 }
