@@ -7,6 +7,8 @@ import type { SentMessage } from "./world/bearers.ts";
 import { sendOrder } from "./world/orders.ts";
 import type { SentOrder } from "./world/orders.ts";
 import { loadView } from "./world/view.ts";
+import { startKickVote, voteYes, withdrawYes } from "./world/vote-commands.ts";
+import type { VoteReply } from "./world/vote-commands.ts";
 import type { SeatView } from "./world/view.ts";
 import type { WorldDeps } from "./world/settle.ts";
 
@@ -119,6 +121,49 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
     void reply.header("cache-control", "no-store");
     return sendOrder(world, { gameId, fromSeat, accountId: account.id, unitId, destination, idempotencyKey });
   });
+
+  /** The seat the caller votes from, which comes from its account, never from the request. */
+  async function voter(accountId: string | undefined, gameId: string): Promise<{ accountId: string; fromSeat: number }> {
+    if (accountId === undefined || !UUID.test(gameId)) {
+      throw gameNotFound();
+    }
+    const fromSeat = await seatHeldBy(world.pool, gameId, accountId);
+    if (fromSeat === null) {
+      throw gameNotFound();
+    }
+    return { accountId, fromSeat };
+  }
+
+  scope.post<{ Params: { id: string } }>("/games/:id/kick-votes", async (request, reply): Promise<VoteReply> => {
+    const gameId = request.params.id;
+    const from = await voter(request.account?.id, gameId);
+    const input: unknown = request.body;
+    const fields = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+    const { targetSeat, idempotencyKey } = fields;
+    if (typeof targetSeat !== "number" || !Number.isSafeInteger(targetSeat) || typeof idempotencyKey !== "string") {
+      throw new AppError(400, "bad_request", "targetSeat (whole number) and idempotencyKey (text) are required.");
+    }
+    void reply.header("cache-control", "no-store");
+    return startKickVote(world, { gameId, ...from, targetSeat, idempotencyKey });
+  });
+
+  for (const [action, command] of [["yes", voteYes], ["withdraw", withdrawYes]] as const) {
+    scope.post<{ Params: { id: string; voteId: string } }>(
+      `/games/:id/kick-votes/:voteId/${action}`,
+      async (request, reply): Promise<VoteReply> => {
+        const gameId = request.params.id;
+        const from = await voter(request.account?.id, gameId);
+        const input: unknown = request.body;
+        const fields = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+        const { idempotencyKey } = fields;
+        if (typeof idempotencyKey !== "string") {
+          throw new AppError(400, "bad_request", "idempotencyKey (text) is required.");
+        }
+        void reply.header("cache-control", "no-store");
+        return command(world, { gameId, ...from, voteId: request.params.voteId, idempotencyKey });
+      },
+    );
+  }
 
   scope.get<{ Params: { id: string }; Querystring: { since?: unknown } }>("/games/:id/view", async (request, reply): Promise<SeatView | UnchangedReply> => {
     const account = request.account;

@@ -268,7 +268,8 @@ built until it is answered.
 1. *Must* – Track, per seat, when its account last opened that game; kick an account automatically after N days of
    that game's time (config); record it in the event log; remember kicked accounts per game so they cannot rejoin.
 2. *Must* – Ally vote: any member can start a vote against another; a majority of the other players that
-   currently have a player kicks immediately (frozen seats neither vote nor count); a vote short of a majority expires
+   currently have a player (and at least 2 yes votes) kicks immediately (frozen seats neither vote nor count); a vote
+   short of that expires
    after a config time, and a new one can then be started; the target gets an in-game notice, no push.
 3. *Must* – Frozen seat: no orders are accepted for it, its units still act on their own, and it can still be a
    siege target (when sieges exist).

@@ -56,7 +56,7 @@ import type { TestDatabase } from "./helpers.ts";
 const BEARER_HOP_MS = 600_000;
 const SECRET = "the-hidden-body";
 /** Every field a view may carry. A new field fails the tests until the designer's table says who may see it. */
-const VIEW_KEYS = ["clockPaused", "clockSpeed", "frozenSeats", "intel", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "units", "vision"];
+const VIEW_KEYS = ["clockPaused", "clockSpeed", "frozenSeats", "intel", "kickVotes", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "units", "vision"];
 const UNITS_KEYS = ["allies", "bearers", "enemies", "others", "own"];
 const UNIT_KEYS = ["id", "kind", "space", "travel"];
 
@@ -348,7 +348,7 @@ describe("information-model table", () => {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, bearers: [bearer],
       units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null },
         { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null }],
-      enemies: [], intel: [], roads: [], messages: [], frozenSeats: [],
+      enemies: [], intel: [], roads: [], messages: [], frozenSeats: [], kickVotes: [],
     };
     assert.equal(buildView(snapshot, 0).units.others[0]?.travel.destination, "hub");
     assert.equal(buildView(snapshot, 1).units.bearers[0]?.travel?.destination, "c1");
@@ -481,7 +481,7 @@ describe("property: no view holds what the table hides", () => {
       .map((seat) => ({ seat, reason: pick(["inactivity", "vote", "qa"] as const) }));
     const snapshot: WorldSnapshot = {
       serverTime: 60, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET,
-      bearers, units, enemies, intel, roads: [], messages, frozenSeats,
+      bearers, units, enemies, intel, roads: [], messages, frozenSeats, kickVotes: [],
     };
     const intelSpaces = new Map<number, Set<SpaceId>>();
     for (const row of intel) {
