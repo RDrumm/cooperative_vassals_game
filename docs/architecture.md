@@ -331,6 +331,20 @@ transaction: a request that settles the kick is refused with the non-member 404,
 counts as every seated account opening the game. There are no exemptions, sandbox games included. The server code
 that seats a replacement (#302) must call `startInactivityTimer`.
 
+**As built (M4-T3).** The frozen seat (#301, migration 0015). `seats.frozen_reason` (`inactivity` or `vote`, else null)
+marks a frozen seat; `kickSeat(context, seat, reason)` sets it, so the ally vote (#300) freezes through the same call, and
+the claim of #302 must set it back to null. `sendMessage` and `sendOrder` refuse a frozen sender seat with 409
+`seat_frozen`, repeats included; a kicked account still gets the non-member 404 first. **Exemption** (designer,
+2026-12-12): the QA order (`orderAtOnce`) still moves a frozen seat's unit, as a tester tool. The server functions with
+no route (`spawnUnit`, `setUnitDestination`) are not player orders and are not refused, and no database constraint
+enforces the freeze, so a new send path must call
+`requireNotFrozen` (`server/src/world/seat-access.ts`). At the freeze every outbound bearer of the seat
+drops its hop and turns home empty from the space it is in (at the hold at once if it has left no further), so its
+message is never delivered or pushed and its order never applied; the rows stay. Returning bearers, units, vision,
+intel and deliveries to the seat carry on. Every other seat's view lists `frozenSeats: [{seat, reason}]`, whatever its
+vision, for as long as the seat is frozen; the frozen seat's own view leaves itself out. Seats kicked before migration
+0015 are not marked (no backfill).
+
 **Why recovery matters.** A lost, reset or replaced phone would lock a player out of a month-long game, and they
 would then look like an inactive player and be kicked permanently. An account must be recoverable.
 

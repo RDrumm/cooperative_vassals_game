@@ -13,7 +13,8 @@ import { buildApp } from "../src/app.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { sendMessage } from "../src/world/bearers.ts";
-import { createGame } from "../src/world/game.ts";
+import type { BearerContext } from "../src/world/bearers.ts";
+import { createGame, loadGame } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
 import { DAY_MS, kickSeat } from "../src/world/inactivity.ts";
 import { sendOrder } from "../src/world/orders.ts";
@@ -119,6 +120,13 @@ describe("the inactivity kick", () => {
   async function pass(ms: number, game = gameId): Promise<void> {
     wall.advance(ms);
     await settle(world, game);
+  }
+
+  /** What `kickSeat` needs, outside a settle: no bearer is on the way in these tests, so nothing is scheduled. */
+  async function kickContext(client: pg.PoolClient): Promise<BearerContext> {
+    const game = await loadGame(client, gameId);
+    assert.ok(game !== null);
+    return { client, gameId, config: game.config, now: 0, schedule: () => Promise.resolve() };
   }
 
   const message = (): Record<string, unknown> => ({ toSeat: 1, body: "hello", idempotencyKey: randomUUID() });
@@ -299,7 +307,7 @@ describe("the inactivity kick", () => {
               kicked = true;
               const other = await db.pool.connect();
               try {
-                await kickSeat(other, gameId, 0, 0);
+                await kickSeat(await kickContext(other), 0, "inactivity");
               } finally {
                 other.release();
               }
@@ -339,8 +347,9 @@ describe("the inactivity kick", () => {
   it("kicks through one helper that drops the seat's pending check", async () => {
     const client = await db.pool.connect();
     try {
-      assert.equal(await kickSeat(client, gameId, 2, 0), null);
-      assert.equal(await kickSeat(client, gameId, 0, 0), alice().id);
+      const context = await kickContext(client);
+      assert.equal(await kickSeat(context, 2, "inactivity"), null);
+      assert.equal(await kickSeat(context, 0, "inactivity"), alice().id);
     } finally {
       client.release();
     }

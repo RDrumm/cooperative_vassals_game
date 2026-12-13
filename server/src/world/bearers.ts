@@ -9,8 +9,8 @@
  */
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
-import { NO_PLAYER, holdsSeat } from "./inactivity.ts";
-import type { SeatActor } from "./inactivity.ts";
+import { NO_PLAYER, holdsSeat, requireNotFrozen } from "./seat-access.ts";
+import type { SeatActor } from "./seat-access.ts";
 import { holdForSeat } from "./map.ts";
 import type { SpaceId } from "./map.ts";
 import { scheduleEvent } from "./game.ts";
@@ -155,6 +155,8 @@ export async function sendMessage(deps: WorldDeps, input: SendMessageInput): Pro
     if (!validSeat(input.fromSeat) || !validSeat(input.toSeat)) {
       throw new AppError(404, "seat_not_found", "That seat is not in this game.");
     }
+    // Before the replay: a frozen seat is refused whatever it asks.
+    await requireNotFrozen(client, game.id, input.fromSeat);
 
     // A repeat is answered before anything else is checked, so a retry after the first call used the last bearer
     // still gets the first result.
@@ -343,7 +345,7 @@ async function arriveAt(context: EventContext, { seat, slot, bearer }: BearerLoo
 }
 
 /** Puts a bearer back at its hold, carrying nothing. */
-async function restAtHold(context: EventContext, seat: number, slot: number): Promise<void> {
+async function restAtHold(context: BearerContext, seat: number, slot: number): Promise<void> {
   await context.client.query(
     `UPDATE bearers SET state = 'at_hold', message_id = NULL, order_id = NULL, route = NULL, from_index = NULL,
        to_index = NULL, departed_at = NULL, arrives_at = NULL
@@ -466,6 +468,35 @@ async function cancelArrival(client: pg.PoolClient, gameId: string, seat: number
     [gameId, BEARER_ARRIVE, seat, slot],
   );
   return cancelled.rows.map((row) => Number(row.due_at));
+}
+
+/** What turning a bearer round needs; an event handler's context has it all. */
+export type BearerContext = Pick<EventContext, "client" | "config" | "gameId" | "now" | "schedule">;
+
+/**
+ * Drops every message and order the seat has on the way out (a frozen seat, #301): each outbound bearer leaves its hop
+ * and turns home empty from the space it is in, so nothing it carried is ever delivered. A returning bearer is left
+ * alone, as its errand has already taken effect.
+ */
+export async function dropOutboundBearers(context: BearerContext, seat: number): Promise<void> {
+  const { client, gameId } = context;
+  // SQL arrays count from 1, `from_index` from 0.
+  const outbound = await client.query<{ slot: number; space: SpaceId }>(
+    `SELECT slot, route[from_index + 1] AS space FROM bearers
+     WHERE game_id = $1 AND seat = $2 AND state = 'outbound' ORDER BY slot FOR UPDATE`,
+    [gameId, seat],
+  );
+  const hold = holdForSeat(seat);
+  for (const { slot, space } of outbound.rows) {
+    await cancelArrival(client, gameId, seat, slot);
+    if (space === hold) {
+      await restAtHold(context, seat, slot);
+    } else {
+      const hop = { seat, slot, state: "returning", messageId: null, orderId: null } as const;
+      const homeward = { ...hop, from: space, target: hold, now: context.now };
+      await startHop(client, gameId, context.config, homeward, context.schedule);
+    }
+  }
 }
 
 export interface DestroyBearerInput {

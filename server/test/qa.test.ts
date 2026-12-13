@@ -17,7 +17,7 @@ import { AppError } from "../src/errors.ts";
 import { loadView } from "../src/world/view.ts";
 import { qaHandlers, qaSetRefresh } from "../src/world/qa.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
-import { NO_PLAYER } from "../src/world/inactivity.ts";
+import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { createTestDatabase, LogCapture, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 

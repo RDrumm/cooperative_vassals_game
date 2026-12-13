@@ -16,6 +16,8 @@
  * - which spaces are in its own vision (`vision`), so the client can draw fog; it follows from its hold and own units
  *   alone;
  * - its own intel levels;
+ * - which other seats are frozen and why (`frozenSeats`, #301), whatever the vision: the seat number and the reason,
+ *   nothing else about the seat;
  * - its own messages: those it sent, and those delivered to it. On one it sent, `deliveredAt` stays null until the seat
  *   has learned of the delivery (design OQ-24, #123): it saw the bearer on the way home (`sightings.ts`), or the bearer
  *   is back. Until then it looks exactly like an undelivered one.
@@ -40,8 +42,9 @@ import { GameClock } from "./clock.ts";
 import { queryVisibleMessages } from "./bearers.ts";
 import type { MessageView } from "./bearers.ts";
 import { loadGame } from "./game.ts";
-import { NO_PLAYER, holdsSeat, recordOpened } from "./inactivity.ts";
-import type { SeatActor } from "./inactivity.ts";
+import { recordOpened } from "./inactivity.ts";
+import { NO_PLAYER, holdsSeat } from "./seat-access.ts";
+import type { FreezeReason, SeatActor } from "./seat-access.ts";
 import { FULL_INTEL, intelChangesAt, intelLevelAt } from "./intel.ts";
 import type { IntelState } from "./intel.ts";
 import { SPACES, TERRAIN, holdForSeat } from "./map.ts";
@@ -86,6 +89,11 @@ export interface EnemyState {
   space: SpaceId;
 }
 
+export interface FrozenSeat {
+  seat: number;
+  reason: FreezeReason;
+}
+
 export interface SeatIntelState extends IntelState {
   seat: number;
   space: SpaceId;
@@ -118,6 +126,8 @@ export interface WorldSnapshot {
   /** The road conditions this game has changed from the map's. */
   roads: readonly RoadCondition[];
   messages: readonly MessageView[];
+  /** The game's frozen seats. */
+  frozenSeats: readonly FrozenSeat[];
 }
 
 /** A bearer's or unit's travel on its current edge. */
@@ -195,6 +205,8 @@ export interface SeatView {
   vision: SpaceId[];
   intel: IntelView[];
   messages: MessageView[];
+  /** The other seats that are frozen, in seat order (#301). */
+  frozenSeats: FrozenSeat[];
 }
 
 export function travelOf(bearer: BearerState): Travel | null {
@@ -295,6 +307,10 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
     messages: snapshot.messages.filter(
       (message) => message.fromSeat === seat || (message.toSeat === seat && message.deliveredAt !== null),
     ),
+    // Field by field, as for enemies.
+    frozenSeats: snapshot.frozenSeats
+      .filter((frozen) => frozen.seat !== seat)
+      .map((frozen) => ({ seat: frozen.seat, reason: frozen.reason })),
   };
 }
 
@@ -431,6 +447,11 @@ export async function loadView(
       [gameId, seat],
     );
     const roads = await loadRoadConditions(client, gameId);
+    const frozenRows = await client.query<FrozenSeat>(
+      `SELECT index AS seat, frozen_reason AS reason FROM seats
+       WHERE game_id = $1 AND frozen_reason IS NOT NULL ORDER BY index`,
+      [gameId],
+    );
     const messages = await queryVisibleMessages(client, gameId, seat);
     await client.query("COMMIT");
     return buildView(
@@ -447,6 +468,7 @@ export async function loadView(
         intel: intelRows.rows.map(intelStateOf),
         roads,
         messages,
+        frozenSeats: frozenRows.rows,
       },
       seat,
     );

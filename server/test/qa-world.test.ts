@@ -21,7 +21,7 @@ import { qaSpawnUnit } from "../src/world/qa.ts";
 import type { RevealView } from "../src/world/qa-reveal.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import type { SeatView } from "../src/world/view.ts";
-import { NO_PLAYER } from "../src/world/inactivity.ts";
+import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 

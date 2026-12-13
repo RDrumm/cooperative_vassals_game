@@ -3,13 +3,20 @@
  * view) for `inactivity_kick_days` days of game time is kicked: the seat's account is cleared and the (game, account)
  * pair is recorded, so the account can never take a seat in that game again (a database trigger, migration 0013).
  *
+ * A kicked seat is frozen (#301): no orders or messages are accepted for it, its bearers still on the way out are
+ * dropped, and every other seat's view names it and the reason. The one exception is the QA order (`orderAtOnce`), kept
+ * as a tester tool (designer, 2026-12-12).
+ *
  * Each occupied seat has one pending `seat_inactivity` event. Opening the game does not move it: when it fires, it
  * either kicks or queues itself again for the days that are left.
  */
 import type pg from "pg";
+import { dropOutboundBearers } from "./bearers.ts";
+import type { BearerContext } from "./bearers.ts";
 import type { Json } from "./game.ts";
 import { scheduleEvent } from "./game.ts";
 import type { Ruleset } from "./ruleset.ts";
+import type { FreezeReason } from "./seat-access.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
 
 export const SEAT_INACTIVITY = "seat_inactivity";
@@ -32,31 +39,6 @@ export async function startInactivityTimer(
   await scheduleEvent(client, gameId, SEAT_INACTIVITY, now + graceMs(config), { seat });
 }
 
-/**
- * Passed in place of an account by a caller that acts for a seat without a player: QA view-as, system paths and tests.
- * A symbol, not null or an omitted argument, so no route can skip the seat check by leaving the account out or by
- * passing on an empty column.
- */
-export const NO_PLAYER: unique symbol = Symbol("no player");
-
-/** Who acts for a seat: the account that must still hold it, or nobody's (`NO_PLAYER`). */
-export type SeatActor = string | typeof NO_PLAYER;
-
-/** Whether the account holds that seat now. Call inside the transaction that acts on the answer. */
-export async function holdsSeat(
-  db: pg.Pool | pg.PoolClient,
-  gameId: string,
-  seat: number,
-  accountId: string,
-): Promise<boolean> {
-  const result = await db.query("SELECT 1 FROM seats WHERE game_id = $1 AND index = $2 AND account_id = $3", [
-    gameId,
-    seat,
-    accountId,
-  ]);
-  return result.rows.length > 0;
-}
-
 /** Records that the seat's account opened the game at this game time. */
 export async function recordOpened(client: pg.PoolClient, gameId: string, seat: number, now: number): Promise<void> {
   await client.query("UPDATE seats SET last_opened_at = $3 WHERE game_id = $1 AND index = $2", [gameId, seat, now]);
@@ -71,10 +53,12 @@ export async function recordAllOpened(client: pg.PoolClient, gameId: string, now
 }
 
 /**
- * Removes the account from its seat for good. Returns the account kicked, or null when the seat has none. The ally
- * vote (#300) kicks through this too. Call under the game lock.
+ * Removes the account from its seat for good and freezes the seat: whatever it has on the way out is dropped. Returns
+ * the account kicked, or null, doing nothing, when the seat has none. The ally vote (#300) kicks through this too,
+ * with the reason "vote". Call under the game lock.
  */
-export async function kickSeat(client: pg.PoolClient, gameId: string, seat: number, now: number): Promise<string | null> {
+export async function kickSeat(context: BearerContext, seat: number, reason: FreezeReason): Promise<string | null> {
+  const { client, gameId, now } = context;
   const held = await client.query<{ account_id: string | null }>(
     "SELECT account_id FROM seats WHERE game_id = $1 AND index = $2",
     [gameId, seat],
@@ -88,17 +72,23 @@ export async function kickSeat(client: pg.PoolClient, gameId: string, seat: numb
     accountId,
     now,
   ]);
-  await client.query("UPDATE seats SET account_id = NULL WHERE game_id = $1 AND index = $2", [gameId, seat]);
+  await client.query("UPDATE seats SET account_id = NULL, frozen_reason = $3 WHERE game_id = $1 AND index = $2", [
+    gameId,
+    seat,
+    reason,
+  ]);
   // A kick by other means (#300) leaves this seat's check pending; it must not reach whoever takes the seat next.
   await client.query("DELETE FROM events WHERE game_id = $1 AND kind = $2 AND (payload->>'seat')::int = $3", [
     gameId,
     SEAT_INACTIVITY,
     seat,
   ]);
+  await dropOutboundBearers(context, seat);
   return accountId;
 }
 
-async function onSeatInactivity({ client, config, gameId, now, event, schedule }: EventContext): Promise<Json> {
+async function onSeatInactivity(context: EventContext): Promise<Json> {
+  const { client, config, gameId, now, event, schedule } = context;
   const { seat } = event.payload as { seat: number };
   const result = await client.query<{ account_id: string | null; last_opened_at: string }>(
     "SELECT account_id, last_opened_at FROM seats WHERE game_id = $1 AND index = $2",
@@ -113,7 +103,7 @@ async function onSeatInactivity({ client, config, gameId, now, event, schedule }
     await schedule(SEAT_INACTIVITY, dueAt, { seat });
     return { seat, kicked: false, nextCheckAt: dueAt };
   }
-  return { seat, kicked: true, accountId: await kickSeat(client, gameId, seat, now) };
+  return { seat, kicked: true, accountId: await kickSeat(context, seat, "inactivity") };
 }
 
 export const inactivityHandlers: EventHandlers = { [SEAT_INACTIVITY]: onSeatInactivity };

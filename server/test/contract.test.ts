@@ -89,6 +89,7 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
     refreshIntervalMs,
     config: DEFAULT_RULESET,
     messages,
+    frozenSeats: [{ seat: 2, reason: "inactivity" }],
     units: [
       idleUnit(0, U1, "scout", "B_hold"),
       {

@@ -167,5 +167,11 @@
       "sentAt": 250,
       "deliveredAt": 800
     }
+  ],
+  "frozenSeats": [
+    {
+      "seat": 2,
+      "reason": "inactivity"
+    }
   ]
 }

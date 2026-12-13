@@ -16,7 +16,7 @@ import { buildView } from "../src/world/view.ts";
 import { visionOf } from "../src/world/vision.ts";
 import type { BearerState, SeatView, WorldSnapshot } from "../src/world/view.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
-import { NO_PLAYER } from "../src/world/inactivity.ts";
+import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { FLAT_GROUND, createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -47,7 +47,7 @@ function snapshot(bearers: BearerState[], messages: MessageView[] = [], radius =
   return {
     serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 3, refreshIntervalMs: null,
     config: { ...DEFAULT_RULESET, vision_radius_hops: radius },
-    bearers, units: [], enemies: [], intel: [], roads: [], messages,
+    bearers, units: [], enemies: [], intel: [], roads: [], messages, frozenSeats: [],
   };
 }
 

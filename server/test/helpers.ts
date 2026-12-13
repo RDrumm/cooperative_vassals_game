@@ -9,7 +9,7 @@ import type { MessageView } from "../src/world/bearers.ts";
 import type { Json } from "../src/world/game.ts";
 import type { EventHandlers, WorldDeps } from "../src/world/settle.ts";
 import { loadView } from "../src/world/view.ts";
-import { NO_PLAYER } from "../src/world/inactivity.ts";
+import { NO_PLAYER } from "../src/world/seat-access.ts";
 
 /**
  * Ground where every hop takes its base time (600 s for a bearer), for tests of rules that are not about terrain or
