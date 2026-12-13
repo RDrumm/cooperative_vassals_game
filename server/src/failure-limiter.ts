@@ -18,6 +18,11 @@ export class FailureLimiter {
     this.windowMs = windowMs;
   }
 
+  /** How many windows are held; past 10 000 the expired ones are dropped. */
+  get size(): number {
+    return this.windows.size;
+  }
+
   /**
    * Takes one slot of every key, or none and returns null when any key is used up. Calling the returned function gives
    * the slots back.

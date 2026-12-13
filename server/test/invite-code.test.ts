@@ -66,6 +66,19 @@ describe("invite codes", () => {
     assert.ok(limiter.take(["a"], 1500) !== null);
   });
 
+  /** Guards the sweep: past 10 000 windows the expired ones are dropped and a full one that still runs is kept. */
+  it("drops expired windows only", () => {
+    const limiter = new FailureLimiter(1, 1000);
+    for (let i = 0; i < 10_000; i += 1) {
+      assert.ok(limiter.take([`old-${String(i)}`], 0) !== null);
+    }
+    assert.ok(limiter.take(["running"], 900) !== null);
+    assert.equal(limiter.size, 10_001);
+    assert.ok(limiter.take(["new"], 1000) !== null);
+    assert.equal(limiter.size, 2);
+    assert.equal(limiter.take(["running"], 1000), null);
+  });
+
   /** Guards the settings: the key is optional, must be 32 bytes in base64, is never repeated in the error, and the cap has a default of 10. */
   it("reads INVITE_CODE_KEY and the failure cap", () => {
     const env = { DATABASE_URL: "postgres://u:p@127.0.0.1:5432/db" };

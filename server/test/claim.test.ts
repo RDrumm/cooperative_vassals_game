@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { FastifyInstance } from "fastify";
+import type pg from "pg";
 import { buildApp } from "../src/app.ts";
 import type { Config } from "../src/config.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
@@ -15,6 +16,7 @@ import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
 import { DAY_MS } from "../src/world/inactivity.ts";
+import { ensureCode } from "../src/world/invites.ts";
 import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { lockGame, settle } from "../src/world/settle.ts";
@@ -157,6 +159,38 @@ describe("claiming a frozen seat with an invite code", () => {
       }
       await holding.query("COMMIT");
       return await replies;
+    } finally {
+      holding.release();
+    }
+  }
+
+  /**
+   * Holds up one claim: `block` runs in a transaction of the test's own, the claim starts, and once the claim is waiting
+   * on that transaction `release` runs and it commits.
+   */
+  async function heldUp(
+    block: (holding: pg.PoolClient) => Promise<unknown>,
+    start: () => Promise<Reply>,
+    release: (holding: pg.PoolClient) => Promise<unknown> = () => Promise.resolve(),
+  ): Promise<Reply> {
+    const holding = await db.pool.connect();
+    try {
+      await holding.query("BEGIN");
+      await block(holding);
+      const reply = start();
+      for (let waiting = 0, tries = 0; waiting < 1; tries += 1) {
+        assert.ok(tries < 500, "the claim reaches the block");
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        // Inside a transaction the list of connections is otherwise the one of the first look.
+        await holding.query("SELECT pg_stat_clear_snapshot()");
+        const found = await holding.query<{ count: string }>(
+          "SELECT count(*) AS count FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))",
+        );
+        waiting = Number(found.rows[0]?.count ?? 0);
+      }
+      await release(holding);
+      await holding.query("COMMIT");
+      return await reply;
     } finally {
       holding.release();
     }
@@ -441,6 +475,58 @@ describe("claiming a frozen seat with an invite code", () => {
     assert.deepEqual(replies[0], replies[1]);
     assert.equal(replies[0].status, 200);
     assert.equal(await holder(2), null);
+  });
+
+  /** Guards one key in use for two claims at the same moment: the later one is refused and its seat is given back. */
+  it("gives the seat back when the key is taken while claiming", async () => {
+    await kick(1);
+    const code = await codeOf(alice);
+    const key = randomUUID();
+    const reply = await heldUp(
+      // Another claim of this account's with the same key, not yet committed.
+      (holding) =>
+        holding.query("INSERT INTO claim_keys (account_id, idempotency_key, game_id, seat) VALUES ($1, $2, $3, 2)", [
+          dave.id,
+          key,
+          gameId,
+        ]),
+      () => claim(dave, code, { key }),
+    );
+    assert.deepEqual([reply.status, errorCode(reply)], [409, "key_in_use"]);
+    assert.equal(await holder(1), null);
+    assert.deepEqual((await viewOf(alice)).frozenSeats, [{ seat: 1, reason: "qa" }]);
+  });
+
+  /** Guards a game deleted while a claim waits for it: the code then names no game. */
+  it("answers a code whose game is gone like a wrong one", async () => {
+    await kick(1);
+    const code = await codeOf(alice);
+    const reply = await heldUp(
+      (holding) => lockGame(holding, gameId),
+      () => claim(dave, code),
+      (holding) => holding.query("DELETE FROM games WHERE id = $1", [gameId]),
+    );
+    assert.deepEqual(reply, NOT_FOUND);
+  });
+
+  /** Guards one code naming one game: a draw that another game already has is drawn again. */
+  it("draws again when a code is already in use", async () => {
+    const key = qaConfig().inviteCodeKey as Buffer;
+    const first = gameId;
+    const second = await newGame([dave.id]);
+    const draws = ["22222222", "22222222", "33333333"];
+    const holding = await db.pool.connect();
+    try {
+      for (const id of [first, second]) {
+        assert.equal(await ensureCode(holding, key, id, 0, () => draws.shift() as string), true);
+      }
+    } finally {
+      holding.release();
+    }
+    assert.deepEqual(draws, []);
+    assert.equal(await codeOf(alice), "2222-2222");
+    gameId = second;
+    assert.equal(await codeOf(dave), "3333-3333");
   });
 
   /** Guards a finished game: the right code takes no seat. */

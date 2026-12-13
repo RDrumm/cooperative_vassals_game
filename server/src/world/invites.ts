@@ -29,9 +29,15 @@ export async function handOverHost(client: pg.PoolClient, gameId: string, frozen
 
 /**
  * Makes the game's code if `seat` is the host and there is none this key can read. Returns whether it did. Call under
- * the game lock.
+ * the game lock. `draw` is how a code is picked; only tests pass another.
  */
-export async function ensureCode(client: pg.PoolClient, key: Buffer, gameId: string, seat: number): Promise<boolean> {
+export async function ensureCode(
+  client: pg.PoolClient,
+  key: Buffer,
+  gameId: string,
+  seat: number,
+  draw: () => string = generateCode,
+): Promise<boolean> {
   const found = await client.query<{ code_encrypted: Buffer | null }>(
     "SELECT code_encrypted FROM game_invites WHERE game_id = $1 AND host_seat = $2",
     [gameId, seat],
@@ -41,9 +47,9 @@ export async function ensureCode(client: pg.PoolClient, key: Buffer, gameId: str
     return false;
   }
   // Retried on a collision with another game's code, so one code never names two games.
-  let code = generateCode();
+  let code = draw();
   while ((await client.query("SELECT 1 FROM game_invites WHERE code_hash = $1", [hashCode(key, code)])).rows.length > 0) {
-    code = generateCode();
+    code = draw();
   }
   await client.query("UPDATE game_invites SET code_encrypted = $2, code_hash = $3 WHERE game_id = $1", [
     gameId,
