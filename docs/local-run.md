@@ -64,6 +64,8 @@ bash tools/local/dev.sh qa frozen                  # frozen seats and why
 bash tools/local/dev.sh qa list                # all sandbox games (create, list and --help take no game id)
 ```
 
+`qa advance` and an open game window both reset the idle time that `qa opened` sets.
+
 The spaces are `A_hold`, `a1`, `a2`, `hub`, `b2`, `b1`, `B_hold`, `c1` and `C_hold`.
 
 `qa refresh` is saved on the game and the open windows pick it up at their next refresh, no restart. A window's own
