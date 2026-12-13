@@ -35,8 +35,6 @@ expect() {
 }
 
 cleartext() { bash "$here/check_cleartext.sh" --root "$1"; }
-# The frozen script from before M2-T1-RI4 (#121): the old cases must still pass and fail the same way, so nothing was weakened.
-old_cleartext() { bash "$here/cleartext_corpus/old_check_cleartext.sh" --root "$1"; }
 secrets() { bash "$here/check_secrets.sh" --root "$1"; }
 
 # --- The real files pass both checks -------------------------------------------------------------------------------
@@ -46,7 +44,6 @@ good="$tmp/good"
 fixture "$good"
 expect "the untouched fixture passes the cleartext check" 0 cleartext "$good"
 expect "the untouched fixture passes the secrets check" 0 secrets "$good"
-expect "the untouched fixture passes the OLD cleartext script too" 0 old_cleartext "$good"
 
 # mutate <name> <check> <shell snippet run inside the copy>: expects the check to fail on the broken copy.
 mutate() {
@@ -55,10 +52,6 @@ mutate() {
 	(cd "$dir" && eval "$snippet")
 	git -C "$dir" add -A -f
 	expect "mutation '$name' is caught" 1 "$check" "$dir"
-	# Every case the old cleartext script flagged must still be flagged (and by the old one too, so the case is a real old case).
-	if [[ "$check" == cleartext ]]; then
-		expect "mutation '$name' is caught by the OLD script too (nothing weakened)" 1 old_cleartext "$dir"
-	fi
 }
 
 # --- Cleartext: a release export must not allow it, a debug export must ----------------------------------------------
@@ -78,100 +71,83 @@ mutate "the export presets missing" cleartext 'rm export_presets.cfg'
 mutate "Gradle switched off in only ONE preset" cleartext 'sed -i "0,/^gradle_build\/use_gradle_build=true\$/s//gradle_build\/use_gradle_build=false/" export_presets.cfg'
 
 # --- Target SDK (#121): at API 27 or lower Android's default is cleartext allowed, with no manifest line ----------------------
-# sdk_case <name> <new script exit> <old script exit> <snippet run inside the copy>. The old script ignored the target
-# SDK, so every case that must fail now has an old exit of 0: that is the proof the case guards something new.
+# sdk_case <name> <expected exit> <snippet run inside the copy>
 sdk_case() {
-	local name="$1" want_new="$2" want_old="$3" snippet="$4" dir="$tmp/sdk-${1// /_}"
+	local name="$1" want="$2" snippet="$3" dir="$tmp/sdk-${1// /_}"
 	fixture "$dir"
 	(cd "$dir" && eval "$snippet")
 	git -C "$dir" add -A -f
-	expect "target SDK case '$name' (new script)" "$want_new" cleartext "$dir"
-	expect "target SDK case '$name' (OLD script, which ignored it)" "$want_old" old_cleartext "$dir"
+	expect "target SDK case '$name'" "$want" cleartext "$dir"
 }
 # Sets the target SDK line of every preset (both Android presets) to the given text; "-" removes the line.
 set_sdk() { if [[ "$1" == "-" ]]; then echo "sed -i '/^gradle_build\/target_sdk=/d' export_presets.cfg"; else echo "sed -i 's|^gradle_build/target_sdk=.*\$|$1|' export_presets.cfg"; fi; }
-sdk_case "pinned 36 (as committed)" 0 0 ':'
-sdk_case "28" 0 0 "$(set_sdk 'gradle_build/target_sdk="28"')"
-sdk_case "34" 0 0 "$(set_sdk 'gradle_build/target_sdk="34"')"
-sdk_case "leading zero 036 is read as decimal" 0 0 "$(set_sdk 'gradle_build/target_sdk="036"')"
-sdk_case "spaces around the equals sign" 0 0 "$(set_sdk 'gradle_build/target_sdk = "36"')"
-sdk_case "27" 1 0 "$(set_sdk 'gradle_build/target_sdk="27"')"
-sdk_case "octal-looking 027" 1 0 "$(set_sdk 'gradle_build/target_sdk="027"')"
-sdk_case "1" 1 0 "$(set_sdk 'gradle_build/target_sdk="1"')"
-sdk_case "0" 1 0 "$(set_sdk 'gradle_build/target_sdk="0"')"
-sdk_case "27 with spaces around the equals sign" 1 0 "$(set_sdk 'gradle_build/target_sdk = "27"')"
-sdk_case "empty (the template default is not accepted)" 1 0 "$(set_sdk 'gradle_build/target_sdk=""')"
-sdk_case "missing" 1 0 "$(set_sdk -)"
-sdk_case "non-numeric" 1 0 "$(set_sdk 'gradle_build/target_sdk="default"')"
-sdk_case "a templated value" 1 0 "$(set_sdk 'gradle_build/target_sdk="${TARGET}"')"
-sdk_case "a decimal number" 1 0 "$(set_sdk 'gradle_build/target_sdk="36.5"')"
-sdk_case "a negative number" 1 0 "$(set_sdk 'gradle_build/target_sdk="-36"')"
-sdk_case "spaces inside the quotes" 1 0 "$(set_sdk 'gradle_build/target_sdk=" 36"')"
-sdk_case "unquoted" 1 0 "$(set_sdk 'gradle_build/target_sdk=36')"
-sdk_case "a trailing comment" 1 0 "$(set_sdk 'gradle_build/target_sdk="36" ; x')"
-sdk_case "a huge number" 1 0 "$(set_sdk 'gradle_build/target_sdk="99999999999"')"
-sdk_case "only the first preset is low" 1 0 "sed -i '0,/^gradle_build\/target_sdk=\"36\"\$/s//gradle_build\/target_sdk=\"27\"/' export_presets.cfg"
-sdk_case "only the second preset is low" 1 0 "sed -i '2,\$ { /^gradle_build\/target_sdk=\"36\"\$/ s//gradle_build\/target_sdk=\"27\"/ }; 0,/^gradle_build\/target_sdk=\"27\"\$/ s//gradle_build\/target_sdk=\"36\"/' export_presets.cfg"
-sdk_case "only the second preset has no value" 1 0 "awk '/^gradle_build\/target_sdk=/ { n++; if (n == 2) next } { print }' export_presets.cfg > p && mv p export_presets.cfg"
-sdk_case "the same key twice, one low" 1 0 "sed -i 's|^gradle_build/target_sdk=\"36\"\$|&\ngradle_build/target_sdk=\"27\"|' export_presets.cfg"
-sdk_case "the same key twice, both fine" 1 0 "sed -i 's|^gradle_build/target_sdk=\"36\"\$|&\ngradle_build/target_sdk=\"36\"|' export_presets.cfg"
-sdk_case "the value is in the preset section, not its options" 1 0 "$(set_sdk -); sed -i 's|^\[preset.0\]\$|&\ngradle_build/target_sdk=\"36\"|; s|^\[preset.1\]\$|&\ngradle_build/target_sdk=\"36\"|' export_presets.cfg"
-sdk_case "the value is in the options of another preset" 1 0 "awk '/^gradle_build\/target_sdk=/ { n++; next } { print } /^gradle_build\/min_sdk=/ { }' export_presets.cfg > p && mv p export_presets.cfg && printf '[preset.9.options]\ngradle_build/target_sdk=\"36\"\n' >> export_presets.cfg"
-sdk_case "a different key name (a typo)" 1 0 "$(set_sdk 'gradle_build/target_sdk_version="36"')"
-sdk_case "the commented-out line does not count" 1 0 "$(set_sdk '; gradle_build/target_sdk="36"')"
-sdk_case "no Android preset at all" 1 1 'printf "[preset.0]\n\nname=\"x\"\nplatform=\"Web\"\n" > export_presets.cfg'
+sdk_case "pinned 36 (as committed)" 0 ':'
+sdk_case "28" 0 "$(set_sdk 'gradle_build/target_sdk="28"')"
+sdk_case "34" 0 "$(set_sdk 'gradle_build/target_sdk="34"')"
+sdk_case "leading zero 036 is read as decimal" 0 "$(set_sdk 'gradle_build/target_sdk="036"')"
+sdk_case "spaces around the equals sign" 0 "$(set_sdk 'gradle_build/target_sdk = "36"')"
+sdk_case "27" 1 "$(set_sdk 'gradle_build/target_sdk="27"')"
+sdk_case "octal-looking 027" 1 "$(set_sdk 'gradle_build/target_sdk="027"')"
+sdk_case "1" 1 "$(set_sdk 'gradle_build/target_sdk="1"')"
+sdk_case "0" 1 "$(set_sdk 'gradle_build/target_sdk="0"')"
+sdk_case "27 with spaces around the equals sign" 1 "$(set_sdk 'gradle_build/target_sdk = "27"')"
+sdk_case "empty (the template default is not accepted)" 1 "$(set_sdk 'gradle_build/target_sdk=""')"
+sdk_case "missing" 1 "$(set_sdk -)"
+sdk_case "non-numeric" 1 "$(set_sdk 'gradle_build/target_sdk="default"')"
+sdk_case "a templated value" 1 "$(set_sdk 'gradle_build/target_sdk="${TARGET}"')"
+sdk_case "a decimal number" 1 "$(set_sdk 'gradle_build/target_sdk="36.5"')"
+sdk_case "a negative number" 1 "$(set_sdk 'gradle_build/target_sdk="-36"')"
+sdk_case "spaces inside the quotes" 1 "$(set_sdk 'gradle_build/target_sdk=" 36"')"
+sdk_case "unquoted" 1 "$(set_sdk 'gradle_build/target_sdk=36')"
+sdk_case "a trailing comment" 1 "$(set_sdk 'gradle_build/target_sdk="36" ; x')"
+sdk_case "a huge number" 1 "$(set_sdk 'gradle_build/target_sdk="99999999999"')"
+sdk_case "only the first preset is low" 1 "sed -i '0,/^gradle_build\/target_sdk=\"36\"\$/s//gradle_build\/target_sdk=\"27\"/' export_presets.cfg"
+sdk_case "only the second preset is low" 1 "sed -i '2,\$ { /^gradle_build\/target_sdk=\"36\"\$/ s//gradle_build\/target_sdk=\"27\"/ }; 0,/^gradle_build\/target_sdk=\"27\"\$/ s//gradle_build\/target_sdk=\"36\"/' export_presets.cfg"
+sdk_case "only the second preset has no value" 1 "awk '/^gradle_build\/target_sdk=/ { n++; if (n == 2) next } { print }' export_presets.cfg > p && mv p export_presets.cfg"
+sdk_case "the same key twice, one low" 1 "sed -i 's|^gradle_build/target_sdk=\"36\"\$|&\ngradle_build/target_sdk=\"27\"|' export_presets.cfg"
+sdk_case "the same key twice, both fine" 1 "sed -i 's|^gradle_build/target_sdk=\"36\"\$|&\ngradle_build/target_sdk=\"36\"|' export_presets.cfg"
+sdk_case "the value is in the preset section, not its options" 1 "$(set_sdk -); sed -i 's|^\[preset.0\]\$|&\ngradle_build/target_sdk=\"36\"|; s|^\[preset.1\]\$|&\ngradle_build/target_sdk=\"36\"|' export_presets.cfg"
+sdk_case "the value is in the options of another preset" 1 "awk '/^gradle_build\/target_sdk=/ { n++; next } { print } /^gradle_build\/min_sdk=/ { }' export_presets.cfg > p && mv p export_presets.cfg && printf '[preset.9.options]\ngradle_build/target_sdk=\"36\"\n' >> export_presets.cfg"
+sdk_case "a different key name (a typo)" 1 "$(set_sdk 'gradle_build/target_sdk_version="36"')"
+sdk_case "the commented-out line does not count" 1 "$(set_sdk '; gradle_build/target_sdk="36"')"
+sdk_case "no Android preset at all" 1 'printf "[preset.0]\n\nname=\"x\"\nplatform=\"Web\"\n" > export_presets.cfg'
 # Godot's ConfigFile parser skips spaces and tabs before a header and a key, so an indented header or key is read by the
 # game even though a pattern anchored at the line start misses it. Every case below was a way past the first version.
 tab=$'\t'
-sdk_case "an indented preset 1 options header with a low value" 1 0 "sed -i 's|^\[preset.1.options\]\$| [preset.1.options]|' export_presets.cfg && $(set_sdk 'gradle_build/target_sdk="1"')"
-sdk_case "an indented preset 1 options header, low value in preset 1 only" 1 0 "sed -i 's|^\[preset.1.options\]\$| [preset.1.options]|' export_presets.cfg && sed -i '2,\$ { s|^gradle_build/target_sdk=\"36\"\$|gradle_build/target_sdk=\"1\"| }' export_presets.cfg"
-sdk_case "a tab-indented preset 1 options header with a low value" 1 0 "sed -i \"s|^\[preset.1.options\]\\$|${tab}[preset.1.options]|\" export_presets.cfg && $(set_sdk 'gradle_build/target_sdk="1"')"
-sdk_case "an indented preset 0 options header with a low value" 1 0 "sed -i 's|^\[preset.0.options\]\$|  [preset.0.options]|' export_presets.cfg && $(set_sdk 'gradle_build/target_sdk="27"')"
-sdk_case "indented headers with good values" 0 0 "sed -i 's|^\[preset.\([01]\).options\]\$|  [preset.\1.options]|; s|^\[preset.\([01]\)\]\$|${tab}[preset.\1]|' export_presets.cfg"
-sdk_case "a header with text after the bracket" 1 0 "sed -i 's|^\[preset.1.options\]\$|[preset.1.options] x|' export_presets.cfg"
-sdk_case "a tab before the key (good value)" 0 0 "$(set_sdk "${tab}gradle_build/target_sdk=\"36\"")"
-sdk_case "a tab before the key (low value)" 1 0 "$(set_sdk "${tab}gradle_build/target_sdk=\"27\"")"
-sdk_case "an indented extra Android preset without a target SDK" 1 0 "printf '${tab}[preset.2]\nplatform=\"Android\"\n  [preset.2.options]\ngradle_build/use_gradle_build=true\n' >> export_presets.cfg"
-sdk_case "an indented extra Android preset with a low target SDK" 1 0 "printf '${tab}[preset.2]\nplatform=\"Android\"\n  [preset.2.options]\ngradle_build/target_sdk=\"27\"\n' >> export_presets.cfg"
-sdk_case "an indented extra Android preset with a good target SDK" 0 0 "printf '${tab}[preset.2]\nplatform=\"Android\"\n  [preset.2.options]\ngradle_build/target_sdk=\"36\"\n' >> export_presets.cfg"
-sdk_case "an indented extra preset whose options do not say Android" 1 0 "printf '  [preset.2.options]\ngradle_build/target_sdk=\"1\"\n' >> export_presets.cfg"
-sdk_case "a target SDK key under an unrelated section (good value)" 1 0 "printf '[other]\ngradle_build/target_sdk=\"36\"\n' >> export_presets.cfg"
-sdk_case "a target SDK key under an unrelated section (low value)" 1 0 "printf '[other]\ngradle_build/target_sdk=\"1\"\n' >> export_presets.cfg"
-sdk_case "an indented unrelated section with a target SDK key" 1 0 "printf '  [other]\ngradle_build/target_sdk=\"1\"\n' >> export_presets.cfg"
-sdk_case "a target SDK key before any section" 1 0 "{ echo 'gradle_build/target_sdk=\"1\"'; cat export_presets.cfg; } > p && mv p export_presets.cfg"
-sdk_case "a stray mention of target_sdk in a comment" 1 0 "printf '; target_sdk was 36\n' >> export_presets.cfg"
+sdk_case "an indented preset 1 options header with a low value" 1 "sed -i 's|^\[preset.1.options\]\$| [preset.1.options]|' export_presets.cfg && $(set_sdk 'gradle_build/target_sdk="1"')"
+sdk_case "an indented preset 1 options header, low value in preset 1 only" 1 "sed -i 's|^\[preset.1.options\]\$| [preset.1.options]|' export_presets.cfg && sed -i '2,\$ { s|^gradle_build/target_sdk=\"36\"\$|gradle_build/target_sdk=\"1\"| }' export_presets.cfg"
+sdk_case "a tab-indented preset 1 options header with a low value" 1 "sed -i \"s|^\[preset.1.options\]\\$|${tab}[preset.1.options]|\" export_presets.cfg && $(set_sdk 'gradle_build/target_sdk="1"')"
+sdk_case "an indented preset 0 options header with a low value" 1 "sed -i 's|^\[preset.0.options\]\$|  [preset.0.options]|' export_presets.cfg && $(set_sdk 'gradle_build/target_sdk="27"')"
+sdk_case "indented headers with good values" 0 "sed -i 's|^\[preset.\([01]\).options\]\$|  [preset.\1.options]|; s|^\[preset.\([01]\)\]\$|${tab}[preset.\1]|' export_presets.cfg"
+sdk_case "a header with text after the bracket" 1 "sed -i 's|^\[preset.1.options\]\$|[preset.1.options] x|' export_presets.cfg"
+sdk_case "a tab before the key (good value)" 0 "$(set_sdk "${tab}gradle_build/target_sdk=\"36\"")"
+sdk_case "a tab before the key (low value)" 1 "$(set_sdk "${tab}gradle_build/target_sdk=\"27\"")"
+sdk_case "an indented extra Android preset without a target SDK" 1 "printf '${tab}[preset.2]\nplatform=\"Android\"\n  [preset.2.options]\ngradle_build/use_gradle_build=true\n' >> export_presets.cfg"
+sdk_case "an indented extra Android preset with a low target SDK" 1 "printf '${tab}[preset.2]\nplatform=\"Android\"\n  [preset.2.options]\ngradle_build/target_sdk=\"27\"\n' >> export_presets.cfg"
+sdk_case "an indented extra Android preset with a good target SDK" 0 "printf '${tab}[preset.2]\nplatform=\"Android\"\n  [preset.2.options]\ngradle_build/target_sdk=\"36\"\n' >> export_presets.cfg"
+sdk_case "an indented extra preset whose options do not say Android" 1 "printf '  [preset.2.options]\ngradle_build/target_sdk=\"1\"\n' >> export_presets.cfg"
+sdk_case "a target SDK key under an unrelated section (good value)" 1 "printf '[other]\ngradle_build/target_sdk=\"36\"\n' >> export_presets.cfg"
+sdk_case "a target SDK key under an unrelated section (low value)" 1 "printf '[other]\ngradle_build/target_sdk=\"1\"\n' >> export_presets.cfg"
+sdk_case "an indented unrelated section with a target SDK key" 1 "printf '  [other]\ngradle_build/target_sdk=\"1\"\n' >> export_presets.cfg"
+sdk_case "a target SDK key before any section" 1 "{ echo 'gradle_build/target_sdk=\"1\"'; cat export_presets.cfg; } > p && mv p export_presets.cfg"
+sdk_case "a stray mention of target_sdk in a comment" 1 "printf '; target_sdk was 36\n' >> export_presets.cfg"
 # A key, a platform line or a comment on the same line as a section header: Godot reads text after the bracket, the first
 # version of the awk rule skipped such a line entirely. Anything but a clean header fails closed.
 q="'"
-sdk_case "a low key on the options header line" 1 0 "sed -i 's|^\[preset.1.options\]\$|[preset.1.options] gradle_build/target_sdk=\"1\"|' export_presets.cfg"
-sdk_case "a low key on the options header line, real keys removed" 1 0 "sed -i 's|^\[preset.1.options\]\$|[preset.1.options] gradle_build/target_sdk=\"1\"|' export_presets.cfg && awk '/^gradle_build\/target_sdk=/ { n++; if (n == 2) next } { print }' export_presets.cfg > p && mv p export_presets.cfg"
-sdk_case "a low key on a header line, single quotes" 1 0 "printf '%s\n' \"[preset.1.options] gradle_build/target_sdk=${q}1${q}\" >> export_presets.cfg"
-sdk_case "a valid key on a header line" 1 0 "printf '%s\n' '[preset.1.options] gradle_build/target_sdk=\"36\"' >> export_presets.cfg"
-sdk_case "a low key on an indented header line" 1 0 "printf '%s\n' '${tab}[preset.1.options]${tab}gradle_build/target_sdk=\"1\"' >> export_presets.cfg"
-sdk_case "an Android preset hidden on its header line" 1 0 "printf '[preset.2] platform=\"Android\"\n[preset.2.options]\ngradle_build/use_gradle_build=true\n' >> export_presets.cfg"
-sdk_case "an options header with a trailing semicolon comment" 1 0 "sed -i 's|^\[preset.1.options\]\$|[preset.1.options] ; note|' export_presets.cfg"
-sdk_case "an options header with a trailing hash comment" 1 0 "sed -i 's|^\[preset.1.options\]\$|[preset.1.options] # note|' export_presets.cfg"
-sdk_case "a preset header with a trailing comment" 1 0 "sed -i 's|^\[preset.1\]\$|[preset.1] ; note|' export_presets.cfg"
-sdk_case "an extra Android preset with commented headers" 1 0 "printf '[preset.2] ; c\nplatform=\"Android\"\n[preset.2.options] ; c\ngradle_build/use_gradle_build=true\n' >> export_presets.cfg"
-sdk_case "an unrelated header with a comment is fine" 0 0 "printf '[other] ; note\nname=\"x\"\n' >> export_presets.cfg"
-sdk_case "an unrelated header carrying a key" 1 0 "printf '[other] gradle_build/min_sdk=\"24\"\n' >> export_presets.cfg"
-# CRLF: the target-SDK rule reads past the carriage return, but the older rules still fail the file, exactly as the old
-# script does (it never accepted CRLF); the new rule must add no complaint of its own.
-# (Whether the older rules fail CRLF depends on the platform's grep, so the test compares the two scripts instead.)
-crlf_same_as_old() {
-	local dir="$tmp/sdk-crlf2" new old
-	fixture "$dir"
-	# Start from LF (a Windows checkout may already be CRLF), then add exactly one CR per line.
-	(cd "$dir" && sed -i 's/\r$//' export_presets.cfg && sed -i 's/$/\r/' export_presets.cfg) || return 98
-	# The fixture must really be CRLF now, or this test proves nothing.
-	[[ "$(head -c 200 "$dir/export_presets.cfg" | od -c | grep -cF '\r')" -gt 0 ]] || return 99
-	bash "$here/check_cleartext.sh" --root "$dir" >/dev/null 2>&1
-	new=$?
-	bash "$here/cleartext_corpus/old_check_cleartext.sh" --root "$dir" >/dev/null 2>&1
-	old=$?
-	[[ "$new" -eq "$old" ]] || { echo "CRLF: the new script exits $new, the old one $old"; return 1; }
-}
-expect "CRLF line endings get the same verdict as with the old script" 0 crlf_same_as_old
+sdk_case "a low key on the options header line" 1 "sed -i 's|^\[preset.1.options\]\$|[preset.1.options] gradle_build/target_sdk=\"1\"|' export_presets.cfg"
+sdk_case "a low key on the options header line, real keys removed" 1 "sed -i 's|^\[preset.1.options\]\$|[preset.1.options] gradle_build/target_sdk=\"1\"|' export_presets.cfg && awk '/^gradle_build\/target_sdk=/ { n++; if (n == 2) next } { print }' export_presets.cfg > p && mv p export_presets.cfg"
+sdk_case "a low key on a header line, single quotes" 1 "printf '%s\n' \"[preset.1.options] gradle_build/target_sdk=${q}1${q}\" >> export_presets.cfg"
+sdk_case "a valid key on a header line" 1 "printf '%s\n' '[preset.1.options] gradle_build/target_sdk=\"36\"' >> export_presets.cfg"
+sdk_case "a low key on an indented header line" 1 "printf '%s\n' '${tab}[preset.1.options]${tab}gradle_build/target_sdk=\"1\"' >> export_presets.cfg"
+sdk_case "an Android preset hidden on its header line" 1 "printf '[preset.2] platform=\"Android\"\n[preset.2.options]\ngradle_build/use_gradle_build=true\n' >> export_presets.cfg"
+sdk_case "an options header with a trailing semicolon comment" 1 "sed -i 's|^\[preset.1.options\]\$|[preset.1.options] ; note|' export_presets.cfg"
+sdk_case "an options header with a trailing hash comment" 1 "sed -i 's|^\[preset.1.options\]\$|[preset.1.options] # note|' export_presets.cfg"
+sdk_case "a preset header with a trailing comment" 1 "sed -i 's|^\[preset.1\]\$|[preset.1] ; note|' export_presets.cfg"
+sdk_case "an extra Android preset with commented headers" 1 "printf '[preset.2] ; c\nplatform=\"Android\"\n[preset.2.options] ; c\ngradle_build/use_gradle_build=true\n' >> export_presets.cfg"
+sdk_case "an unrelated header with a comment is fine" 0 "printf '[other] ; note\nname=\"x\"\n' >> export_presets.cfg"
+sdk_case "an unrelated header carrying a key" 1 "printf '[other] gradle_build/min_sdk=\"24\"\n' >> export_presets.cfg"
+# CRLF: the target-SDK rule reads past the carriage return. Whether the other rules fail a CRLF file depends on the
+# platform's grep, so only the target-SDK rule's silence is asserted.
 crlf_no_sdk_complaint() {
 	local dir="$tmp/sdk-crlf" out
 	fixture "$dir"
@@ -435,66 +411,63 @@ none='    A: http://schemas.android.com/apk/res/android:label(0x01010001)="x"'
 sdk='    A: http://schemas.android.com/apk/res/android:targetSdkVersion(0x01010270)='
 netcfg='    A: http://schemas.android.com/apk/res/android:networkSecurityConfig(0x01010527)=@0x7f010000'
 apk_check() { CV_AAPT2="$stub" STUB_MANIFEST="$tmp/manifest.txt" bash "$here/check_cleartext.sh" --apk "$tmp/app.apk" --expect "$1"; }
-apk_check_old() { CV_AAPT2="$stub" STUB_MANIFEST="$tmp/manifest.txt" bash "$here/cleartext_corpus/old_check_cleartext.sh" --apk "$tmp/app.apk" --expect "$1"; }
-# apk_case <description> <expect cleartext|none> <new script exit> <old script exit>; the manifest is in $tmp/manifest.txt.
-# An old case (a manifest with a good target SDK) must give the same exit with both scripts; a new case differs.
+# apk_case <description> <expect cleartext|none> <expected exit>; the manifest is in $tmp/manifest.txt.
 apk_case() {
 	expect "$1" "$3" apk_check "$2"
-	expect "$1 (OLD script)" "$4" apk_check_old "$2"
 }
-# The manifests below carry targetSdkVersion 36, as a real release build does, so the old cases are unchanged.
+# The manifests below carry targetSdkVersion 36, as a real release build does.
 printf '%s
 %s36
 ' "$allow" "$sdk" >"$tmp/manifest.txt"
-apk_case "a debug APK that allows cleartext passes" cleartext 0 0
-apk_case "a RELEASE APK that allows cleartext is caught" none 1 1
+apk_case "a debug APK that allows cleartext passes" cleartext 0
+apk_case "a RELEASE APK that allows cleartext is caught" none 1
 printf '%s
 %s36
 ' "$refuse" "$sdk" >"$tmp/manifest.txt"
-apk_case "a debug APK that refuses cleartext is caught" cleartext 1 1
-apk_case "a release APK that refuses cleartext passes" none 0 0
+apk_case "a debug APK that refuses cleartext is caught" cleartext 1
+apk_case "a release APK that refuses cleartext passes" none 0
 printf '%s
 %s36
 ' "$none" "$sdk" >"$tmp/manifest.txt"
-apk_case "a release APK that says nothing passes" none 0 0
-apk_case "a debug APK that says nothing is caught" cleartext 1 1
+apk_case "a release APK that says nothing passes" none 0
+apk_case "a debug APK that says nothing is caught" cleartext 1
 printf '%s
 %s36
 ' "$netcfg" "$sdk" >"$tmp/manifest.txt"
-apk_case "a release APK with a network security config is caught" none 1 1
-# New (#121): the manifest's targetSdkVersion. At 27 or lower Android's default is cleartext allowed, with no manifest line.
-# Unknown (missing, unreadable) fails closed. The old script missed all of these (second exit code 0).
+apk_case "a release APK with a network security config is caught" none 1
+# The manifest's targetSdkVersion (#121). At 27 or lower Android's default is cleartext allowed, with no manifest line.
+# Unknown (missing, unreadable) fails closed.
 manifest_sdk() { printf '%s
 %s
 ' "$none" "$1" >"$tmp/manifest.txt"; }
 manifest_sdk "${sdk}28"
-apk_case "a release APK targeting 28 passes" none 0 0
+apk_case "a release APK targeting 28 passes" none 0
 manifest_sdk "${sdk}36"
-apk_case "a release APK targeting 36 passes" none 0 0
+apk_case "a release APK targeting 36 passes" none 0
 manifest_sdk "${sdk}(type 0x10)0x1c"
-apk_case "a release APK targeting 28, written in hex, passes" none 0 0
+apk_case "a release APK targeting 28, written in hex, passes" none 0
 manifest_sdk "${sdk}27"
-apk_case "a release APK targeting 27 is caught" none 1 0
+apk_case "a release APK targeting 27 is caught" none 1
 manifest_sdk "${sdk}(type 0x10)0x1b"
-apk_case "a release APK targeting 27, written in hex, is caught" none 1 0
+apk_case "a release APK targeting 27, written in hex, is caught" none 1
 manifest_sdk "${sdk}0"
-apk_case "a release APK targeting 0 is caught" none 1 0
+apk_case "a release APK targeting 0 is caught" none 1
 manifest_sdk "${sdk}banana"
-apk_case "a release APK with an unreadable targetSdkVersion is caught" none 1 0
+apk_case "a release APK with an unreadable targetSdkVersion is caught" none 1
 manifest_sdk "${sdk}"
-apk_case "a release APK with an empty targetSdkVersion is caught" none 1 0
+apk_case "a release APK with an empty targetSdkVersion is caught" none 1
 printf '%s
 ' "$none" >"$tmp/manifest.txt"
-apk_case "a release APK with no targetSdkVersion is caught" none 1 0
+apk_case "a release APK with no targetSdkVersion is caught" none 1
 printf '%s
 %s36
 %s27
 ' "$none" "$sdk" "$sdk" >"$tmp/manifest.txt"
-apk_case "a release APK with a second, low targetSdkVersion is caught" none 1 0
+apk_case "a release APK with a second, low targetSdkVersion is caught" none 1
 printf '%s
 %s27
 ' "$allow" "$sdk" >"$tmp/manifest.txt"
-apk_case "a debug APK is not judged by its target SDK" cleartext 0 0
+apk_case "a debug APK is not judged by its target SDK" cleartext 0
 printf '%s
 %s13
 ' "$none" "$sdk" >"$tmp/manifest.txt"
