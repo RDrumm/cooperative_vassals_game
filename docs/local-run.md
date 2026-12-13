@@ -58,6 +58,9 @@ bash tools/local/dev.sh qa order <unit> hub         # move a unit now, no bearer
 bash tools/local/dev.sh qa remove <unit>            # a unit or a marker
 bash tools/local/dev.sh qa intel 0 a1 100           # a seat's intel on a space, 0 to 100; pause first to keep 100
 bash tools/local/dev.sh qa reveal                   # everything in the game, no fog (no message bodies)
+bash tools/local/dev.sh qa kick 1                  # kick seat 1's account now; the seat freezes (reason qa)
+bash tools/local/dev.sh qa opened 1 2d             # seat 1 last opened the game 2 game days ago; past the grace it is kicked
+bash tools/local/dev.sh qa frozen                  # frozen seats and why
 bash tools/local/dev.sh qa list                # all sandbox games (create, list and --help take no game id)
 ```
 

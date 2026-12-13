@@ -38,6 +38,7 @@
  * enemy is shown only while its space is both in vision and at the seat's full intel. A seat gets its own intel levels
  * (`intel.ts`) and nobody else's. Every seat sees the terrain and each road's current condition.
  */
+import type pg from "pg";
 import { GameClock } from "./clock.ts";
 import { queryVisibleMessages } from "./bearers.ts";
 import type { MessageView } from "./bearers.ts";
@@ -380,6 +381,16 @@ export function intelStateOf(row: IntelDbRow): SeatIntelState {
   return { seat: row.seat, space: row.space, level: row.level, since: Number(row.since), rising: row.rising };
 }
 
+/** Every frozen seat of the game, in seat order. Unfiltered: `buildView` drops the viewing seat's own. */
+export async function loadFrozenSeats(db: pg.Pool | pg.PoolClient, gameId: string): Promise<FrozenSeat[]> {
+  const result = await db.query<FrozenSeat>(
+    `SELECT index AS seat, frozen_reason AS reason FROM seats
+     WHERE game_id = $1 AND frozen_reason IS NOT NULL ORDER BY index`,
+    [gameId],
+  );
+  return result.rows;
+}
+
 /**
  * Settles the game and, under the same lock, records that the account opened it (the inactivity kick, MH-13). The
  * settle runs first, so an account whose time was already up is kicked and not saved by this request: then nothing is
@@ -447,11 +458,7 @@ export async function loadView(
       [gameId, seat],
     );
     const roads = await loadRoadConditions(client, gameId);
-    const frozenRows = await client.query<FrozenSeat>(
-      `SELECT index AS seat, frozen_reason AS reason FROM seats
-       WHERE game_id = $1 AND frozen_reason IS NOT NULL ORDER BY index`,
-      [gameId],
-    );
+    const frozenSeats = await loadFrozenSeats(client, gameId);
     const messages = await queryVisibleMessages(client, gameId, seat);
     await client.query("COMMIT");
     return buildView(
@@ -468,7 +475,7 @@ export async function loadView(
         intel: intelRows.rows.map(intelStateOf),
         roads,
         messages,
-        frozenSeats: frozenRows.rows,
+        frozenSeats,
       },
       seat,
     );

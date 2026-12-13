@@ -161,7 +161,7 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
 |Siege timing, target and size|Nobody until warriors are seen|
 |Final battle time|Everyone, from the start|
 |Whether a player is online or inactive|Deferred|
-|Which seats are frozen, and why (inactivity or vote)|Every other seat, for as long as the seat is frozen (2026-12-12)|
+|Which seats are frozen, and why (inactivity, vote, or qa on a sandbox game)|Every other seat, for as long as the seat is frozen (2026-12-12)|
 
 **The server is authoritative over:** the world clock; all movement and arrival times; bearer routing, travel and interception; order handling (newest send time wins per target unit); combat rolls; raider and warrior spawns; the siege schedule and targets; per-player intel levels; market matching (first bearer to arrive wins); resource caps, production and upkeep; training queues; hold destruction; the final battle; inactivity, kicks and votes; and the filtered view each player receives.
 
@@ -310,3 +310,6 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
 |2026-12-12|When a seat freezes, every message and order it sent that is still in flight is lost and never takes effect, and its bearers head home empty. Messages other seats send to a frozen seat are accepted and delivered to its inbox, so a later claimant inherits them.|Designer, #301: a frozen seat takes no further action, but nothing sent to it is wasted.|
 |2026-12-12|Every other seat is told when a seat freezes, by an instant in-game notice with no bearers and no push, naming the seat and the reason (inactivity or vote) and nothing else. It is shown for as long as the seat stays frozen.|Designer, #301 and the answer to its approach note.|
 |2026-12-12|The QA order (a unit ordered with no bearer) still works on a frozen seat's unit, as a tester tool. Every other way of sending an order or message for the seat is refused.|Designer's answer to the #301 approach note.|
+|2026-12-13|A forced QA kick freezes the seat with its own reason, `qa` (a third freeze reason beside inactivity and vote; only a sandbox game can have it). The kick takes no reason argument.|Designer's answer to the #303 approach note.|
+|2026-12-13|The QA tool that sets a seat's last-opened time takes how long the seat has been idle (game time before now), and refuses more than the game has existed.|Designer's answer to the #303 approach note.|
+|2026-12-13|Setting a seat's last-opened time moves that seat's pending inactivity check to the new time plus the grace period, so an overdue seat is kicked in the same call by the usual check.|Designer's answer to the #303 approach note.|

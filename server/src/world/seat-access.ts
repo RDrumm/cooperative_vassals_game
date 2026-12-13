@@ -31,7 +31,7 @@ export async function holdsSeat(
 }
 
 /** Why a seat is frozen, as the other seats are told. */
-export type FreezeReason = "inactivity" | "vote";
+export type FreezeReason = "inactivity" | "vote" | "qa";
 
 /** Refuses a command for a frozen seat (#301). Call under the game lock. */
 export async function requireNotFrozen(client: pg.PoolClient, gameId: string, seat: number): Promise<void> {

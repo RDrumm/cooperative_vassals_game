@@ -20,11 +20,14 @@ import {
   parseGameId,
   qaAdvance,
   qaDeliverNow,
+  qaFrozenSeats,
+  qaKickSeat,
   qaOrder,
   qaPause,
   qaRemoveUnit,
   qaResume,
   qaSetIntel,
+  qaSetLastOpened,
   qaSetRefresh,
   qaSetSpeed,
   qaSpawnUnit,
@@ -245,6 +248,17 @@ export function registerQaRoutes(app: FastifyInstance, config: Config, world: Wo
       const percent = wholeNumber(body["percent"], "percent", 0, 100);
       return qaSetIntel(world, parseGameId(request.params.id), seat, space, percent);
     });
+    scope.post<{ Params: { id: string; seat: string } }>("/qa/games/:id/seats/:seat/kick", (request) =>
+      qaKickSeat(world, parseGameId(request.params.id), paramNumber(request.params.seat, "seat", 32_766)),
+    );
+    scope.post<{ Params: { id: string; seat: string } }>("/qa/games/:id/seats/:seat/last-opened", (request) => {
+      const idleMs = wholeNumber(bodyObject(request)["idleMs"], "idleMs", 0, Number.MAX_SAFE_INTEGER);
+      const seat = paramNumber(request.params.seat, "seat", 32_766);
+      return qaSetLastOpened(world, parseGameId(request.params.id), seat, idleMs);
+    });
+    scope.get<{ Params: { id: string } }>("/qa/games/:id/frozen-seats", (request) =>
+      qaFrozenSeats(world, parseGameId(request.params.id)),
+    );
     scope.get<{ Params: { id: string } }>("/qa/games/:id/reveal", (request) =>
       loadRevealView(world, parseGameId(request.params.id)),
     );

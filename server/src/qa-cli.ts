@@ -27,6 +27,10 @@ Commands:
   order <game> <unit> <space>           Order a unit to a space at once, with no bearer; its own space stops it.
   intel <game> <seat> <space> <percent>
                                         Set a seat's intel on a space, 0 to 100; it then rises or drains as normal.
+  kick <game> <seat>                    Kick the seat's account now; the seat freezes with the reason qa.
+  opened <game> <seat> <duration>       Make the seat last opened the game that long ago in game time (as for advance);
+                                        past the grace period it is kicked at once.
+  frozen <game>                         List the frozen seats and why.
   reveal <game>                         Show everything in the game, with no fog (message bodies excluded).
   --help                                Show this text.
 
@@ -92,6 +96,11 @@ interface Call {
 /** The path of the unit named by a command's second argument, in the game named by its first. */
 function unitPath(args: readonly string[]): string {
   return `/qa/games/${encodeURIComponent(args[0] ?? "")}/units/${encodeURIComponent(args[1] ?? "")}`;
+}
+
+/** The path of the seat named by a command's second argument, in the game named by its first. */
+function seatPath(args: readonly string[]): string {
+  return `/qa/games/${encodeURIComponent(args[0] ?? "")}/seats/${String(whole(args[1], "seat"))}`;
 }
 
 function callFor(command: string, args: readonly string[]): Call {
@@ -193,6 +202,18 @@ function callFor(command: string, args: readonly string[]): Call {
         path: `/qa/games/${encodeURIComponent(args[0] ?? "")}/intel`,
         body: { seat: whole(args[1], "seat"), space: args[2], percent: whole(args[3], "percent") },
       };
+    }
+    case "kick": {
+      need(args, 2, "kick <game> <seat>");
+      return { method: "POST", path: `${seatPath(args)}/kick`, body: {} };
+    }
+    case "opened": {
+      need(args, 3, "opened <game> <seat> <duration>");
+      return { method: "POST", path: `${seatPath(args)}/last-opened`, body: { idleMs: parseDuration(args[2] ?? "") } };
+    }
+    case "frozen": {
+      need(args, 1, "frozen <game>");
+      return { method: "GET", path: `/qa/games/${encodeURIComponent(args[0] ?? "")}/frozen-seats` };
     }
     case "reveal": {
       need(args, 1, "reveal <game>");

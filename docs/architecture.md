@@ -331,8 +331,9 @@ transaction: a request that settles the kick is refused with the non-member 404,
 counts as every seated account opening the game. There are no exemptions, sandbox games included. The server code
 that seats a replacement (#302) must call `startInactivityTimer`.
 
-**As built (M4-T3).** The frozen seat (#301, migration 0015). `seats.frozen_reason` (`inactivity` or `vote`, else null)
-marks a frozen seat; `kickSeat(context, seat, reason)` sets it, so the ally vote (#300) freezes through the same call, and
+**As built (M4-T3).** The frozen seat (#301, migrations 0015 and 0016). `seats.frozen_reason` (`inactivity`, `vote` or `qa`, else null)
+marks a frozen seat; `kickSeat(context, seat, reason)` sets it, so the ally vote (#300) freezes through the same call (the
+forced QA kick of 10.2 passes `qa`), and
 the claim of #302 must set it back to null. `sendMessage` and `sendOrder` refuse a frozen sender seat with 409
 `seat_frozen`, repeats included; a kicked account still gets the non-member 404 first. **Exemption** (designer,
 2026-12-12): the QA order (`orderAtOnce`) still moves a frozen seat's unit, as a tester tool. The server functions with
@@ -585,6 +586,16 @@ under the seat's Scout and drains otherwise, so uncovered full intel reveals onl
 and nothing outside vision. Enemy markers stay seatless. Reveal-all (`world/qa-reveal.ts`, imported only by the QA
 routes; the per-seat view has no switch for it) shows units, markers, bearers with real destinations, orders, every
 seat's vision and intel, and messages without bodies.
+
+**As built (M4-T5).** Kicks and frozen seats (#303). Routes, behind the same token, rate limit and sandbox check:
+`POST /qa/games/:id/seats/:seat/kick` (no body fields), `POST /qa/games/:id/seats/:seat/last-opened` (`idleMs`) and
+`GET /qa/games/:id/frozen-seats` (`[{seat, reason}]`, after settling). The two POSTs are `qa` events (`qa_kick_seat`,
+`qa_set_last_opened`); the CLI commands are `kick`, `opened` and `frozen`. An unknown seat is 404 and a seat no account
+holds 409 `seat_empty`, with nothing changed or logged. The kick is `kickSeat` with the reason `qa` (designer,
+2026-12-13), so it is permanent for that account in that game. Designer, 2026-12-13: the last-opened time is given as
+idle time before the current game time (400 `idle_too_long` past the game's age) and the seat's pending inactivity check
+moves to that time plus the grace period, so an overdue seat is kicked in the same call, logged as the usual `system`
+`seat_inactivity` check. A client that keeps polling the seat's view counts as opening it again.
 
 **As built (M1-T8).** Local run: `docker-compose.yml` (Postgres 16, named volume `cv-pgdata`, port bound to 127.0.0.1) and `tools/local/dev.sh` (`up`, `down`, `qa`, `logs`); the server runs on the host. The steps are in `docs/local-run.md`.
 

@@ -173,7 +173,7 @@ stop_local_clients() {
 # True for the QA commands whose first argument is a game id, which dev.sh qa fills in.
 qa_command_needs_game() {
 	case "$1" in
-	pause | resume | speed | refresh | advance | view | deliver | spawn | remove | order | intel | reveal) return 0 ;;
+	pause | resume | speed | refresh | advance | view | deliver | spawn | remove | order | intel | reveal | kick | opened | frozen) return 0 ;;
 	*) return 1 ;;
 	esac
 }
