@@ -337,7 +337,8 @@ the claim of #302 must set it back to null. `sendMessage` and `sendOrder` refuse
 `seat_frozen`, repeats included; a kicked account still gets the non-member 404 first. **Exemption** (designer,
 2026-12-12): the QA order (`orderAtOnce`) still moves a frozen seat's unit, as a tester tool. The server functions with
 no route (`spawnUnit`, `setUnitDestination`) are not player orders and are not refused, and no database constraint
-enforces the freeze, so a new send path must call `requireNotFrozen`. At the freeze every outbound bearer of the seat
+enforces the freeze, so a new send path must call
+`requireNotFrozen` (`server/src/world/seat-access.ts`). At the freeze every outbound bearer of the seat
 drops its hop and turns home empty from the space it is in (at the hold at once if it has left no further), so its
 message is never delivered or pushed and its order never applied; the rows stay. Returning bearers, units, vision,
 intel and deliveries to the seat carry on. Every other seat's view lists `frozenSeats: [{seat, reason}]`, whatever its

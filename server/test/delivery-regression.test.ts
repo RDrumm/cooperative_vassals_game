@@ -15,7 +15,7 @@ import { loadRevealView } from "../src/world/qa-reveal.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import { loadView } from "../src/world/view.ts";
 import type { SeatView } from "../src/world/view.ts";
-import { NO_PLAYER } from "../src/world/inactivity.ts";
+import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { FLAT_GROUND, createTestDatabase, visibleMessages } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 

@@ -25,7 +25,7 @@ import type { WorldDeps } from "../src/world/settle.ts";
 import { setRoadCondition, setUnitDestination, spawnUnit } from "../src/world/units.ts";
 import type { UnitKind } from "../src/world/units.ts";
 import type { SeatView } from "../src/world/view.ts";
-import { NO_PLAYER } from "../src/world/inactivity.ts";
+import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 

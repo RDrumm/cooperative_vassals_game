@@ -46,9 +46,9 @@ import type { WorldDeps } from "../src/world/settle.ts";
 import { setRoadCondition, setUnitDestination, spawnUnit, UNIT_KINDS } from "../src/world/units.ts";
 import type { UnitKind } from "../src/world/units.ts";
 import { buildView } from "../src/world/view.ts";
-import type { BearerState, SeatView, UnitState, WorldSnapshot } from "../src/world/view.ts";
+import type { BearerState, FrozenSeat, SeatView, UnitState, WorldSnapshot } from "../src/world/view.ts";
 import type { MessageView } from "../src/world/bearers.ts";
-import { NO_PLAYER } from "../src/world/inactivity.ts";
+import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { createTestDatabase, testConfig, visibleMessages } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -100,10 +100,11 @@ interface Tally {
   hiddenBearers: number;
   shownBearers: number;
   hiddenDeliveries: number;
+  shownFrozen: number;
 }
 
 function emptyTally(): Tally {
-  return { hiddenMessages: 0, hiddenUnits: 0, unseenEnemies: 0, foreignIntel: 0, hiddenBearers: 0, shownBearers: 0, hiddenDeliveries: 0 };
+  return { hiddenMessages: 0, hiddenUnits: 0, unseenEnemies: 0, foreignIntel: 0, hiddenBearers: 0, shownBearers: 0, hiddenDeliveries: 0, shownFrozen: 0 };
 }
 
 function addTally(into: Tally, more: Tally): void {
@@ -119,6 +120,7 @@ function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string)
   const vision = oracleVision(seat, truth.units);
   assert.deepEqual(Object.keys(view).sort(), VIEW_KEYS, `${label}: view fields`);
   assert.deepEqual(Object.keys(view.units).sort(), UNITS_KEYS, `${label}: unit lists`);
+  tally.shownFrozen += view.frozenSeats.length;
   for (const frozen of view.frozenSeats) {
     assert.deepEqual(Object.keys(frozen).sort(), ["reason", "seat"], `${label}: a frozen seat is only seat and reason`);
   }
@@ -473,9 +475,13 @@ describe("property: no view holds what the table hides", () => {
     }));
     // One row per seat and space, as the table's key allows.
     const intel = drawn.filter((row, index) => drawn.findIndex((other) => other.seat === row.seat && other.space === row.space) === index);
+    // Any seats, the viewer's own among them; seat (seed % 3) always, so no run sees only empty lists.
+    const frozenSeats: FrozenSeat[] = [0, 1, 2]
+      .filter((seat) => seat === seed % 3 || rng.nextInt(3) === 0)
+      .map((seat) => ({ seat, reason: pick(["inactivity", "vote"] as const) }));
     const snapshot: WorldSnapshot = {
       serverTime: 60, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET,
-      bearers, units, enemies, intel, roads: [], messages, frozenSeats: [],
+      bearers, units, enemies, intel, roads: [], messages, frozenSeats,
     };
     const intelSpaces = new Map<number, Set<SpaceId>>();
     for (const row of intel) {
@@ -511,7 +517,7 @@ describe("property: no view holds what the table hides", () => {
         assert.deepEqual(seen.intel, alone.intel, `world ${String(seed)}, seat ${String(seat)}: intel levels are the seat's own`);
       }
     }
-    for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers"] as const) {
+    for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers", "shownFrozen"] as const) {
       assert.ok(tally[key] > 20, `control: the worlds hide and show every kind of thing (${key} is ${String(tally[key])})`);
     }
   });

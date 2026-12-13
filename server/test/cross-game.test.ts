@@ -17,7 +17,7 @@ import type { WorldDeps } from "../src/world/settle.ts";
 import { SettleTimer } from "../src/world/timer.ts";
 import type { Scheduler } from "../src/world/timer.ts";
 import type { SeatView } from "../src/world/view.ts";
-import { NO_PLAYER } from "../src/world/inactivity.ts";
+import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { createTestDatabase, defineHandlers, payloadText, testConfig, visibleMessages } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 

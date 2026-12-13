@@ -16,7 +16,7 @@ import { buildView } from "../src/world/view.ts";
 import { visionOf } from "../src/world/vision.ts";
 import type { BearerState, SeatView, WorldSnapshot } from "../src/world/view.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
-import { NO_PLAYER } from "../src/world/inactivity.ts";
+import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { FLAT_GROUND, createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 

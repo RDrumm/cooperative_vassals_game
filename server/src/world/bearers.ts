@@ -9,8 +9,8 @@
  */
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
-import { NO_PLAYER, holdsSeat, requireNotFrozen } from "./inactivity.ts";
-import type { SeatActor } from "./inactivity.ts";
+import { NO_PLAYER, holdsSeat, requireNotFrozen } from "./seat-access.ts";
+import type { SeatActor } from "./seat-access.ts";
 import { holdForSeat } from "./map.ts";
 import type { SpaceId } from "./map.ts";
 import { scheduleEvent } from "./game.ts";

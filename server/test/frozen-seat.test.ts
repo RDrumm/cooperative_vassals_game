@@ -14,8 +14,9 @@ import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame, scheduleEvent } from "../src/world/game.ts";
 import type { Json } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
-import { DAY_MS, NO_PLAYER, kickSeat } from "../src/world/inactivity.ts";
-import type { FreezeReason } from "../src/world/inactivity.ts";
+import { DAY_MS, kickSeat } from "../src/world/inactivity.ts";
+import { NO_PLAYER } from "../src/world/seat-access.ts";
+import type { FreezeReason } from "../src/world/seat-access.ts";
 import { sendOrder } from "../src/world/orders.ts";
 import { qaOrder } from "../src/world/qa.ts";
 import { runCommand, settle } from "../src/world/settle.ts";
@@ -238,6 +239,20 @@ describe("a frozen seat", () => {
     assert.equal(after.units.own.find((unit) => unit.id === soldier)?.space, "hub");
     assert.ok(after.vision.includes("hub"));
     assert.ok((after.intel.find((entry) => entry.space === "b1")?.level ?? 0) > before);
+  });
+
+  /** Guards the hold (Must 3): it stays on the map, and another seat with vision there still sees it and its units. */
+  it("leaves the hold and its units for other seats to see", async () => {
+    const unitId = await spawnUnit(world, { gameId, seat: 0, kind: "soldier", space: "A_hold" });
+    await spawnUnit(world, { gameId, seat: 1, kind: "scout", space: "a1" });
+    await freeze();
+    await pass(DAY_MS);
+    const seen = await view(1);
+    assert.ok(seen.map.spaces.includes("A_hold") && seen.vision.includes("A_hold"));
+    assert.deepEqual(
+      seen.units.allies.map((unit) => [unit.seat, unit.id, unit.space]),
+      [[0, unitId, "A_hold"]],
+    );
   });
 
   /**
