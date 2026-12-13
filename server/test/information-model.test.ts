@@ -56,7 +56,7 @@ import type { TestDatabase } from "./helpers.ts";
 const BEARER_HOP_MS = 600_000;
 const SECRET = "the-hidden-body";
 /** Every field a view may carry. A new field fails the tests until the designer's table says who may see it. */
-const VIEW_KEYS = ["clockPaused", "clockSpeed", "intel", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "units", "vision"];
+const VIEW_KEYS = ["clockPaused", "clockSpeed", "frozenSeats", "intel", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "units", "vision"];
 const UNITS_KEYS = ["allies", "bearers", "enemies", "others", "own"];
 const UNIT_KEYS = ["id", "kind", "space", "travel"];
 
@@ -119,6 +119,9 @@ function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string)
   const vision = oracleVision(seat, truth.units);
   assert.deepEqual(Object.keys(view).sort(), VIEW_KEYS, `${label}: view fields`);
   assert.deepEqual(Object.keys(view.units).sort(), UNITS_KEYS, `${label}: unit lists`);
+  for (const frozen of view.frozenSeats) {
+    assert.deepEqual(Object.keys(frozen).sort(), ["reason", "seat"], `${label}: a frozen seat is only seat and reason`);
+  }
   for (const message of truth.messages) {
     const mayRead = message.from === seat || (message.to === seat && message.delivered);
     if (message.from === seat && message.delivered) {

@@ -161,6 +161,7 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
 |Siege timing, target and size|Nobody until warriors are seen|
 |Final battle time|Everyone, from the start|
 |Whether a player is online or inactive|Deferred|
+|Which seats are frozen, and why (inactivity or vote)|Every other seat, for as long as the seat is frozen (2026-12-12)|
 
 **The server is authoritative over:** the world clock; all movement and arrival times; bearer routing, travel and interception; order handling (newest send time wins per target unit); combat rolls; raider and warrior spawns; the siege schedule and targets; per-player intel levels; market matching (first bearer to arrive wins); resource caps, production and upkeep; training queues; hold destruction; the final battle; inactivity, kicks and votes; and the filtered view each player receives.
 
