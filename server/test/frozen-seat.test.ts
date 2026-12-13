@@ -118,7 +118,7 @@ describe("a frozen seat", () => {
     return (await db.pool.query(sql)).rowCount ?? 0;
   }
 
-  for (const reason of ["inactivity", "vote"] as const) {
+  for (const reason of ["inactivity", "vote", "qa"] as const) {
     /** Guards the refusals: with no player to check, messages and orders for the seat are refused, replays included. */
     it(`accepts no message or order for a seat frozen by ${reason}`, async () => {
       const unitId = await spawnUnit(world, { gameId, seat: 0, kind: "soldier", space: "a1" });

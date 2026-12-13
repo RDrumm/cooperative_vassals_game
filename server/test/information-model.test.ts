@@ -478,7 +478,7 @@ describe("property: no view holds what the table hides", () => {
     // Any seats, the viewer's own among them; seat (seed % 3) always, so no run sees only empty lists.
     const frozenSeats: FrozenSeat[] = [0, 1, 2]
       .filter((seat) => seat === seed % 3 || rng.nextInt(3) === 0)
-      .map((seat) => ({ seat, reason: pick(["inactivity", "vote"] as const) }));
+      .map((seat) => ({ seat, reason: pick(["inactivity", "vote", "qa"] as const) }));
     const snapshot: WorldSnapshot = {
       serverTime: 60, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET,
       bearers, units, enemies, intel, roads: [], messages, frozenSeats,

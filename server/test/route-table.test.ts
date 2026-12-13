@@ -51,6 +51,9 @@ const TABLE: readonly Row[] = [
   { method: "POST", path: "/qa/games/:id/units/:unit/remove", guard: "qa" },
   { method: "POST", path: "/qa/games/:id/units/:unit/order", guard: "qa" },
   { method: "POST", path: "/qa/games/:id/intel", guard: "qa" },
+  { method: "POST", path: "/qa/games/:id/seats/:seat/kick", guard: "qa" },
+  { method: "POST", path: "/qa/games/:id/seats/:seat/last-opened", guard: "qa" },
+  { method: "GET", path: "/qa/games/:id/frozen-seats", guard: "qa" },
 ];
 
 /** Reads the `METHOD path` of every route out of Fastify's route tree (one line per path, indented by depth). HEAD is the automatic twin of GET and is left out. */

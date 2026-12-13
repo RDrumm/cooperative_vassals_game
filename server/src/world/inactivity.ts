@@ -52,10 +52,29 @@ export async function recordAllOpened(client: pg.PoolClient, gameId: string, now
   ]);
 }
 
+async function dropPendingCheck(client: pg.PoolClient, gameId: string, seat: number): Promise<void> {
+  await client.query("DELETE FROM events WHERE game_id = $1 AND kind = $2 AND (payload->>'seat')::int = $3", [
+    gameId,
+    SEAT_INACTIVITY,
+    seat,
+  ]);
+}
+
+/**
+ * Moves an occupied seat's last-opened time to `openedAt` (the QA tool, #303) and replaces its pending check with one
+ * a grace period after that, due at once when that is already past. Call from an event handler, under the game lock.
+ */
+export async function setLastOpened(context: EventContext, seat: number, openedAt: number): Promise<void> {
+  const { client, config, gameId, now, schedule } = context;
+  await recordOpened(client, gameId, seat, openedAt);
+  await dropPendingCheck(client, gameId, seat);
+  await schedule(SEAT_INACTIVITY, Math.max(openedAt + graceMs(config), now), { seat });
+}
+
 /**
  * Removes the account from its seat for good and freezes the seat: whatever it has on the way out is dropped. Returns
  * the account kicked, or null, doing nothing, when the seat has none. The ally vote (#300) kicks through this too,
- * with the reason "vote". Call under the game lock.
+ * with the reason "vote", and the forced QA kick (#303) with "qa". Call under the game lock.
  */
 export async function kickSeat(context: BearerContext, seat: number, reason: FreezeReason): Promise<string | null> {
   const { client, gameId, now } = context;
@@ -78,11 +97,7 @@ export async function kickSeat(context: BearerContext, seat: number, reason: Fre
     reason,
   ]);
   // A kick by other means (#300) leaves this seat's check pending; it must not reach whoever takes the seat next.
-  await client.query("DELETE FROM events WHERE game_id = $1 AND kind = $2 AND (payload->>'seat')::int = $3", [
-    gameId,
-    SEAT_INACTIVITY,
-    seat,
-  ]);
+  await dropPendingCheck(client, gameId, seat);
   await dropOutboundBearers(context, seat);
   return accountId;
 }

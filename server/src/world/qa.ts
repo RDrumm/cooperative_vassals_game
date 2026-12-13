@@ -10,7 +10,7 @@ import { QA_DELIVER_NOW } from "./bearers.ts";
 import { createEnemy, removeEnemy } from "./enemies.ts";
 import { createGame, loadGame, loadSeats, scheduleEvent } from "./game.ts";
 import type { GameStatus, Json } from "./game.ts";
-import { recordAllOpened } from "./inactivity.ts";
+import { kickSeat, recordAllOpened, setLastOpened } from "./inactivity.ts";
 import { NO_PLAYER } from "./seat-access.ts";
 import { FULL_INTEL, setIntel } from "./intel.ts";
 import { SEAT_HOLDS } from "./map.ts";
@@ -20,8 +20,8 @@ import { logAction, runCommand, runQaAction, settle } from "./settle.ts";
 import type { EventContext, EventHandlers, SettleResult, WorldDeps } from "./settle.ts";
 import { createUnit, isSpace, removeUnit, requireSeat } from "./units.ts";
 import type { Moment, UnitKind } from "./units.ts";
-import { loadView } from "./view.ts";
-import type { SeatView } from "./view.ts";
+import { loadFrozenSeats, loadView } from "./view.ts";
+import type { FrozenSeat, SeatView } from "./view.ts";
 
 export const QA_SEATS = SEAT_HOLDS.length;
 /** The longest single `advance`, so one call cannot hold a game's lock for long. */
@@ -41,6 +41,8 @@ export const QA_EVENT_SPAWN_UNIT = "qa_spawn_unit";
 export const QA_EVENT_REMOVE_UNIT = "qa_remove_unit";
 export const QA_EVENT_ORDER = "qa_order";
 export const QA_EVENT_SET_INTEL = "qa_set_intel";
+export const QA_EVENT_KICK_SEAT = "qa_kick_seat";
+export const QA_EVENT_SET_LAST_OPENED = "qa_set_last_opened";
 
 /**
  * The kind a QA spawn takes besides the unit kinds: a stationary enemy marker (Q5 in #196).
@@ -105,6 +107,37 @@ async function onSetIntel(context: EventContext): Promise<Json> {
   return { seat, space, level, rising };
 }
 
+/** Both kick tools need a seat of this game that an account holds. */
+async function requireOccupiedSeat(client: pg.PoolClient, gameId: string, seat: number): Promise<void> {
+  await requireSeat(client, gameId, seat);
+  const held = await client.query("SELECT 1 FROM seats WHERE game_id = $1 AND index = $2 AND account_id IS NOT NULL", [
+    gameId,
+    seat,
+  ]);
+  if (held.rows.length === 0) {
+    throw new AppError(409, "seat_empty", "No account holds that seat.");
+  }
+}
+
+/** The forced kick (#303): the same kick as the inactivity timer's, announced with the reason "qa". */
+async function onKickSeat(context: EventContext): Promise<Json> {
+  const { seat } = context.event.payload as { seat: number };
+  await requireOccupiedSeat(context.client, context.gameId, seat);
+  return { seat, accountId: await kickSeat(context, seat, "qa") };
+}
+
+/** The seat last opened the game `idleMs` before now (designer, 2026-12-13, #303); game time cannot go below 0. */
+async function onSetLastOpened(context: EventContext): Promise<Json> {
+  const { seat, idleMs } = context.event.payload as { seat: number; idleMs: number };
+  await requireOccupiedSeat(context.client, context.gameId, seat);
+  if (idleMs > context.now) {
+    throw new AppError(400, "idle_too_long", `The game is only ${String(context.now)} ms old.`);
+  }
+  const lastOpenedAt = context.now - idleMs;
+  await setLastOpened(context, seat, lastOpenedAt);
+  return { seat, lastOpenedAt };
+}
+
 /**
  * The handlers for the QA events, merged into the server's table. Only the QA API queues these events, after checking
  * that the game is a sandbox game. A handler that refuses rolls the whole call back, so nothing is changed or logged.
@@ -114,6 +147,8 @@ export const qaHandlers: EventHandlers = {
   [QA_EVENT_REMOVE_UNIT]: onRemoveUnit,
   [QA_EVENT_ORDER]: onOrder,
   [QA_EVENT_SET_INTEL]: onSetIntel,
+  [QA_EVENT_KICK_SEAT]: onKickSeat,
+  [QA_EVENT_SET_LAST_OPENED]: onSetLastOpened,
   [QA_EVENT_CREATE_GAME]: (context) => {
     const accountIds = (context.event.payload as { accountIds: string[] }).accountIds;
     return { seats: (context.event.payload as { seats?: number }).seats ?? QA_SEATS, accountIds };
@@ -368,6 +403,37 @@ export function qaSetIntel(
   percent: number,
 ): Promise<QaClockResult> {
   return runQaEvent(deps, gameId, QA_EVENT_SET_INTEL, { seat, space, percent });
+}
+
+/** Kicks the seat's account now, freezing the seat. */
+export async function qaKickSeat(
+  deps: WorldDeps,
+  gameId: string,
+  seat: number,
+): Promise<QaClockResult & { seat: number }> {
+  const result = await runQaEvent(deps, gameId, QA_EVENT_KICK_SEAT, { seat });
+  return { ...result, seat };
+}
+
+/** Makes the seat's account idle for `idleMs` of game time, which kicks it in this call when that is past the grace. */
+export async function qaSetLastOpened(
+  deps: WorldDeps,
+  gameId: string,
+  seat: number,
+  idleMs: number,
+): Promise<QaClockResult & { seat: number }> {
+  const result = await runQaEvent(deps, gameId, QA_EVENT_SET_LAST_OPENED, { seat, idleMs });
+  return { ...result, seat };
+}
+
+/** Every frozen seat of a sandbox game, after settling, so a kick that is due shows. */
+export async function qaFrozenSeats(
+  deps: WorldDeps,
+  gameId: string,
+): Promise<{ gameId: string; frozenSeats: FrozenSeat[] }> {
+  await requireSandbox(deps.pool, gameId);
+  await settle(deps, gameId);
+  return { gameId, frozenSeats: await loadFrozenSeats(deps.pool, gameId) };
 }
 
 /**
