@@ -34,6 +34,9 @@ try {
   if (config.fcmServiceAccountFile === null) {
     app.log.warn("FCM_SERVICE_ACCOUNT_FILE is not set: push notifications are not sent");
   }
+  if (config.inviteCodeKey === null) {
+    app.log.warn("INVITE_CODE_KEY is not set: hosts get no invite code and seats cannot be claimed");
+  }
 
   const settleTimer = new SettleTimer({
     pool,

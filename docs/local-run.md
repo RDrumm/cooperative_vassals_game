@@ -84,6 +84,7 @@ Anything you set yourself in the environment wins over these local defaults:
 | `DATABASE_URL` | `postgres://postgres:postgres@127.0.0.1:5432/cooperative_vassals` | The compose database (throwaway password, port bound to loopback only). |
 | `QA_ENABLED` | `true` | Turns on the `/qa/*` routes. |
 | `QA_TOKEN` | `local-dev-qa-token` | Not a secret; it only works against a server on your machine. The server needs at least 16 characters. |
+| `INVITE_CODE_KEY` | a new random key each `up` | The server key for invite codes (32 bytes in base64). Without it the server runs, but hosts get no code and claims answer 503. On a server that keeps its database, keep one key: a new one replaces every code. |
 | `REGISTRATION_RATE_LIMIT_PER_HOUR` | `1000` | The server default (10 an hour per IP) gets in the way of repeated local runs. |
 | `PORT` | `3000` | The windows get the matching `CV_SERVER_URL`. |
 | `LISTEN_HOST` | `127.0.0.1` | The address the server listens on: this machine only. `0.0.0.0` makes it reachable from your home network (for the phone, see `docs/android.md`); then `up` refuses to run with the public QA token, so set your own private `QA_TOKEN` (or `QA_ENABLED=false`). |

@@ -34,6 +34,8 @@ export interface WorldDeps {
   pool: pg.Pool;
   wall: WallClock;
   handlers: EventHandlers;
+  /** The key invite codes are encrypted and hashed with (#302); without it none is made, shown or accepted. */
+  inviteKey?: Buffer | null;
   /**
    * Called after a settle that processed events has committed (never while the game lock is held). The server uses it
    * to start sending the pushes the settle queued. It must return at once and never throw; a throw is swallowed.

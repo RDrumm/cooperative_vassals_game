@@ -44,6 +44,8 @@ start_server() {
 	export DATABASE_URL="${DATABASE_URL:-$CV_LOCAL_DATABASE_URL}"
 	export QA_ENABLED="${QA_ENABLED:-true}"
 	export QA_TOKEN="${QA_TOKEN:-$CV_LOCAL_QA_TOKEN}"
+	# A new key per start unless one is set: the local database is new each time, so no code outlives its key.
+	export INVITE_CODE_KEY="${INVITE_CODE_KEY:-$(node -p 'require("node:crypto").randomBytes(32).toString("base64")')}"
 	# The default (10 registrations an hour per IP) gets in the way of repeated local runs.
 	export REGISTRATION_RATE_LIMIT_PER_HOUR="${REGISTRATION_RATE_LIMIT_PER_HOUR:-1000}"
 	# Local only by default; LISTEN_HOST=0.0.0.0 lets a phone on the home network connect (docs/android.md).

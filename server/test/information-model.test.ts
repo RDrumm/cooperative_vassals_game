@@ -56,7 +56,7 @@ import type { TestDatabase } from "./helpers.ts";
 const BEARER_HOP_MS = 600_000;
 const SECRET = "the-hidden-body";
 /** Every field a view may carry. A new field fails the tests until the designer's table says who may see it. */
-const VIEW_KEYS = ["clockPaused", "clockSpeed", "frozenSeats", "intel", "kickVotes", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "units", "vision"];
+const VIEW_KEYS = ["clockPaused", "clockSpeed", "frozenSeats", "intel", "inviteCode", "isHost", "kickVotes", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "units", "vision"];
 const UNITS_KEYS = ["allies", "bearers", "enemies", "others", "own"];
 const UNIT_KEYS = ["id", "kind", "space", "travel"];
 
@@ -348,7 +348,7 @@ describe("information-model table", () => {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, bearers: [bearer],
       units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null },
         { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null }],
-      enemies: [], intel: [], roads: [], messages: [], frozenSeats: [], kickVotes: [],
+      enemies: [], intel: [], roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
     };
     assert.equal(buildView(snapshot, 0).units.others[0]?.travel.destination, "hub");
     assert.equal(buildView(snapshot, 1).units.bearers[0]?.travel?.destination, "c1");
@@ -482,6 +482,11 @@ describe("property: no view holds what the table hides", () => {
     const snapshot: WorldSnapshot = {
       serverTime: 60, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET,
       bearers, units, enemies, intel, roads: [], messages, frozenSeats, kickVotes: [],
+      // Any seat as host, or none; with a host, a code or (no server key) none.
+      invite: pick([null, 0, 1, 2].map((hostSeat) => ({
+        hostSeat,
+        code: hostSeat === null || rng.nextInt(4) === 0 ? null : token("code", hostSeat),
+      }))),
     };
     const intelSpaces = new Map<number, Set<SpaceId>>();
     for (const row of intel) {
@@ -507,16 +512,27 @@ describe("property: no view holds what the table hides", () => {
   /** Guards every hidden-information rule at once over seeded random worlds, with a bearer slot, a message id or body, a unit, an enemy or an intel row of another seat failing it. */
   it("holds over many generated worlds", () => {
     const tally = emptyTally();
+    let shownCodes = 0;
+    let hiddenCodes = 0;
     for (let seed = 1; seed <= 300; seed += 1) {
       const { snapshot, truth } = generate(seed);
       for (let seat = 0; seat < 3; seat += 1) {
         const seen = buildView(snapshot, seat);
+        const { hostSeat, code } = snapshot.invite;
+        assert.equal(seen.isHost, hostSeat === seat, `world ${String(seed)}, seat ${String(seat)}: isHost`);
+        assert.equal(seen.inviteCode, hostSeat === seat ? code : null, `world ${String(seed)}, seat ${String(seat)}: code`);
+        if (code !== null) {
+          assert.equal(JSON.stringify(seen).includes(code), hostSeat === seat, `world ${String(seed)}, seat ${String(seat)}`);
+          shownCodes += hostSeat === seat ? 1 : 0;
+          hiddenCodes += hostSeat === seat ? 0 : 1;
+        }
         addTally(tally, assertNoLeak(seen, seat, truth, `world ${String(seed)}, seat ${String(seat)}`));
         // Another seat's intel rows, levels included, change nothing in this seat's intel.
         const alone = buildView({ ...snapshot, intel: snapshot.intel.filter((row) => row.seat === seat) }, seat);
         assert.deepEqual(seen.intel, alone.intel, `world ${String(seed)}, seat ${String(seat)}: intel levels are the seat's own`);
       }
     }
+    assert.ok(shownCodes > 0 && hiddenCodes > 0, "control: codes were both shown and hidden");
     for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers", "shownFrozen"] as const) {
       assert.ok(tally[key] > 20, `control: the worlds hide and show every kind of thing (${key} is ${String(tally[key])})`);
     }

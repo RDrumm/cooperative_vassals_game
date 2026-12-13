@@ -364,6 +364,25 @@ intel and deliveries to the seat carry on. Every other seat's view lists `frozen
 vision, for as long as the seat is frozen; the frozen seat's own view leaves itself out. Seats kicked before migration
 0015 are not marked (no backfill).
 
+**As built (M4-T4).** The invite code and the claim (#302, migration 0018). `game_invites` holds one row per game:
+`host_seat`, the code encrypted (AES-256-GCM, bound to the game) and an HMAC of it, both under keys derived from
+`INVITE_CODE_KEY`, so a copy of the database yields no code (`server/src/world/invite-code.ts`, `invites.ts`). The host is
+seat 0 at creation; a game with no player there gets no row and has no host. A freeze of the host's seat passes the role
+to the lowest-numbered seat with a player, or to nobody, and deletes the code in the same transaction. The new code is
+made when the new host next fetches the view (that request bumps the revision), so the old one dies at the change and the
+freeze needs no key. Every view has `isHost` and `inviteCode` (`XXXX-XXXX`, null for every seat but the host; QA view-as
+of the host seat shows it). `POST /claims` (`{code, idempotencyKey}`) replies `{gameId, seat}`: the code names the game,
+and under the game lock the lowest-numbered frozen seat gets the account, loses `frozen_reason` and starts its
+inactivity timer; a `seat_claim` row is logged. A seat that never had a player is not frozen and cannot be claimed.
+Every bad code (wrong, malformed, replaced) is one 404 `invite_not_found`; with the right code the refusals are 409
+`kicked_from_game`, `already_seated`, `no_open_seat` and `game_finished`. A repeated key returns the first reply
+(`claim_keys`, per account); a key already claiming another game at that moment is 409 `key_in_use`. Failed codes are
+capped per account and per client IP (`CLAIM_FAILURE_LIMIT_PER_HOUR`, 10), after which every claim is 429; only
+`invite_not_found` counts, and a request holds a slot while it runs so a burst cannot pass the cap
+(`server/src/failure-limiter.ts`; in memory, so a restart empties it, and `RATE_LIMIT_ENABLED=false` turns it off).
+Without `INVITE_CODE_KEY` the server starts with a warning, `inviteCode` stays null and claims answer 503
+`invites_unavailable`; a new key makes old codes useless and each host is given a new one.
+
 **Why recovery matters.** A lost, reset or replaced phone would lock a player out of a month-long game, and they
 would then look like an inactive player and be kicked permanently. An account must be recoverable.
 
