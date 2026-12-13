@@ -3,7 +3,8 @@
  * `vote-commands.ts`; the kick a passed vote causes is in `inactivity.ts`.
  *
  * A vote passes once its yes votes reach `votesNeeded` of the other held seats (frozen and unfilled seats neither vote
- * nor count). Nothing records who started it, and a tally never names a voter.
+ * nor count). A vote stores no starter, though `kick_vote_keys` keeps every seat that acted on it (start, yes or
+ * withdraw). No view or reply names another seat's act, and a tally never names a voter.
  */
 import type pg from "pg";
 import type { Json } from "./game.ts";

@@ -350,8 +350,8 @@ lists `kickVotes: [{voteId, target, yes, needed, youVoted}]` in target order, th
 4 to 12 seats are tested with bare seat rows.
 
 **As built (M4-T3).** The frozen seat (#301, migrations 0015 and 0016). `seats.frozen_reason` (`inactivity`, `vote` or `qa`, else null)
-marks a frozen seat; `kickSeat(context, seat, reason)` sets it, so the ally vote (#300) freezes through the same call (the
-forced QA kick of 10.2 passes `qa`), and
+marks a frozen seat; `kickSeat(context, seat, reason)` sets it (the
+forced QA kick of 10.2 passes `qa`). A passed ally vote (#300) sets it through `freezeSeat`, the step `kickSeat` runs first, and
 the claim of #302 must set it back to null. `sendMessage` and `sendOrder` refuse a frozen sender seat with 409
 `seat_frozen`, repeats included; a kicked account still gets the non-member 404 first. **Exemption** (designer,
 2026-12-12): the QA order (`orderAtOnce`) still moves a frozen seat's unit, as a tester tool. The server functions with
