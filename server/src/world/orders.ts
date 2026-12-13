@@ -8,7 +8,7 @@ import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
 import { startHop, takeFreeBearer } from "./bearers.ts";
 import { scheduleEvent } from "./game.ts";
-import { NO_PLAYER, holdsSeat } from "./inactivity.ts";
+import { NO_PLAYER, holdsSeat, requireNotFrozen } from "./inactivity.ts";
 import type { SeatActor } from "./inactivity.ts";
 import { holdForSeat } from "./map.ts";
 import type { SpaceId } from "./map.ts";
@@ -66,7 +66,8 @@ export interface OrderAtOnce {
 /**
  * QA only (architecture 10.2): gives a unit an order with no bearer. It counts as an order its owner sends now (decided
  * 2026-11-29, #200): it takes the unit's next sequence number, so an older order still on the way is ignored when it
- * arrives. Call under the game lock.
+ * arrives. A frozen seat's unit may still be ordered this way, a tester tool (designer, 2026-12-12, #301); every other
+ * send is refused. Call under the game lock.
  */
 export async function orderAtOnce(
   client: pg.PoolClient,
@@ -111,6 +112,8 @@ export async function sendOrder(deps: WorldDeps, input: SendOrderInput): Promise
       throw new AppError(400, "bad_request", "The idempotency key must be a UUID.");
     }
     const key = input.idempotencyKey.toLowerCase();
+    // Before the replay: a frozen seat is refused whatever it asks.
+    await requireNotFrozen(client, game.id, input.fromSeat);
 
     // A repeat is answered before anything else is checked, so a retry gets the first result even when the unit is
     // gone or every bearer is away.

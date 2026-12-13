@@ -164,7 +164,7 @@ describe("refusals in a game with a kicked seat", () => {
 
   /** Guards the calls with no player: a seat or unit that is not in the game is still refused. */
   it("refuses a no-player call for a seat or unit that is not there", async () => {
-    const from = { gameId, accountId: NO_PLAYER, idempotencyKey: randomUUID() };
+    const from = { gameId, accountId: NO_PLAYER, idempotencyKey: randomUUID() } as const;
     await assert.rejects(sendMessage(world, { ...from, fromSeat: 99, toSeat: 1, body: "hi" }), { code: "seat_not_found" });
     await assert.rejects(sendOrder(world, { ...from, fromSeat: 99, unitId: bobUnit, destination: "hub" }), {
       code: "game_not_found",

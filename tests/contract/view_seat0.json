@@ -220,5 +220,11 @@
       "sentAt": 300,
       "deliveredAt": null
     }
+  ],
+  "frozenSeats": [
+    {
+      "seat": 2,
+      "reason": "inactivity"
+    }
   ]
 }

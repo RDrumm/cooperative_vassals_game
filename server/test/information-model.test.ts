@@ -343,7 +343,7 @@ describe("information-model table", () => {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, bearers: [bearer],
       units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null },
         { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null }],
-      enemies: [], intel: [], roads: [], messages: [],
+      enemies: [], intel: [], roads: [], messages: [], frozenSeats: [],
     };
     assert.equal(buildView(snapshot, 0).units.others[0]?.travel.destination, "hub");
     assert.equal(buildView(snapshot, 1).units.bearers[0]?.travel?.destination, "c1");
@@ -472,7 +472,7 @@ describe("property: no view holds what the table hides", () => {
     const intel = drawn.filter((row, index) => drawn.findIndex((other) => other.seat === row.seat && other.space === row.space) === index);
     const snapshot: WorldSnapshot = {
       serverTime: 60, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET,
-      bearers, units, enemies, intel, roads: [], messages,
+      bearers, units, enemies, intel, roads: [], messages, frozenSeats: [],
     };
     const intelSpaces = new Map<number, Set<SpaceId>>();
     for (const row of intel) {
