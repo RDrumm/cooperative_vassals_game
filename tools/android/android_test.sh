@@ -153,6 +153,8 @@ crlf_no_sdk_complaint() {
 	fixture "$dir"
 	# Start from LF (a Windows checkout may already be CRLF), then add exactly one CR per line.
 	(cd "$dir" && sed -i 's/\r$//' export_presets.cfg && sed -i 's/$/\r/' export_presets.cfg) || return 98
+	# The fixture must really be CRLF now, or this test proves nothing. tr counts bytes; some greps strip CR.
+	[[ "$(tr -cd '\r' <"$dir/export_presets.cfg" | wc -c)" -gt 0 ]] || { echo "the fixture has no CR bytes"; return 99; }
 	out="$(bash "$here/check_cleartext.sh" --root "$dir" 2>&1 || true)"
 	[[ "$out" != *target_sdk* ]] || { echo "the target SDK rule complains about CRLF: $out"; return 1; }
 }
