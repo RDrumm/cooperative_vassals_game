@@ -54,6 +54,8 @@ var _inbox_box: VBoxContainer
 var _voting: bool = false
 var _removed: bool = false
 var _checking_removed: bool = false
+## Set once the list was read and did not name this game removed; the next accepted poll clears it.
+var _removal_ruled_out: bool = false
 var _recipient_button: OptionButton
 var _text_edit: LineEdit
 var _send_button: Button
@@ -350,17 +352,21 @@ func _on_refresh_failed(result: ApiResult) -> void:
 
 ## Asks the game list whether this account was removed: a lost seat answers like an unknown game.
 func _check_removed() -> void:
-	if _checking_removed or _removed:
+	if _checking_removed or _removal_ruled_out or _removed:
 		return
 	_checking_removed = true
 	var answer := await service.list_games()
 	_checking_removed = false
 	if not is_inside_tree():
 		return
+	var result: ApiResult = answer["result"]
 	var removed: Array[String] = []
 	removed.assign(answer["removed"])
 	if removed.has(entry.game_id):
 		_show_removed()
+	else:
+		# A list that could not be read rules nothing out.
+		_removal_ruled_out = result.ok
 
 
 func _show_removed() -> void:
@@ -424,6 +430,7 @@ func _vote(command: Callable) -> void:
 ## A poll was accepted: hide the banner and drop the poll error text, but leave a send message
 ## alone.
 func _on_refresh_accepted() -> void:
+	_removal_ruled_out = false
 	_banner.recovered()
 	if _poll_error_shown:
 		_poll_error_shown = false

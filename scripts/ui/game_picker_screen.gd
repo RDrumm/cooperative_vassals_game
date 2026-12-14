@@ -34,6 +34,8 @@ var retry_interval: float = ClientConfig.refresh_interval_sec()
 var _list: VBoxContainer
 var _code_edit: LineEdit
 var _join_button: Button
+## True while a claim is on its way; Join stays off however the box is edited.
+var _joining: bool = false
 var _status_label: Label
 var _banner: ConnectionBanner
 var _loading: bool = false
@@ -115,18 +117,20 @@ func _on_code_submitted(_value: String) -> void:
 
 
 func _update_join_button() -> void:
-	_join_button.disabled = _code_edit.text.strip_edges().is_empty()
+	_join_button.disabled = _joining or _code_edit.text.strip_edges().is_empty()
 
 
 ## Claims a frozen seat with the typed code. The code stays in the box unless the server accepts it.
 func join() -> void:
-	if _code_edit.text.strip_edges().is_empty() or _join_button.disabled:
+	if _joining or _code_edit.text.strip_edges().is_empty():
 		return
-	_join_button.disabled = true
+	_joining = true
+	_update_join_button()
 	_status_label.text = "Joining..."
 	var result := await service.claim_seat(_code_edit.text)
 	if not is_inside_tree():
 		return
+	_joining = false
 	if result.ok:
 		_code_edit.text = ""
 		_update_join_button()

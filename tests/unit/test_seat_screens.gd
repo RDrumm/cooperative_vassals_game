@@ -231,6 +231,29 @@ func test_unknown_game_is_not_called_removed() -> void:
 	assert_true(_labels(screen).has("That game does not exist."))
 
 
+## A game the list does not name as removed is checked once, not on every failed poll; a list that
+## could not be read is asked again, and so is the list after a poll has succeeded.
+func test_removed_check_is_not_repeated() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view(1))
+	var screen := await _open_screen(api)
+	var gone := ApiResult.failure(404, "game_not_found", "That game does not exist.")
+	var unlisted := ApiResult.success(200, { "games": [], "removed": [] })
+	var queued: Array[ApiResult] = [gone, ApiResult.network_failure(), gone, unlisted, gone]
+	queued.append_array([_view(2), gone, unlisted])
+	for result in queued:
+		api.queue(result)
+	for poll in 5:
+		screen.refresh_now()
+		await wait_process_frames(2)
+	var lists := 0
+	for call in api.calls:
+		if call["path"] == "/games":
+			lists += 1
+	assert_eq(lists, 3, "after the failed list, after the next 404, and after the good poll")
+	assert_eq(api.calls.size(), 9, "every queued answer was asked for, and no more")
+
+
 ## The picker lists removed games as plain lines, not buttons, after the games.
 func test_picker_lists_removed_games() -> void:
 	var api := FakeApiClient.new()
@@ -274,3 +297,27 @@ func test_picker_joins_with_a_code() -> void:
 	assert_true(join.disabled)
 	assert_not_null(_button(picker, "Game abcdef12 - Seat 2"))
 	assert_true(_labels(picker).has("You took over Seat 2. Open the game above."))
+
+
+## While a code is being checked, editing the box or pressing Enter neither turns Join back on nor
+## sends a second claim.
+func test_picker_join_stays_off_while_checking() -> void:
+	var api := DeferredApiClient.new()
+	var picker := GamePickerScreen.new()
+	picker.service = _service(api)
+	add_child_autofree(picker)
+	await wait_process_frames(2)
+	api.answer(0, ApiResult.success(200, { "games": [], "removed": [] }))
+	var edit: LineEdit = picker.find_children("*", "LineEdit", true, false)[0]
+	var join := _button(picker, "Join")
+	edit.text = "abcd"
+	edit.text_changed.emit("abcd")
+	join.pressed.emit()
+	edit.text = "abcdefgh"
+	edit.text_changed.emit("abcdefgh")
+	assert_true(join.disabled)
+	edit.text_submitted.emit("abcdefgh")
+	assert_eq(api.calls.size(), 2, "the list and one claim")
+	api.answer(1, ApiResult.failure(404, "invite_not_found", "That invite code does not work."))
+	await wait_process_frames(1)
+	assert_false(join.disabled, "on again once the answer is in")

@@ -383,7 +383,7 @@ capped per account and per client IP (`CLAIM_FAILURE_LIMIT_PER_HOUR`, 10), after
 Without `INVITE_CODE_KEY` the server starts with a warning, `inviteCode` stays null and claims answer 503
 `invites_unavailable`; a new key makes old codes useless and each host is given a new one.
 
-**As built (M4-T6).** The client screens (#304). `GET /games` also answers `removed: [{gameId}]`: the games in the
+**As built (M4-T6).** The client screens (#304, migration 0019, an index for the removed lookup). `GET /games` also answers `removed: [{gameId}]`: the games in the
 signed-in account's own `kicked_accounts` rows, newest game first, at most 100, and nothing else about them (designer,
 2026-12-13). Entries stay for good. The picker lists them as "You were removed" and has a box that sends an invite code to
 `POST /claims`. The game screen shows the host's code and the open votes in a "Seats" view, starts a vote after a second
