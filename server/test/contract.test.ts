@@ -1,4 +1,4 @@
-/** Covers the golden contract fixtures in `tests/contract/`, which the Godot client tests also load (`tests/unit/test_contract.gd`): the real `buildView` for two seats of one fixed snapshot, and, through `app.inject`, `GET /games`, the `?since=` unchanged reply, an error body, the message-send reply, the QA refresh limits, the display name rules, the push channel id and tap data, and the registered device platform. The output must deepEqual the committed files; `UPDATE_CONTRACT=1` rewrites them (never automatic). */
+/** Covers the golden contract fixtures in `tests/contract/`, which the Godot client tests also load (`tests/unit/test_contract.gd`): the real `buildView` for two seats of one fixed snapshot, and, through `app.inject`, `GET /games`, the `?since=` unchanged reply, an error body, the message-send reply, the QA refresh limits, the display name rules, the push channel id and tap data, the full intel level and the unit kinds, and the registered device platform. The output must deepEqual the committed files; `UPDATE_CONTRACT=1` rewrites them (never automatic). */
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -10,8 +10,10 @@ import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { messageReceivedPush } from "../src/push/notification.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
+import { FULL_INTEL } from "../src/world/intel.ts";
 import { MAX_REFRESH_SEC, MIN_REFRESH_SEC } from "../src/world/qa.ts";
 import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
+import { UNIT_KINDS } from "../src/world/units.ts";
 import { buildView } from "../src/world/view.ts";
 import type { BearerState, UnitState, WorldSnapshot } from "../src/world/view.ts";
 import type { MessageView } from "../src/world/bearers.ts";
@@ -114,9 +116,9 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       { id: E2, space: "C_hold" },
     ],
     intel: [
-      { seat: 0, space: "b1", level: 1_000_000, since: 2000, rising: true },
+      { seat: 0, space: "b1", level: FULL_INTEL, since: 2000, rising: true },
       { seat: 0, space: "b2", level: 0, since: 4100, rising: true },
-      { seat: 1, space: "C_hold", level: 1_000_000, since: 1400, rising: false },
+      { seat: 1, space: "C_hold", level: FULL_INTEL, since: 1400, rising: false },
     ],
     bearers: [
       atHold(0, 0),
@@ -171,6 +173,11 @@ describe("golden contract fixtures", () => {
   /** Guards the refresh limits the client duplicates: the QA range the server accepts, in seconds. */
   it("matches the golden refresh limits", () => {
     checkGolden("limits.json", { minRefreshSec: MIN_REFRESH_SEC, maxRefreshSec: MAX_REFRESH_SEC });
+  });
+
+  /** Guards the world constants the client duplicates: the full intel level and the unit kinds. */
+  it("matches the golden world constants", () => {
+    checkGolden("world_constants.json", { fullIntel: FULL_INTEL, unitKinds: UNIT_KINDS });
   });
 
   /** Guards the name rules the client duplicates: the length limit, refused control characters and trimmed characters. */

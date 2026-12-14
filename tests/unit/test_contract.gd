@@ -4,9 +4,9 @@ extends GutTest
 ## (GameView.parse, GameEntry.parse_list, ApiResult.from_response, GameService.fetch_view and the
 ## view poller) read the real response shapes, and the client's duplicated constants and rules (the
 ## map space ids and their hexes, the refresh bounds, the name length, control and trimmed
-## characters, the push channel id, tap type and device platform) equal the server's. Never edit the
-## JSON by hand; regenerate it with `cd server && UPDATE_CONTRACT=1 npm test` and review this test
-## when it changes.
+## characters, the push channel id, tap type and device platform, the full intel level and the
+## unit kinds) equal the server's. Never edit the JSON by hand; regenerate it with
+## `cd server && UPDATE_CONTRACT=1 npm test` and review this test when it changes.
 
 const STORE_PATH := "user://test_contract.json"
 const DIR := "res://tests/contract/"
@@ -108,7 +108,8 @@ func test_view_seat0_map_units_and_intel() -> void:
 	assert_eq(view.enemies[0].space, "b1")
 	assert_eq(view.intel.size(), 2)
 	var full := view.intel[0]
-	assert_eq([full.space, full.level, full.rising, full.changes_at], ["b1", 1000000, true, -1])
+	var expected := ["b1", GameView.Intel.FULL, true, -1]
+	assert_eq([full.space, full.level, full.rising, full.changes_at], expected)
 	var rising := view.intel[1]
 	assert_eq([rising.space, rising.level, rising.changes_at], ["b2", 250, 3604100])
 
@@ -276,6 +277,21 @@ func test_refresh_bounds_match_server() -> void:
 	var limits := _golden("limits.json")
 	assert_eq(ClientConfig.MIN_REFRESH_SEC, float(limits["minRefreshSec"]))
 	assert_eq(ClientConfig.MAX_REFRESH_SEC, float(limits["maxRefreshSec"]))
+
+
+## The client's full intel level equals the server's (taken from the golden world constants).
+func test_full_intel_level_matches_server() -> void:
+	assert_eq(GameView.Intel.FULL, int(_golden("world_constants.json")["fullIntel"]))
+
+
+## The unit kinds the client has a map name for are exactly the server's, so a kind added, renamed
+## or removed on one side only fails here.
+func test_unit_kinds_match_server() -> void:
+	var client_kinds: Array = MapMarkers.KIND_NAMES.keys()
+	var server_kinds: Array = _golden("world_constants.json")["unitKinds"]
+	client_kinds.sort()
+	server_kinds.sort()
+	assert_eq(client_kinds, server_kinds)
 
 
 ## The client's name length limit, refused control characters and trimmed characters equal the
