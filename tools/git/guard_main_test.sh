@@ -300,6 +300,41 @@ check_real 0 "$WT" 'git push origin -- HEAD:feature/wt'
 check_real 0 "$WT" 'git push origin "HEAD:feature/wt"'
 check_real 0 "$WT" 'git push --set-upstream origin HEAD:feature/wt'
 
+# --- Milestone 4 close-out probes (#297) that are already blocked. The forms that get through are on #100. ---
+# Each blocked form is followed by the same shape acting on the feature worktree, which must stay allowed.
+# Git options before the subcommand.
+check_real 2 "$WT" 'git -P push origin HEAD:main'
+check_real 2 "$WT" 'git --namespace=x push origin HEAD:main'
+check_real 0 "$WT" 'git -P push origin HEAD:feature/x'
+check_real 0 "$WT" 'git --namespace=x push origin HEAD:feature/x'
+# Words split by quotes or a backslash still read as the word.
+check_real 2 "$WT" 'git push origin HEAD:ma""in'
+check_real 2 "$WT" 'git push origin HEAD:mai\n'
+check_real 2 "$WT" "git push origin HEAD:'ma'in"
+check_real 2 "$WT" 'git push origin HEAD:m"ai"n'
+check_real 2 "$WT" 'git push origin "HEAD":main'
+check_real 2 "$WT" 'git push origin HEAD":main"'
+check_real 2 "$MAIN" 'git com\mit -m x'
+check_real 2 "$MAIN" 'g\it commit -m x'
+check_real 2 "$MAIN" 'gi""t commit -m x'
+check_real 2 "$MAIN" 'git co""mmit -m x'
+check_real 0 "$WT" 'git push origin HEAD:fea""ture/x'
+check_real 0 "$WT" 'git com\mit -m x'
+check_real 0 "$WT" 'gi""t commit -m x'
+# A tab after git, and a push glued to a background or && operator.
+check_real 2 "$WT" $'git\tpush origin HEAD:main'
+check_real 2 "$MAIN" $'git\tcommit -m x'
+check_real 2 "$WT" 'git push origin HEAD:main &'
+check_real 2 "$WT" 'git push origin HEAD:main&&true'
+check_real 0 "$WT" $'git\tcommit -m x'
+check_real 0 "$WT" 'git push origin HEAD:feature/x&&true'
+# Other push options, and an amend.
+check_real 2 "$WT" 'git push --porcelain origin HEAD:main'
+check_real 2 "$WT" 'git push origin --prune refs/heads/*:refs/heads/*'
+check_real 2 "$MAIN" 'git commit --amend --no-edit'
+check_real 0 "$WT" 'git push --porcelain origin HEAD:feature/x'
+check_real 0 "$WT" 'git commit --amend --no-edit'
+
 # --- #214 regressions: forms blocked before the stricter second reading was added; they must stay blocked. ---
 # The old reading follows these `cd`s even though bash does not. That false block is kept on purpose.
 check_real 2 "$WT" "(cd $MAIN); git commit -m x"
