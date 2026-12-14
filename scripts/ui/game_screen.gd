@@ -2,10 +2,10 @@ class_name GameScreen
 extends Control
 ## The game screen: map, order row, message composer and inbox. It polls while open. It only wires
 ## the logic classes (`ViewPoller`, `OrderDraft`, `MessageDraft`, `Inbox`, `GameService`) to nodes.
-## The header's "Seats" button swaps the inbox for the `SeatsPanel` (votes and the invite code,
-## #304); a vote against this seat shows as a notice under the status line in either case. When a
-## poll finds the game gone and the game list says this account was removed, polling stops and the
-## screen says so.
+## The header's "Seats" button swaps the inbox for the `SeatsPanel` (frozen seats, votes and the
+## invite code, #304, #322); a vote against this seat shows as a notice under the status line in
+## either case. When a poll finds the game gone and the game list says this account was removed,
+## polling stops and the screen says so.
 ## The composer is built once and never rebuilt by a refresh, so a refresh cannot overwrite a draft.
 ## Orders (#202): tapping the map fills the `OrderDraft`, and the `OrderBar` above the composer
 ## confirms it. After the server accepts an order the status line says only that it was sent.
@@ -29,6 +29,8 @@ const ORDER_SENT_TEXT := "Order sent."
 const REMOVED_TEXT := "You were removed from this game."
 const VOTE_LOST_TEXT := "Vote not sent: %s Press the button again."
 const VOTE_SENT_TEXT := "Vote sent."
+const YES_TAKEN_BACK_TEXT := "Yes taken back."
+const CODE_COPIED_TEXT := "Invite code copied."
 const SEATS_TEXT := "Seats"
 ## The map's share of the height left over, against 1 for the message lists.
 const MAP_STRETCH := 2.0
@@ -37,6 +39,8 @@ var service: GameService
 var entry: GameEntry
 ## Returns the on-screen keyboard's height, 0 while it is closed; tests pass a fake.
 var read_keyboard_height: Callable = TouchLayout.keyboard_height
+## Puts text on the system clipboard; tests pass a fake.
+var write_clipboard := Callable(DisplayServer, "clipboard_set")
 
 var _poller: ViewPoller
 var _draft := MessageDraft.new()
@@ -168,6 +172,8 @@ func _build() -> void:
 	_seats_panel.visible = false
 	_seats_panel.start_vote_pressed.connect(start_vote)
 	_seats_panel.vote_yes_pressed.connect(vote_yes)
+	_seats_panel.take_back_pressed.connect(withdraw_yes)
+	_seats_panel.copy_code_pressed.connect(copy_code)
 	lists.add_child(_seats_panel)
 
 	_order_bar = OrderBar.new()
@@ -402,7 +408,21 @@ func vote_yes(vote_id: String) -> void:
 	await _vote(service.vote_yes.bind(entry.game_id, vote_id))
 
 
-func _vote(command: Callable) -> void:
+## Takes this seat's yes on an open vote back.
+func withdraw_yes(vote_id: String) -> void:
+	await _vote(service.withdraw_yes.bind(entry.game_id, vote_id), YES_TAKEN_BACK_TEXT)
+
+
+## Copies the host's invite code. The confirmation stays until the next accepted poll.
+func copy_code(code: String) -> void:
+	write_clipboard.call(code)
+	# The status line no longer holds a poll error.
+	_poll_error_shown = false
+	_status_label.text = CODE_COPIED_TEXT
+
+
+## Runs one vote command; `sent_text` is the status line once the server has accepted it.
+func _vote(command: Callable, sent_text: String = VOTE_SENT_TEXT) -> void:
 	if _voting or _removed or _poller.view == null:
 		return
 	_voting = true
@@ -420,19 +440,19 @@ func _vote(command: Callable) -> void:
 	if not lost:
 		_banner.observe(result)
 	if result.ok:
-		_status_label.text = VOTE_SENT_TEXT
+		_status_label.text = sent_text
 		refresh_now()
 	else:
 		_status_label.text = VOTE_LOST_TEXT % result.error_message if lost else result.error_message
 	_update_seats(_poller.view)
 
 
-## A poll was accepted: hide the banner and drop the poll error text, but leave a send message
-## alone.
+## A poll was accepted: hide the banner and drop the poll error text or the copy confirmation, but
+## leave a send message alone.
 func _on_refresh_accepted() -> void:
 	_removal_ruled_out = false
 	_banner.recovered()
-	if _poll_error_shown:
+	if _poll_error_shown or _status_label.text == CODE_COPIED_TEXT:
 		_poll_error_shown = false
 		_status_label.text = ""
 

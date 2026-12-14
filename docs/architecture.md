@@ -387,7 +387,9 @@ Without `INVITE_CODE_KEY` the server starts with a warning, `inviteCode` stays n
 signed-in account's own `kicked_accounts` rows, newest game first, at most 100, and nothing else about them (designer,
 2026-12-13). Entries stay for good. The picker lists them as "You were removed" and has a box that sends an invite code to
 `POST /claims`. The game screen shows the host's code and the open votes in a "Seats" view, starts a vote after a second
-press, sends a yes, and shows a vote against its own seat as a notice. It does not take a yes back. A view answered
+press, sends a yes, and shows a vote against its own seat as a notice. Since #322 it also takes a yes back, lists the
+other frozen seats and why, and copies the host's code. Sending a yes or a withdraw first drops the unanswered
+idempotency key of the other, so the server cannot answer a later one as a repeat and change nothing. A view answered
 `game_not_found` makes it re-read the list, and if the game is in `removed` it says so and stops polling.
 
 **Why recovery matters.** A lost, reset or replaced phone would lock a player out of a month-long game, and they

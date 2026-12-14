@@ -1,8 +1,8 @@
 extends GutTest
 ## Covers the seat screens against the fake API client (#304): the game screen's "Seats" view (host
-## code, open votes, voting yes, starting a vote with a confirmation), the notice of a vote against
-## this seat, the removed message when the game is gone, and the picker's removed games and invite
-## code box.
+## code and its copy button, frozen seats, open votes, voting yes and taking it back, starting a
+## vote with a confirmation), the notice of a vote against this seat, the removed message when the
+## game is gone, and the picker's removed games and invite code box.
 
 const STORE_PATH := "user://test_seat_screens.json"
 
@@ -102,6 +102,93 @@ func test_host_sees_invite_code() -> void:
 	await wait_process_frames(2)
 	for text in _labels(screen):
 		assert_false(text.begins_with("Invite code"), text)
+
+
+## "Copy code" puts the host's code on the clipboard and says so; with no code, and for another
+## seat, there is no button.
+func test_host_copies_invite_code() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view(1, { "isHost": true, "inviteCode": "K7QM-2XPA" }))
+	var screen := await _open_screen(api)
+	var copied: Array[String] = []
+	screen.write_clipboard = func(text: String) -> void: copied.append(text)
+	_button(screen, "Seats").button_pressed = true
+	_button(screen, "Copy code").pressed.emit()
+	assert_eq(copied, ["K7QM-2XPA"] as Array[String])
+	assert_true(_labels(screen).has("Invite code copied."))
+	for extra: Dictionary in [{ "isHost": true }, { }]:
+		api.queue(_view(2, extra))
+		screen.refresh_now()
+		await wait_process_frames(2)
+		assert_null(_button(screen, "Copy code"), str(extra))
+
+
+## The next accepted poll clears "Invite code copied.", so it does not linger; a failed poll does
+## not count, and a later vote's status stays through a poll.
+func test_copy_confirmation_is_cleared_by_a_poll() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view(1, { "isHost": true, "inviteCode": "K7QM-2XPA" }))
+	var screen := await _open_screen(api)
+	screen.write_clipboard = func(_text: String) -> void: pass
+	_button(screen, "Seats").button_pressed = true
+	_button(screen, "Copy code").pressed.emit()
+	api.queue(ApiResult.network_failure())
+	screen.refresh_now()
+	await wait_process_frames(2)
+	assert_true(_labels(screen).has("Invite code copied."), "no poll was accepted")
+	api.queue(_view(2, { "isHost": true, "inviteCode": "K7QM-2XPA" }))
+	screen.refresh_now()
+	await wait_process_frames(2)
+	assert_false(_labels(screen).has("Invite code copied."), str(_labels(screen)))
+	api.queue(ApiResult.success(200, { "voteId": "v3" }))
+	api.queue(_view(3))
+	await screen.start_vote(3)
+	await wait_process_frames(2)
+	assert_true(_labels(screen).has("Vote sent."), str(_labels(screen)))
+
+
+## The Seats view lists each frozen seat with why, and a seat frozen by a later view appears.
+func test_frozen_seats_are_listed() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view(1))
+	var screen := await _open_screen(api)
+	_button(screen, "Seats").button_pressed = true
+	for text in _labels(screen):
+		assert_false(text.contains("frozen"), text)
+	var frozen := [
+		{ "seat": 1, "reason": "vote" },
+		{ "seat": 2, "reason": "inactivity" },
+		{ "seat": 3, "reason": "qa" },
+		{ "seat": 4, "reason": "something_new" },
+	]
+	api.queue(_view(2, { "frozenSeats": frozen }))
+	screen.refresh_now()
+	await wait_process_frames(2)
+	var labels := _labels(screen)
+	assert_true(labels.has("Seat 1 is frozen: removed by vote"), str(labels))
+	assert_true(labels.has("Seat 2 is frozen: inactive too long"), str(labels))
+	assert_true(labels.has("Seat 3 is frozen: removed by a tester"), str(labels))
+	assert_true(labels.has("Seat 4 is frozen"), str(labels))
+
+
+## "Take back yes" shows only on a vote this seat said yes to; it posts the withdraw once, and the
+## next view offers "Vote yes" again.
+func test_take_back_yes() -> void:
+	var api := FakeApiClient.new()
+	var votes := [_vote("v1", 1, 1, false), _vote("v2", 2, 1, true)]
+	api.queue(_view(1, { "kickVotes": votes }))
+	var screen := await _open_screen(api)
+	_button(screen, "Seats").button_pressed = true
+	assert_null(_button(screen, "Take back yes on Seat 1"), "not voted")
+	api.queue(ApiResult.success(200, { "voteId": "v2" }))
+	api.queue(_view(2, { "kickVotes": [_vote("v2", 2, 0, false)] }))
+	_button(screen, "Take back yes on Seat 2").pressed.emit()
+	await wait_process_frames(2)
+	assert_eq(_posts(api), ["/games/g1/kick-votes/v2/withdraw"] as Array[String])
+	assert_true(_labels(screen).has("Yes taken back."), str(_labels(screen)))
+	assert_false(_labels(screen).has("Vote sent."))
+	assert_null(_button(screen, "Take back yes on Seat 2"))
+	assert_not_null(_button(screen, "Vote yes on Seat 2"))
 
 
 ## Open votes against other seats are listed with their tally; "Vote yes" posts once and a seat that

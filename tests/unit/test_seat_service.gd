@@ -1,7 +1,8 @@
 extends GutTest
 ## Covers the seat calls of GameService against the fake API clients (#304): the game list's removed
-## games, starting a kick vote, saying yes and claiming a seat with an invite code, each with its
-## idempotency key (reused only on a retry), and one vote command or claim at a time.
+## games, starting a kick vote, saying yes, taking it back (#322) and claiming a seat with an invite
+## code, each with its idempotency key (reused only on a retry), and one vote command or claim at a
+## time.
 
 const STORE_PATH := "user://test_seat_service.json"
 
@@ -111,6 +112,48 @@ func test_settled_vote_start_gets_a_new_key() -> void:
 	assert_ne(keys[3], keys[2], "new after a view with the seat frozen")
 	assert_eq(keys[4], keys[3], "leaving another game leaves the key")
 	assert_ne(keys[5], keys[4], "new after leaving the game")
+
+
+## Taking a yes back posts to the withdraw route with a key, reused only on a retry. Sending one of
+## yes and withdraw drops the other's unanswered key, so the server cannot answer a later one as a
+## repeat and change nothing.
+func test_withdraw_keys() -> void:
+	var api := FakeApiClient.new()
+	for attempt in 5:
+		api.queue(ApiResult.timeout_failure())
+	var service := _service(api)
+	await service.vote_yes("g1", "v1")
+	await service.withdraw_yes("g1", "v1")
+	await service.withdraw_yes("g1", "v1")
+	await service.vote_yes("g1", "v1")
+	await service.withdraw_yes("g1", "v1")
+	assert_eq(
+		[api.calls[1]["method"], api.calls[1]["path"]],
+		["POST", "/games/g1/kick-votes/v1/withdraw"],
+	)
+	var keys := _keys(api)
+	assert_eq(keys[1].length(), 36)
+	assert_eq(keys[2], keys[1], "the retry reuses the key")
+	assert_ne(keys[3], keys[0], "a yes after a withdraw is a new command")
+	assert_ne(keys[4], keys[2], "a withdraw after a yes is a new command")
+
+
+## A withdraw refused as busy sends nothing and leaves the yes that is on its way alone, so its
+## retry still reuses the key.
+func test_busy_withdraw_keeps_the_yes_key() -> void:
+	var api := DeferredApiClient.new()
+	var service := _service(api)
+	var run := func() -> void: await service.vote_yes("g1", "v1")
+	run.call()
+	var busy := await service.withdraw_yes("g1", "v1")
+	assert_eq(busy.error_code, "busy")
+	api.answer(0, ApiResult.timeout_failure())
+	run.call()
+	assert_eq(api.calls.size(), 2)
+	var first: Dictionary = api.calls[0]["body"]
+	var retry: Dictionary = api.calls[1]["body"]
+	assert_eq(retry["idempotencyKey"], first["idempotencyKey"])
+	api.answer(1, ApiResult.success(200, { "voteId": "v1" }))
 
 
 ## Only one vote command is on its way at a time; the second is refused without a request.

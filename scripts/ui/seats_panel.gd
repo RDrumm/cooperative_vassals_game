@@ -1,15 +1,25 @@
 class_name SeatsPanel
 extends VBoxContainer
-## The game screen's "Seats" view (#304): the invite code for the host, the open kick votes with a
-## "Vote yes" button, and a button per seat to start a vote, confirmed by a second press. It only
-## reports presses; the game screen sends. The vote against the viewing seat is not listed here: the
-## game screen shows it as a notice (`notice_text`). Buttons are rebuilt only when what they show
-## changes, so a refresh cannot undo a half-made confirmation.
+## The game screen's "Seats" view (#304): the invite code for the host with a button to copy it, the
+## other frozen seats and why (#322), the open kick votes with a "Vote yes" button or, once voted, a
+## "Take back yes" button, and a button per seat to start a vote, confirmed by a second press. It
+## only reports presses; the game screen sends and copies. The vote against the viewing seat is not
+## listed here: the game screen shows it as a notice (`notice_text`). Buttons are rebuilt only when
+## what they show changes, so a refresh cannot undo a half-made confirmation.
 
 signal start_vote_pressed(target_seat: int)
 signal vote_yes_pressed(vote_id: String)
+signal take_back_pressed(vote_id: String)
+signal copy_code_pressed(code: String)
 
 const NOTICE_TEXT := "A vote to remove you is open: %d of %d yes."
+## Why a seat is frozen, by the view's reason; an unknown reason is only called frozen.
+const FROZEN_TEXTS := {
+	"inactivity": "%s is frozen: inactive too long",
+	"vote": "%s is frozen: removed by vote",
+	"qa": "%s is frozen: removed by a tester",
+}
+const FROZEN_TEXT := "%s is frozen"
 
 var _view: GameView
 var _seats: Array[int] = []
@@ -68,7 +78,13 @@ func _rebuild() -> void:
 	var votes: Array = []
 	for vote in other_votes(_view):
 		votes.append([vote.vote_id, vote.target, vote.yes, vote.needed, vote.you_voted])
-	var wanted := str([_view.is_host, _view.invite_code, votes, candidates, _confirming, _sending])
+	var frozen: Array[String] = []
+	for entry in _view.frozen_seats:
+		var text: String = FROZEN_TEXTS.get(entry.reason, FROZEN_TEXT)
+		frozen.append(text % GameEntry.seat_label(entry.seat))
+	var wanted := str(
+		[_view.is_host, _view.invite_code, frozen, votes, candidates, _confirming, _sending]
+	)
 	if wanted == _shown:
 		return
 	_shown = wanted
@@ -78,12 +94,18 @@ func _rebuild() -> void:
 	if _view.is_host:
 		var code := _view.invite_code
 		_add_label("Invite code: %s" % (code if not code.is_empty() else "not available"))
+		if not code.is_empty():
+			_add_button(self, "Copy code", copy_code_pressed.emit.bind(code))
+	for text in frozen:
+		_add_label(text)
 	_add_label("Open votes" if not votes.is_empty() else "No open votes")
 	for vote in other_votes(_view):
 		var target := GameEntry.seat_label(vote.target)
 		_add_label("Remove %s: %d of %d yes" % [target, vote.yes, vote.needed])
 		if vote.you_voted:
 			_add_label("You voted yes")
+			var take_back := take_back_pressed.emit.bind(vote.vote_id)
+			_add_button(self, "Take back yes on %s" % target, take_back)
 		else:
 			_add_button(self, "Vote yes on %s" % target, vote_yes_pressed.emit.bind(vote.vote_id))
 	for seat in candidates:
