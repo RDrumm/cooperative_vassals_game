@@ -18,6 +18,7 @@ import { FakePushSender, FirebasePushSender, parseServiceAccount } from "../src/
 import type { FetchFn } from "../src/push/sender.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
+import { lockGame } from "../src/world/settle.ts";
 import { FLAT_GROUND, createTestDatabase, LogCapture, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -28,13 +29,17 @@ const LOCK_SEED = 7_424_002;
 
 const token = (label: string): string => `${label}-token-0123456789abcdef`;
 
-/** Asks, from a separate connection, whether the game's advisory lock is free right now. */
+/**
+ * Asks, from a separate connection, whether no settle holds the game's advisory lock right now. It tries the lock in
+ * shared mode: a settle's exclusive lock still refuses it, but probes running at the same time do not refuse each other.
+ * It cannot see a shared-mode holder of the lock; no code takes it shared today.
+ */
 async function lockIsFree(db: TestDatabase, gameId: string): Promise<boolean> {
   const client = await db.pool.connect();
   try {
     await client.query("BEGIN");
     const result = await client.query<{ free: boolean }>(
-      "SELECT pg_try_advisory_xact_lock(hashtextextended($1::text, $2)) AS free",
+      "SELECT pg_try_advisory_xact_lock_shared(hashtextextended($1::text, $2)) AS free",
       [gameId, LOCK_SEED],
     );
     await client.query("ROLLBACK");
@@ -358,7 +363,24 @@ describe("push notifications", () => {
       assert.equal(sender.sent.length, 2);
     });
 
-    /** Guards "no network call while the per-game advisory lock is held": while every push is being sent, the game's lock is free, and a settle can take it. */
+    /** Guards the lock probe the next test relies on (#311): another probe holding the lock does not make it report "held", and the lock a settle takes (`lockGame`) does. */
+    it("probes the game lock without blocking other probes", async () => {
+      const holder = await db.pool.connect();
+      try {
+        await holder.query("BEGIN");
+        await holder.query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1::text, $2))", [gameId, LOCK_SEED]);
+        assert.equal(await lockIsFree(db, gameId), true);
+        await holder.query("ROLLBACK");
+        await holder.query("BEGIN");
+        await lockGame(holder, gameId);
+        assert.equal(await lockIsFree(db, gameId), false);
+      } finally {
+        await holder.query("ROLLBACK");
+        holder.release();
+      }
+    });
+
+    /** Guards "no network call while the per-game advisory lock is held": while every push is being sent, the shared probe is not refused, so no settle holds the game's lock. */
     it("holds no game lock while sending", async () => {
       const lockStates: boolean[] = [];
       const probing = new FakePushSender();
