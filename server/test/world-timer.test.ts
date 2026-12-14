@@ -280,6 +280,39 @@ describe("SettleTimer", () => {
     await timer.stop();
   });
 
+  /** Guards isolation from a stored ruleset this server cannot read: the game holding it is reported and retried with back-off, and a game listed after it is still settled. */
+  it("settles other games when one has an unreadable ruleset", async () => {
+    const bad = await createGame(db.pool, wall, { seed: 1 });
+    const good = await createGame(db.pool, wall, { seed: 2 });
+    await scheduleEvent(db.pool, bad, "note", 1, "unreadable");
+    await scheduleEvent(db.pool, good, "note", 1, "fine");
+    await db.pool.query("UPDATE games SET config = '{}' WHERE id = $1", [bad]);
+    // The listing has no ORDER BY and an update moves a row to the end, so rewrite the good game to list it last.
+    await db.pool.query("UPDATE games SET config = config WHERE id = $1", [good]);
+    wall.advance(10);
+    const failedGames: (string | null)[] = [];
+    const timer = new SettleTimer(deps(), {
+      scheduler,
+      initialBackoffMs: 1_000,
+      maxBackoffMs: 4_000,
+      onError: (_error, gameId): void => {
+        failedGames.push(gameId);
+      },
+    });
+    timer.start();
+    await timer.whenIdle();
+    assert.deepEqual(seen, ["fine"]);
+    assert.deepEqual(failedGames, [bad]);
+    assert.equal(pendingDelay(), 1_000);
+
+    wall.advance(1_000);
+    scheduler.fire();
+    await timer.whenIdle();
+    assert.deepEqual(failedGames, [bad, bad]);
+    assert.equal(pendingDelay(), 2_000);
+    await timer.stop();
+  });
+
   /**
    * A pool that counts the timer's "which games are due" queries: one per run, made as soon as the run starts, so a
    * second run beginning while one is in flight shows up at once. (Two overlapping settles of one game would not: the

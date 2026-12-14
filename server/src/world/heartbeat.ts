@@ -11,6 +11,8 @@
 import type pg from "pg";
 import { GameClock } from "./clock.ts";
 import type { WallClock } from "./clock.ts";
+import { CLOCK_COLUMNS, toClockState } from "./game.ts";
+import type { ClockDbRow } from "./game.ts";
 import { lockGame, logAction } from "./settle.ts";
 
 export const HEARTBEAT_INTERVAL_MS = 5_000;
@@ -36,14 +38,6 @@ export async function markStopped(pool: pg.Pool, wall: WallClock): Promise<void>
   await writeAliveUntil(pool, wall.nowMs());
 }
 
-interface ClockRow {
-  status: string;
-  clock_base_game_ms: string;
-  clock_base_wall_ms: string;
-  clock_speed: number;
-  clock_paused: boolean;
-}
-
 /**
  * Moves one game's clock past the downtime. Returns whether it moved. It reads the clock alone, not the whole game: a
  * game whose stored ruleset this server cannot read must not stop the server from starting.
@@ -55,22 +49,15 @@ async function skipDowntime(
   wall: WallClock,
 ): Promise<boolean> {
   await lockGame(client, gameId);
-  const loaded = await client.query<ClockRow>(
-    `SELECT status, clock_base_game_ms, round(extract(epoch FROM clock_base_wall_at) * 1000)::bigint AS clock_base_wall_ms,
-       clock_speed, clock_paused
-     FROM games WHERE id = $1`,
+  const loaded = await client.query<ClockDbRow & { status: string }>(
+    `SELECT status, ${CLOCK_COLUMNS} FROM games WHERE id = $1`,
     [gameId],
   );
   const row = loaded.rows[0];
   if (row === undefined) {
     return false;
   }
-  const clock = {
-    baseGameMs: Number(row.clock_base_game_ms),
-    baseWallMs: Number(row.clock_base_wall_ms),
-    speed: row.clock_speed,
-    paused: row.clock_paused,
-  };
+  const clock = toClockState(row);
   // From the clock's own base when that is later: a game made or re-based since then only skips what came after.
   const downtimeMs = wall.nowMs() - Math.max(clock.baseWallMs, aliveUntil);
   if (row.status !== "running" || clock.paused || downtimeMs <= 0) {
