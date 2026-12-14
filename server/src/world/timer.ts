@@ -4,7 +4,8 @@
  * injected so tests use a fake clock and never sleep.
  */
 import { GameClock } from "./clock.ts";
-import { GAME_COLUMNS, toGameRow } from "./game.ts";
+import { CLOCK_COLUMNS, toClockState } from "./game.ts";
+import type { ClockDbRow } from "./game.ts";
 import { settle } from "./settle.ts";
 import type { WorldDeps } from "./settle.ts";
 
@@ -138,8 +139,9 @@ export class SettleTimer {
     let nextDelay = this.maxSleepMs;
     let queryFailed = false;
     try {
-      const games = await this.deps.pool.query<Parameters<typeof toGameRow>[0] & { next_due: string | null }>(
-        `SELECT ${GAME_COLUMNS}, (SELECT min(due_at) FROM events WHERE game_id = games.id) AS next_due
+      // Clock columns only: a ruleset this server cannot read must throw inside that game's `settle` below, not here.
+      const games = await this.deps.pool.query<ClockDbRow & { id: string; next_due: string | null }>(
+        `SELECT id, ${CLOCK_COLUMNS}, (SELECT min(due_at) FROM events WHERE game_id = games.id) AS next_due
          FROM games WHERE status = 'running' AND NOT clock_paused`,
       );
       const wallNow = this.deps.wall.nowMs();
@@ -155,8 +157,8 @@ export class SettleTimer {
           nextDelay = Math.min(nextDelay, retry.retryAtMs - wallNow);
           continue;
         }
-        const game = toGameRow(row);
-        const wakeAt = new GameClock(game.clock, this.deps.wall).wallTimeAt(Number(row.next_due));
+        const clockState = toClockState(row);
+        const wakeAt = new GameClock(clockState, this.deps.wall).wallTimeAt(Number(row.next_due));
         if (wakeAt === null) {
           continue;
         }
@@ -165,16 +167,16 @@ export class SettleTimer {
           continue;
         }
         try {
-          await settle(this.deps, game.id);
-          this.retries.delete(game.id);
+          await settle(this.deps, row.id);
+          this.retries.delete(row.id);
           // The settle may have queued follow-up events in the future; wake for the earliest of them.
           const remaining = await this.deps.pool.query<{ next_due: string | null }>(
             "SELECT min(due_at) AS next_due FROM events WHERE game_id = $1",
-            [game.id],
+            [row.id],
           );
           const following = remaining.rows[0]?.next_due ?? null;
           if (following !== null) {
-            const followAt = new GameClock(game.clock, this.deps.wall).wallTimeAt(Number(following));
+            const followAt = new GameClock(clockState, this.deps.wall).wallTimeAt(Number(following));
             if (followAt !== null) {
               nextDelay = Math.min(nextDelay, Math.max(0, followAt - this.deps.wall.nowMs()));
             }
@@ -182,9 +184,9 @@ export class SettleTimer {
         } catch (error) {
           const failures = (retry?.failures ?? 0) + 1;
           const delay = this.backoffMs(failures);
-          this.retries.set(game.id, { failures, retryAtMs: this.deps.wall.nowMs() + delay });
+          this.retries.set(row.id, { failures, retryAtMs: this.deps.wall.nowMs() + delay });
           nextDelay = Math.min(nextDelay, delay);
-          this.onError(error, game.id);
+          this.onError(error, row.id);
         }
       }
       for (const id of this.retries.keys()) {

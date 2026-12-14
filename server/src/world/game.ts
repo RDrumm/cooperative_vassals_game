@@ -48,7 +48,7 @@ export interface CreateGameOptions {
   ruleset?: Partial<Ruleset>;
 }
 
-interface GameDbRow {
+interface GameDbRow extends ClockDbRow {
   id: string;
   status: GameStatus;
   seed: string;
@@ -58,16 +58,32 @@ interface GameDbRow {
   created_at: Date;
   refresh_interval_ms: number | null;
   config: unknown;
+}
+
+/** The columns named by `CLOCK_COLUMNS`. */
+export interface ClockDbRow {
   clock_base_game_ms: string;
   clock_base_wall_ms: string;
   clock_speed: number;
   clock_paused: boolean;
 }
 
-export const GAME_COLUMNS = `id, status, seed, rng_state, revision, sandbox, created_at, refresh_interval_ms, config,
-  clock_base_game_ms,
+/** Enough to build a game's clock without reading its ruleset. */
+export const CLOCK_COLUMNS = `clock_base_game_ms,
   round(extract(epoch FROM clock_base_wall_at) * 1000)::bigint AS clock_base_wall_ms,
   clock_speed, clock_paused`;
+
+export const GAME_COLUMNS = `id, status, seed, rng_state, revision, sandbox, created_at, refresh_interval_ms, config,
+  ${CLOCK_COLUMNS}`;
+
+export function toClockState(row: ClockDbRow): ClockState {
+  return {
+    baseGameMs: Number(row.clock_base_game_ms),
+    baseWallMs: Number(row.clock_base_wall_ms),
+    speed: row.clock_speed,
+    paused: row.clock_paused,
+  };
+}
 
 /** Converts a row to a GameRow. The stored config is validated again, so a bad hand edit fails loudly. */
 export function toGameRow(row: GameDbRow): GameRow {
@@ -81,12 +97,7 @@ export function toGameRow(row: GameDbRow): GameRow {
     createdAt: row.created_at,
     refreshIntervalMs: row.refresh_interval_ms,
     config: parseRuleset(row.config),
-    clock: {
-      baseGameMs: Number(row.clock_base_game_ms),
-      baseWallMs: Number(row.clock_base_wall_ms),
-      speed: row.clock_speed,
-      paused: row.clock_paused,
-    },
+    clock: toClockState(row),
   };
 }
 
