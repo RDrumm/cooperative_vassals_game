@@ -101,6 +101,23 @@ class Edge:
 	var road_condition: float = -1.0
 
 
+## Another seat that is frozen (kicked), and why.
+class FrozenSeat:
+	extends RefCounted
+	var seat: int = 0
+	var reason: String = ""
+
+
+## An open kick vote as this seat may know it: a tally and its own yes, never who else voted.
+class KickVote:
+	extends RefCounted
+	var vote_id: String = ""
+	var target: int = 0
+	var yes: int = 0
+	var needed: int = 0
+	var you_voted: bool = false
+
+
 var server_time: int = 0
 ## The game clock's speed multiplier at `server_time` (1.0 is real time). Always above zero.
 var clock_speed: float = 1.0
@@ -123,6 +140,11 @@ var intel: Array[Intel] = []
 var own_bearers: Array[OwnBearer] = []
 var others: Array[OtherBearer] = []
 var messages: Array[Message] = []
+var frozen_seats: Array[FrozenSeat] = []
+var kick_votes: Array[KickVote] = []
+var is_host: bool = false
+## The invite code, or "" for every seat but the host (and for a host when the server has none).
+var invite_code: String = ""
 
 
 ## JSON numbers arrive as floats; whole numbers built in code are ints. Both count.
@@ -259,7 +281,63 @@ static func parse(body: Dictionary) -> GameView:
 		if message == null:
 			return null
 		view.messages.append(message)
+	if not _parse_seats(body, view):
+		return null
 	return view
+
+
+## Frozen seats, open kick votes, `isHost` and `inviteCode` (all always sent; the code may be null).
+static func _parse_seats(body: Dictionary, view: GameView) -> bool:
+	var frozen_value: Variant = body.get("frozenSeats")
+	var votes_value: Variant = body.get("kickVotes")
+	var host: Variant = body.get("isHost")
+	if not (frozen_value is Array and votes_value is Array and host is bool):
+		return false
+	if not body.has("inviteCode"):
+		return false
+	view.is_host = host
+	var code: Variant = body["inviteCode"]
+	if code != null:
+		if not code is String:
+			return false
+		view.invite_code = str(code)
+	var frozen_list: Array = frozen_value
+	for raw_frozen: Variant in frozen_list:
+		if not raw_frozen is Dictionary:
+			return false
+		var frozen_dict: Dictionary = raw_frozen
+		if not (is_num(frozen_dict.get("seat")) and frozen_dict.get("reason") is String):
+			return false
+		var frozen := FrozenSeat.new()
+		frozen.seat = int(frozen_dict["seat"])
+		frozen.reason = str(frozen_dict["reason"])
+		view.frozen_seats.append(frozen)
+	var vote_list: Array = votes_value
+	for raw_vote: Variant in vote_list:
+		var vote := _parse_vote(raw_vote)
+		if vote == null:
+			return false
+		view.kick_votes.append(vote)
+	return true
+
+
+static func _parse_vote(raw: Variant) -> KickVote:
+	if not raw is Dictionary:
+		return null
+	var data: Dictionary = raw
+	if not (data.get("voteId") is String and data.get("youVoted") is bool):
+		return null
+	for key: String in ["target", "yes", "needed"]:
+		if not is_num(data.get(key)):
+			return null
+	var vote := KickVote.new()
+	vote.vote_id = str(data["voteId"])
+	vote.target = int(data["target"])
+	vote.yes = int(data["yes"])
+	vote.needed = int(data["needed"])
+	var voted: bool = data["youVoted"]
+	vote.you_voted = voted
+	return vote
 
 
 static func _parse_edge(raw: Variant) -> Edge:

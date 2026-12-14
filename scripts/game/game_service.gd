@@ -11,19 +11,24 @@ var _sending: bool = false
 ## The last order with an unknown outcome per game and unit: `{"destination": ..., "key": ...}`.
 var _pending_orders: Dictionary = { }
 var _sending_order: bool = false
+var _voting: bool = false
+var _claiming: bool = false
 
 
 func _init(p_session: Session) -> void:
 	_session = p_session
 
 
-## The games this account has a seat in: `{"result": ApiResult, "games": Array[GameEntry]}`.
+## The games this account has a seat in and the ids of the games it was removed from:
+## `{"result": ApiResult, "games": Array[GameEntry], "removed": Array[String]}`.
 func list_games() -> Dictionary:
 	var result := await _session.request("GET", "/games")
 	var entries: Array[GameEntry] = []
+	var removed: Array[String] = []
 	if result.ok:
 		entries = GameEntry.parse_list(result.body)
-	return { "result": result, "games": entries }
+		removed = GameEntry.parse_removed(result.body)
+	return { "result": result, "games": entries, "removed": removed }
 
 
 ## Fetches the view:
@@ -110,6 +115,84 @@ func send_order(game_id: String, unit_id: String, destination: String) -> ApiRes
 ## destination. Call it when the player gives the order up.
 func forget_order(game_id: String, unit_id: String) -> void:
 	_pending_orders.erase("%s|%s" % [game_id, unit_id])
+
+
+## Starts a vote to kick `target_seat`. Only one vote command runs at a time.
+func start_kick_vote(game_id: String, target_seat: int) -> ApiResult:
+	return await _send_vote(
+		_start_signature(game_id, target_seat),
+		"/games/%s/kick-votes" % game_id,
+		{ "targetSeat": target_seat },
+	)
+
+
+## Adds this seat's yes to an open vote.
+func vote_yes(game_id: String, vote_id: String) -> ApiResult:
+	return await _send_vote(
+		"yes|%s|%s" % [game_id, vote_id],
+		"/games/%s/kick-votes/%s/yes" % [game_id, vote_id],
+		{ },
+	)
+
+
+## Drops the unanswered vote starts that `view` settles: a seat with an open vote or a frozen seat.
+## Kept, such a key would make the server answer a later start on that seat as a repeat of the old
+## one and open no vote.
+func settle_vote_starts(game_id: String, view: GameView) -> void:
+	for vote in view.kick_votes:
+		_pending_keys.erase(_start_signature(game_id, vote.target))
+	for frozen in view.frozen_seats:
+		_pending_keys.erase(_start_signature(game_id, frozen.seat))
+
+
+## Forgets every unanswered vote start of the game. Call it when the player leaves the game: a vote
+## can open and end while no view is read.
+func forget_vote_starts(game_id: String) -> void:
+	for signature: String in _pending_keys.keys():
+		if signature.begins_with("start|%s|" % game_id):
+			_pending_keys.erase(signature)
+
+
+## Takes over a frozen seat with an invite code as typed (the server reads any case, with or without
+## the hyphen). A successful result's body holds `gameId` and `seat`.
+func claim_seat(code: String) -> ApiResult:
+	if _claiming:
+		return ApiResult.failure(0, "busy", "A code is already being checked.", ApiResult.KIND_LOCAL)
+	var signature := "claim|%s" % code.strip_edges().to_upper().replace("-", "")
+	_claiming = true
+	var result := await _send_keyed(signature, "/claims", { "code": code.strip_edges() })
+	_claiming = false
+	var seated := result.body.get("gameId") is String and GameView.is_num(result.body.get("seat"))
+	if result.ok and not seated:
+		return ApiResult.bad_json_failure(result.status)
+	return result
+
+
+func _send_vote(signature: String, path: String, body: Dictionary) -> ApiResult:
+	if _voting:
+		return ApiResult.failure(0, "busy", "A vote is already being sent.", ApiResult.KIND_LOCAL)
+	_voting = true
+	var result := await _send_keyed(signature, path, body)
+	_voting = false
+	return result
+
+
+## Posts `body` with an idempotency key; a retry after an unknown outcome reuses the key.
+func _send_keyed(signature: String, path: String, body: Dictionary) -> ApiResult:
+	var key: String = _pending_keys.get(signature, "")
+	if key.is_empty():
+		key = IdempotencyKey.generate()
+		_pending_keys[signature] = key
+	var sent := body.duplicate()
+	sent["idempotencyKey"] = key
+	var result := await _session.request("POST", path, sent)
+	if not result.is_retryable():
+		_pending_keys.erase(signature)
+	return result
+
+
+func _start_signature(game_id: String, target_seat: int) -> String:
+	return "start|%s|%d" % [game_id, target_seat]
 
 
 func has_pending_key(game_id: String, to_seat: int, text: String) -> bool:

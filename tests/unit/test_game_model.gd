@@ -44,6 +44,7 @@ func _view_body() -> Dictionary:
 			],
 			"others": [{ "seat": 1, "travel": _travel_dict(["a1", "hub"], [0, 4000], "A_hold") }],
 		},
+		"frozenSeats": [], "kickVotes": [], "isHost": false, "inviteCode": null,
 		"messages": [
 			{ "id": "m1", "fromSeat": 0, "toSeat": 1, "body": "hi", "sentAt": 100, "deliveredAt": null },
 			{ "id": "m2", "fromSeat": 0, "toSeat": 2, "body": "yo", "sentAt": 200, "deliveredAt": 900 },

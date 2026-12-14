@@ -327,3 +327,4 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
 |2026-12-13|A claim sends only the code and an idempotency key; the server picks the lowest-numbered frozen seat, and a repeated key returns the first reply.|Designer's answer to the #302 approach note.|
 |2026-12-13|An invite code is 8 characters from an alphabet of 32 without look-alikes, in any case. Only failed claims (wrong, malformed or replaced code) count against the limit: 10 an hour per account and per client address (config).|Designer's answer to the #302 approach note.|
 |2026-12-13|No game running before the invite code needs a host.|Designer: there are no running games, so the upgrade fills nothing in.|
+|2026-12-13|A kicked account sees that it was removed because the server lists, to that account only, the games it was kicked from.|Designer's answer on #304: an inactivity kick happens while the app is closed, so the client cannot tell by itself.|

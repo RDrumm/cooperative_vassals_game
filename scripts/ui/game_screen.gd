@@ -2,6 +2,10 @@ class_name GameScreen
 extends Control
 ## The game screen: map, order row, message composer and inbox. It polls while open. It only wires
 ## the logic classes (`ViewPoller`, `OrderDraft`, `MessageDraft`, `Inbox`, `GameService`) to nodes.
+## The header's "Seats" button swaps the inbox for the `SeatsPanel` (votes and the invite code,
+## #304); a vote against this seat shows as a notice under the status line in either case. When a
+## poll finds the game gone and the game list says this account was removed, polling stops and the
+## screen says so.
 ## The composer is built once and never rebuilt by a refresh, so a refresh cannot overwrite a draft.
 ## Orders (#202): tapping the map fills the `OrderDraft`, and the `OrderBar` above the composer
 ## confirms it. After the server accepts an order the status line says only that it was sent.
@@ -22,6 +26,10 @@ signal back_requested
 const SEND_LOST_TEXT := "Message not sent: %s Press Send again."
 const ORDER_LOST_TEXT := "Order not sent: %s Press Send again."
 const ORDER_SENT_TEXT := "Order sent."
+const REMOVED_TEXT := "You were removed from this game."
+const VOTE_LOST_TEXT := "Vote not sent: %s Press the button again."
+const VOTE_SENT_TEXT := "Vote sent."
+const SEATS_TEXT := "Seats"
 ## The map's share of the height left over, against 1 for the message lists.
 const MAP_STRETCH := 2.0
 
@@ -39,6 +47,15 @@ var _banner: ConnectionBanner
 var _orders := OrderDraft.new()
 var _order_bar: OrderBar
 var _poll_error_shown: bool = false
+var _notice_label: Label
+var _seats_button: Button
+var _seats_panel: SeatsPanel
+var _inbox_box: VBoxContainer
+var _voting: bool = false
+var _removed: bool = false
+var _checking_removed: bool = false
+## Set once the list was read and did not name this game removed; the next accepted poll clears it.
+var _removal_ruled_out: bool = false
 var _recipient_button: OptionButton
 var _text_edit: LineEdit
 var _send_button: Button
@@ -60,11 +77,12 @@ func _ready() -> void:
 	_poller.start()
 
 
-## Leaving the screen gives up an order that was not confirmed as sent.
+## Leaving the screen gives up an order or a vote start that was not confirmed as sent.
 func _exit_tree() -> void:
 	if _poller != null:
 		_poller.stop()
 	_forget_selected_order()
+	service.forget_vote_starts(entry.game_id)
 
 
 ## The service outlives this screen, so an abandoned order's key must be dropped there: reused
@@ -108,9 +126,18 @@ func _build() -> void:
 	progress_toggle.button_pressed = true
 	progress_toggle.toggled.connect(_on_progress_toggled)
 	header.add_child(TouchLayout.touch_sized(progress_toggle))
+	_seats_button = Button.new()
+	_seats_button.text = SEATS_TEXT
+	_seats_button.toggle_mode = true
+	_seats_button.toggled.connect(_on_seats_toggled)
+	header.add_child(TouchLayout.touch_sized(_seats_button))
 	_status_label = Label.new()
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(_status_label)
+	_notice_label = Label.new()
+	_notice_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_notice_label.visible = false
+	root.add_child(_notice_label)
 
 	_map = MapView.new()
 	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -133,8 +160,15 @@ func _build() -> void:
 	var lists := VBoxContainer.new()
 	lists.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(lists)
-	_received_box = _add_list(lists, "Received")
-	_sent_box = _add_list(lists, "Sent")
+	_inbox_box = VBoxContainer.new()
+	lists.add_child(_inbox_box)
+	_received_box = _add_list(_inbox_box, "Received")
+	_sent_box = _add_list(_inbox_box, "Sent")
+	_seats_panel = SeatsPanel.new()
+	_seats_panel.visible = false
+	_seats_panel.start_vote_pressed.connect(start_vote)
+	_seats_panel.vote_yes_pressed.connect(vote_yes)
+	lists.add_child(_seats_panel)
 
 	_order_bar = OrderBar.new()
 	_order_bar.unit_chosen.connect(_on_unit_chosen)
@@ -205,13 +239,18 @@ func _on_text_submitted(_value: String) -> void:
 
 
 func _update_send_button() -> void:
-	_send_button.disabled = not _draft.can_send()
+	_send_button.disabled = _removed or not _draft.can_send()
+
+
+func _on_seats_toggled(pressed: bool) -> void:
+	_seats_panel.visible = pressed
+	_inbox_box.visible = not pressed
 
 
 ## Sends the draft. The text stays in the box unless the server accepts it, so a failed send can be
 ## retried (with the same idempotency key).
 func send() -> void:
-	if not _draft.can_send():
+	if _removed or not _draft.can_send():
 		return
 	_send_button.disabled = true
 	_status_label.text = "Sending..."
@@ -237,13 +276,15 @@ func _on_view_changed(view: GameView) -> void:
 	_map.view = view
 	_orders.sync(view)
 	_update_order_bar()
+	service.settle_vote_starts(entry.game_id, view)
+	_update_seats(view)
 	_rebuild_list(_received_box, "Received", Inbox.received(view), false)
 	_rebuild_list(_sent_box, "Sent", Inbox.sent(view), true)
 
 
 func _on_space_tapped(space: String) -> void:
 	var keyboard_px: int = read_keyboard_height.call()
-	if keyboard_px > 0:
+	if keyboard_px > 0 or _removed:
 		return
 	var was_selecting := _orders.is_selecting()
 	_orders.tap(_poller.view, space)
@@ -298,6 +339,8 @@ func send_order() -> void:
 ## A connection failure goes to the banner (dropping an older poll error text); any other poll
 ## failure is shown in the status line.
 func _on_refresh_failed(result: ApiResult) -> void:
+	if result.error_code == "game_not_found":
+		_check_removed()
 	if _banner.observe(result):
 		if _poll_error_shown:
 			_poll_error_shown = false
@@ -307,9 +350,87 @@ func _on_refresh_failed(result: ApiResult) -> void:
 	_status_label.text = result.error_message
 
 
+## Asks the game list whether this account was removed: a lost seat answers like an unknown game.
+func _check_removed() -> void:
+	if _checking_removed or _removal_ruled_out or _removed:
+		return
+	_checking_removed = true
+	var answer := await service.list_games()
+	_checking_removed = false
+	if not is_inside_tree():
+		return
+	var result: ApiResult = answer["result"]
+	var removed: Array[String] = []
+	removed.assign(answer["removed"])
+	if removed.has(entry.game_id):
+		_show_removed()
+	else:
+		# A list that could not be read rules nothing out.
+		_removal_ruled_out = result.ok
+
+
+func _show_removed() -> void:
+	_removed = true
+	_poller.stop()
+	_forget_selected_order()
+	_orders.clear()
+	_update_order_bar()
+	_status_label.text = ""
+	_notice_label.text = REMOVED_TEXT
+	_notice_label.visible = true
+	_seats_button.button_pressed = false
+	_seats_button.disabled = true
+	_update_send_button()
+
+
+func _update_seats(view: GameView) -> void:
+	var count := SeatsPanel.other_votes(view).size()
+	var votes := "%d vote" % count if count == 1 else "%d votes" % count
+	_seats_button.text = SEATS_TEXT if count == 0 else "%s (%s)" % [SEATS_TEXT, votes]
+	_notice_label.text = SeatsPanel.notice_text(view)
+	_notice_label.visible = not _notice_label.text.is_empty()
+	_seats_panel.show_view(view, entry.recipient_seats(), _voting)
+
+
+## Starts a vote to kick `target_seat`.
+func start_vote(target_seat: int) -> void:
+	await _vote(service.start_kick_vote.bind(entry.game_id, target_seat))
+
+
+## Says yes to an open vote.
+func vote_yes(vote_id: String) -> void:
+	await _vote(service.vote_yes.bind(entry.game_id, vote_id))
+
+
+func _vote(command: Callable) -> void:
+	if _voting or _removed or _poller.view == null:
+		return
+	_voting = true
+	_update_seats(_poller.view)
+	_status_label.text = "Sending vote..."
+	var result: ApiResult = await command.call()
+	if not is_inside_tree():
+		return
+	_voting = false
+	if _removed:
+		return
+	# The status line now holds the vote's outcome, so an accepted poll must not clear it.
+	_poll_error_shown = false
+	var lost := ConnectionBanner.is_connection_failure(result)
+	if not lost:
+		_banner.observe(result)
+	if result.ok:
+		_status_label.text = VOTE_SENT_TEXT
+		refresh_now()
+	else:
+		_status_label.text = VOTE_LOST_TEXT % result.error_message if lost else result.error_message
+	_update_seats(_poller.view)
+
+
 ## A poll was accepted: hide the banner and drop the poll error text, but leave a send message
 ## alone.
 func _on_refresh_accepted() -> void:
+	_removal_ruled_out = false
 	_banner.recovered()
 	if _poll_error_shown:
 		_poll_error_shown = false
@@ -343,4 +464,5 @@ func _rebuild_list(
 
 ## Asks the server for a fresh view now (also used after a send).
 func refresh_now() -> void:
-	_poller.refresh()
+	if not _removed:
+		_poller.refresh()
