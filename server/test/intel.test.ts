@@ -418,6 +418,17 @@ describe("scouting", () => {
       assert.deepEqual(after.units.enemies, []);
     });
 
+    /** Guards the rising entries: a space is listed from the moment a Scout starts on it, still at 0, and keeps the time it will be full until it is, after which it has none. */
+    it("lists a rising space from 0 with its full time", async () => {
+      await spawn("hub");
+      const hub = async (): Promise<unknown> => (await view(0)).intel.find((entry) => entry.space === "hub");
+      assert.deepEqual(await hub(), { space: "hub", level: 0, rising: true, changesAt: RISE });
+      await advanceTo(RISE / 2);
+      assert.deepEqual(await hub(), { space: "hub", level: 500_000, rising: true, changesAt: RISE });
+      await advanceTo(RISE);
+      assert.deepEqual(await hub(), { space: "hub", level: FULL_INTEL, rising: true, changesAt: null });
+    });
+
     /** Guards the combined vision end to end: another seat's unit appears with its destination while the viewer's unit is next to it, and goes once that unit is no longer near. */
     it("shows an ally only while a unit is near it", async () => {
       const theirs = await spawn("b1", 1, "soldier");
