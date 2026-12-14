@@ -120,7 +120,7 @@ func forget_order(game_id: String, unit_id: String) -> void:
 ## Starts a vote to kick `target_seat`. Only one vote command runs at a time.
 func start_kick_vote(game_id: String, target_seat: int) -> ApiResult:
 	return await _send_vote(
-		"start|%s|%d" % [game_id, target_seat],
+		_start_signature(game_id, target_seat),
 		"/games/%s/kick-votes" % game_id,
 		{ "targetSeat": target_seat },
 	)
@@ -133,6 +133,24 @@ func vote_yes(game_id: String, vote_id: String) -> ApiResult:
 		"/games/%s/kick-votes/%s/yes" % [game_id, vote_id],
 		{ },
 	)
+
+
+## Drops the unanswered vote starts that `view` settles: a seat with an open vote or a frozen seat.
+## Kept, such a key would make the server answer a later start on that seat as a repeat of the old
+## one and open no vote.
+func settle_vote_starts(game_id: String, view: GameView) -> void:
+	for vote in view.kick_votes:
+		_pending_keys.erase(_start_signature(game_id, vote.target))
+	for frozen in view.frozen_seats:
+		_pending_keys.erase(_start_signature(game_id, frozen.seat))
+
+
+## Forgets every unanswered vote start of the game. Call it when the player leaves the game: a vote
+## can open and end while no view is read.
+func forget_vote_starts(game_id: String) -> void:
+	for signature: String in _pending_keys.keys():
+		if signature.begins_with("start|%s|" % game_id):
+			_pending_keys.erase(signature)
 
 
 ## Takes over a frozen seat with an invite code as typed (the server reads any case, with or without
@@ -171,6 +189,10 @@ func _send_keyed(signature: String, path: String, body: Dictionary) -> ApiResult
 	if not result.is_retryable():
 		_pending_keys.erase(signature)
 	return result
+
+
+func _start_signature(game_id: String, target_seat: int) -> String:
+	return "start|%s|%d" % [game_id, target_seat]
 
 
 func has_pending_key(game_id: String, to_seat: int, text: String) -> bool:

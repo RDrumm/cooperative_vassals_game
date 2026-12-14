@@ -174,6 +174,32 @@ func test_vote_failures_are_shown() -> void:
 	)
 
 
+## A vote start that timed out and then shows in a view is settled: starting again after that vote
+## ended uses a new key.
+func test_timed_out_start_is_settled_by_the_view() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view(1))
+	var screen := await _open_screen(api)
+	api.queue(ApiResult.timeout_failure())
+	await screen.start_vote(3)
+	api.queue(_view(2, { "kickVotes": [_vote("v3", 3, 1, true)] }))
+	screen.refresh_now()
+	await wait_process_frames(2)
+	api.queue(_view(3))
+	screen.refresh_now()
+	await wait_process_frames(2)
+	api.queue(ApiResult.success(200, { "voteId": "v4" }))
+	api.queue(_view(4))
+	await screen.start_vote(3)
+	var keys: Array[String] = []
+	for call in api.calls:
+		if call["method"] == "POST":
+			var body: Dictionary = call["body"]
+			keys.append(str(body["idempotencyKey"]))
+	assert_eq(keys.size(), 2)
+	assert_ne(keys[1], keys[0])
+
+
 ## A poll answered "game not found" for a game the list says this account was removed from shows
 ## the removed message and stops the screen: no more polls, votes or sends.
 func test_removed_game_stops_the_screen() -> void:

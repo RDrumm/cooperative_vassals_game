@@ -77,6 +77,42 @@ func test_vote_key_reuse() -> void:
 	assert_ne(keys[2], keys[1], "a new key after success")
 
 
+## An unanswered start keeps its key only while nothing settles it: a view with an open vote on the
+## seat, a view with the seat frozen, or leaving the game gives the next start a new key, so the
+## server cannot answer it as a repeat and open no vote. Another seat's vote settles nothing.
+func test_settled_vote_start_gets_a_new_key() -> void:
+	var api := FakeApiClient.new()
+	for attempt in 6:
+		api.queue(ApiResult.timeout_failure())
+	var service := _service(api)
+	var view := GameView.new()
+	var vote := GameView.KickVote.new()
+	vote.target = 3
+	view.kick_votes.append(vote)
+	await service.start_kick_vote("g1", 2)
+	service.settle_vote_starts("g1", view)
+	await service.start_kick_vote("g1", 2)
+	vote.target = 2
+	service.settle_vote_starts("g1", view)
+	await service.start_kick_vote("g1", 2)
+	var frozen := GameView.FrozenSeat.new()
+	frozen.seat = 2
+	view.kick_votes.clear()
+	view.frozen_seats.append(frozen)
+	service.settle_vote_starts("g1", view)
+	await service.start_kick_vote("g1", 2)
+	service.forget_vote_starts("g2")
+	await service.start_kick_vote("g1", 2)
+	service.forget_vote_starts("g1")
+	await service.start_kick_vote("g1", 2)
+	var keys := _keys(api)
+	assert_eq(keys[1], keys[0], "another seat's vote leaves the key")
+	assert_ne(keys[2], keys[1], "new after a view with the vote")
+	assert_ne(keys[3], keys[2], "new after a view with the seat frozen")
+	assert_eq(keys[4], keys[3], "leaving another game leaves the key")
+	assert_ne(keys[5], keys[4], "new after leaving the game")
+
+
 ## Only one vote command is on its way at a time; the second is refused without a request.
 func test_one_vote_at_a_time() -> void:
 	var api := DeferredApiClient.new()

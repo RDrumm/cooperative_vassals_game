@@ -75,11 +75,12 @@ func _ready() -> void:
 	_poller.start()
 
 
-## Leaving the screen gives up an order that was not confirmed as sent.
+## Leaving the screen gives up an order or a vote start that was not confirmed as sent.
 func _exit_tree() -> void:
 	if _poller != null:
 		_poller.stop()
 	_forget_selected_order()
+	service.forget_vote_starts(entry.game_id)
 
 
 ## The service outlives this screen, so an abandoned order's key must be dropped there: reused
@@ -273,6 +274,7 @@ func _on_view_changed(view: GameView) -> void:
 	_map.view = view
 	_orders.sync(view)
 	_update_order_bar()
+	service.settle_vote_starts(entry.game_id, view)
 	_update_seats(view)
 	_rebuild_list(_received_box, "Received", Inbox.received(view), false)
 	_rebuild_list(_sent_box, "Sent", Inbox.sent(view), true)
