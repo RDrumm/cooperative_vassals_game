@@ -128,9 +128,22 @@ func start_kick_vote(game_id: String, target_seat: int) -> ApiResult:
 
 ## Adds this seat's yes to an open vote.
 func vote_yes(game_id: String, vote_id: String) -> ApiResult:
+	return await _answer_vote(game_id, vote_id, "yes", "withdraw")
+
+
+## Takes this seat's yes on an open vote back.
+func withdraw_yes(game_id: String, vote_id: String) -> ApiResult:
+	return await _answer_vote(game_id, vote_id, "withdraw", "yes")
+
+
+## Sends `action` on a vote. An unanswered `opposite` is dropped first: kept, its key would make the
+## server answer a later one as a repeat of the old one and change nothing.
+func _answer_vote(game_id: String, vote_id: String, action: String, opposite: String) -> ApiResult:
+	if not _voting:
+		_pending_keys.erase("%s|%s|%s" % [opposite, game_id, vote_id])
 	return await _send_vote(
-		"yes|%s|%s" % [game_id, vote_id],
-		"/games/%s/kick-votes/%s/yes" % [game_id, vote_id],
+		"%s|%s|%s" % [action, game_id, vote_id],
+		"/games/%s/kick-votes/%s/%s" % [game_id, vote_id, action],
 		{ },
 	)
 
