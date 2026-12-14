@@ -176,6 +176,16 @@ describe("bearers under unit vision", () => {
     assert.deepEqual(buildView(world, 1).units.bearers.map((own) => own.travel?.destination), ["B_hold"]);
   });
 
+  /** Guards the end of #198's mask: another seat's order bearer heading home is given its real destination, its sender's hold, not its next space. */
+  it("does not mask a foreign order bearer heading home", () => {
+    const errand: BearerState = {
+      ...bearer(1, "b2", "b1"), state: "returning", messageId: null, orderId: "secret-order",
+      route: ["B_hold", "b1", "b2"], fromIndex: 2, toIndex: 1,
+    };
+    const view = buildView(snapshot({ bearers: [errand], units: [unit(0, "mine", "b2")] }), 0);
+    assert.deepEqual(view.units.others.map((other) => [other.travel.to, other.travel.destination]), [["b1", "B_hold"]]);
+  });
+
   /** Guards the bearer-count secret under the wider vision: a bearer waiting at its hold is never listed to another seat, even with a unit standing in that hold. */
   it("never shows another seat's waiting bearers", () => {
     const waiting: BearerState = {
@@ -241,7 +251,7 @@ describe("enemies", () => {
 });
 
 describe("intel in the view", () => {
-  /** Guards the intel entry shape: the level at the server time and when it will next reach its end, null while held full, with drained levels left out. */
+  /** Guards the intel entry shape: the level at the server time and when it will next reach its end, which a level still rising has (even one still at 0, which is listed) and a level held full does not, with drained levels left out. */
   it("lists the seat's own levels at the server time", () => {
     const view = buildView(snapshot({ intel: [
       { seat: 0, space: "hub", level: 0, since: NOW - 900_000, rising: true },
