@@ -29,6 +29,23 @@ static func parse_list(body: Dictionary) -> Array[GameEntry]:
 	return entries
 
 
+## The ids in the body's `removed` list: games this account was kicked from (#304). Entries that do
+## not have the right shape are skipped.
+static func parse_removed(body: Dictionary) -> Array[String]:
+	var ids: Array[String] = []
+	var removed: Variant = body.get("removed")
+	if not removed is Array:
+		return ids
+	var removed_list: Array = removed
+	for raw: Variant in removed_list:
+		if not raw is Dictionary:
+			continue
+		var data: Dictionary = raw
+		if data.get("gameId") is String:
+			ids.append(str(data["gameId"]))
+	return ids
+
+
 ## Every seat index except this account's own: the people a message can go to.
 func recipient_seats() -> Array[int]:
 	var seats: Array[int] = []
@@ -41,7 +58,11 @@ func recipient_seats() -> Array[int]:
 ## The short name of this game, shown in the picker and the game screen header (games have no names
 ## yet).
 func game_label() -> String:
-	return "Game %s" % game_id.substr(0, 8)
+	return label_for(game_id)
+
+
+static func label_for(id: String) -> String:
+	return "Game %s" % id.substr(0, 8)
 
 
 static func seat_label(index: int) -> String:

@@ -383,6 +383,13 @@ capped per account and per client IP (`CLAIM_FAILURE_LIMIT_PER_HOUR`, 10), after
 Without `INVITE_CODE_KEY` the server starts with a warning, `inviteCode` stays null and claims answer 503
 `invites_unavailable`; a new key makes old codes useless and each host is given a new one.
 
+**As built (M4-T6).** The client screens (#304). `GET /games` also answers `removed: [{gameId}]`: the games in the
+signed-in account's own `kicked_accounts` rows, newest game first, at most 100, and nothing else about them (designer,
+2026-12-13). Entries stay for good. The picker lists them as "You were removed" and has a box that sends an invite code to
+`POST /claims`. The game screen shows the host's code and the open votes in a "Seats" view, starts a vote after a second
+press, sends a yes, and shows a vote against its own seat as a notice. It does not take a yes back. A view answered
+`game_not_found` makes it re-read the list, and if the game is in `removed` it says so and stops polling.
+
 **Why recovery matters.** A lost, reset or replaced phone would lock a player out of a month-long game, and they
 would then look like an inactive player and be kicked permanently. An account must be recoverable.
 
@@ -517,7 +524,7 @@ unauthorized, client error, server error and bad JSON, `HttpApiClient` with one 
 `GameService`, `MessageDraft`, `Inbox`, `MapLayout`, `GameView`) and thin screens in `scripts/ui/`. The server URL is
 the `CV_SERVER_URL` environment variable, then the project setting `cooperative_vassals/server_url`, then
 `http://127.0.0.1:3000`. The poller refreshes every `CV_REFRESH_SEC` seconds (0.5 to 60, default 5 for now; the 15 to 30 s above is the
-mobile target), or the sandbox game's `refreshIntervalMs` when the view carries one (set by the QA `refresh` command). Two authenticated routes were added: `GET /games` (the caller's seats as `{gameId, seat, seatCount}`; the
+mobile target), or the sandbox game's `refreshIntervalMs` when the view carries one (set by the QA `refresh` command). Two authenticated routes were added: `GET /games` (the caller's seats as `{gameId, seat, seatCount}`, and since #304 `removed`; the
 client offers every other seat index as a recipient, labelled "Seat N") and `POST /games/:id/messages` (body `{toSeat,
 body, idempotencyKey}`; the sender seat comes from the account's seat, never the request, and a non-member gets the same
 `game_not_found` 404 as an unknown game). A command retry after a timeout reuses its idempotency key.

@@ -67,6 +67,7 @@ func _game_screen(frame: Control) -> GameScreen:
 		},
 		"vision": [],
 		"intel": [],
+		"frozenSeats": [], "kickVotes": [], "isHost": false, "inviteCode": null,
 		"messages": [],
 	}))
 	var entry := GameEntry.new()

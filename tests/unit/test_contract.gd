@@ -130,13 +130,32 @@ func test_view_seat1_parses() -> void:
 		assert_ne(message.body, "secret from 0 to 2", "another seat's undelivered body never arrives")
 
 
-## The game list golden parses to the account's entry.
+## The seat fields of the golden views are read (#304): the host's code, the other frozen seats and
+## the open votes with only the viewer's own yes; the seat that is not host gets no code.
+func test_view_seat_fields() -> void:
+	var host := GameView.parse(_golden("view_seat0.json"))
+	assert_not_null(host)
+	assert_eq([host.is_host, host.invite_code], [true, "K7QM-2XPA"])
+	assert_eq(host.frozen_seats.size(), 2)
+	assert_eq([host.frozen_seats[0].seat, host.frozen_seats[0].reason], [1, "qa"])
+	assert_eq(host.kick_votes.size(), 2)
+	assert_eq([host.kick_votes[0].target, host.kick_votes[0].needed], [0, 2])
+	assert_eq([host.kick_votes[1].target, host.kick_votes[1].yes], [1, 2])
+	assert_eq([host.kick_votes[0].you_voted, host.kick_votes[1].you_voted], [false, true])
+	var other := GameView.parse(_golden("view_seat1.json"))
+	assert_not_null(other)
+	assert_eq([other.is_host, other.invite_code], [false, ""])
+
+
+## The game list golden parses to the account's entry and the game it was removed from.
 func test_games_list_parses() -> void:
 	var entries := GameEntry.parse_list(_golden("games.json"))
 	assert_eq(entries.size(), 1)
 	assert_eq(entries[0].game_id, "00000000-0000-4000-8000-0000000000aa")
 	assert_eq(entries[0].seat, 0)
 	assert_eq(entries[0].seat_count, 3)
+	var removed := GameEntry.parse_removed(_golden("games.json"))
+	assert_eq(removed, ["00000000-0000-4000-8000-0000000000cc"] as Array[String])
 
 
 ## The message-send reply is a success body with messageId and sentAt, and the message list shape

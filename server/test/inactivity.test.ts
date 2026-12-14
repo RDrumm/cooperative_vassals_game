@@ -267,7 +267,7 @@ describe("the inactivity kick", () => {
       assert.deepEqual(reply.body, NOT_FOUND, route);
     }
     const list = await app.inject({ method: "GET", url: "/games", headers: { authorization: `Bearer ${alice().token}` } });
-    assert.deepEqual(list.json<{ games: unknown[] }>().games, []);
+    assert.deepEqual(list.json(), { games: [], removed: [{ gameId }] });
   });
 
   for (const route of ["view", "messages", "orders"] as const) {

@@ -21,6 +21,7 @@ import type { TestDatabase } from "./helpers.ts";
 const CONTRACT_DIR = join(import.meta.dirname, "..", "..", "tests", "contract");
 const FIXED_GAME_ID = "00000000-0000-4000-8000-0000000000aa";
 const FIXED_MESSAGE_ID = "00000000-0000-4000-8000-0000000000bb";
+const FIXED_REMOVED_ID = "00000000-0000-4000-8000-0000000000cc";
 
 /**
  * Compares `actual` with the committed golden file `name`. With `UPDATE_CONTRACT=1` it writes the file instead,
@@ -241,9 +242,15 @@ describe("golden contract fixtures", () => {
       checkGolden("device.json", stored.rows[0]);
     });
 
-    /** Guards `GET /games`: the list body the client's `GameEntry.parse_list` reads. */
+    /** Guards `GET /games`: both lists of the body the client's `GameEntry` parsers read. */
     it("matches the golden game list", async () => {
-      checkGolden("games.json", fixIds(await get("/games")));
+      const removedId = await createGame(db.pool, wall, { seed: 2 });
+      await db.pool.query(
+        "INSERT INTO kicked_accounts (game_id, account_id, kicked_at) SELECT $1, account_id, 0 FROM seats WHERE game_id = $2 AND index = 0",
+        [removedId, gameId],
+      );
+      const body = JSON.stringify(await get("/games")).replaceAll(removedId, FIXED_REMOVED_ID);
+      checkGolden("games.json", fixIds(JSON.parse(body)));
     });
 
     /** Guards the `?since=<current revision>` reply the poller treats as "unchanged". */

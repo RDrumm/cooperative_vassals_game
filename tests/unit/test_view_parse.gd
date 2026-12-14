@@ -54,6 +54,9 @@ func _numbers() -> Array[Array]:
 	paths.append(["units", "allies", 0, "seat"])
 	paths.append(["map", "edges", 0, "road", "condition"])
 	paths.append(["intel", 0, "level"])
+	paths.append(["frozenSeats", 0, "seat"])
+	for key: String in ["target", "yes", "needed"]:
+		paths.append(["kickVotes", 0, key])
 	return paths
 
 
@@ -72,6 +75,8 @@ func _strings() -> Array[Array]:
 	paths.append(["units", "enemies", 0, "space"])
 	paths.append(["intel", 0, "space"])
 	paths.append(["map", "terrain", "hub"])
+	paths.append(["frozenSeats", 0, "reason"])
+	paths.append(["kickVotes", 0, "voteId"])
 	return paths
 
 
@@ -91,6 +96,8 @@ func _arrays() -> Array[Array]:
 		["units", "enemies"],
 		["vision"],
 		["intel"],
+		["frozenSeats"],
+		["kickVotes"],
 	]
 
 
@@ -115,6 +122,10 @@ func _required_cases() -> Array[Array]:
 	# Null means no road.
 	cases.append([["map", "edges", 0, "road"], ["x", 5, true, [], { }]])
 	cases.append([["intel", 0, "rising"], [null, "x", 1, [], { }]])
+	cases.append([["kickVotes", 0, "youVoted"], [null, "x", 1, [], { }]])
+	cases.append([["isHost"], [null, "x", 1, [], { }]])
+	# Null means the seat is not the host, or there is no code.
+	cases.append([["inviteCode"], [5, true, [], { }]])
 	return cases
 
 
@@ -436,3 +447,29 @@ func test_intel_level_between_polls() -> void:
 		entry.changes_at = row[2]
 		var at: int = row[3]
 		assert_eq(entry.level_at(at, 1000), row[4], "row %s" % [row])
+
+
+## The seat fields are copied into the view (#304): frozen seats, each open vote's tally and the
+## seat's own yes, the host flag and the invite code, "" when the server sends null.
+func test_seat_fields() -> void:
+	if not _golden_shape_ok():
+		return
+	var body := _golden()
+	body["frozenSeats"] = [{ "seat": 3, "reason": "vote" }]
+	body["kickVotes"] = [{ "voteId": "v9", "target": 4, "yes": 1, "needed": 2, "youVoted": true }]
+	body["isHost"] = true
+	body["inviteCode"] = "ABCD-EFGH"
+	var view := GameView.parse(body)
+	assert_not_null(view)
+	if view == null:
+		return
+	var frozen := view.frozen_seats[0]
+	assert_eq([view.frozen_seats.size(), frozen.seat, frozen.reason], [1, 3, "vote"])
+	var vote := view.kick_votes[0]
+	var read: Array = [vote.vote_id, vote.target, vote.yes, vote.needed, vote.you_voted]
+	assert_eq(read, ["v9", 4, 1, 2, true])
+	assert_eq([view.is_host, view.invite_code], [true, "ABCD-EFGH"])
+	body["inviteCode"] = null
+	body["isHost"] = false
+	var guest := GameView.parse(body)
+	assert_eq([guest.is_host, guest.invite_code], [false, ""])

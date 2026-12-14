@@ -64,6 +64,7 @@ func _view(revision: int) -> ApiResult:
 			},
 			"vision": [],
 			"intel": [],
+			"frozenSeats": [], "kickVotes": [], "isHost": false, "inviteCode": null,
 			"messages": [],
 		},
 	)

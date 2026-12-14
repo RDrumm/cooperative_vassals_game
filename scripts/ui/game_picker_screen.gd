@@ -1,6 +1,7 @@
 class_name GamePickerScreen
 extends Control
-## Lists the games this account has a seat in. The UI is built in code; the loading lives in
+## Lists the games this account has a seat in, then those it was removed from, and takes an invite
+## code to claim a frozen seat in a game (#304). The UI is built in code; the loading lives in
 ## `GameService`. The column fits a 360-unit (dp) wide phone in portrait, with touch-sized buttons
 ## (#59). The column fills the screen height: the game list scrolls in the space between the title
 ## and the bottom buttons, so every game, Reload and the debug Sign out stay reachable however many
@@ -17,6 +18,9 @@ signal game_selected(entry: GameEntry)
 signal sign_out_requested
 
 const SIGN_OUT_TEXT := "Sign out (debug)"
+const REMOVED_TEXT := "%s - You were removed"
+const JOINED_TEXT := "You took over %s. Open the game above."
+const JOIN_LOST_TEXT := "Not joined: %s Press Join again."
 
 var service: GameService
 ## Shows the "Sign out" button. Only debug builds set it (`main.gd`); a release build never shows
@@ -28,6 +32,8 @@ var show_sign_out: bool = false
 var retry_interval: float = ClientConfig.refresh_interval_sec()
 
 var _list: VBoxContainer
+var _code_edit: LineEdit
+var _join_button: Button
 var _status_label: Label
 var _banner: ConnectionBanner
 var _loading: bool = false
@@ -68,6 +74,20 @@ func _ready() -> void:
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_status_label)
 
+	var join_row := HBoxContainer.new()
+	column.add_child(join_row)
+	_code_edit = LineEdit.new()
+	_code_edit.placeholder_text = "Invite code"
+	_code_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_code_edit.text_changed.connect(_on_code_changed)
+	_code_edit.text_submitted.connect(_on_code_submitted)
+	join_row.add_child(TouchLayout.touch_sized(_code_edit))
+	_join_button = Button.new()
+	_join_button.text = "Join"
+	_join_button.disabled = true
+	_join_button.pressed.connect(join)
+	join_row.add_child(TouchLayout.touch_sized(_join_button))
+
 	var reload := Button.new()
 	reload.text = "Reload"
 	reload.pressed.connect(load_games)
@@ -86,6 +106,41 @@ func _on_sign_out_pressed(button: Button) -> void:
 	sign_out_requested.emit()
 
 
+func _on_code_changed(_value: String) -> void:
+	_update_join_button()
+
+
+func _on_code_submitted(_value: String) -> void:
+	join()
+
+
+func _update_join_button() -> void:
+	_join_button.disabled = _code_edit.text.strip_edges().is_empty()
+
+
+## Claims a frozen seat with the typed code. The code stays in the box unless the server accepts it.
+func join() -> void:
+	if _code_edit.text.strip_edges().is_empty() or _join_button.disabled:
+		return
+	_join_button.disabled = true
+	_status_label.text = "Joining..."
+	var result := await service.claim_seat(_code_edit.text)
+	if not is_inside_tree():
+		return
+	if result.ok:
+		_code_edit.text = ""
+		_update_join_button()
+		var seat: int = int(result.body["seat"])
+		load_games(false, JOINED_TEXT % GameEntry.seat_label(seat))
+		return
+	_update_join_button()
+	if ConnectionBanner.is_connection_failure(result):
+		_status_label.text = JOIN_LOST_TEXT % result.error_message
+	else:
+		_banner.observe(result)
+		_status_label.text = result.error_message
+
+
 ## Counts down to the next automatic reload while one is pending.
 func _process(delta: float) -> void:
 	if not _retry_pending or _loading:
@@ -96,8 +151,9 @@ func _process(delta: float) -> void:
 
 
 ## Loads the game list. `automatic` is true for a reload after network loss; it keeps the status
-## line as it is instead of showing "Loading...".
-func load_games(automatic: bool = false) -> void:
+## line as it is instead of showing "Loading...". `notice` replaces the status line of a successful
+## load.
+func load_games(automatic: bool = false, notice: String = "") -> void:
 	_generation += 1
 	var generation := _generation
 	_retry_pending = false
@@ -123,7 +179,11 @@ func load_games(automatic: bool = false) -> void:
 		child.queue_free()
 	var games: Array[GameEntry] = []
 	games.assign(answer["games"])
-	_status_label.text = "" if not games.is_empty() else "You have no games yet."
+	var removed: Array[String] = []
+	removed.assign(answer["removed"])
+	_status_label.text = notice
+	if notice.is_empty() and games.is_empty() and removed.is_empty():
+		_status_label.text = "You have no games yet."
 	for entry in games:
 		var button := Button.new()
 		button.text = "%s - %s" % [entry.game_label(), GameEntry.seat_label(entry.seat)]
@@ -131,3 +191,8 @@ func load_games(automatic: bool = false) -> void:
 		# Lets a drag that starts on a game button reach the scroll, so a finger can scroll the list.
 		button.mouse_filter = Control.MOUSE_FILTER_PASS
 		_list.add_child(TouchLayout.touch_sized(button))
+	for game_id in removed:
+		var label := Label.new()
+		label.text = REMOVED_TEXT % GameEntry.label_for(game_id)
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_list.add_child(label)

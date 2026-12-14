@@ -1,0 +1,250 @@
+extends GutTest
+## Covers the seat screens against the fake API client (#304): the game screen's "Seats" view (host
+## code, open votes, voting yes, starting a vote with a confirmation), the notice of a vote against
+## this seat, the removed message when the game is gone, and the picker's removed games and invite
+## code box.
+
+const STORE_PATH := "user://test_seat_screens.json"
+
+var _store: SessionStore
+
+
+func before_each() -> void:
+	_store = SessionStore.new(ServerConfig.DEFAULT_URL, STORE_PATH)
+	_store.write("acc-1", "tok-1")
+
+
+func after_each() -> void:
+	_store.clear()
+	DirAccess.remove_absolute(STORE_PATH + ".tmp")
+
+
+func _service(api: ApiClient) -> GameService:
+	var session := Session.new(api, _store)
+	session.load_saved()
+	return GameService.new(session)
+
+
+## A seat 0 view of a four seat game; `extra` replaces the seat fields.
+func _view(revision: int, extra: Dictionary = { }) -> ApiResult:
+	var body := {
+		"serverTime": 1000,
+		"clockSpeed": 1.0,
+		"clockPaused": false,
+		"revision": revision,
+		"seat": 0,
+		"map": { "spaces": [], "terrain": { }, "edges": [] },
+		"units": { "own": [], "allies": [], "enemies": [], "bearers": [], "others": [] },
+		"vision": [],
+		"intel": [],
+		"messages": [],
+		"frozenSeats": [],
+		"kickVotes": [],
+		"isHost": false,
+		"inviteCode": null,
+	}
+	body.merge(extra, true)
+	return ApiResult.success(200, body)
+
+
+func _vote(id: String, target: int, yes: int, voted: bool) -> Dictionary:
+	return { "voteId": id, "target": target, "yes": yes, "needed": 2, "youVoted": voted }
+
+
+func _open_screen(api: ApiClient) -> GameScreen:
+	var entry := GameEntry.new()
+	entry.game_id = "g1"
+	entry.seat = 0
+	entry.seat_count = 4
+	var screen := GameScreen.new()
+	screen.service = _service(api)
+	screen.entry = entry
+	add_child_autofree(screen)
+	await wait_process_frames(3)
+	return screen
+
+
+func _labels(node: Node) -> Array[String]:
+	var texts: Array[String] = []
+	for child in node.find_children("*", "Label", true, false):
+		var label: Label = child as Label
+		if label != null and label.is_visible_in_tree():
+			texts.append(label.text)
+	return texts
+
+
+func _button(node: Node, text: String) -> Button:
+	for child in node.find_children("*", "Button", true, false):
+		var button: Button = child as Button
+		if button != null and button.text.begins_with(text):
+			return button
+	return null
+
+
+func _posts(api: FakeApiClient) -> Array[String]:
+	var paths: Array[String] = []
+	for call in api.calls:
+		if call["method"] == "POST":
+			paths.append(str(call["path"]))
+	return paths
+
+
+## The host's Seats view shows the invite code; another seat's shows none.
+func test_host_sees_invite_code() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view(1, { "isHost": true, "inviteCode": "K7QM-2XPA" }))
+	var screen := await _open_screen(api)
+	assert_false(_labels(screen).has("Invite code: K7QM-2XPA"), "the view starts closed")
+	_button(screen, "Seats").button_pressed = true
+	assert_true(_labels(screen).has("Invite code: K7QM-2XPA"), str(_labels(screen)))
+	api.queue(_view(2))
+	screen.refresh_now()
+	await wait_process_frames(2)
+	for text in _labels(screen):
+		assert_false(text.begins_with("Invite code"), text)
+
+
+## Open votes against other seats are listed with their tally; "Vote yes" posts once and a seat that
+## has voted gets no button. The vote against this seat is a notice, not a row.
+func test_open_votes_and_notice() -> void:
+	var api := FakeApiClient.new()
+	var votes := [_vote("v0", 0, 1, false), _vote("v1", 1, 1, false), _vote("v2", 2, 1, true)]
+	api.queue(_view(1, { "kickVotes": votes }))
+	var screen := await _open_screen(api)
+	var notice := "A vote to remove you is open: 1 of 2 yes."
+	assert_true(_labels(screen).has(notice), "shown without opening Seats")
+	var toggle := _button(screen, "Seats")
+	assert_eq(toggle.text, "Seats (2 votes)")
+	toggle.button_pressed = true
+	var labels := _labels(screen)
+	assert_true(labels.has("Remove Seat 1: 1 of 2 yes"), str(labels))
+	assert_true(labels.has("You voted yes"))
+	assert_false(labels.has("Remove Seat 0: 1 of 2 yes"))
+	assert_null(_button(screen, "Vote yes on Seat 0"))
+	assert_null(_button(screen, "Vote yes on Seat 2"))
+	api.queue(ApiResult.success(200, { "voteId": "v1" }))
+	api.queue(_view(2))
+	_button(screen, "Vote yes on Seat 1").pressed.emit()
+	await wait_process_frames(2)
+	assert_eq(_posts(api), ["/games/g1/kick-votes/v1/yes"] as Array[String])
+	assert_true(_labels(screen).has("Vote sent."))
+	assert_false(_labels(screen).has(notice), "the next view has no vote left")
+	assert_eq(toggle.text, "Seats")
+
+
+## Starting a vote asks first: Cancel sends nothing, "Start vote" posts the seat. Frozen seats and
+## seats with an open vote are not offered.
+func test_start_vote_asks_first() -> void:
+	var api := FakeApiClient.new()
+	var extra := {
+		"frozenSeats": [{ "seat": 1, "reason": "vote" }],
+		"kickVotes": [_vote("v2", 2, 1, true)],
+	}
+	api.queue(_view(1, extra))
+	var screen := await _open_screen(api)
+	_button(screen, "Seats").button_pressed = true
+	assert_null(_button(screen, "Vote to remove Seat 1"), "frozen")
+	assert_null(_button(screen, "Vote to remove Seat 2"), "already open")
+	_button(screen, "Vote to remove Seat 3").pressed.emit()
+	assert_true(_labels(screen).has("Start a vote to remove Seat 3?"))
+	_button(screen, "Cancel").pressed.emit()
+	assert_eq(_posts(api).size(), 0)
+	_button(screen, "Vote to remove Seat 3").pressed.emit()
+	api.queue(ApiResult.success(200, { "voteId": "v3" }))
+	api.queue(_view(2, extra))
+	_button(screen, "Start vote").pressed.emit()
+	await wait_process_frames(2)
+	assert_eq(_posts(api), ["/games/g1/kick-votes"] as Array[String])
+	var body: Dictionary = api.calls[1]["body"]
+	assert_eq(body["targetSeat"], 3)
+
+
+## A refused vote shows the server's words; one that did not reach the server says so.
+func test_vote_failures_are_shown() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view(1, { "kickVotes": [_vote("v1", 1, 1, false)] }))
+	var screen := await _open_screen(api)
+	api.queue(ApiResult.failure(409, "seat_frozen", "That seat is frozen."))
+	await screen.vote_yes("v1")
+	assert_true(_labels(screen).has("That seat is frozen."))
+	api.queue(ApiResult.network_failure())
+	await screen.start_vote(3)
+	assert_true(
+		_labels(screen).has("Vote not sent: Could not reach the server. Press the button again.")
+	)
+
+
+## A poll answered "game not found" for a game the list says this account was removed from shows
+## the removed message and stops the screen: no more polls, votes or sends.
+func test_removed_game_stops_the_screen() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view(1))
+	var screen := await _open_screen(api)
+	api.queue(ApiResult.failure(404, "game_not_found", "That game does not exist."))
+	api.queue(ApiResult.success(200, { "games": [], "removed": [{ "gameId": "g1" }] }))
+	screen.refresh_now()
+	await wait_process_frames(2)
+	assert_true(_labels(screen).has("You were removed from this game."), str(_labels(screen)))
+	assert_true(_button(screen, "Seats").disabled)
+	var calls := api.calls.size()
+	screen.refresh_now()
+	await screen.vote_yes("v1")
+	assert_eq(api.calls.size(), calls, "nothing more is sent")
+
+
+## A "game not found" for a game the list does not name as removed keeps the server's error.
+func test_unknown_game_is_not_called_removed() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view(1))
+	var screen := await _open_screen(api)
+	api.queue(ApiResult.failure(404, "game_not_found", "That game does not exist."))
+	api.queue(ApiResult.success(200, { "games": [], "removed": [] }))
+	screen.refresh_now()
+	await wait_process_frames(2)
+	assert_false(_labels(screen).has("You were removed from this game."))
+	assert_true(_labels(screen).has("That game does not exist."))
+
+
+## The picker lists removed games as plain lines, not buttons, after the games.
+func test_picker_lists_removed_games() -> void:
+	var api := FakeApiClient.new()
+	var body := { "games": [], "removed": [{ "gameId": "abcdef123456" }] }
+	api.queue(ApiResult.success(200, body))
+	var picker := GamePickerScreen.new()
+	picker.service = _service(api)
+	add_child_autofree(picker)
+	await wait_process_frames(2)
+	var labels := _labels(picker)
+	assert_true(labels.has("Game abcdef12 - You were removed"), str(labels))
+	assert_false(labels.has("You have no games yet."))
+	assert_null(_button(picker, "Game "))
+
+
+## A wrong code shows the server's words and stays in the box; an accepted one clears the box,
+## reloads the list and says which seat was taken.
+func test_picker_joins_with_a_code() -> void:
+	var api := FakeApiClient.new()
+	api.queue(ApiResult.success(200, { "games": [], "removed": [] }))
+	var picker := GamePickerScreen.new()
+	picker.service = _service(api)
+	add_child_autofree(picker)
+	await wait_process_frames(2)
+	var edit: LineEdit = picker.find_children("*", "LineEdit", true, false)[0]
+	var join := _button(picker, "Join")
+	assert_true(join.disabled, "nothing typed")
+	edit.text = "nope"
+	edit.text_changed.emit("nope")
+	assert_false(join.disabled)
+	api.queue(ApiResult.failure(404, "invite_not_found", "That invite code does not work."))
+	await picker.join()
+	assert_true(_labels(picker).has("That invite code does not work."))
+	assert_eq(edit.text, "nope")
+	api.queue(ApiResult.success(200, { "gameId": "abcdef123456", "seat": 2 }))
+	var listed := { "games": [{ "gameId": "abcdef123456", "seat": 2, "seatCount": 4 }] }
+	api.queue(ApiResult.success(200, listed))
+	await picker.join()
+	await wait_process_frames(2)
+	assert_eq(edit.text, "")
+	assert_true(join.disabled)
+	assert_not_null(_button(picker, "Game abcdef12 - Seat 2"))
+	assert_true(_labels(picker).has("You took over Seat 2. Open the game above."))

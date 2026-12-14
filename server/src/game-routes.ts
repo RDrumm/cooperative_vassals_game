@@ -66,15 +66,34 @@ export async function listGamesFor(pool: pg.Pool, accountId: string): Promise<Ga
   return result.rows.map((row) => ({ gameId: row.game_id, seat: row.index, seatCount: Number(row.seat_count) }));
 }
 
+/** A game the caller was kicked from and cannot rejoin (#304); only the game's id. */
+export interface RemovedGame {
+  gameId: string;
+}
+
+/** The games the account was removed from, newest first. Reads only the account's own `kicked_accounts` rows. */
+export async function listRemovedGamesFor(pool: pg.Pool, accountId: string): Promise<RemovedGame[]> {
+  const result = await pool.query<{ game_id: string }>(
+    `SELECT k.game_id FROM kicked_accounts k JOIN games g ON g.id = k.game_id
+     WHERE k.account_id = $1
+     ORDER BY g.created_at DESC, k.game_id
+     LIMIT 100`,
+    [accountId],
+  );
+  return result.rows.map((row) => ({ gameId: row.game_id }));
+}
+
 /** Registers the game routes; call inside the authenticated scope so `request.account` is set. */
 export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): void {
-  scope.get("/games", async (request, reply): Promise<{ games: GameListEntry[] }> => {
+  scope.get("/games", async (request, reply): Promise<{ games: GameListEntry[]; removed: RemovedGame[] }> => {
     const account = request.account;
     if (account === undefined) {
       throw new AppError(401, "unauthorized", "Authentication is required.");
     }
     void reply.header("cache-control", "no-store");
-    return { games: await listGamesFor(world.pool, account.id) };
+    // Removed last: a kick between the two reads then shows the game in both lists for one reload, not in neither.
+    const games = await listGamesFor(world.pool, account.id);
+    return { games, removed: await listRemovedGamesFor(world.pool, account.id) };
   });
 
   scope.post<{ Params: { id: string } }>("/games/:id/messages", async (request, reply): Promise<SentMessage> => {

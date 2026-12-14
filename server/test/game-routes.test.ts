@@ -84,7 +84,24 @@ describe("game routes", () => {
       { gameId, seat: 1, seatCount: 3 },
       { gameId: second, seat: 2, seatCount: 3 },
     ]);
-    assert.deepEqual((await call<{ games: unknown[] }>("GET", "/games", eve)).body, { games: [] });
+    assert.deepEqual((await call<{ games: unknown[] }>("GET", "/games", eve)).body, { games: [], removed: [] });
+  });
+
+  /**
+   * Guards the removed list (#304): only the caller's own kicks, as game ids alone, so no other seat's account learns
+   * who was removed from what.
+   */
+  it("GET /games lists the games the caller was removed from, and only the caller's", async () => {
+    const bob = await db.pool.query<{ account_id: string }>("SELECT account_id FROM seats WHERE game_id = $1 AND index = 1", [gameId]);
+    await db.pool.query("UPDATE seats SET account_id = NULL, frozen_reason = 'vote' WHERE game_id = $1 AND index = 1", [gameId]);
+    await db.pool.query("INSERT INTO kicked_accounts (game_id, account_id, kicked_at) VALUES ($1, $2, 0)", [
+      gameId, bob.rows[0]?.account_id,
+    ]);
+    const kicked = await call<Record<string, unknown>>("GET", "/games", tokens[1] as string);
+    assert.deepEqual(kicked.body, { games: [], removed: [{ gameId }] });
+    for (const token of [tokens[0] as string, tokens[2] as string, eve]) {
+      assert.deepEqual((await call<{ removed: unknown[] }>("GET", "/games", token)).body.removed, []);
+    }
   });
 
   /** Guards authentication on the send route. */
