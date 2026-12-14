@@ -3,6 +3,7 @@ extends GutTest
 ## another server sees "no account" (first run, nothing sent) and keeps the file until a new account
 ## replaces it; an identity saved before #61 is adopted for the current server and stamped.
 
+const MainScript := preload("res://scripts/main.gd")
 const STORE_PATH := "user://test_session_server.json"
 const LOCAL_URL := "http://127.0.0.1:3000"
 const HOSTED_URL := "https://game.example.com"
@@ -105,4 +106,8 @@ func test_session_on_another_server_starts_fresh_and_replaces() -> void:
 func test_main_passes_the_server_url_to_the_store() -> void:
 	var source := FileAccess.get_file_as_string("res://scripts/main.gd")
 	assert_true(source.contains("var url := ServerConfig.resolve()"))
-	assert_true(source.contains("Session.new(client, SessionStore.new(url))"))
+	assert_true(source.contains("Session.new(client, _new_store(url))"))
+	var main: MainScript = autofree(MainScript.new())
+	var store := main._new_store(HOSTED_URL)
+	assert_eq(store.server_url, HOSTED_URL)
+	assert_eq(store.path, SessionStore.DEFAULT_PATH, "the app saves to the real identity file")
