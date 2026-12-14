@@ -32,6 +32,7 @@ const token = (label: string): string => `${label}-token-0123456789abcdef`;
 /**
  * Asks, from a separate connection, whether no settle holds the game's advisory lock right now. It tries the lock in
  * shared mode: a settle's exclusive lock still refuses it, but probes running at the same time do not refuse each other.
+ * It cannot see a shared-mode holder of the lock; no code takes it shared today.
  */
 async function lockIsFree(db: TestDatabase, gameId: string): Promise<boolean> {
   const client = await db.pool.connect();
@@ -379,7 +380,7 @@ describe("push notifications", () => {
       }
     });
 
-    /** Guards "no network call while the per-game advisory lock is held": while every push is being sent, the game's lock is free, and a settle can take it. */
+    /** Guards "no network call while the per-game advisory lock is held": while every push is being sent, the shared probe is not refused, so no settle holds the game's lock. */
     it("holds no game lock while sending", async () => {
       const lockStates: boolean[] = [];
       const probing = new FakePushSender();
