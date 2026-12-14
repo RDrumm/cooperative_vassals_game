@@ -161,7 +161,8 @@ func test_take_back_yes() -> void:
 	_button(screen, "Take back yes on Seat 2").pressed.emit()
 	await wait_process_frames(2)
 	assert_eq(_posts(api), ["/games/g1/kick-votes/v2/withdraw"] as Array[String])
-	assert_true(_labels(screen).has("Vote sent."))
+	assert_true(_labels(screen).has("Yes taken back."), str(_labels(screen)))
+	assert_false(_labels(screen).has("Vote sent."))
 	assert_null(_button(screen, "Take back yes on Seat 2"))
 	assert_not_null(_button(screen, "Vote yes on Seat 2"))
 

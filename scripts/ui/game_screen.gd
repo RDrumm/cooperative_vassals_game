@@ -29,6 +29,7 @@ const ORDER_SENT_TEXT := "Order sent."
 const REMOVED_TEXT := "You were removed from this game."
 const VOTE_LOST_TEXT := "Vote not sent: %s Press the button again."
 const VOTE_SENT_TEXT := "Vote sent."
+const YES_TAKEN_BACK_TEXT := "Yes taken back."
 const CODE_COPIED_TEXT := "Invite code copied."
 const SEATS_TEXT := "Seats"
 ## The map's share of the height left over, against 1 for the message lists.
@@ -409,7 +410,7 @@ func vote_yes(vote_id: String) -> void:
 
 ## Takes this seat's yes on an open vote back.
 func withdraw_yes(vote_id: String) -> void:
-	await _vote(service.withdraw_yes.bind(entry.game_id, vote_id))
+	await _vote(service.withdraw_yes.bind(entry.game_id, vote_id), YES_TAKEN_BACK_TEXT)
 
 
 ## Copies the host's invite code.
@@ -420,7 +421,8 @@ func copy_code(code: String) -> void:
 	_status_label.text = CODE_COPIED_TEXT
 
 
-func _vote(command: Callable) -> void:
+## Runs one vote command; `sent_text` is the status line once the server has accepted it.
+func _vote(command: Callable, sent_text: String = VOTE_SENT_TEXT) -> void:
 	if _voting or _removed or _poller.view == null:
 		return
 	_voting = true
@@ -438,7 +440,7 @@ func _vote(command: Callable) -> void:
 	if not lost:
 		_banner.observe(result)
 	if result.ok:
-		_status_label.text = VOTE_SENT_TEXT
+		_status_label.text = sent_text
 		refresh_now()
 	else:
 		_status_label.text = VOTE_LOST_TEXT % result.error_message if lost else result.error_message
