@@ -195,10 +195,11 @@ func test_take_back_yes() -> void:
 ## has voted gets no button. The vote against this seat is a notice, not a row.
 func test_open_votes_and_notice() -> void:
 	var api := FakeApiClient.new()
-	var votes := [_vote("v0", 0, 1, false), _vote("v1", 1, 1, false), _vote("v2", 2, 1, true)]
+	# The vote against this seat has its own tally, so the notice cannot read another seat's vote.
+	var votes := [_vote("v0", 0, 0, false), _vote("v1", 1, 1, false), _vote("v2", 2, 1, true)]
 	api.queue(_view(1, { "kickVotes": votes }))
 	var screen := await _open_screen(api)
-	var notice := "A vote to remove you is open: 1 of 2 yes."
+	var notice := "A vote to remove you is open: 0 of 2 yes."
 	assert_true(_labels(screen).has(notice), "shown without opening Seats")
 	var toggle := _button(screen, "Seats")
 	assert_eq(toggle.text, "Seats (2 votes)")
@@ -206,7 +207,7 @@ func test_open_votes_and_notice() -> void:
 	var labels := _labels(screen)
 	assert_true(labels.has("Remove Seat 1: 1 of 2 yes"), str(labels))
 	assert_true(labels.has("You voted yes"))
-	assert_false(labels.has("Remove Seat 0: 1 of 2 yes"))
+	assert_false(labels.has("Remove Seat 0: 0 of 2 yes"))
 	assert_null(_button(screen, "Vote yes on Seat 0"))
 	assert_null(_button(screen, "Vote yes on Seat 2"))
 	api.queue(ApiResult.success(200, { "voteId": "v1" }))
@@ -244,6 +245,32 @@ func test_start_vote_asks_first() -> void:
 	assert_eq(_posts(api), ["/games/g1/kick-votes"] as Array[String])
 	var body: Dictionary = api.calls[1]["body"]
 	assert_eq(body["targetSeat"], 3)
+
+
+## While a vote is on its way every Seats button is off, so no second command can be pressed; the
+## buttons come back once the answer is in.
+func test_buttons_are_off_while_a_vote_is_sending() -> void:
+	var api := DeferredApiClient.new()
+	var screen := GameScreen.new()
+	screen.service = _service(api)
+	screen.entry = GameEntry.new()
+	screen.entry.game_id = "g1"
+	screen.entry.seat = 0
+	screen.entry.seat_count = 4
+	add_child_autofree(screen)
+	await wait_process_frames(3)
+	api.answer(0, _view(1, { "kickVotes": [_vote("v1", 1, 1, false)] }))
+	await wait_process_frames(2)
+	_button(screen, "Seats").button_pressed = true
+	assert_false(_button(screen, "Vote yes on Seat 1").disabled, "on before sending")
+	_button(screen, "Vote yes on Seat 1").pressed.emit()
+	await wait_process_frames(2)
+	assert_eq(api.calls.size(), 2, "the vote is on its way")
+	for text: String in ["Vote yes on Seat 1", "Vote to remove Seat 2", "Vote to remove Seat 3"]:
+		assert_true(_button(screen, text).disabled, text + " is off while sending")
+	api.answer(1, ApiResult.network_failure())
+	await wait_process_frames(2)
+	assert_false(_button(screen, "Vote yes on Seat 1").disabled, "on again once the answer is in")
 
 
 ## A refused vote shows the server's words; one that did not reach the server says so.

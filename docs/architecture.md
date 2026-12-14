@@ -1,6 +1,6 @@
 # Architecture – Co-op Siege Game (working title)
 
-Last updated: 2026-12-10 | Status: draft for approval (step 2). Design rules live in `docs/design.md`; this
+Last updated: 2026-12-14 | Status: draft for approval (step 2). Design rules live in `docs/design.md`; this
 document only covers how to build them. Feature IDs (MH-, WL-, OQ-) refer to that document.
 
 **Reading guide.** Each decision below is marked **one-way** (expensive to change once built on) or
@@ -93,8 +93,8 @@ arrival times. No route is stored, unlike a bearer's: the next hop is chosen whe
 the path with the least total travel time (`movement.ts`), and each `unit_arrive` event starts the following one. Hop
 time is `unit_seconds_per_hop`, scaled by `rough_terrain_time_percent` when the space entered is rough and by the road:
 from 100% at condition 0 or no road, in a straight line to `road_time_percent` at condition 100 (added in ruleset
-version 2, placeholders; the rough percentage is at least 100 and the road one at most 100). The current version is 5
-(#299); games of earlier versions are not supported.
+version 2, placeholders; the rough percentage is at least 100 and the road one at most 100). The current version is 6
+(#300); games of earlier versions are not supported.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
 drops it and starts again. Unit ids are random, so they reveal no counts. The fixed map (`map.ts`) gives each space hex
@@ -275,7 +275,7 @@ are events: `intel_full` at the fill time, `intel_lost` 1 ms after coverage of a
 which deletes the row. They also move the revision, so a polling client refetches; this adds to the global revision
 signal accepted 2026-11-07 and kept at its Milestone 3 revisit (2026-11-29). Enemy markers (`enemies` table, spawned and removed by QA, 10.2) stand in for raiders.
 The database refuses an event or event-log payload whose `seat` is not a
-whole number from 0 to 32767 (migration 0011). The intel settings came in ruleset version 3 (now 5, #299). Scouting does not change the hold: it gives no intel.
+whole number from 0 to 32767 (migration 0011). The intel settings came in ruleset version 3 (now 6, #300). Scouting does not change the hold: it gives no intel.
 
 **Message content and the seat.** Messages address a *seat*, not an account, so a replacement player (MH-13)
 finds the inbox with its full history, sent and received (decided 2026-10-31).
