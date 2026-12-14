@@ -413,10 +413,10 @@ func withdraw_yes(vote_id: String) -> void:
 	await _vote(service.withdraw_yes.bind(entry.game_id, vote_id), YES_TAKEN_BACK_TEXT)
 
 
-## Copies the host's invite code.
+## Copies the host's invite code. The confirmation stays until the next accepted poll.
 func copy_code(code: String) -> void:
 	write_clipboard.call(code)
-	# The status line now holds this, so an accepted poll must not clear it.
+	# The status line no longer holds a poll error.
 	_poll_error_shown = false
 	_status_label.text = CODE_COPIED_TEXT
 
@@ -447,12 +447,12 @@ func _vote(command: Callable, sent_text: String = VOTE_SENT_TEXT) -> void:
 	_update_seats(_poller.view)
 
 
-## A poll was accepted: hide the banner and drop the poll error text, but leave a send message
-## alone.
+## A poll was accepted: hide the banner and drop the poll error text or the copy confirmation, but
+## leave a send message alone.
 func _on_refresh_accepted() -> void:
 	_removal_ruled_out = false
 	_banner.recovered()
-	if _poll_error_shown:
+	if _poll_error_shown or _status_label.text == CODE_COPIED_TEXT:
 		_poll_error_shown = false
 		_status_label.text = ""
 

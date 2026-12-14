@@ -123,6 +123,30 @@ func test_host_copies_invite_code() -> void:
 		assert_null(_button(screen, "Copy code"), str(extra))
 
 
+## The next accepted poll clears "Invite code copied.", so it does not linger; a failed poll does
+## not count, and a later vote's status stays through a poll.
+func test_copy_confirmation_is_cleared_by_a_poll() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view(1, { "isHost": true, "inviteCode": "K7QM-2XPA" }))
+	var screen := await _open_screen(api)
+	screen.write_clipboard = func(_text: String) -> void: pass
+	_button(screen, "Seats").button_pressed = true
+	_button(screen, "Copy code").pressed.emit()
+	api.queue(ApiResult.network_failure())
+	screen.refresh_now()
+	await wait_process_frames(2)
+	assert_true(_labels(screen).has("Invite code copied."), "no poll was accepted")
+	api.queue(_view(2, { "isHost": true, "inviteCode": "K7QM-2XPA" }))
+	screen.refresh_now()
+	await wait_process_frames(2)
+	assert_false(_labels(screen).has("Invite code copied."), str(_labels(screen)))
+	api.queue(ApiResult.success(200, { "voteId": "v3" }))
+	api.queue(_view(3))
+	await screen.start_vote(3)
+	await wait_process_frames(2)
+	assert_true(_labels(screen).has("Vote sent."), str(_labels(screen)))
+
+
 ## The Seats view lists each frozen seat with why, and a seat frozen by a later view appears.
 func test_frozen_seats_are_listed() -> void:
 	var api := FakeApiClient.new()
