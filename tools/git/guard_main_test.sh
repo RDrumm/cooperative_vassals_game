@@ -327,12 +327,15 @@ check_real 2 "$MAIN" $'git\tcommit -m x'
 check_real 2 "$WT" 'git push origin HEAD:main &'
 check_real 2 "$WT" 'git push origin HEAD:main&&true'
 check_real 0 "$WT" $'git\tcommit -m x'
+check_real 0 "$WT" $'git\tpush origin HEAD:feature/x'
+check_real 0 "$WT" 'git push origin HEAD:feature/x &'
 check_real 0 "$WT" 'git push origin HEAD:feature/x&&true'
 # Other push options, and an amend.
 check_real 2 "$WT" 'git push --porcelain origin HEAD:main'
 check_real 2 "$WT" 'git push origin --prune refs/heads/*:refs/heads/*'
 check_real 2 "$MAIN" 'git commit --amend --no-edit'
 check_real 0 "$WT" 'git push --porcelain origin HEAD:feature/x'
+check_real 0 "$WT" 'git push origin --prune refs/heads/feature/*:refs/heads/feature/*'
 check_real 0 "$WT" 'git commit --amend --no-edit'
 
 # --- #214 regressions: forms blocked before the stricter second reading was added; they must stay blocked. ---

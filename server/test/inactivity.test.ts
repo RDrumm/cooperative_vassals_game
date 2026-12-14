@@ -172,6 +172,20 @@ describe("the inactivity kick", () => {
     assert.equal(await seatAccount(0), null);
   });
 
+  /**
+   * Guards the reset to the millisecond: a check that fires 1 ms before the new time is up queues itself again and
+   * kicks nobody; the kick comes exactly N after the later opening.
+   */
+  it("is pushed back by an opening only 1 ms later", async () => {
+    await pass(1);
+    assert.equal((await call("view", alice())).status, 200);
+    await pass(N - 1);
+    assert.equal(await seatAccount(0), alice().id, "due 1 ms after the check fires");
+    assert.equal(await seatAccount(1), null, "control: the seat that did not open it is kicked");
+    await pass(1);
+    assert.equal(await seatAccount(0), null);
+  });
+
   /** Guards polling: a `since` request answered "unchanged" opens the game too, and recording it moves no revision. */
   it("counts an unchanged poll as opening the game", async () => {
     const first = await call("view", alice());
