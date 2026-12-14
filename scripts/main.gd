@@ -32,7 +32,7 @@ func _ready() -> void:
 		print(report)
 		get_tree().quit(ServerCheck.exit_code(ok))
 		return
-	_session = Session.new(client, SessionStore.new(url))
+	_session = Session.new(client, _new_store(url))
 	_service = GameService.new(_session)
 	_session.identity_cleared.connect(_show_first_run)
 	_session.load_saved()
@@ -91,6 +91,11 @@ func _fit_screen() -> void:
 ## the https-or-this-machine rule here, and Android's release export refuses cleartext as well.
 func _new_client(url: String) -> HttpApiClient:
 	return HttpApiClient.for_build(self, url, OS.is_debug_build())
+
+
+## Where the identity is saved. Tests override it, so they never open this device's own file.
+func _new_store(url: String) -> SessionStore:
+	return SessionStore.new(url)
 
 
 func _show_first_run(notice: String) -> void:

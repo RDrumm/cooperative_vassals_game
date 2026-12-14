@@ -1,8 +1,8 @@
 extends GutTest
 ## Covers the app wiring in `main.gd` (#192): a 401 from any signed-in call returns the player to
 ## the first-run screen with the rejection notice. Runs the real `Main` with the fake transport, a
-## test-only server address and a test identity file; answers arrive at once, so nothing waits on a
-## timer or a frame.
+## test-only server address and a test identity file in place of this device's own (#247); answers
+## arrive at once, so nothing waits on a timer or a frame.
 
 const MainScript := preload("res://scripts/main.gd")
 const STORE_PATH := "user://test_main_unauthorized.json"
@@ -13,13 +13,9 @@ const GAME_ID := "10000000-0000-4000-8000-000000000001"
 var _transport: FakeTransportClient
 var _old_env: String = ""
 var _had_env: bool = false
-## A backup of the developer's own identity file, kept in memory and restored in `after_each`;
-## a run killed before then can leave the file changed (#247).
-var _real_identity: PackedByteArray
-var _had_identity: bool = false
 
 
-## `Main` with the network replaced.
+## `Main` with the network and the identity file replaced.
 class WiredMain:
 	extends "res://scripts/main.gd"
 
@@ -28,14 +24,16 @@ class WiredMain:
 	func _new_client(_url: String) -> HttpApiClient:
 		return transport
 
+	func _new_store(url: String) -> SessionStore:
+		return SessionStore.new(url, STORE_PATH)
+
 
 func before_each() -> void:
 	_had_env = OS.has_environment(ServerConfig.ENV_NAME)
 	_old_env = OS.get_environment(ServerConfig.ENV_NAME)
 	OS.set_environment(ServerConfig.ENV_NAME, TEST_URL)
-	_had_identity = FileAccess.file_exists(SessionStore.DEFAULT_PATH)
-	if _had_identity:
-		_real_identity = FileAccess.get_file_as_bytes(SessionStore.DEFAULT_PATH)
+	# A killed run can leave the test identity behind; `Main` must start with none.
+	DirAccess.remove_absolute(STORE_PATH)
 	_transport = FakeTransportClient.new()
 
 
@@ -44,10 +42,6 @@ func after_each() -> void:
 		OS.set_environment(ServerConfig.ENV_NAME, _old_env)
 	else:
 		OS.unset_environment(ServerConfig.ENV_NAME)
-	if _had_identity and FileAccess.get_file_as_bytes(SessionStore.DEFAULT_PATH) != _real_identity:
-		var file := FileAccess.open(SessionStore.DEFAULT_PATH, FileAccess.WRITE)
-		file.store_buffer(_real_identity)
-		file.close()
 	DirAccess.remove_absolute(STORE_PATH)
 	DirAccess.remove_absolute(STORE_PATH + ".tmp")
 
@@ -57,9 +51,7 @@ func _signed_in_main() -> WiredMain:
 	var main := WiredMain.new()
 	main.transport = _transport
 	add_child_autofree(main)
-	var store := SessionStore.new(TEST_URL, STORE_PATH)
-	store.write("acc-1", "tok-1")
-	main._session._store = store
+	SessionStore.new(TEST_URL, STORE_PATH).write("acc-1", "tok-1")
 	main._session.load_saved()
 	return main
 
@@ -103,7 +95,15 @@ func _assert_signed_out(main: WiredMain, method: int, path: String) -> void:
 	if first_run != null:
 		assert_eq(first_run.status_text(), Session.REJECTED_MESSAGE)
 	assert_false(main._session.is_registered())
-	assert_true(main._session._store.read().is_empty(), "the saved identity is removed")
+	assert_false(FileAccess.file_exists(STORE_PATH), "the saved identity is removed")
+
+
+## `Main` takes its identity store from the overridable seam, so the signed-in identity here comes
+## from the test file and this device's own file is never opened.
+func test_main_uses_the_store_from_the_seam() -> void:
+	var main := _signed_in_main()
+	assert_eq(main._session._store.path, STORE_PATH)
+	assert_true(main._session.is_registered())
 
 
 ## A 401 while the game picker loads its list returns the player to first run.
