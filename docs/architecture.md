@@ -1,6 +1,6 @@
 # Architecture – Co-op Siege Game (working title)
 
-Last updated: 2026-12-14 | Status: draft for approval (step 2). Design rules live in `docs/design.md`; this
+Last updated: 2026-12-15 | Status: draft for approval (step 2). Design rules live in `docs/design.md`; this
 document only covers how to build them. Feature IDs (MH-, WL-, OQ-) refer to that document.
 
 **Reading guide.** Each decision below is marked **one-way** (expensive to change once built on) or
@@ -94,7 +94,7 @@ the path with the least total travel time (`movement.ts`), and each `unit_arrive
 time is `unit_seconds_per_hop`, scaled by `rough_terrain_time_percent` when the space entered is rough and by the road:
 from 100% at condition 0 or no road, in a straight line to `road_time_percent` at condition 100 (added in ruleset
 version 2, placeholders; the rough percentage is at least 100 and the road one at most 100). The current version is 6
-(#300); games of earlier versions are not supported.
+(#300), and 7 adds the map settings (#333); games of earlier versions are not supported.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
 drops it and starts again. Unit ids are random, so they reveal no counts. The fixed map (`map.ts`; decided 2026-12-14
@@ -109,6 +109,18 @@ the caller's units wherever they are, `map.terrain`, and `road` (`{condition}` o
 terrain and road numbers (ruleset version 4; older games are not supported), and each hop starts on the first step of the
 least-time path under the roads as they are then, going out and coming home. A bearer's row still stores that path (hold
 first on the way home), replaced at every hop.
+
+**As built (M5-T1, map generator).** `generateMap(seed, players, ruleset)` (`server/src/world/mapgen.ts`) returns a
+three-ring map for 4 to 12 players as plain JSON data; no game uses it yet (#334). The map is a hexagon around the
+market at `0,0`, with space ids of axial coordinates (`q,r`). The capital is every hex within its radius (all open).
+Holds sit on one hex ring, so all are equally far from the centre, and the ring is the one whose evenly spread holds
+come closest to `map_hold_spacing_hexes` (within 1 hex at the default 10). Seats go round it in order. Each hold gets
+random shortest-path roads to the market, straight out to the map edge and to its towns. Its starting units stand on
+road hexes beside it. Holds, towns and unit spaces are open. Elsewhere rough (`forest`, `hills`) and impassable
+(`mountains`, `river`) odds rise in straight lines from none at the capital's rim, through the values at the holds, to
+the values at the map edge. A game's map will be stored once in its own `game_maps` table with the generator version,
+so a later generator change leaves running games alone (#334). `isPassable` and `isRough` classify the terrain;
+movement does not use them until #334.
 
 ### A3. GameClock (one-way)
 
@@ -276,7 +288,7 @@ are events: `intel_full` at the fill time, `intel_lost` 1 ms after coverage of a
 which deletes the row. They also move the revision, so a polling client refetches; this adds to the global revision
 signal accepted 2026-11-07 and kept at its Milestone 3 revisit (2026-11-29). Enemy markers (`enemies` table, spawned and removed by QA, 10.2) stand in for raiders.
 The database refuses an event or event-log payload whose `seat` is not a
-whole number from 0 to 32767 (migration 0011). The intel settings came in ruleset version 3 (now 6, #300). Scouting does not change the hold: it gives no intel.
+whole number from 0 to 32767 (migration 0011). The intel settings came in ruleset version 3 (now 7, #333). Scouting does not change the hold: it gives no intel.
 
 **Message content and the seat.** Messages address a *seat*, not an account, so a replacement player (MH-13)
 finds the inbox with its full history, sent and received (decided 2026-10-31).

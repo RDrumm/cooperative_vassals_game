@@ -1,6 +1,6 @@
 # Co-op Siege Game (working title) – Design Document
 
-Last updated: 2026-12-14 | Status: draft, nothing final
+Last updated: 2026-12-15 | Status: draft, nothing final
 
 > **How to read this doc (for Claude):** Items are grouped as Must haves (MH-), Would likes (WL-) and Stretch goals (SG-). Tiers are a first-pass proposal sorted from the 2026-10-24 brainstorm and are open to change. Section 7 lists undecided questions: do not treat those as settled, and ask the designer instead of guessing. Refer to features by ID (e.g. MH-03). Terminology: a space is "scouted" when it is at full intel (see MH-03).
 
@@ -353,3 +353,5 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
 |2026-12-14|The fixed 9-space map leaves every game, the sandbox and dev.sh. Tests may keep small hand-made maps as fixtures, which no game can use.|Designer's answer to the Milestone 5 design questions (#331).|
 |2026-12-14|dev.sh always creates a 4-seat game and opens windows for 1 to 3 players; the other seats stay empty.|Designer's answer to the Milestone 5 design questions (#331).|
 |2026-12-14|Travel by road across mountains or river is as fast as by road across rough ground (Forest or Hills). A damaged road there is slower, as elsewhere, but never blocks crossing.|Designer's answer to the PR 337 review (#332).|
+|2026-12-15|A generated map is stored in its own `game_maps` table (added with game creation, #334); the generator (#333) returns it as plain data. Space ids are hex coordinates such as `-3,2`, and terrain is one of `open`, `forest`, `hills`, `mountains`, `river`.|Designer's answers to the #333 design question: a running game keeps its map when the generator changes, and the large map stays out of the ruleset snapshot.|
+|2026-12-15|The map numbers are whole-number `map_*` ruleset settings, ruleset version 7, so games created before it cannot be loaded. Movement over impassable terrain and roads is applied with game creation (#334), not by the generator.|Designer's answers to the #333 design question.|
