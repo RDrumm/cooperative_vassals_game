@@ -11,11 +11,10 @@ import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
 import { NO_PLAYER, holdsSeat, requireNotFrozen } from "./seat-access.ts";
 import type { SeatActor } from "./seat-access.ts";
-import { holdForSeat } from "./map.ts";
-import type { SpaceId } from "./map.ts";
+import type { SpaceId, WorldMap } from "./game-map.ts";
 import { scheduleEvent } from "./game.ts";
 import type { Json } from "./game.ts";
-import { bearerPace, currentEdges, fastestRoute } from "./movement.ts";
+import { bearerPace, fastestRoute } from "./movement.ts";
 import type { Ruleset } from "./ruleset.ts";
 import { runCommand } from "./settle.ts";
 import type { EventContext, EventHandlers, WorldDeps } from "./settle.ts";
@@ -83,11 +82,12 @@ export async function tryStartHop(
   client: pg.PoolClient,
   gameId: string,
   config: Ruleset,
+  map: WorldMap,
   hop: Hop,
   schedule: BearerScheduler,
 ): Promise<boolean> {
-  const edges = currentEdges(await loadRoadConditions(client, gameId));
-  const fastest = fastestRoute(bearerPace(config), edges, hop.from, hop.target);
+  const changed = await loadRoadConditions(client, gameId);
+  const fastest = fastestRoute(bearerPace(config), map, changed, hop.from, hop.target);
   if (fastest === null) {
     return false;
   }
@@ -111,10 +111,11 @@ export async function startHop(
   client: pg.PoolClient,
   gameId: string,
   config: Ruleset,
+  map: WorldMap,
   hop: Hop,
   schedule: BearerScheduler,
 ): Promise<void> {
-  if (!(await tryStartHop(client, gameId, config, hop, schedule))) {
+  if (!(await tryStartHop(client, gameId, config, map, hop, schedule))) {
     throw new Error(
       `No route for bearer ${String(hop.seat)}/${String(hop.slot)} from ${hop.from} to ${hop.target} (game ${gameId})`,
     );
@@ -142,7 +143,7 @@ interface MessageDbRow {
 
 /** Sends a message: validates, takes a free bearer from the sender's hold and launches it. */
 export async function sendMessage(deps: WorldDeps, input: SendMessageInput): Promise<SentMessage> {
-  const sent = await runCommand<SentMessage | null>(deps, input.gameId, async ({ client, game, now }) => {
+  const sent = await runCommand<SentMessage | null>(deps, input.gameId, async ({ client, game, map, now }) => {
     // First, and answered instead of thrown, so a kick the settle just made is kept.
     if (input.accountId !== NO_PLAYER && !(await holdsSeat(client, game.id, input.fromSeat, input.accountId))) {
       return { value: null, changed: false };
@@ -206,14 +207,15 @@ export async function sendMessage(deps: WorldDeps, input: SendMessageInput): Pro
       client,
       game.id,
       game.config,
+      map,
       {
         seat: input.fromSeat,
         slot,
         state: "outbound",
         messageId,
         orderId: null,
-        from: holdForSeat(input.fromSeat),
-        target: holdForSeat(input.toSeat),
+        from: map.holdForSeat(input.fromSeat),
+        target: map.holdForSeat(input.toSeat),
         now,
       },
       (kind, dueAt, payload) => scheduleEvent(client, game.id, kind, dueAt, payload),
@@ -285,6 +287,7 @@ async function arriveAt(context: EventContext, { seat, slot, bearer }: BearerLoo
       context.client,
       context.gameId,
       context.config,
+      context.map,
       {
         seat,
         slot,
@@ -292,7 +295,7 @@ async function arriveAt(context: EventContext, { seat, slot, bearer }: BearerLoo
         messageId: bearer.message_id,
         orderId: bearer.order_id,
         from: space,
-        target: state === "returning" ? holdForSeat(seat) : (route[route.length - 1] as SpaceId),
+        target: state === "returning" ? context.map.holdForSeat(seat) : (route[route.length - 1] as SpaceId),
         now: context.now,
       },
       context.schedule,
@@ -324,13 +327,13 @@ async function arriveAt(context: EventContext, { seat, slot, bearer }: BearerLoo
     }
     await hop("returning");
     // The bearer is still at the recipient's hold, so this is also where a sender sees the delivery happen.
-    await noteSeenDeliveries(context.client, context.gameId, context.config);
+    await noteSeenDeliveries(context.client, context.gameId, context.config, context.map);
     return { seat, slot, at: space, result: "delivered" };
   }
 
   if (at > 0) {
     await hop("returning");
-    await noteSeenDeliveries(context.client, context.gameId, context.config);
+    await noteSeenDeliveries(context.client, context.gameId, context.config, context.map);
     return { seat, slot, at: space, result: "homeward" };
   }
   if (bearer.message_id !== null) {
@@ -397,6 +400,7 @@ function walkWithOrder(
     context.client,
     context.gameId,
     context.config,
+    context.map,
     { seat, slot, state, messageId: null, orderId, from: here, target, now: context.now },
     context.schedule,
   );
@@ -415,8 +419,8 @@ async function handOver(context: EventContext, errand: OrderErrand, order: Carri
     destination: order.destination,
     seq: Number(order.seq),
   };
-  const result = await receiveOrder(context.client, context.config, received, context.now, context.schedule);
-  const hold = holdForSeat(seat);
+  const result = await receiveOrder(context.client, context.config, context.map, received, context.now, context.schedule);
+  const hold = context.map.holdForSeat(seat);
   if (here === hold) {
     await restAtHold(context, seat, slot);
   } else {
@@ -471,7 +475,7 @@ async function cancelArrival(client: pg.PoolClient, gameId: string, seat: number
 }
 
 /** What turning a bearer round needs; an event handler's context has it all. */
-export type BearerContext = Pick<EventContext, "client" | "config" | "gameId" | "now" | "schedule">;
+export type BearerContext = Pick<EventContext, "client" | "config" | "map" | "gameId" | "now" | "schedule">;
 
 /**
  * Drops every message and order the seat has on the way out (a frozen seat, #301): each outbound bearer leaves its hop
@@ -486,7 +490,7 @@ export async function dropOutboundBearers(context: BearerContext, seat: number):
      WHERE game_id = $1 AND seat = $2 AND state = 'outbound' ORDER BY slot FOR UPDATE`,
     [gameId, seat],
   );
-  const hold = holdForSeat(seat);
+  const hold = context.map.holdForSeat(seat);
   for (const { slot, space } of outbound.rows) {
     await cancelArrival(client, gameId, seat, slot);
     if (space === hold) {
@@ -494,7 +498,7 @@ export async function dropOutboundBearers(context: BearerContext, seat: number):
     } else {
       const hop = { seat, slot, state: "returning", messageId: null, orderId: null } as const;
       const homeward = { ...hop, from: space, target: hold, now: context.now };
-      await startHop(client, gameId, context.config, homeward, context.schedule);
+      await startHop(client, gameId, context.config, context.map, homeward, context.schedule);
     }
   }
 }

@@ -1,6 +1,6 @@
 /**
  * The map generator (design section 2, MH-05): a three-ring hex map for 4 to 12 players, fixed by the seed, the player
- * count and the `map_*` settings of the ruleset. No game uses it yet (#334).
+ * count and the `map_*` settings of the ruleset. `createGame` (`game.ts`) stores its result for each game.
  *
  * The map is a hexagon around the centre hex (0, 0), where the market is. The capital is every hex within its radius.
  * Holds sit on one hex ring, so all are equally far from the centre and about `map_hold_spacing_hexes` from their two
@@ -9,12 +9,17 @@
  * Determinism: only integer arithmetic (and rounding of its quotients) and the seeded `Rng` are used, and random
  * numbers are drawn in a fixed order. Bump `MAP_GENERATOR_VERSION` when a change alters the map a seed gives.
  */
-import type { Hex } from "./map.ts";
 import { Rng } from "./rng.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { UnitKind } from "./units.ts";
 
 export const MAP_GENERATOR_VERSION = 1;
+
+/** A hex in axial coordinates. */
+export interface Hex {
+  q: number;
+  r: number;
+}
 export const MIN_MAP_PLAYERS = 4;
 export const MAX_MAP_PLAYERS = 12;
 

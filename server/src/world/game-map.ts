@@ -1,0 +1,219 @@
+/**
+ * A game's map as the rules use it (#334): the generated map stored once in `game_maps`, indexed for movement, vision
+ * and intel. Two spaces are neighbours exactly when their hexes share a side. Nothing is cached between
+ * transactions: each settle, command or view loads it again.
+ */
+import type pg from "pg";
+import { isPassable, parseSpaceId, spaceId } from "./mapgen.ts";
+import type { GameMap, Hex, MapTerrain } from "./mapgen.ts";
+
+export type SpaceId = string;
+export type Terrain = MapTerrain;
+/** How slow a space is to enter or scout: every terrain but `open` counts as rough. */
+export type Ground = "open" | "rough";
+
+/** A road on an edge. `condition` is a whole percentage: 100 is undamaged, 0 gives no speed-up at all. */
+export interface Road {
+  condition: number;
+}
+
+export interface Edge {
+  from: SpaceId;
+  to: SpaceId;
+  road: Road | null;
+}
+
+export interface Neighbour {
+  to: SpaceId;
+  edge: Edge;
+}
+
+/**
+ * What is stored. A generated map's ids are its hex coordinates. `hexes` gives the coordinates of a hand-made map
+ * with other ids, which only tests make (`createGame`'s `map` option).
+ */
+export type StoredMap = GameMap & { hexes?: Record<SpaceId, Hex> };
+
+/** Whether two hexes share a side (each hex has up to six such neighbours). */
+export function sharesSide(a: Hex, b: Hex): boolean {
+  const q = a.q - b.q;
+  const r = a.r - b.r;
+  return Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) === 1;
+}
+
+const DIRECTIONS: readonly (readonly [number, number])[] = [
+  [-1, 1],
+  [-1, 0],
+  [0, -1],
+  [1, -1],
+  [1, 0],
+  [0, 1],
+];
+
+export class WorldMap {
+  /** Every space, in the map's order, which settles ties and orders lists. */
+  readonly spaces: readonly SpaceId[];
+  readonly terrain: Readonly<Record<SpaceId, Terrain>>;
+  /** The edges with a road, each in the order the map lists it, which `road_conditions` rows follow. */
+  readonly roads: readonly Edge[];
+  private readonly holds: readonly SpaceId[];
+  private readonly order: ReadonlyMap<SpaceId, number>;
+  private readonly adjacent: ReadonlyMap<SpaceId, readonly Neighbour[]>;
+  private readonly roaded: ReadonlySet<SpaceId>;
+  private components: Map<SpaceId, number> | null = null;
+
+  constructor(stored: StoredMap) {
+    this.spaces = stored.spaces;
+    this.terrain = Object.fromEntries(stored.spaces.map((space) => [space, stored.terrain[space] as Terrain]));
+    this.holds = stored.domains.map((domain) => domain.hold);
+    this.order = new Map(stored.spaces.map((space, index) => [space, index]));
+    this.roads = stored.roads.map(({ from, to, condition }) => ({ from, to, road: { condition } }));
+    this.roaded = new Set(this.roads.flatMap((edge) => [edge.from, edge.to]));
+
+    const hexOf = (space: SpaceId): Hex => stored.hexes?.[space] ?? parseSpaceId(space);
+    const at = new Map(stored.spaces.map((space) => [spaceId(hexOf(space)), space]));
+    const roadsByEnds = new Map<string, Edge>();
+    for (const edge of this.roads) {
+      roadsByEnds.set(`${edge.from} ${edge.to}`, edge);
+      roadsByEnds.set(`${edge.to} ${edge.from}`, edge);
+    }
+    const adjacent = new Map<SpaceId, Neighbour[]>();
+    for (const space of stored.spaces) {
+      const hex = hexOf(space);
+      const found: Neighbour[] = [];
+      for (const [q, r] of DIRECTIONS) {
+        const to = at.get(spaceId({ q: hex.q + q, r: hex.r + r }));
+        if (to !== undefined) {
+          const [first, second] = this.indexOf(space) < this.indexOf(to) ? [space, to] : [to, space];
+          found.push({ to, edge: roadsByEnds.get(`${space} ${to}`) ?? { from: first, to: second, road: null } });
+        }
+      }
+      adjacent.set(space, found);
+    }
+    this.adjacent = adjacent;
+  }
+
+  has(space: string): boolean {
+    return this.order.has(space);
+  }
+
+  indexOf(space: SpaceId): number {
+    const index = this.order.get(space);
+    if (index === undefined) {
+      throw new RangeError(`The map has no space "${space}"`);
+    }
+    return index;
+  }
+
+  holdForSeat(seat: number): SpaceId {
+    const hold = this.holds[seat];
+    if (hold === undefined) {
+      throw new RangeError(`The map has no seat ${String(seat)}`);
+    }
+    return hold;
+  }
+
+  neighbours(space: SpaceId): readonly Neighbour[] {
+    return this.adjacent.get(space) ?? [];
+  }
+
+  /** The edge between two adjacent spaces, in either direction, or undefined if they are not adjacent. */
+  edgeBetween(a: SpaceId, b: SpaceId): Edge | undefined {
+    return this.neighbours(a).find((neighbour) => neighbour.to === b)?.edge;
+  }
+
+  /**
+   * Whether a unit or bearer may cross an edge, either way: along a road, or between two passable spaces. So a step
+   * into or out of Mountains or River always needs a road (designer, 2026-12-15).
+   */
+  crossable(edge: Edge): boolean {
+    return edge.road !== null || (this.passable(edge.from) && this.passable(edge.to));
+  }
+
+  /** Whether a unit may be put in a space: passable ground, or Mountains or River with a road. */
+  canStand(space: SpaceId): boolean {
+    return this.passable(space) || this.roaded.has(space);
+  }
+
+  private passable(space: SpaceId): boolean {
+    return isPassable(this.terrain[space] as Terrain);
+  }
+
+  /** Whether there is any way between two spaces. Road damage never changes the answer. */
+  reachable(from: SpaceId, to: SpaceId): boolean {
+    this.components ??= this.label();
+    return this.components.get(from) === this.components.get(to);
+  }
+
+  private label(): Map<SpaceId, number> {
+    const labels = new Map<SpaceId, number>();
+    for (const [index, start] of this.spaces.entries()) {
+      if (labels.has(start)) {
+        continue;
+      }
+      labels.set(start, index);
+      const queue = [start];
+      for (let head = 0; head < queue.length; head += 1) {
+        for (const { to, edge } of this.neighbours(queue[head] as SpaceId)) {
+          if (!labels.has(to) && this.crossable(edge)) {
+            labels.set(to, index);
+            queue.push(to);
+          }
+        }
+      }
+    }
+    return labels;
+  }
+
+  /** How slow a space is to enter; an impassable one is entered only along a road, as rough ground. */
+  groundOf(space: SpaceId): Ground {
+    return this.terrain[space] === "open" ? "open" : "rough";
+  }
+
+  /**
+   * How slowly a space is scouted, or null when it cannot be: Mountains or River without a road. With one, they are
+   * scouted like rough ground (designer, 2026-12-15).
+   */
+  scoutGround(space: SpaceId): Ground | null {
+    return this.canStand(space) ? this.groundOf(space) : null;
+  }
+
+  /** The number of hops from `start` to each space within `radius` hops of it, whatever the terrain. */
+  hopsWithin(start: SpaceId, radius: number): Map<SpaceId, number> {
+    const distance = new Map<SpaceId, number>([[start, 0]]);
+    const queue: SpaceId[] = [start];
+    for (let head = 0; head < queue.length; head += 1) {
+      const current = queue[head] as SpaceId;
+      const next = (distance.get(current) ?? 0) + 1;
+      if (next > radius) {
+        continue;
+      }
+      for (const { to } of this.neighbours(current)) {
+        if (!distance.has(to)) {
+          distance.set(to, next);
+          queue.push(to);
+        }
+      }
+    }
+    return distance;
+  }
+}
+
+/** Stores a new game's map; call inside the creation transaction. */
+export async function saveMap(client: pg.PoolClient, gameId: string, map: StoredMap): Promise<void> {
+  await client.query("INSERT INTO game_maps (game_id, map, generator_version) VALUES ($1, $2, $3)", [
+    gameId,
+    JSON.stringify(map),
+    map.generatorVersion,
+  ]);
+}
+
+/** Reads a game's map. Every game has one, so a missing row is an error. */
+export async function loadMap(db: pg.Pool | pg.PoolClient, gameId: string): Promise<WorldMap> {
+  const result = await db.query<{ map: StoredMap }>("SELECT map FROM game_maps WHERE game_id = $1", [gameId]);
+  const row = result.rows[0];
+  if (row === undefined) {
+    throw new Error(`Game ${gameId} has no map`);
+  }
+  return new WorldMap(row.map);
+}

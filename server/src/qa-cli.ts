@@ -10,9 +10,9 @@ Environment: QA_URL (server base URL, for example http://localhost:3000) and QA_
 
 Commands:
   list                                  List sandbox games.
-  create <account1> [<account2> [<account3>]] [--seats <n>] [--seed <n>]
-                                        Create a sandbox game with n seats (1 to 3, default 3); account i fills seat i,
-                                        the rest stay unfilled.
+  create <account1> [<account2> ...] [--seats <n>] [--seed <n>]
+                                        Create a sandbox game on a generated map with n seats (4 to 12, default 4);
+                                        account i fills seat i, the rest stay unfilled.
   pause <game>                          Pause the game clock.
   resume <game>                         Resume the game clock.
   speed <game> <multiplier>             Set the clock speed (greater than 0).
@@ -109,7 +109,7 @@ function callFor(command: string, args: readonly string[]): Call {
       need(args, 0, "list");
       return { method: "GET", path: "/qa/games" };
     case "create": {
-      const usage = "Usage: create <account1> [<account2> [<account3>]] [--seats <n>] [--seed <n>]";
+      const usage = "Usage: create <account1> [<account2> ...] [--seats <n>] [--seed <n>]";
       const accounts: string[] = [];
       const body: Record<string, unknown> = { accountIds: accounts };
       for (let i = 0; i < args.length; i++) {
@@ -127,7 +127,7 @@ function callFor(command: string, args: readonly string[]): Call {
           accounts.push(arg);
         }
       }
-      if (accounts.length < 1 || accounts.length > 3) {
+      if (accounts.length < 1 || accounts.length > 12) {
         throw new UsageError(usage);
       }
       return { method: "POST", path: "/qa/games", body };

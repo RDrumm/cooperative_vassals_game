@@ -9,8 +9,8 @@ import { gameNotFound } from "../errors.ts";
 import { GameClock } from "./clock.ts";
 import { loadGame, loadSeats } from "./game.ts";
 import type { GameStatus } from "./game.ts";
-import { SPACES, TERRAIN } from "./map.ts";
-import type { Edge, SpaceId, Terrain } from "./map.ts";
+import { loadMap } from "./game-map.ts";
+import type { Edge, SpaceId, Terrain } from "./game-map.ts";
 import { currentEdges } from "./movement.ts";
 import { requireSandbox } from "./qa.ts";
 import { settle } from "./settle.ts";
@@ -90,6 +90,7 @@ async function read(client: pg.PoolClient, deps: WorldDeps, gameId: string): Pro
     throw gameNotFound();
   }
   const seats = await loadSeats(client, gameId);
+  const map = await loadMap(client, gameId);
   const bearerRows = await client.query<BearerDbRow>(
     `SELECT seat, slot, state, message_id, order_id, route, from_index, to_index, departed_at, arrives_at
      FROM bearers WHERE game_id = $1 ORDER BY seat, slot`,
@@ -135,6 +136,7 @@ async function read(client: pg.PoolClient, deps: WorldDeps, gameId: string): Pro
   const snapshot = {
     serverTime: new GameClock(game.clock, deps.wall).now(),
     config: game.config,
+    map,
     units: unitRows.rows.map(unitStateOf),
     intel: intelRows.rows.map(intelStateOf),
   };
@@ -144,7 +146,7 @@ async function read(client: pg.PoolClient, deps: WorldDeps, gameId: string): Pro
     serverTime: snapshot.serverTime,
     revision: game.revision,
     refreshIntervalMs: game.refreshIntervalMs,
-    map: { spaces: SPACES, terrain: TERRAIN, edges: currentEdges(roads) },
+    map: { spaces: map.spaces, terrain: map.terrain, edges: currentEdges(map, roads) },
     seats: seats.map((seat) => ({
       seat: seat.index,
       holdSpace: seat.holdSpace,

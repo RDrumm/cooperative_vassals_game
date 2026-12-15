@@ -7,10 +7,10 @@
  */
 import type pg from "pg";
 import { AppError } from "../errors.ts";
-import { SPACES } from "./map.ts";
-import type { SpaceId } from "./map.ts";
+import type { SpaceId, WorldMap } from "./game-map.ts";
 import { runCommand } from "./settle.ts";
 import type { WorldDeps } from "./settle.ts";
+import { requireSpace } from "./units.ts";
 
 export interface SpawnEnemyInput {
   gameId: string;
@@ -20,13 +20,12 @@ export interface SpawnEnemyInput {
 /** Creates a marker inside a transaction that holds the game lock; the database picks the id when none is given. */
 export async function createEnemy(
   client: pg.PoolClient,
+  map: WorldMap,
   gameId: string,
   space: SpaceId,
   id?: string,
 ): Promise<string> {
-  if (!(SPACES as readonly string[]).includes(space)) {
-    throw new AppError(400, "unknown_space", "That space is not on the map.");
-  }
+  requireSpace(map, space);
   const created = await client.query<{ id: string }>(
     "INSERT INTO enemies (game_id, id, space) VALUES ($1, COALESCE($2::uuid, gen_random_uuid()), $3) RETURNING id",
     [gameId, id ?? null, space],
@@ -42,11 +41,11 @@ export async function removeEnemy(client: pg.PoolClient, gameId: string, id: str
 
 /** Puts an enemy marker in a space of a running game and returns its id. */
 export async function spawnEnemy(deps: WorldDeps, input: SpawnEnemyInput): Promise<string> {
-  const done = await runCommand<string>(deps, input.gameId, async ({ client, game }) => {
+  const done = await runCommand<string>(deps, input.gameId, async ({ client, game, map }) => {
     if (game.status !== "running") {
       throw new AppError(409, "game_finished", "The game is over.");
     }
-    return { value: await createEnemy(client, game.id, input.space), changed: true };
+    return { value: await createEnemy(client, map, game.id, input.space), changed: true };
   });
   if (done === null) {
     throw new AppError(404, "game_not_found", "That game does not exist.");

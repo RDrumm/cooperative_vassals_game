@@ -3,8 +3,7 @@
  * of the space being entered and the road on the edge. Its shortest path is the one with the least total travel time,
  * however many hops.
  */
-import { EDGES, SPACES, TERRAIN, cheapestPath } from "./map.ts";
-import type { Edge, Road, SpaceId, Terrain } from "./map.ts";
+import type { Edge, Ground, Road, SpaceId, WorldMap } from "./game-map.ts";
 import type { Ruleset } from "./ruleset.ts";
 
 type TerrainAndRoadConfig = Pick<Ruleset, "rough_terrain_time_percent" | "road_time_percent">;
@@ -29,12 +28,18 @@ export interface RoadCondition {
   condition: number;
 }
 
-/** The map's edges with a game's road conditions applied. A condition for an edge without a road is ignored. */
-export function currentEdges(changed: readonly RoadCondition[]): Edge[] {
-  return EDGES.map((edge) => {
-    const override = changed.find((road) => road.from === edge.from && road.to === edge.to);
-    return edge.road === null || override === undefined ? edge : { ...edge, road: { condition: override.condition } };
-  });
+/** The map's roads with a game's conditions applied. A condition for an edge without a road is ignored. */
+export function currentEdges(map: WorldMap, changed: readonly RoadCondition[]): Edge[] {
+  const conditions = conditionsByEdge(changed);
+  return map.roads.map((edge) => withCondition(edge, conditions));
+}
+
+const conditionsByEdge = (changed: readonly RoadCondition[]): Map<string, number> =>
+  new Map(changed.map((road) => [`${road.from} ${road.to}`, road.condition]));
+
+function withCondition(edge: Edge, conditions: ReadonlyMap<string, number>): Edge {
+  const condition = conditions.get(`${edge.from} ${edge.to}`);
+  return edge.road === null || condition === undefined ? edge : { ...edge, road: { condition } };
 }
 
 /**
@@ -42,7 +47,7 @@ export function currentEdges(changed: readonly RoadCondition[]): Edge[] {
  * space entered is rough, and by the road: from 100% at condition 0 (or no road) in a straight line down to
  * `road_time_percent` at condition 100.
  */
-export function hopTimeMs(pace: Pace, entering: Terrain, road: Road | null): number {
+export function hopTimeMs(pace: Pace, entering: Ground, road: Road | null): number {
   const terrainPercent = entering === "rough" ? pace.rough_terrain_time_percent : 100;
   // The road percentage times 100, so the whole calculation stays in whole numbers until the one rounding.
   const roadBasisPoints = 10_000 - (100 - pace.road_time_percent) * (road?.condition ?? 0);
@@ -55,26 +60,113 @@ export interface Hop {
   durationMs: number;
 }
 
-/** The fastest path over `edges`, both ends included, and its first hop; null when there is no hop to make. */
+interface Entry {
+  total: number;
+  /** The space's place in the map, which settles equal totals. */
+  index: number;
+  space: SpaceId;
+}
+
+const before = (a: Entry, b: Entry): boolean => a.total < b.total || (a.total === b.total && a.index < b.index);
+
+/** A binary heap, smallest first. */
+class Queue {
+  private readonly entries: Entry[] = [];
+
+  push(entry: Entry): void {
+    let at = this.entries.length;
+    this.entries.push(entry);
+    while (at > 0) {
+      const parent = (at - 1) >> 1;
+      if (!before(entry, this.entries[parent] as Entry)) {
+        break;
+      }
+      this.entries[at] = this.entries[parent] as Entry;
+      at = parent;
+    }
+    this.entries[at] = entry;
+  }
+
+  pop(): Entry | undefined {
+    const top = this.entries[0];
+    const last = this.entries.pop();
+    if (top === undefined || last === undefined || this.entries.length === 0) {
+      return top;
+    }
+    let at = 0;
+    for (;;) {
+      let child = 2 * at + 1;
+      if (child >= this.entries.length) {
+        break;
+      }
+      if (child + 1 < this.entries.length && before(this.entries[child + 1] as Entry, this.entries[child] as Entry)) {
+        child += 1;
+      }
+      if (!before(this.entries[child] as Entry, last)) {
+        break;
+      }
+      this.entries[at] = this.entries[child] as Entry;
+      at = child;
+    }
+    this.entries[at] = last;
+    return top;
+  }
+}
+
+/**
+ * The fastest path from one space to another under the road conditions, both ends included, and its first hop; null
+ * when there is no hop to make. Equal times are settled by the order of the map's spaces, so the result never varies.
+ */
 export function fastestRoute(
   pace: Pace,
-  edges: readonly Edge[],
+  map: WorldMap,
+  changed: readonly RoadCondition[],
   from: SpaceId,
   destination: SpaceId,
 ): { path: SpaceId[]; first: Hop } | null {
-  const time = (edge: Edge, into: SpaceId): number => hopTimeMs(pace, TERRAIN[into], edge.road);
-  const path = cheapestPath({ spaces: SPACES, edges }, from, destination, time);
-  const to = path?.[1];
-  if (path === null || to === undefined) {
+  if (from === destination || !map.reachable(from, destination)) {
     return null;
   }
-  const edge = edges.find(
-    (candidate) => (candidate.from === from && candidate.to === to) || (candidate.to === from && candidate.from === to),
-  ) as Edge;
-  return { path, first: { to, durationMs: time(edge, to) } };
+  const conditions = conditionsByEdge(changed);
+  const time = (edge: Edge, into: SpaceId): number =>
+    hopTimeMs(pace, map.groundOf(into), withCondition(edge, conditions).road);
+  const best = new Map<SpaceId, number>([[from, 0]]);
+  const previous = new Map<SpaceId, SpaceId>();
+  const queue = new Queue();
+  queue.push({ total: 0, index: map.indexOf(from), space: from });
+  for (let entry = queue.pop(); entry !== undefined && entry.space !== destination; entry = queue.pop()) {
+    const { total, space } = entry;
+    if (total > (best.get(space) ?? Infinity)) {
+      continue;
+    }
+    for (const { to, edge } of map.neighbours(space)) {
+      if (!map.crossable(edge)) {
+        continue;
+      }
+      const reached = total + time(edge, to);
+      if (reached < (best.get(to) ?? Infinity)) {
+        best.set(to, reached);
+        previous.set(to, space);
+        queue.push({ total: reached, index: map.indexOf(to), space: to });
+      }
+    }
+  }
+  const path: SpaceId[] = [destination];
+  for (let at = destination; at !== from; ) {
+    at = previous.get(at) as SpaceId;
+    path.unshift(at);
+  }
+  const to = path[1] as SpaceId;
+  return { path, first: { to, durationMs: time(map.edgeBetween(from, to) as Edge, to) } };
 }
 
-/** The first hop of the fastest path over `edges` and how long it takes, or null when there is no hop to make. */
-export function nextHop(pace: Pace, edges: readonly Edge[], from: SpaceId, destination: SpaceId): Hop | null {
-  return fastestRoute(pace, edges, from, destination)?.first ?? null;
+/** The first hop of the fastest path and how long it takes, or null when there is no hop to make. */
+export function nextHop(
+  pace: Pace,
+  map: WorldMap,
+  changed: readonly RoadCondition[],
+  from: SpaceId,
+  destination: SpaceId,
+): Hop | null {
+  return fastestRoute(pace, map, changed, from, destination)?.first ?? null;
 }

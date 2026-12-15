@@ -13,7 +13,7 @@ import {
   MAX_ADVANCE_MS,
   MAX_REFRESH_SEC,
   MIN_REFRESH_SEC,
-  QA_SEATS,
+  QA_DEFAULT_SEATS,
   createSandboxGame,
   listSandboxGames,
   ENEMY_KIND,
@@ -34,6 +34,7 @@ import {
   qaViewAs,
 } from "./world/qa.ts";
 import type { QaSpawn } from "./world/qa.ts";
+import { MAX_MAP_PLAYERS, MIN_MAP_PLAYERS } from "./world/mapgen.ts";
 import { loadRevealView } from "./world/qa-reveal.ts";
 import type { WorldDeps } from "./world/settle.ts";
 import { UNIT_KINDS } from "./world/units.ts";
@@ -168,7 +169,10 @@ export function registerQaRoutes(app: FastifyInstance, config: Config, world: Wo
 
     scope.post("/qa/games", async (request, reply) => {
       const body = bodyObject(request);
-      const seats = body["seats"] === undefined ? QA_SEATS : wholeNumber(body["seats"], "seats", 1, QA_SEATS);
+      const seats =
+        body["seats"] === undefined
+          ? QA_DEFAULT_SEATS
+          : wholeNumber(body["seats"], "seats", MIN_MAP_PLAYERS, MAX_MAP_PLAYERS);
       const accountIds: unknown = body["accountIds"];
       if (
         !Array.isArray(accountIds) ||

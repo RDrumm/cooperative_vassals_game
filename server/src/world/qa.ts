@@ -13,17 +13,18 @@ import type { GameStatus, Json } from "./game.ts";
 import { kickSeat, recordAllOpened, setLastOpened } from "./inactivity.ts";
 import { NO_PLAYER } from "./seat-access.ts";
 import { FULL_INTEL, setIntel } from "./intel.ts";
-import { SEAT_HOLDS } from "./map.ts";
-import type { SpaceId } from "./map.ts";
+import type { SpaceId, StoredMap } from "./game-map.ts";
+import { MIN_MAP_PLAYERS } from "./mapgen.ts";
 import { orderAtOnce } from "./orders.ts";
 import { logAction, runCommand, runQaAction, settle } from "./settle.ts";
 import type { EventContext, EventHandlers, SettleResult, WorldDeps } from "./settle.ts";
-import { createUnit, isSpace, removeUnit, requireSeat } from "./units.ts";
+import { createUnit, removeUnit, requireSeat, requireSpace } from "./units.ts";
 import type { Moment, UnitKind } from "./units.ts";
 import { loadFrozenSeats, loadView } from "./view.ts";
 import type { FrozenSeat, SeatView } from "./view.ts";
 
-export const QA_SEATS = SEAT_HOLDS.length;
+/** The seats a QA game gets when the request names none. */
+export const QA_DEFAULT_SEATS = MIN_MAP_PLAYERS;
 /** The longest single `advance`, so one call cannot hold a game's lock for long. */
 export const MAX_ADVANCE_MS = 30 * 24 * 60 * 60 * 1000;
 /** Most games `list` returns. */
@@ -59,8 +60,8 @@ export type QaSpawn =
 
 type SpawnPayload = QaSpawn & { unitId: string };
 
-function momentOf({ gameId, config, now, schedule }: EventContext): Moment {
-  return { gameId, config, now, schedule };
+function momentOf({ gameId, config, map, now, schedule }: EventContext): Moment {
+  return { gameId, config, map, now, schedule };
 }
 
 const unitNotFound = (): AppError => new AppError(404, "unit_not_found", "That unit is not in this game.");
@@ -69,7 +70,7 @@ async function onSpawnUnit(context: EventContext): Promise<Json> {
   const payload = context.event.payload as unknown as SpawnPayload;
   const { unitId } = payload;
   if (payload.kind === ENEMY_KIND) {
-    await createEnemy(context.client, context.gameId, payload.space as SpaceId, unitId);
+    await createEnemy(context.client, context.map, context.gameId, payload.space as SpaceId, unitId);
   } else {
     const { seat, kind, space } = payload;
     await createUnit(context.client, momentOf(context), { id: unitId, seat, kind, space: space as SpaceId });
@@ -91,17 +92,15 @@ async function onRemoveUnit(context: EventContext): Promise<Json> {
 
 async function onOrder(context: EventContext): Promise<Json> {
   const order = context.event.payload as { orderId: string; unitId: string; destination: string };
-  const { client, config, gameId, now, schedule } = context;
-  const { seat, result } = await orderAtOnce(client, config, gameId, order, now, schedule);
+  const { client, config, map, gameId, now, schedule } = context;
+  const { seat, result } = await orderAtOnce(client, config, map, gameId, order, now, schedule);
   return { seat, orderId: order.orderId, result };
 }
 
 async function onSetIntel(context: EventContext): Promise<Json> {
   const { seat, space, percent } = context.event.payload as { seat: number; space: string; percent: number };
   await requireSeat(context.client, context.gameId, seat);
-  if (!isSpace(space)) {
-    throw new AppError(400, "unknown_space", "That space is not on the map.");
-  }
+  requireSpace(context.map, space);
   const level = (percent * FULL_INTEL) / 100;
   const { rising } = await setIntel({ client: context.client, ...momentOf(context) }, seat, space, level);
   return { seat, space, level, rising };
@@ -151,7 +150,7 @@ export const qaHandlers: EventHandlers = {
   [QA_EVENT_SET_LAST_OPENED]: onSetLastOpened,
   [QA_EVENT_CREATE_GAME]: (context) => {
     const accountIds = (context.event.payload as { accountIds: string[] }).accountIds;
-    return { seats: (context.event.payload as { seats?: number }).seats ?? QA_SEATS, accountIds };
+    return { seats: (context.event.payload as { seats?: number }).seats ?? QA_DEFAULT_SEATS, accountIds };
   },
 };
 
@@ -218,12 +217,16 @@ async function loadSummary(pool: pg.Pool, gameId: string): Promise<QaGameSummary
   };
 }
 
-/** Creates a sandbox game with `seats` seats (1 to `QA_SEATS`), account i filling seat i and the rest left unfilled, and logs the creation with actor `qa`. */
+/**
+ * Creates a sandbox game with `seats` seats, account i filling seat i and the rest left unfilled, and logs the creation
+ * with actor `qa`. `map` is for tests only (see `createGame`): no route passes one.
+ */
 export async function createSandboxGame(
   deps: WorldDeps,
   accountIds: readonly string[],
   seats: number,
   seed: number | undefined,
+  map?: StoredMap,
 ): Promise<QaGameSummary> {
   const known = await deps.pool.query<{ id: string }>("SELECT id FROM accounts WHERE id = ANY($1::uuid[])", [
     [...accountIds],
@@ -236,6 +239,7 @@ export async function createSandboxGame(
     seats,
     sandbox: true,
     accountIds,
+    ...(map === undefined ? {} : { map }),
     afterCreate: async (client, id) => {
       await scheduleEvent(client, id, QA_EVENT_CREATE_GAME, 0, { accountIds: [...accountIds], seats }, "qa");
     },

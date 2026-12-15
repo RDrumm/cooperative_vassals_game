@@ -10,12 +10,11 @@ import { startHop, takeFreeBearer } from "./bearers.ts";
 import { scheduleEvent } from "./game.ts";
 import { NO_PLAYER, holdsSeat, requireNotFrozen } from "./seat-access.ts";
 import type { SeatActor } from "./seat-access.ts";
-import { holdForSeat } from "./map.ts";
-import type { SpaceId } from "./map.ts";
+import type { SpaceId, WorldMap } from "./game-map.ts";
 import { logAction, runCommand } from "./settle.ts";
 import type { WorldDeps } from "./settle.ts";
 import type { Ruleset } from "./ruleset.ts";
-import { isSpace, ownUnitSpace, receiveOrder, unitSeat } from "./units.ts";
+import { ownUnitSpace, receiveOrder, requireSpace, requireWay, unitPosition } from "./units.ts";
 import type { OrderResult, Scheduler } from "./units.ts";
 
 /** The event-log kind for an order handed over at send, which has no bearer arrival to record its outcome. */
@@ -72,19 +71,20 @@ export interface OrderAtOnce {
 export async function orderAtOnce(
   client: pg.PoolClient,
   config: Ruleset,
+  map: WorldMap,
   gameId: string,
   order: OrderAtOnce,
   now: number,
   schedule: Scheduler,
 ): Promise<{ seat: number; result: OrderResult }> {
   const { orderId, unitId, destination } = order;
-  if (!isSpace(destination)) {
-    throw new AppError(400, "unknown_space", "That space is not on the map.");
-  }
-  const seat = await unitSeat(client, gameId, unitId);
-  if (seat === null) {
+  requireSpace(map, destination);
+  const unit = await unitPosition(client, gameId, unitId);
+  if (unit === null) {
     throw new AppError(404, "unit_not_found", "That unit is not in this game.");
   }
+  requireWay(map, unit.space, destination);
+  const { seat } = unit;
   const seq = await nextSequence(client, gameId, unitId, now);
   // No client sent it, so the order's own id serves as its idempotency key.
   await client.query(
@@ -93,7 +93,7 @@ export async function orderAtOnce(
     [orderId, gameId, seat, unitId, destination, now, seq],
   );
   const received = { gameId, seat, unitId, destination, seq };
-  return { seat, result: await receiveOrder(client, config, received, now, schedule) };
+  return { seat, result: await receiveOrder(client, config, map, received, now, schedule) };
 }
 
 /**
@@ -103,7 +103,7 @@ export async function orderAtOnce(
  * gets the same 404 as a game the caller is not in.
  */
 export async function sendOrder(deps: WorldDeps, input: SendOrderInput): Promise<SentOrder> {
-  const sent = await runCommand<SentOrder | null>(deps, input.gameId, async ({ client, game, now }) => {
+  const sent = await runCommand<SentOrder | null>(deps, input.gameId, async ({ client, game, map, now }) => {
     // First, and answered instead of thrown, so a kick the settle just made is kept.
     if (input.accountId !== NO_PLAYER && !(await holdsSeat(client, game.id, input.fromSeat, input.accountId))) {
       return { value: null, changed: false };
@@ -135,9 +135,8 @@ export async function sendOrder(deps: WorldDeps, input: SendOrderInput): Promise
       throw gameNotFound();
     }
     const destination: string = input.destination;
-    if (!isSpace(destination)) {
-      throw new AppError(400, "unknown_space", "That space is not on the map.");
-    }
+    requireSpace(map, destination);
+    requireWay(map, target, destination);
     const slot = await takeFreeBearer(client, game.id, input.fromSeat);
     const seq = await nextSequence(client, game.id, unitId, now);
     const created = await client.query<{ id: string }>(
@@ -149,10 +148,10 @@ export async function sendOrder(deps: WorldDeps, input: SendOrderInput): Promise
     const schedule = (kind: string, dueAt: number, payload: Record<string, string | number>): Promise<void> =>
       scheduleEvent(client, game.id, kind, dueAt, payload);
 
-    const hold: SpaceId = holdForSeat(input.fromSeat);
+    const hold: SpaceId = map.holdForSeat(input.fromSeat);
     if (target === hold) {
       const received = { gameId: game.id, seat: input.fromSeat, unitId, destination, seq };
-      const result = await receiveOrder(client, game.config, received, now, schedule);
+      const result = await receiveOrder(client, game.config, map, received, now, schedule);
       const record = { kind: ORDER_AT_HOLD, payload: { seat: input.fromSeat, slot, orderId } };
       const outcome = { seat: input.fromSeat, slot, at: hold, result };
       await logAction(client, game.id, record, now, outcome, "system");
@@ -161,6 +160,7 @@ export async function sendOrder(deps: WorldDeps, input: SendOrderInput): Promise
         client,
         game.id,
         game.config,
+        map,
         { seat: input.fromSeat, slot, state: "outbound", messageId: null, orderId, from: hold, target, now },
         schedule,
       );
