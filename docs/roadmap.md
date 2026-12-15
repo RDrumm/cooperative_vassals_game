@@ -316,7 +316,7 @@ always creates a 4-seat game and opens windows for 1 to 3 players.
 4. *Must* – M5-T3-M1: the client draws generated maps, with pan and zoom (#335).
 5. *Should* – M5-T4-S1: map preview in the QA tool (#336).
 6. Moved here at the Milestone 4 close-out: movement display (#233), one-step phone test setup (#231) and a contract
-   test for the vote freeze reason (#328).
+   test for the vote freeze reason (#328). Done already: #293, #247.
 7. *Later* (no issue) – map variety and believable terrain patterns (rivers in lines, clumped forests, ranges of hills
    and mountains); terrain limiting buildings (farms on open ground, ore in mountains). Not decided.
 
@@ -324,8 +324,8 @@ always creates a 4-seat game and opens windows for 1 to 3 players.
 the edge and its own towns, the outer ring is rougher, each seat starts with a Scout, a Soldier and a Builder, and the
 map pans and zooms smoothly on the phone.
 
-**Out of scope.** Raiders and NPC patrols (milestone 6), the economy and what towns do (milestone 7), lobbies and
-host-created games (milestone 10), believable terrain patterns (Later).
+**Out of scope.** Raiders and NPC patrols (Milestone 6), the economy and what towns do (Milestone 7), lobbies and
+host-created games (Milestone 10), believable terrain patterns (Later).
 
 ---
 

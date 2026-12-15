@@ -97,13 +97,13 @@ version 2, placeholders; the rough percentage is at least 100 and the road one a
 (#300); games of earlier versions are not supported.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
-drops it and starts again. Unit ids are random, so they reveal no counts. The fixed map (`map.ts`; decided 2026-12-14 to
-leave games and `dev.sh`, #334) gives each space hex
-coordinates and terrain and each edge an optional road; spaces share an edge exactly when their hexes share a side. A
-game's changed road conditions are rows in `road_conditions`. `spawnUnit`, `setUnitDestination` and `setRoadCondition`
-are server functions with no route, and they do not check ownership (players' orders go through bearers, C2). The view adds `units.own` (`id`, `kind`,
-`space`, `travel`) for the caller's units wherever they are, `map.terrain`, and `road` (`{condition}` or null) on each
-edge for every seat. (Unit vision, allies and enemies: see M3-T3 under C1. QA spawns and orders units: 10.2.)
+drops it and starts again. Unit ids are random, so they reveal no counts. The fixed map (`map.ts`; decided 2026-12-14
+to leave games and `dev.sh`, #334) gives each space hex coordinates and terrain and each edge an optional road; spaces
+share an edge exactly when their hexes share a side. A game's changed road conditions are rows in `road_conditions`.
+`spawnUnit`, `setUnitDestination` and `setRoadCondition` are server functions with no route, and they do not check
+ownership (players' orders go through bearers, C2). The view adds `units.own` (`id`, `kind`, `space`, `travel`) for
+the caller's units wherever they are, `map.terrain`, and `road` (`{condition}` or null) on each edge for every seat.
+(Unit vision, allies and enemies: see M3-T3 under C1. QA spawns and orders units: 10.2.)
 
 **As built (#222).** Bearers are timed and routed like units: a hop takes `bearer_seconds_per_hop`, scaled by the same
 terrain and road numbers (ruleset version 4; older games are not supported), and each hop starts on the first step of the
