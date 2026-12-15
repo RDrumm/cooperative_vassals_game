@@ -31,15 +31,35 @@ export interface Ruleset {
   inactivity_kick_days: number;
   /** Game hours a kick vote stays open before it expires (MH-13). */
   kick_vote_hours: number;
+  /** The map (`mapgen.ts`): hex steps wanted between neighbouring holds. */
+  map_hold_spacing_hexes: number;
+  /** The capital's radius: this, plus one hex for every `map_capital_radius_players_per_hex` players. */
+  map_capital_radius_base_hexes: number;
+  map_capital_radius_players_per_hex: number;
+  /** The outer ring's width past the holds: this, plus one hex for every `map_outer_width_players_per_hex` players. */
+  map_outer_width_base_hexes: number;
+  map_outer_width_players_per_hex: number;
+  map_towns_per_domain: number;
+  /** Hex steps from a hold to each of its towns. */
+  map_town_distance_hexes: number;
+  /** Chance of rough and of impassable terrain at the holds' distance and at the map edge; none in the capital. */
+  map_rough_percent_at_holds: number;
+  map_rough_percent_at_edge: number;
+  map_impassable_percent_at_holds: number;
+  map_impassable_percent_at_edge: number;
+  /** Units each seat starts with, next to its hold. */
+  map_starting_scouts: number;
+  map_starting_soldiers: number;
+  map_starting_builders: number;
 }
 
 /**
  * Placeholder numbers until the designer tunes them.
  * Remove when: set at playtest (OQ-12, OQ-19; vision ranges and intel rates, MH-03 and OQ-06; unit and bearer
- * speed, rough-terrain and road numbers).
+ * speed, rough-terrain and road numbers; the `map_*` numbers).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 6,
+  version: 7,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   message_max_length: 280,
@@ -55,9 +75,40 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   inactivity_kick_days: 3,
   // Remove when: the designer sets the time a kick vote stays open (MH-13).
   kick_vote_hours: 48,
+  // Not placeholders: about 10 hexes, 2 towns and one unit of each kind are the designer's (2026-12-14).
+  map_hold_spacing_hexes: 10,
+  map_towns_per_domain: 2,
+  map_starting_scouts: 1,
+  map_starting_soldiers: 1,
+  map_starting_builders: 1,
+  map_capital_radius_base_hexes: 1,
+  map_capital_radius_players_per_hex: 4,
+  map_outer_width_base_hexes: 3,
+  map_outer_width_players_per_hex: 2,
+  map_town_distance_hexes: 3,
+  map_rough_percent_at_holds: 10,
+  map_rough_percent_at_edge: 50,
+  map_impassable_percent_at_holds: 3,
+  map_impassable_percent_at_edge: 25,
 };
 
 const KEYS = Object.keys(DEFAULT_RULESET) as (keyof Ruleset)[];
+
+/** Settings whose whole-number range is not the usual 1 to 1000000. The map ones also bound how big a map can get. */
+const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
+  map_hold_spacing_hexes: [2, 30],
+  map_capital_radius_base_hexes: [0, 20],
+  map_outer_width_base_hexes: [1, 30],
+  map_towns_per_domain: [0, 6],
+  map_town_distance_hexes: [2, 10],
+  map_rough_percent_at_holds: [0, 100],
+  map_rough_percent_at_edge: [0, 100],
+  map_impassable_percent_at_holds: [0, 100],
+  map_impassable_percent_at_edge: [0, 100],
+  map_starting_scouts: [0, 10],
+  map_starting_soldiers: [0, 10],
+  map_starting_builders: [0, 10],
+};
 
 export class RulesetError extends Error {
   readonly problems: readonly string[];
@@ -67,6 +118,23 @@ export class RulesetError extends Error {
     this.name = "RulesetError";
     this.problems = problems;
   }
+}
+
+/** The rules between the terrain odds; a value that is not a number at all is already reported by its own range. */
+function terrainOddsProblems(record: Record<string, unknown>): string[] {
+  const problems: string[] = [];
+  const odds = (key: keyof Ruleset): number => (typeof record[key] === "number" ? record[key] : 0);
+  for (const kind of ["rough", "impassable"] as const) {
+    if (odds(`map_${kind}_percent_at_edge`) < odds(`map_${kind}_percent_at_holds`)) {
+      problems.push(`map_${kind}_percent_at_edge must be at least map_${kind}_percent_at_holds`);
+    }
+  }
+  for (const where of ["holds", "edge"] as const) {
+    if (odds(`map_rough_percent_at_${where}`) + odds(`map_impassable_percent_at_${where}`) > 100) {
+      problems.push(`map_rough_percent_at_${where} and map_impassable_percent_at_${where} must total at most 100`);
+    }
+  }
+  return problems;
 }
 
 /** Validates an untrusted value (a creation override or a stored JSONB value) and returns a Ruleset. Reports every problem. */
@@ -83,8 +151,9 @@ export function parseRuleset(raw: unknown): Ruleset {
   }
   for (const key of KEYS) {
     const value = record[key];
-    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > 1_000_000) {
-      problems.push(`${key} must be a whole number from 1 to 1000000`);
+    const [min, max] = RANGES[key] ?? [1, 1_000_000];
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < min || value > max) {
+      problems.push(`${key} must be a whole number from ${String(min)} to ${String(max)}`);
     }
   }
   const road = record["road_time_percent"];
@@ -101,6 +170,7 @@ export function parseRuleset(raw: unknown): Ruleset {
       "rough_intel_time_percent must be at least 100: rough ground is never scouted faster than open ground",
     );
   }
+  problems.push(...terrainOddsProblems(record));
   if (problems.length > 0) {
     throw new RulesetError(problems);
   }
