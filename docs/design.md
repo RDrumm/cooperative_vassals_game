@@ -49,11 +49,13 @@ Last updated: 2026-12-14 | Status: draft, nothing final
 * **Rough** (Forest or Hills): slower to cross and slower to scout.
 * **Impassable** (Mountains or River): units cannot enter.
 
-**Roads:** a road makes any hex passable, including mountains and river (*decided 2026-12-14*).
+**Roads:** a road makes any hex passable, including mountains and river (*decided 2026-12-14*). Travel by road across mountains or river is as fast as by road across rough ground; a damaged road there is slower, as elsewhere, but never stops the crossing (*decided 2026-12-14*).
 
 **Towns:** map locations only until the economy (Milestone 7) (*decided 2026-12-14*).
 
 **Starting units:** one Scout, one Soldier and one Builder near each hold (config) (*decided 2026-12-14*).
+
+**Starting buildings:** beyond the hold and the 2 towns, whether a domain starts with any buildings is undecided (OQ-26).
 
 ## 3\. Features
 
@@ -215,6 +217,7 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
   * Orders: is the army one target for "newest order wins"? What happens to an order already travelling to a unit that has since joined an army?
   * Visibility: do others, allies and enemies, see one marker or its separate units?
   * How armies work with combat (Milestone 6) and with upkeep (MH-17, OQ-17).
+* **OQ-26** Starting buildings. *Still undecided (2026-12-14):* whether a domain gets random starting buildings (the 2026-11-29 row) beyond its hold and 2 towns. A question for later, with the Milestone 7 economy. The Milestone 5 map generator (#333) builds none.
 
 ## 8\. Decision log
 
@@ -349,3 +352,4 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
 |2026-12-14|The capital's size and the outer ring's width scale with the player count (formula in config).|Designer's answer to the Milestone 5 design questions (#331).|
 |2026-12-14|The fixed 9-space map leaves every game, the sandbox and dev.sh. Tests may keep small hand-made maps as fixtures, which no game can use.|Designer's answer to the Milestone 5 design questions (#331).|
 |2026-12-14|dev.sh always creates a 4-seat game and opens windows for 1 to 3 players; the other seats stay empty.|Designer's answer to the Milestone 5 design questions (#331).|
+|2026-12-14|Travel by road across mountains or river is as fast as by road across rough ground (Forest or Hills). A damaged road there is slower, as elsewhere, but never blocks crossing.|Designer's answer to the PR 337 review (#332).|

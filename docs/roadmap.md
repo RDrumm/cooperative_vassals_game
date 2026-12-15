@@ -309,6 +309,9 @@ size and the outer ring's width scale with the player count (formula in config).
 game, the sandbox and `dev.sh`; tests may keep small hand-made maps as fixtures that no game can use. `dev.sh`
 always creates a 4-seat game and opens windows for 1 to 3 players.
 
+**Still open.** Random starting buildings beyond the hold and the 2 towns (OQ-26): a question for later, with the
+Milestone 7 economy. The generator (#333) builds none.
+
 **Tasks.** Suggested order: DOC1, then T1, then T2 and T3 (both build on T1's map shape), then T4.
 1. *Must* – M5-DOC1: record the design answers (docs only; first) (#332).
 2. *Must* – M5-T1-M1: deterministic map generator for 4 to 12 players (#333).
