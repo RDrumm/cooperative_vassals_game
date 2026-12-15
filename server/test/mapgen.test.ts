@@ -24,20 +24,37 @@ const KNOWN_DIGEST = "a98609eba4d074f1233f20f197b5bfd90f52133f8771d515f61da2e3e7
 const fromCentre = (id: string): number => hexDistance(CENTRE, parseSpaceId(id));
 
 /** The spaces reachable from `start` along roads without entering a space `avoid` refuses. */
-function byRoad(map: GameMap, start: string, avoid: (id: string) => boolean = () => false): Set<string> {
+function byRoad(map: GameMap, start: string, avoid: (next: string, at: string) => boolean = () => false): Set<string> {
   const reached = new Set([start]);
   const queue = [start];
   for (let head = 0; head < queue.length; head += 1) {
     const at = queue[head] as string;
     for (const road of map.roads) {
       const next = road.from === at ? road.to : road.to === at ? road.from : undefined;
-      if (next !== undefined && !reached.has(next) && !avoid(next)) {
+      if (next !== undefined && !reached.has(next) && !avoid(next, at)) {
         reached.add(next);
         queue.push(next);
       }
     }
   }
   return reached;
+}
+
+/** The edge spaces straight out from a hold: the nearest to the point where the ray from the centre through it ends. */
+function straightOut(map: GameMap, hold: string): string[] {
+  const { q, r } = parseSpaceId(hold);
+  const scale = map.radius / fromCentre(hold);
+  const gaps = map.spaces
+    .filter((id) => fromCentre(id) === map.radius)
+    .map((id) => ({ id, gap: hexDistance({ q: q * scale, r: r * scale }, parseSpaceId(id)) }));
+  const nearest = Math.min(...gaps.map((each) => each.gap));
+  return gaps.filter((each) => each.gap < nearest + 1e-6).map((each) => each.id);
+}
+
+/** Whether a road leads from `from` to `to` with every step one hex closer to `to`, as the generator builds its roads. */
+function directRoad(map: GameMap, from: string, to: string): boolean {
+  const left = (id: string): number => hexDistance(parseSpaceId(id), parseSpaceId(to));
+  return byRoad(map, from, (next, at) => left(next) >= left(at)).has(to);
 }
 
 /** The share of the spaces at more than `from` and at most `to` steps from the centre whose terrain matches. */
@@ -133,7 +150,10 @@ describe("map generator", () => {
     }
   });
 
-  /** Guards the roads: each domain's reach the market and, without crossing the capital, the map edge and its towns. */
+  /**
+   * Guards the roads: from each hold one reaches the market, one runs directly to the edge straight out from that hold
+   * (so another seat's road cannot stand in for it), and its towns are reached without crossing the capital.
+   */
   it("connects every hold to the capital, the map edge and its towns by road", () => {
     for (const players of EVERY_COUNT) {
       for (const seed of SEEDS) {
@@ -143,8 +163,8 @@ describe("map generator", () => {
           assert.ok(byRoad(map, domain.hold).has(map.market), "no road to the capital");
           const outside = byRoad(map, domain.hold, (id) => capital.has(id));
           assert.ok(
-            [...outside].some((id) => fromCentre(id) === map.radius),
-            "no road to the map edge",
+            straightOut(map, domain.hold).some((exit) => directRoad(map, domain.hold, exit)),
+            `${String(players)} players, seed ${String(seed)}, seat ${String(domain.seat)}: no road to the map edge`,
           );
           for (const town of domain.towns) {
             assert.ok(outside.has(town), "no road to a town");
