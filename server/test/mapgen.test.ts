@@ -13,7 +13,8 @@ import {
   spaceId,
 } from "../src/world/mapgen.ts";
 import type { GameMap, MapTerrain } from "../src/world/mapgen.ts";
-import { DEFAULT_RULESET, resolveRuleset } from "../src/world/ruleset.ts";
+import { DEFAULT_RULESET, RulesetError, parseRuleset, resolveRuleset } from "../src/world/ruleset.ts";
+import type { Ruleset } from "../src/world/ruleset.ts";
 
 const CENTRE = { q: 0, r: 0 };
 const SEEDS = [0, 1, 2, 3, 42, 1234, 99_999, 4_294_967_295];
@@ -240,6 +241,47 @@ describe("map generator", () => {
       () => generateMap(1, 4, resolveRuleset({ map_town_distance_hexes: 2, map_towns_per_domain: 6, map_hold_spacing_hexes: 8, map_capital_radius_base_hexes: 0 })),
       /no room for every town/,
     );
+  });
+
+  /** Guards each map setting's lowest and highest value, which also bound how large a generated map can get. */
+  it("accepts each map setting at its bounds and refuses one past them", () => {
+    const bounds: readonly (readonly [keyof Ruleset, number, number])[] = [
+      ["map_hold_spacing_hexes", 2, 30],
+      ["map_capital_radius_base_hexes", 0, 20],
+      ["map_capital_radius_players_per_hex", 1, 1_000_000],
+      ["map_outer_width_base_hexes", 1, 30],
+      ["map_outer_width_players_per_hex", 1, 1_000_000],
+      ["map_towns_per_domain", 0, 6],
+      ["map_town_distance_hexes", 2, 10],
+      ["map_rough_percent_at_holds", 0, 100],
+      ["map_rough_percent_at_edge", 0, 100],
+      ["map_impassable_percent_at_holds", 0, 100],
+      ["map_impassable_percent_at_edge", 0, 100],
+      ["map_starting_scouts", 0, 10],
+      ["map_starting_soldiers", 0, 10],
+      ["map_starting_builders", 0, 10],
+    ];
+    assert.deepEqual(
+      bounds.map(([key]) => key).sort(),
+      Object.keys(DEFAULT_RULESET).filter((key) => key.startsWith("map_")).sort(),
+    );
+    // Only the setting's own range is checked here: the rules between the terrain odds may also complain.
+    const rangeProblem = (key: keyof Ruleset, value: number): string | undefined => {
+      try {
+        parseRuleset({ ...DEFAULT_RULESET, [key]: value });
+      } catch (error) {
+        assert.ok(error instanceof RulesetError);
+        return error.problems.find((problem) => problem.startsWith(`${key} must be a whole number`));
+      }
+      return undefined;
+    };
+    for (const [key, min, max] of bounds) {
+      const refusal = `${key} must be a whole number from ${String(min)} to ${String(max)}`;
+      assert.equal(rangeProblem(key, min), undefined);
+      assert.equal(rangeProblem(key, max), undefined);
+      assert.equal(rangeProblem(key, min - 1), refusal);
+      assert.equal(rangeProblem(key, max + 1), refusal);
+    }
   });
 
   /** Guards the ranges of the map settings: zero odds are allowed, odds must not fall outward or pass 100 in total. */

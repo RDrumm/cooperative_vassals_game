@@ -35,17 +35,23 @@ export interface Ruleset {
   map_hold_spacing_hexes: number;
   /** The capital's radius: this, plus one hex for every `map_capital_radius_players_per_hex` players. */
   map_capital_radius_base_hexes: number;
+  /** Players needed for each extra hex of capital radius. */
   map_capital_radius_players_per_hex: number;
   /** The outer ring's width past the holds: this, plus one hex for every `map_outer_width_players_per_hex` players. */
   map_outer_width_base_hexes: number;
+  /** Players needed for each extra hex of outer ring width. */
   map_outer_width_players_per_hex: number;
+  /** Towns in each seat's domain. */
   map_towns_per_domain: number;
   /** Hex steps from a hold to each of its towns. */
   map_town_distance_hexes: number;
-  /** Chance of rough and of impassable terrain at the holds' distance and at the map edge; none in the capital. */
+  /** Chance of rough terrain at the holds' distance; the capital has no rough or impassable terrain. */
   map_rough_percent_at_holds: number;
+  /** Chance of rough terrain at the map edge; at least the chance at the holds. */
   map_rough_percent_at_edge: number;
+  /** Chance of impassable terrain at the holds' distance. */
   map_impassable_percent_at_holds: number;
+  /** Chance of impassable terrain at the map edge; at least the chance at the holds. */
   map_impassable_percent_at_edge: number;
   /** Units each seat starts with, next to its hold. */
   map_starting_scouts: number;
