@@ -6,8 +6,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { FULL_INTEL } from "../src/world/intel.ts";
-import { SEAT_HOLDS, SPACES, hopDistances } from "../src/world/map.ts";
-import type { SpaceId } from "../src/world/map.ts";
+import { SEAT_HOLDS, SPACES, hopDistances, FIXTURE_WORLD } from "./fixtures/map.ts";
+import type { SpaceId } from "./fixtures/map.ts";
 import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
 import { buildView } from "../src/world/view.ts";
 import { visionOf } from "../src/world/vision.ts";
@@ -19,7 +19,7 @@ const NOW = 50_000_000;
 
 function snapshot(parts: Partial<WorldSnapshot> = {}, config: Partial<ViewConfig> = {}): WorldSnapshot {
   return {
-    serverTime: NOW, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: { ...DEFAULT_RULESET, ...config },
+    serverTime: NOW, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: { ...DEFAULT_RULESET, ...config }, map: FIXTURE_WORLD,
     bearers: [], units: [], enemies: [], intel: [], roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null }, ...parts,
   };
 }

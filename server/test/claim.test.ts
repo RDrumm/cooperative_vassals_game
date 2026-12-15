@@ -25,6 +25,7 @@ import { loadView } from "../src/world/view.ts";
 import type { SeatView } from "../src/world/view.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 const QA_TOKEN = "q".repeat(40);
 const CODE = /^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/;
@@ -197,7 +198,7 @@ describe("claiming a frozen seat with an invite code", () => {
   }
 
   async function newGame(accountIds: string[]): Promise<string> {
-    return createGame(db.pool, wall, { seed: 1, sandbox: true, accountIds });
+    return createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox: true, accountIds });
   }
 
   beforeEach(async () => {

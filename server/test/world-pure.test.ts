@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { FakeWallClock, GameClock } from "../src/world/clock.ts";
 import type { ClockState } from "../src/world/clock.ts";
-import { EDGES, SEAT_HOLDS, SPACES, holdForSeat } from "../src/world/map.ts";
+import { EDGES, SEAT_HOLDS, SPACES, holdForSeat } from "./fixtures/map.ts";
 import { Rng } from "../src/world/rng.ts";
 import { DEFAULT_RULESET, RulesetError, parseRuleset, resolveRuleset } from "../src/world/ruleset.ts";
 

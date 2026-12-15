@@ -10,7 +10,7 @@ import { destroyBearer, sendMessage } from "../src/world/bearers.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame, loadGame, loadSeats } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
-import type { SpaceId } from "../src/world/map.ts";
+import type { SpaceId } from "./fixtures/map.ts";
 import { qaPause } from "../src/world/qa.ts";
 import { settle } from "../src/world/settle.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
@@ -19,6 +19,7 @@ import type { SeatView } from "../src/world/view.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { FLAT_GROUND, createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 /** One bearer hop on flat ground (`FLAT_GROUND`). */
 const HOP = 600_000;
@@ -54,7 +55,7 @@ describe("orders through bearers", () => {
     wall = new FakeWallClock();
     world = { pool: db.pool, wall, handlers: worldHandlers };
     app = await buildApp({ config: testConfig(), pool: db.pool, wall });
-    gameId = await createGame(db.pool, wall, { seed: 1, ruleset: FLAT_GROUND });
+    gameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, ruleset: FLAT_GROUND });
     tokens.length = 0;
     for (const [index, name] of ["Alice", "Bob", "Cy"].entries()) {
       const response = await app.inject({ method: "POST", url: "/accounts", payload: { name } });
@@ -424,7 +425,7 @@ describe("orders through bearers", () => {
   it("numbers orders sent at the same game time in send order", async () => {
     // Only a sandbox game can be paused (QA), so this test plays in one, with the same accounts in the same seats.
     const accountIds = (await loadSeats(db.pool, gameId)).map((seat) => seat.accountId as string);
-    gameId = await createGame(db.pool, wall, { seed: 1, sandbox: true, accountIds });
+    gameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox: true, accountIds });
     await qaPause(world, gameId);
     const id = await spawn("A_hold");
     await send(id, "a2");

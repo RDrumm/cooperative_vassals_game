@@ -10,8 +10,8 @@ import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame, loadGame, scheduleEvent } from "../src/world/game.ts";
 import type { CreateGameOptions } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
-import { EDGES, HEXES, SPACES, TERRAIN, cheapestPath, sharesSide } from "../src/world/map.ts";
-import type { Edge, SpaceId } from "../src/world/map.ts";
+import { EDGES, HEXES, SPACES, TERRAIN, sharesSide, FIXTURE_WORLD, worldOf, FIXTURE_MAP } from "./fixtures/map.ts";
+import type { SpaceId } from "./fixtures/map.ts";
 import { currentEdges, hopTimeMs, nextHop, unitPace } from "../src/world/movement.ts";
 import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
 import { settle } from "../src/world/settle.ts";
@@ -82,38 +82,38 @@ describe("hop times and paths", () => {
 
   /** Guards road overrides: a changed condition replaces the map's, leaves the map data itself alone, and cannot create a road where there is none. */
   it("applies changed road conditions to the map edges", () => {
-    const edges = currentEdges([
+    const edges = currentEdges(FIXTURE_WORLD, [
       { from: "a1", to: "a2", condition: 7 },
       { from: "c1", to: "C_hold", condition: 90 },
     ]);
     assert.deepEqual(edges[1]?.road, { condition: 7 });
-    assert.equal(edges[7]?.road, null);
+    assert.equal(edges.some((edge) => edge.to === "C_hold"), false);
     assert.deepEqual(edges[0], EDGES[0]);
-    assert.deepEqual(EDGES[1]?.road, { condition: 100 });
+    assert.deepEqual(FIXTURE_WORLD.roads[1]?.road, { condition: 100 });
   });
 
   /** Guards the designer's rule (2026-11-29): the shortest path is the quickest one, even when it has more hops than another. */
   it("takes more hops when that is quicker", () => {
-    const direct: Edge = { from: "A_hold", to: "a2", road: null };
-    // Into rough a2: 20 minutes direct, 15 minutes by road through a1.
-    assert.deepEqual(nextHop(unitPace(DEFAULT_RULESET), [...EDGES, direct], "A_hold", "a2"), { to: "a1", durationMs: ROAD_MS });
-    const damaged = currentEdges([
-      { from: "A_hold", to: "a1", condition: 0 },
-      { from: "a1", to: "a2", condition: 0 },
-    ]);
-    assert.deepEqual(nextHop(unitPace(DEFAULT_RULESET), [...damaged, direct], "A_hold", "a2"), { to: "a2", durationMs: 1_200_000 });
+    // s and g share a side; the way round through m is by road.
+    const hexes = { s: { q: 0, r: 0 }, g: { q: 1, r: 0 }, m: { q: 1, r: -1 } };
+    const world = worldOf(hexes, { g: "forest" }, [["s", "m", 100], ["m", "g", 100]]);
+    const pace = unitPace(DEFAULT_RULESET);
+    assert.deepEqual(nextHop(pace, world, [], "s", "g"), { to: "m", durationMs: ROAD_MS });
+    const damaged = [{ from: "s", to: "m", condition: 0 }, { from: "m", to: "g", condition: 0 }];
+    assert.deepEqual(nextHop(pace, world, damaged, "s", "g"), { to: "g", durationMs: 1_200_000 });
   });
 
-  /** Guards the edges of path finding: nowhere to go from the destination itself, ties go to the earlier-listed route, and unconnected spaces have no path. */
+  /** Guards the edges of path finding: nowhere to go from the destination itself, ties go to the earlier-listed space, and unconnected spaces have no path. */
   it("breaks ties by listing order and reports no path", () => {
-    assert.equal(nextHop(unitPace(DEFAULT_RULESET), EDGES, "hub", "hub"), null);
-    assert.equal(nextHop(unitPace(DEFAULT_RULESET), [], "hub", "a2"), null);
-    const edges = [
-      { from: "s", to: "x" }, { from: "s", to: "y" }, { from: "y", to: "g" }, { from: "x", to: "g" },
-    ] as const;
-    const graph = { spaces: ["s", "x", "y", "g", "alone"], edges };
-    assert.deepEqual(cheapestPath(graph, "s", "g", () => 1), ["s", "x", "g"]);
-    assert.equal(cheapestPath(graph, "s", "alone", () => 1), null);
+    const x = { x: { q: 1, r: 0 } };
+    const y = { y: { q: 0, r: 1 } };
+    const s = { s: { q: 0, r: 0 } };
+    const rest = { g: { q: 1, r: 1 }, alone: { q: 5, r: 0 } };
+    const pace = unitPace(DEFAULT_RULESET);
+    assert.equal(nextHop(pace, worldOf({ ...s, ...x, ...y, ...rest }), [], "s", "g")?.to, "x");
+    assert.equal(nextHop(pace, worldOf({ ...s, ...y, ...x, ...rest }), [], "s", "g")?.to, "y");
+    assert.equal(nextHop(pace, FIXTURE_WORLD, [], "hub", "hub"), null);
+    assert.equal(nextHop(pace, worldOf({ ...s, ...rest }), [], "s", "alone"), null);
   });
 });
 
@@ -136,7 +136,7 @@ describe("units in a game", () => {
     await runMigrations(db.pool, MIGRATIONS_DIR);
     wall = new FakeWallClock();
     world = { pool: db.pool, wall, handlers: worldHandlers };
-    gameId = await createGame(db.pool, wall, { seed: 1 });
+    gameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
   });
   afterEach(async () => {
     await db.close();
@@ -228,7 +228,7 @@ describe("units in a game", () => {
   /** Guards the per-game config (A4): a game created with other numbers moves its units by them. */
   it("uses the game's own movement numbers", async () => {
     const ruleset: CreateGameOptions["ruleset"] = { unit_seconds_per_hop: 100, rough_terrain_time_percent: 150 };
-    const other = await createGame(db.pool, wall, { seed: 1, ruleset });
+    const other = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, ruleset });
     const id = await spawn("C_hold", 0, "scout", other);
     await order(id, "c1", other);
     assert.equal((await unit(id))[4], 150_000);
@@ -334,7 +334,7 @@ describe("units in a game", () => {
   /** Guards destination validation: an unknown space or unit, another game's unit, a malformed id and a finished game are refused. */
   it("rejects a bad destination", async () => {
     const id = await spawn("hub");
-    const elsewhere = await createGame(db.pool, wall, { seed: 2 });
+    const elsewhere = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 2 });
     await rejects(order(id, "nowhere" as SpaceId), "unknown_space");
     await rejects(order(randomUUID(), "a2"), "unit_not_found");
     await rejects(order("not-a-uuid", "a2"), "unit_not_found");
@@ -380,7 +380,7 @@ describe("units in a game", () => {
     async function play(step: number): Promise<unknown> {
       const clock = new FakeWallClock();
       const own: WorldDeps = { ...world, wall: clock };
-      const game = await createGame(db.pool, clock, { seed: 7 });
+      const game = await createGame(db.pool, clock, { map: FIXTURE_MAP, seed: 7 });
       const names = new Map<string, string>();
       const moves: [SpaceId, SpaceId][] = [["hub", "A_hold"], ["hub", "C_hold"], ["B_hold", "C_hold"], ["b2", "a1"]];
       for (const [index, [from, to]] of moves.entries()) {
@@ -466,9 +466,10 @@ describe("units in a game", () => {
       await setRoadCondition(world, { gameId, between: ["c1", "hub"], condition: 5 });
       for (const seat of [0, 1, 2]) {
         const map = (await view(seat)).map;
-        assert.deepEqual(map.terrain, TERRAIN);
+        assert.deepEqual(map.terrain, FIXTURE_MAP.terrain);
         assert.deepEqual(map.edges[6], { from: "hub", to: "c1", road: { condition: 5 } });
-        assert.equal(map.edges[7]?.road, null);
+        // The edge c1 to C_hold has no road, so it is not listed.
+      assert.equal(map.edges.length, 7);
       }
     });
   });
@@ -482,7 +483,7 @@ describe("buildView with units", () => {
     })),
   );
   const world: WorldSnapshot = {
-    serverTime: 0, clockSpeed: 1, clockPaused: false, revision: 0, refreshIntervalMs: null, config: DEFAULT_RULESET,
+    serverTime: 0, clockSpeed: 1, clockPaused: false, revision: 0, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD,
     bearers: [], units, enemies: [], intel: [], roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
   };
 

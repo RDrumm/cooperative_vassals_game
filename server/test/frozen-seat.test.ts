@@ -26,6 +26,7 @@ import { loadView } from "../src/world/view.ts";
 import type { SeatView } from "../src/world/view.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP, FIXTURE_WORLD } from "./fixtures/map.ts";
 
 const MINUTE = 60_000;
 /** The default grace period. */
@@ -74,7 +75,7 @@ describe("a frozen seat", () => {
   });
 
   function newGame(sandbox = false): Promise<string> {
-    return createGame(db.pool, wall, { seed: 1, sandbox, accountIds: accounts.map((account) => account.id) });
+    return createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox, accountIds: accounts.map((account) => account.id) });
   }
 
   /** Kicks a seat now, as the ally vote does: under the game lock, at the game's time. */
@@ -82,7 +83,7 @@ describe("a frozen seat", () => {
     await runCommand(world, game, async ({ client, game: row, now }) => {
       const schedule = (kind: string, dueAt: number, payload?: Json): Promise<void> =>
         scheduleEvent(client, game, kind, dueAt, payload);
-      const kicked = await kickSeat({ client, gameId: game, config: row.config, now, schedule }, seat, reason);
+      const kicked = await kickSeat({ client, gameId: game, config: row.config, map: FIXTURE_WORLD, now, schedule }, seat, reason);
       return { value: kicked, changed: true };
     });
   }
@@ -139,7 +140,7 @@ describe("a frozen seat", () => {
 
   /** Guards who is frozen: a seat that never had a player is not, so it is neither refused nor announced. */
   it("does not freeze a seat that was never kicked", async () => {
-    const game = await createGame(db.pool, wall, { seed: 2 });
+    const game = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 2 });
     await freeze(0, "vote", game);
     const from = { gameId: game, accountId: NO_PLAYER, idempotencyKey: randomUUID() } as const;
     await sendMessage(world, { ...from, fromSeat: 0, toSeat: 1, body: "hello" });

@@ -37,8 +37,8 @@ import { sendMessage } from "../src/world/bearers.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
 import { FULL_INTEL } from "../src/world/intel.ts";
-import { EDGES, SEAT_HOLDS, SPACES, TERRAIN, cheapestPath, hopDistances } from "../src/world/map.ts";
-import type { SpaceId } from "../src/world/map.ts";
+import { EDGES, SEAT_HOLDS, SPACES, cheapestPath, hopDistances, FIXTURE_WORLD, FIXTURE_MAP } from "./fixtures/map.ts";
+import type { SpaceId } from "./fixtures/map.ts";
 import { createSandboxGame, qaSetIntel, qaSpawnUnit } from "../src/world/qa.ts";
 import { Rng } from "../src/world/rng.ts";
 import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
@@ -153,7 +153,7 @@ function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string)
   }
   const ownIntel = truth.intelSpaces.get(seat) ?? new Set<SpaceId>();
   for (const entry of view.intel) {
-    assert.ok(ownIntel.has(entry.space), `${label}: intel on ${entry.space} is not this seat's`);
+    assert.ok(ownIntel.has(entry.space as SpaceId), `${label}: intel on ${entry.space} is not this seat's`);
   }
   // One entry per space: another seat's row on a shared space would add a second entry with its own level.
   assert.equal(new Set(view.intel.map((entry) => entry.space)).size, view.intel.length, `${label}: one intel entry per space`);
@@ -208,7 +208,7 @@ describe("information-model table", () => {
       tokens.push(registered.token);
       accountIds.push(registered.account_id);
     }
-    gameId = (await createSandboxGame(world, accountIds, 3, 1)).id;
+    gameId = (await createSandboxGame(world, accountIds, 3, 1, FIXTURE_MAP)).id;
   });
   afterEach(async () => {
     await app.close();
@@ -247,7 +247,7 @@ describe("information-model table", () => {
     for (const seen of views) {
       assert.deepEqual(seen.map, views[0]?.map);
       assert.deepEqual(seen.map.spaces, SPACES);
-      assert.deepEqual(seen.map.terrain, TERRAIN);
+      assert.deepEqual(seen.map.terrain, FIXTURE_MAP.terrain);
       const damaged = seen.map.edges.find((edge) => edge.from === "b1" && edge.to === "B_hold");
       assert.equal(damaged?.road?.condition, 20, "the damage is in the view of a seat that cannot see the road");
     }
@@ -345,7 +345,7 @@ describe("information-model table", () => {
       fromIndex: 0, toIndex: 1, departedAt: 0, arrivesAt: 10,
     };
     const snapshot: WorldSnapshot = {
-      serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, bearers: [bearer],
+      serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD, bearers: [bearer],
       units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null },
         { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null }],
       enemies: [], intel: [], roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
@@ -480,7 +480,7 @@ describe("property: no view holds what the table hides", () => {
       .filter((seat) => seat === seed % 3 || rng.nextInt(3) === 0)
       .map((seat) => ({ seat, reason: pick(["inactivity", "vote", "qa"] as const) }));
     const snapshot: WorldSnapshot = {
-      serverTime: 60, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET,
+      serverTime: 60, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD,
       bearers, units, enemies, intel, roads: [], messages, frozenSeats, kickVotes: [],
       // Any seat as host, or none; with a host, a code or (no server key) none.
       invite: pick([null, 0, 1, 2].map((hostSeat) => ({
@@ -503,7 +503,7 @@ describe("property: no view holds what the table hides", () => {
           seat: bearer.seat, slot: bearer.slot, away: bearer.route !== null,
           space: bearer.route === null || bearer.fromIndex === null ? SEAT_HOLDS[bearer.seat] as SpaceId : bearer.route[bearer.fromIndex] as SpaceId,
         })),
-        units: units.map((unit) => ({ id: unit.id, seat: unit.seat, space: unit.space })),
+        units: units.map((unit) => ({ id: unit.id, seat: unit.seat, space: unit.space as SpaceId })),
         enemies, intelSpaces,
       },
     };
@@ -602,7 +602,7 @@ describe("property: no view holds what the table hides", () => {
       const tally = emptyTally();
       for (let seed = 1; seed <= 5; seed += 1) {
         const rng = new Rng(seed);
-        const gameId = (await createSandboxGame(world, accountIds, 3, seed)).id;
+        const gameId = (await createSandboxGame(world, accountIds, 3, seed, FIXTURE_MAP)).id;
         for (let step = 0; step < 14; step += 1) {
           const seat = rng.nextInt(3);
           const space = SPACES[rng.nextInt(SPACES.length)] as SpaceId;

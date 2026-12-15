@@ -15,6 +15,7 @@ import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
 import type { SeatView } from "../src/world/view.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 const TOKEN = "qa-token-0123456789-abcdef";
 const GRACE_MS = DEFAULT_RULESET.inactivity_kick_days * DAY_MS;
@@ -75,7 +76,7 @@ describe("QA tools for kicks and frozen seats", () => {
   const asQa = (...call: Call): Promise<LightMyRequestResponse> => send(call, { "x-qa-token": TOKEN });
 
   function game(sandbox = true, accounts: readonly string[] = accountIds): Promise<string> {
-    return createGame(db.pool, wall, { seed: 1, sandbox, accountIds: accounts });
+    return createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox, accountIds: accounts });
   }
 
   async function ok<T>(...call: Call): Promise<T> {

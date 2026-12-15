@@ -24,6 +24,7 @@ import type { SeatView } from "../src/world/view.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 const TOKEN = "qa-token-0123456789-abcdef";
 const SECRET = "the-secret-body";
@@ -89,7 +90,7 @@ describe("QA tools for units, orders and fog", () => {
   const asQa = (...call: Call): Promise<LightMyRequestResponse> => send(call, { "x-qa-token": TOKEN });
 
   function game(sandbox = true): Promise<string> {
-    return createGame(db.pool, wall, { seed: 1, sandbox, accountIds });
+    return createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox, accountIds });
   }
 
   async function ok<T>(...call: Call): Promise<T> {
@@ -283,7 +284,7 @@ describe("QA tools for units, orders and fog", () => {
 
   /** Guards the spawn rules: a unit needs a seat of this game, a marker takes none, and bad kinds and spaces are refused without a trace. */
   it("refuses bad spawns and leaves no trace", async () => {
-    const id = await createGame(db.pool, wall, { seed: 1, sandbox: true, seats: 2 });
+    const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox: true, seats: 2 });
     const before = await state(id);
     const url = `/qa/games/${id}/units`;
     for (const body of [
@@ -462,7 +463,7 @@ describe("QA tools for units, orders and fog", () => {
 
   /** Guards set intel's input: percent is a whole number from 0 to 100, the seat must be in the game and the space on the map. */
   it("refuses bad intel settings and leaves no trace", async () => {
-    const id = await createGame(db.pool, wall, { seed: 1, sandbox: true, seats: 2 });
+    const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox: true, seats: 2 });
     const before = await state(id);
     const url = `/qa/games/${id}/intel`;
     for (const body of [
@@ -506,7 +507,7 @@ describe("QA tools for units, orders and fog", () => {
     assert.deepEqual([carrier?.seat, carrier?.travel?.destination], [0, "hub"]);
     assert.equal(all.orders[0]?.id, ordered.orderId);
     assert.deepEqual(all.messages, [{ id: sent.messageId, fromSeat: 1, toSeat: 2, sentAt: 0, deliveredAt: null }]);
-    assert.equal(all.map.edges.length, 8);
+    assert.equal(all.map.edges.length, 7);
   });
 
   /** Guards that revealing changes nothing, and that no player view is any wider before or after it. */

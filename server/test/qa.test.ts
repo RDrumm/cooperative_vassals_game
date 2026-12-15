@@ -15,11 +15,12 @@ import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
 import { AppError } from "../src/errors.ts";
 import { loadView } from "../src/world/view.ts";
-import { qaHandlers, qaSetRefresh } from "../src/world/qa.ts";
+import { createSandboxGame, qaHandlers, qaSetRefresh } from "../src/world/qa.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { createTestDatabase, LogCapture, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 const TOKEN = "qa-token-0123456789-abcdef";
 /** A bearer hop along an undamaged road into open ground. */
@@ -72,10 +73,9 @@ describe("QA API", () => {
     return server.inject({ method, url, headers, ...(payload === undefined ? {} : { payload }) });
   }
 
+  /** A sandbox game on the fixture map, whose distances the command tests rely on; the route makes generated maps. */
   async function makeGame(): Promise<string> {
-    const response = await qa("POST", "/qa/games", { accountIds, seed: 7 });
-    assert.equal(response.statusCode, 201);
-    return (response.json<{ id: string }>()).id;
+    return (await createSandboxGame(world(), accountIds, 3, 7, FIXTURE_MAP)).id;
   }
 
   async function qaLog(gameId: string): Promise<LogRow[]> {
@@ -218,13 +218,13 @@ describe("QA API", () => {
     assert.ok(!limited.body.includes(TOKEN));
   });
 
-  /** Guards that creating a sandbox game seats the three accounts, is logged as a qa event, and rejects bad input. */
-  it("creates a sandbox game with three seats", async () => {
+  /** Guards that creating a sandbox game makes four seats by default, seats the accounts in order, is logged as a qa event, and rejects bad input. */
+  it("creates a sandbox game with four seats", async () => {
     const response = await qa("POST", "/qa/games", { accountIds, seed: 42 });
     assert.equal(response.statusCode, 201);
     const game = response.json<{ id: string; sandbox: boolean; seats: { index: number; accountId: string }[] }>();
     assert.equal(game.sandbox, true);
-    assert.deepEqual(game.seats, accountIds.map((accountId, index) => ({ index, accountId })));
+    assert.deepEqual(game.seats, [...accountIds, null].map((accountId, index) => ({ index, accountId })));
     const row = await db.pool.query<{ sandbox: boolean; seed: string }>("SELECT sandbox, seed FROM games WHERE id = $1", [game.id]);
     assert.deepEqual(row.rows[0], { sandbox: true, seed: "42" });
     const log = await qaLog(game.id);
@@ -236,7 +236,7 @@ describe("QA API", () => {
     const bad: object[] = [
       {},
       { accountIds: [] },
-      { accountIds: [...accountIds, "33333333-3333-4333-8333-333333333333"] },
+      { accountIds: [...accountIds, "33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444"] },
       { accountIds: [first, "x"] },
       { accountIds: first },
       { accountIds: [first, first, second] },
@@ -251,15 +251,13 @@ describe("QA API", () => {
     assert.equal((await db.pool.query("SELECT 1 FROM games")).rowCount, 1);
   });
 
-  /** Guards `seats` independent of players: fewer seats than three, unfilled seats keep their hold and are viewable, and bad seat/account counts are refused. */
+  /** Guards `seats` independent of players: 4 to 12 seats, unfilled seats keep their hold and are viewable, and bad seat/account counts are refused. */
   it("creates games with a chosen seat count and fewer players than seats", async () => {
     const [first = "", second = ""] = accountIds;
     const cases: { seats: number | undefined; players: string[]; expectSeats: number }[] = [
-      { seats: 1, players: [first], expectSeats: 1 },
-      { seats: 2, players: [first, second], expectSeats: 2 },
-      { seats: 2, players: [first], expectSeats: 2 },
-      { seats: 3, players: [first], expectSeats: 3 },
-      { seats: undefined, players: [first, second], expectSeats: 3 },
+      { seats: 4, players: [first], expectSeats: 4 },
+      { seats: 5, players: [first, second], expectSeats: 5 },
+      { seats: undefined, players: [first, second], expectSeats: 4 },
     ];
     for (const { seats, players, expectSeats } of cases) {
       const label = JSON.stringify({ seats, players });
@@ -273,7 +271,7 @@ describe("QA API", () => {
       );
       const holds = await db.pool.query<{ hold_space: string }>("SELECT hold_space FROM seats WHERE game_id = $1", [game.id]);
       assert.equal(holds.rowCount, expectSeats);
-      assert.ok(holds.rows.every((row) => row.hold_space.length > 0), label);
+      assert.equal(new Set(holds.rows.map((row) => row.hold_space)).size, expectSeats, label);
       assert.equal((await qaLog(game.id)).length, 1);
       for (let seat = 0; seat < expectSeats; seat++) {
         const view = await qa("GET", `/qa/games/${game.id}/view/${String(seat)}`);
@@ -284,13 +282,13 @@ describe("QA API", () => {
     }
     const before = (await db.pool.query("SELECT 1 FROM games")).rowCount;
     const bad: object[] = [
-      { accountIds: [first, second], seats: 1 },
-      { accountIds: [first], seats: 0 },
-      { accountIds: [first], seats: 4 },
-      { accountIds: [first], seats: 1.5 },
-      { accountIds: [first], seats: "2" },
-      { accountIds: [], seats: 2 },
-      { accountIds: [first, first], seats: 3 },
+      { accountIds: [first], seats: 1 },
+      { accountIds: [first], seats: 3 },
+      { accountIds: [first], seats: 13 },
+      { accountIds: [first], seats: 4.5 },
+      { accountIds: [first], seats: "4" },
+      { accountIds: [], seats: 4 },
+      { accountIds: [first, first], seats: 4 },
     ];
     for (const payload of bad) {
       assert.equal((await qa("POST", "/qa/games", payload)).statusCode, 400, JSON.stringify(payload));
@@ -300,8 +298,8 @@ describe("QA API", () => {
 
   /** Guards that every command refuses a real (non-sandbox) game without changing it, and that list leaves it out. */
   it("refuses games that are not sandbox games", async () => {
-    const real = await createGame(db.pool, wall, { seed: 1, sandbox: false });
-    await createGame(db.pool, wall, { seed: 2, sandbox: true });
+    const real = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox: false });
+    await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 2, sandbox: true });
     const calls: [string, string, object?][] = [
       ["POST", `/qa/games/${real}/pause`],
       ["POST", `/qa/games/${real}/resume`],
@@ -329,8 +327,8 @@ describe("QA API", () => {
 
   /** Guards that the sandbox flag cannot be changed after creation, in either direction. */
   it("does not let the sandbox flag change", async () => {
-    const real = await createGame(db.pool, wall, { seed: 1, sandbox: false });
-    const sandbox = await createGame(db.pool, wall, { seed: 1, sandbox: true });
+    const real = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox: false });
+    const sandbox = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox: true });
     await assert.rejects(db.pool.query("UPDATE games SET sandbox = true WHERE id = $1", [real]), /cannot be changed/);
     await assert.rejects(db.pool.query("UPDATE games SET sandbox = false WHERE id = $1", [sandbox]), /cannot be changed/);
   });
@@ -434,8 +432,8 @@ describe("QA API", () => {
 
   /** Guards the database tie: a non-sandbox game row cannot carry a refresh interval, and the range check holds. */
   it("rejects a refresh interval on a non-sandbox game or out of range, in SQL", async () => {
-    const real = await createGame(db.pool, wall, { seed: 1, sandbox: false });
-    const sandbox = await createGame(db.pool, wall, { seed: 2, sandbox: true });
+    const real = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox: false });
+    const sandbox = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 2, sandbox: true });
     await assert.rejects(db.pool.query("UPDATE games SET refresh_interval_ms = 1000 WHERE id = $1", [real]), /games_refresh_interval_sandbox_only/);
     await assert.rejects(db.pool.query("UPDATE games SET refresh_interval_ms = 100 WHERE id = $1", [sandbox]), /check/);
     await db.pool.query("UPDATE games SET refresh_interval_ms = 1000 WHERE id = $1", [sandbox]);
@@ -603,16 +601,16 @@ describe("QA API", () => {
     assert.equal(game.sandbox, true);
     const small = await run(["create", accountIds[0] ?? "", "--seed", "5"]);
     assert.equal(small.code, 0);
-    assert.equal((JSON.parse(small.out) as { seats: unknown[] }).seats.length, 3);
-    const two = await run(["create", accountIds[0] ?? "", "--seats", "2"]);
+    assert.equal((JSON.parse(small.out) as { seats: unknown[] }).seats.length, 4);
+    const two = await run(["create", accountIds[0] ?? "", "--seats", "5"]);
     assert.equal(two.code, 0);
-    assert.deepEqual((JSON.parse(two.out) as { seats: { accountId: string | null }[] }).seats.map((s) => s.accountId), [accountIds[0], null]);
+    assert.deepEqual((JSON.parse(two.out) as { seats: { accountId: string | null }[] }).seats.map((s) => s.accountId), [accountIds[0], null, null, null, null]);
     assert.equal((await run(["create", accountIds[0] ?? "", "--seats"])).code, 2);
     assert.equal((await run(["create", accountIds[0] ?? "", "--bogus"])).code, 2);
     assert.equal((await run(["create", accountIds[0] ?? "", "--seats", "1", "--seats", "2"])).code, 2);
     assert.equal((await run(["create", accountIds[0] ?? "", accountIds[1] ?? "", "--seats", "1"])).code, 1);
     assert.equal((await run(["create"])).code, 2);
-    assert.equal((await run(["create", ...accountIds, accountIds[0] ?? ""])).code, 2);
+    assert.equal((await run(["create", ...Array<string>(13).fill(accountIds[0] ?? "")])).code, 2);
     assert.equal((JSON.parse((await run(["list"])).out) as { games: unknown[] }).games.length, 3);
     assert.equal((JSON.parse((await run(["pause", game.id])).out) as { gameNow: number }).gameNow, 0);
     assert.equal((JSON.parse((await run(["speed", game.id, "2"])).out) as { gameId: string }).gameId, game.id);

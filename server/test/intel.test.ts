@@ -18,7 +18,7 @@ import { worldHandlers } from "../src/world/handlers.ts";
 import {
   FULL_INTEL, INTEL_EMPTY_EVENT, intelChangesAt, intelLevelAt, riseTimeMs,
 } from "../src/world/intel.ts";
-import type { SpaceId } from "../src/world/map.ts";
+import type { SpaceId } from "./fixtures/map.ts";
 import { DEFAULT_RULESET, parseRuleset, resolveRuleset } from "../src/world/ruleset.ts";
 import { settle } from "../src/world/settle.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
@@ -28,6 +28,7 @@ import type { SeatView } from "../src/world/view.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 /** Placeholder rates: an open space fills in an hour, a rough one in two, and a full level drains in two. */
 const RISE = 3_600_000;
@@ -110,7 +111,7 @@ describe("scouting", () => {
     await runMigrations(db.pool, MIGRATIONS_DIR);
     wall = new FakeWallClock();
     world = { pool: db.pool, wall, handlers: worldHandlers };
-    gameId = await createGame(db.pool, wall, { seed: 1 });
+    gameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
   });
   afterEach(async () => {
     await db.close();
@@ -272,7 +273,7 @@ describe("scouting", () => {
     async function play(step: number): Promise<unknown> {
       const clock = new FakeWallClock();
       const own: WorldDeps = { ...world, wall: clock };
-      const game = await createGame(db.pool, clock, { seed: 7 });
+      const game = await createGame(db.pool, clock, { map: FIXTURE_MAP, seed: 7 });
       const scout = await spawnUnit(own, { gameId: game, seat: 0, kind: "scout", space: "hub" });
       await spawnUnit(own, { gameId: game, seat: 1, kind: "scout", space: "a1" });
       const run = async (duration: number): Promise<void> => {
@@ -355,7 +356,7 @@ describe("scouting", () => {
     const before = await revision();
     await spawnEnemy(world, { gameId, space: "b1" });
     assert.equal(await revision(), before + 1);
-    await rejects(spawnEnemy(world, { gameId, space: "nowhere" as SpaceId }), "unknown_space");
+    await rejects(spawnEnemy(world, { gameId, space: "nowhere" }), "unknown_space");
     await rejects(spawnEnemy(world, { gameId: randomUUID(), space: "b1" }), "game_not_found");
     await db.pool.query("UPDATE games SET status = 'finished' WHERE id = $1", [gameId]);
     await rejects(spawnEnemy(world, { gameId, space: "b1" }), "game_finished");

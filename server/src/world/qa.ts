@@ -13,7 +13,7 @@ import type { GameStatus, Json } from "./game.ts";
 import { kickSeat, recordAllOpened, setLastOpened } from "./inactivity.ts";
 import { NO_PLAYER } from "./seat-access.ts";
 import { FULL_INTEL, setIntel } from "./intel.ts";
-import type { SpaceId, StoredMap } from "./game-map.ts";
+import type { StoredMap } from "./game-map.ts";
 import { MIN_MAP_PLAYERS } from "./mapgen.ts";
 import { orderAtOnce } from "./orders.ts";
 import { logAction, runCommand, runQaAction, settle } from "./settle.ts";
@@ -70,10 +70,10 @@ async function onSpawnUnit(context: EventContext): Promise<Json> {
   const payload = context.event.payload as unknown as SpawnPayload;
   const { unitId } = payload;
   if (payload.kind === ENEMY_KIND) {
-    await createEnemy(context.client, context.map, context.gameId, payload.space as SpaceId, unitId);
+    await createEnemy(context.client, context.map, context.gameId, payload.space, unitId);
   } else {
     const { seat, kind, space } = payload;
-    await createUnit(context.client, momentOf(context), { id: unitId, seat, kind, space: space as SpaceId });
+    await createUnit(context.client, momentOf(context), { id: unitId, seat, kind, space: space });
   }
   return { unitId, kind: payload.kind, space: payload.space };
 }

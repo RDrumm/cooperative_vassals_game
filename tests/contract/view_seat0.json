@@ -20,12 +20,12 @@
     "terrain": {
       "A_hold": "open",
       "a1": "open",
-      "a2": "rough",
+      "a2": "forest",
       "hub": "open",
       "b2": "open",
       "b1": "open",
       "B_hold": "open",
-      "c1": "rough",
+      "c1": "forest",
       "C_hold": "open"
     },
     "edges": [
@@ -77,11 +77,6 @@
         "road": {
           "condition": 50
         }
-      },
-      {
-        "from": "c1",
-        "to": "C_hold",
-        "road": null
       }
     ]
   },

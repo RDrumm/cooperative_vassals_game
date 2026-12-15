@@ -12,6 +12,7 @@ import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
 import { createTestDatabase } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 const RULE = "0011_event_seat_check.sql";
 const TABLES = ["events", "event_log"] as const;
@@ -73,7 +74,7 @@ describe("the seat in an event payload", () => {
   /** Guards the rule itself: for the queue and the log, whatever the event's kind, every bad seat is refused by the named constraint and every good payload is stored. */
   it("accepts only a whole number from 0 to 32767", async () => {
     await runMigrations(db.pool, MIGRATIONS_DIR);
-    const gameId = await createGame(db.pool, new FakeWallClock(), { seed: 1 });
+    const gameId = await createGame(db.pool, new FakeWallClock(), { map: FIXTURE_MAP, seed: 1 });
     for (const table of TABLES) {
       for (const payload of REFUSED) {
         await assert.rejects(insert(table, gameId, payload), { constraint: `${table}_payload_seat` }, payload);
@@ -88,7 +89,7 @@ describe("the seat in an event payload", () => {
   /** Guards against an update slipping past the rule: a stored event cannot be given a bad seat. */
   it("refuses a bad seat on update", async () => {
     await runMigrations(db.pool, MIGRATIONS_DIR);
-    const gameId = await createGame(db.pool, new FakeWallClock(), { seed: 1 });
+    const gameId = await createGame(db.pool, new FakeWallClock(), { map: FIXTURE_MAP, seed: 1 });
     await insert("events", gameId, '{"seat": 1}');
     await assert.rejects(db.pool.query(`UPDATE events SET payload = '{"seat": 1.5}'`), {
       constraint: "events_payload_seat",
@@ -104,8 +105,10 @@ describe("the seat in an event payload", () => {
           copyFileSync(join(MIGRATIONS_DIR, name), join(earlier, name));
         }
       }
+      // `createGame` stores the game's map, so that table is there too.
+      copyFileSync(join(MIGRATIONS_DIR, "0020_game_maps.sql"), join(earlier, "0020_game_maps.sql"));
       await runMigrations(db.pool, earlier);
-      const gameId = await createGame(db.pool, new FakeWallClock(), { seed: 1 });
+      const gameId = await createGame(db.pool, new FakeWallClock(), { map: FIXTURE_MAP, seed: 1 });
       for (const table of TABLES) {
         for (const payload of ACCEPTED) {
           await insert(table, gameId, payload);

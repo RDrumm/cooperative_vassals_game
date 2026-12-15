@@ -17,6 +17,7 @@ import type { WorldDeps } from "../src/world/settle.ts";
 import { setUnitDestination, spawnUnit } from "../src/world/units.ts";
 import { FLAT_GROUND, createTestDatabase } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 /** The default inactivity grace period. */
 const N = 3 * DAY_MS;
@@ -44,7 +45,7 @@ describe("server downtime", () => {
   });
 
   const newGame = (sandbox = false): Promise<string> =>
-    createGame(db.pool, wall, { seed: 1, sandbox, accountIds: [accountId], ruleset: FLAT_GROUND });
+    createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox, accountIds: [accountId], ruleset: FLAT_GROUND });
 
   async function gameNow(gameId: string): Promise<number> {
     return (await settle(world, gameId)).gameNow;

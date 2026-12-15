@@ -16,6 +16,7 @@ import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 const QA_TOKEN = "q".repeat(40);
 
@@ -119,7 +120,7 @@ describe("route table", () => {
     }
     token = tokens[0] as string;
     outsiderToken = tokens[1] as string;
-    gameId = await createGame(db.pool, new FakeWallClock(), { seed: 1 });
+    gameId = await createGame(db.pool, new FakeWallClock(), { map: FIXTURE_MAP, seed: 1 });
     await db.pool.query("UPDATE seats SET account_id = $3 WHERE game_id = $1 AND index = $2", [gameId, 0, accounts[0]]);
     await app.ready();
   });

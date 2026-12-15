@@ -9,8 +9,8 @@ import { FakeWallClock } from "../src/world/clock.ts";
 import { bearerHandlers, sendMessage } from "../src/world/bearers.ts";
 import type { MessageView } from "../src/world/bearers.ts";
 import { createGame } from "../src/world/game.ts";
-import { EDGES, SEAT_HOLDS, hopDistances } from "../src/world/map.ts";
-import type { SpaceId } from "../src/world/map.ts";
+import { EDGES, SEAT_HOLDS, hopDistances, FIXTURE_WORLD } from "./fixtures/map.ts";
+import type { SpaceId } from "./fixtures/map.ts";
 import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
 import { buildView } from "../src/world/view.ts";
 import { visionOf } from "../src/world/vision.ts";
@@ -19,6 +19,7 @@ import type { WorldDeps } from "../src/world/settle.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { FLAT_GROUND, createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 /** A bearer hop on flat ground (`FLAT_GROUND`): 10 minutes. */
 const HOP_MS = 600_000;
@@ -46,7 +47,7 @@ function message(fromSeat: number, toSeat: number, deliveredAt: number | null): 
 function snapshot(bearers: BearerState[], messages: MessageView[] = [], radius = 2): WorldSnapshot {
   return {
     serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 3, refreshIntervalMs: null,
-    config: { ...DEFAULT_RULESET, vision_radius_hops: radius },
+    config: { ...DEFAULT_RULESET, vision_radius_hops: radius }, map: FIXTURE_WORLD,
     bearers, units: [], enemies: [], intel: [], roads: [], messages, frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
   };
 }
@@ -59,7 +60,7 @@ describe("buildView (pure fog rules)", () => {
     assert.equal(view.revision, 3);
     assert.equal(view.seat, 0);
     assert.equal(view.map.spaces.length, 9);
-    assert.equal(view.map.edges.length, 8);
+    assert.equal(view.map.edges.length, 7);
     assert.deepEqual(view.units.bearers.map((b) => b.slot), [0, 1]);
     assert.equal(view.units.bearers[0]?.travel, null);
   });
@@ -327,7 +328,7 @@ describe("GET /games/:id/view", () => {
     wall = new FakeWallClock();
     world = { pool: db.pool, wall, handlers: { ...bearerHandlers } };
     app = await buildApp({ config: testConfig(), pool: db.pool, wall });
-    gameId = await createGame(db.pool, wall, { seed: 1, ruleset: FLAT_GROUND });
+    gameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, ruleset: FLAT_GROUND });
     tokens.length = 0;
     for (const [index, name] of ["Alice", "Bob", "Cy"].entries()) {
       const response = await app.inject({ method: "POST", url: "/accounts", payload: { name } });

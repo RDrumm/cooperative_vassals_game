@@ -7,6 +7,7 @@ import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
 import { createTestDatabase } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 describe("seats.account_id uniqueness", () => {
   let db: TestDatabase;
@@ -32,7 +33,7 @@ describe("seats.account_id uniqueness", () => {
 
   /** Guards the designer's rule: the database rejects a second seat for the same account in one game. */
   it("rejects one account on two seats of the same game", async () => {
-    const game = await createGame(db.pool, new FakeWallClock(), { seed: 1 });
+    const game = await createGame(db.pool, new FakeWallClock(), { map: FIXTURE_MAP, seed: 1 });
     await assign(game, 0);
     await assert.rejects(assign(game, 1), { code: "23505" });
   });
@@ -40,8 +41,8 @@ describe("seats.account_id uniqueness", () => {
   /** Guards that the rule is per game: the same account may hold a seat in two different games. */
   it("allows the same account in two different games", async () => {
     const wall = new FakeWallClock();
-    const first = await createGame(db.pool, wall, { seed: 1 });
-    const second = await createGame(db.pool, wall, { seed: 2 });
+    const first = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
+    const second = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 2 });
     await assign(first, 0);
     await assign(second, 0);
     const held = await db.pool.query("SELECT 1 FROM seats WHERE account_id = $1", [accountId]);
@@ -50,7 +51,7 @@ describe("seats.account_id uniqueness", () => {
 
   /** Guards that seats with no account are unaffected: any number may be unassigned in one game. */
   it("does not constrain unassigned seats", async () => {
-    const game = await createGame(db.pool, new FakeWallClock(), { seed: 1 });
+    const game = await createGame(db.pool, new FakeWallClock(), { map: FIXTURE_MAP, seed: 1 });
     const open = await db.pool.query("SELECT 1 FROM seats WHERE game_id = $1 AND account_id IS NULL", [game]);
     assert.equal(open.rowCount, 3);
     await assign(game, 0);

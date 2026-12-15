@@ -19,6 +19,7 @@ import type { BearerState, UnitState, WorldSnapshot } from "../src/world/view.ts
 import type { MessageView } from "../src/world/bearers.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP, FIXTURE_WORLD } from "./fixtures/map.ts";
 
 const CONTRACT_DIR = join(import.meta.dirname, "..", "..", "tests", "contract");
 const FIXED_GAME_ID = "00000000-0000-4000-8000-0000000000aa";
@@ -93,6 +94,7 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
     revision: 7,
     refreshIntervalMs,
     config: DEFAULT_RULESET,
+    map: FIXTURE_WORLD,
     messages,
     frozenSeats: [{ seat: 1, reason: "qa" }, { seat: 2, reason: "inactivity" }],
     // Seat 0 is the host: the code is in its view and not in seat 1's.
@@ -212,7 +214,7 @@ describe("golden contract fixtures", () => {
       await runMigrations(db.pool, MIGRATIONS_DIR);
       wall = new FakeWallClock();
       app = await buildApp({ config: testConfig(), pool: db.pool, wall });
-      gameId = await createGame(db.pool, wall, { seed: 1 });
+      gameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       const registered = (await app.inject({ method: "POST", url: "/accounts", payload: { name: "Alice" } }))
         .json<{ account_id: string; token: string }>();
       token = registered.token;
@@ -251,7 +253,7 @@ describe("golden contract fixtures", () => {
 
     /** Guards `GET /games`: both lists of the body the client's `GameEntry` parsers read. */
     it("matches the golden game list", async () => {
-      const removedId = await createGame(db.pool, wall, { seed: 2 });
+      const removedId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 2 });
       await db.pool.query(
         "INSERT INTO kicked_accounts (game_id, account_id, kicked_at) SELECT $1, account_id, 0 FROM seats WHERE game_id = $2 AND index = 0",
         [removedId, gameId],

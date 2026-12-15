@@ -96,7 +96,7 @@ function ownVote(): AppError {
 /** Opens a vote against another held seat, with the starter's yes on it. It cannot pass on that yes alone. */
 export function startKickVote(deps: WorldDeps, input: VoteCommandInput & { targetSeat: number }): Promise<VoteReply> {
   const { fromSeat, targetSeat } = input;
-  return voteCommand(deps, input, async ({ client, game, map, now }) => {
+  return voteCommand(deps, input, async ({ client, game, now }) => {
     if (targetSeat === fromSeat) {
       throw ownVote();
     }

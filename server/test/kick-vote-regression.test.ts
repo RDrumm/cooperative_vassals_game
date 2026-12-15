@@ -18,6 +18,7 @@ import { runCommand } from "../src/world/settle.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP, FIXTURE_WORLD } from "./fixtures/map.ts";
 
 interface Account {
   id: string;
@@ -46,7 +47,7 @@ describe("what a kick refused and hid before the vote", () => {
       const registered = response.json<{ account_id: string; token: string }>();
       accounts.push({ id: registered.account_id, name, token: registered.token });
     }
-    gameId = await createGame(db.pool, wall, { seed: 1, accountIds: accounts.map((account) => account.id) });
+    gameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, accountIds: accounts.map((account) => account.id) });
   });
   afterEach(async () => {
     await app.close();
@@ -57,7 +58,7 @@ describe("what a kick refused and hid before the vote", () => {
     return runCommand(world, gameId, async ({ client, game, now }) => {
       const schedule = (kind: string, dueAt: number, payload?: Json): Promise<void> =>
         scheduleEvent(client, gameId, kind, dueAt, payload);
-      const kicked = await kickSeat({ client, gameId, config: game.config, now, schedule }, seat, "vote");
+      const kicked = await kickSeat({ client, gameId, config: game.config, map: FIXTURE_WORLD, now, schedule }, seat, "vote");
       return { value: kicked, changed: true };
     });
   }

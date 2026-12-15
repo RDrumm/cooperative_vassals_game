@@ -21,6 +21,7 @@ import { createGame } from "../src/world/game.ts";
 import { lockGame } from "../src/world/settle.ts";
 import { FLAT_GROUND, createTestDatabase, LogCapture, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 const SECRET_BODY = "secret-battle-plan-body";
 const A_TO_B_MS = 6 * 600_000;
@@ -139,7 +140,7 @@ describe("push notifications", () => {
       },
     });
     app = await buildApp({ config: testConfig(), pool: db.pool, wall, push, logStream: logs });
-    gameId = await createGame(db.pool, wall, { seed: 1, ruleset: FLAT_GROUND });
+    gameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, ruleset: FLAT_GROUND });
     tokens.length = 0;
     accountIds.length = 0;
     for (const [index, name] of names.entries()) {

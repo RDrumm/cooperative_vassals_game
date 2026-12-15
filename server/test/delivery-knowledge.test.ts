@@ -16,7 +16,7 @@ import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
 import type { CreateGameOptions } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
-import type { SpaceId } from "../src/world/map.ts";
+import type { SpaceId } from "./fixtures/map.ts";
 import { qaDeliverNow, qaViewAs } from "../src/world/qa.ts";
 import { loadRevealView } from "../src/world/qa-reveal.ts";
 import { settle } from "../src/world/settle.ts";
@@ -27,6 +27,7 @@ import type { SeatView } from "../src/world/view.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { FLAT_GROUND, createTestDatabase, visibleMessages } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 const HOP_MS = 600_000;
 const DELIVERY_MS = 6 * HOP_MS;
@@ -60,7 +61,7 @@ describe("what a sender learns of delivery", () => {
 
   /** A new sandbox game with one message from seat 0 to seat 1 just sent. */
   async function start(ruleset: CreateGameOptions["ruleset"] = {}): Promise<void> {
-    gameId = await createGame(db.pool, wall, { seed: 1, sandbox: true, ruleset: { ...FLAT_GROUND, ...ruleset } });
+    gameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox: true, ruleset: { ...FLAT_GROUND, ...ruleset } });
     messageId = await send(gameId, 1);
     elapsed = 0;
   }
@@ -286,8 +287,10 @@ describe("what a sender learns of delivery", () => {
       for (const name of files.slice(0, upgrade)) {
         await copyFile(join(MIGRATIONS_DIR, name), join(dir, name));
       }
+      // `createGame` stores the game's map, so that table is there too.
+      await copyFile(join(MIGRATIONS_DIR, "0020_game_maps.sql"), join(dir, "0020_game_maps.sql"));
       await runMigrations(old.pool, dir);
-      const game = await createGame(old.pool, wall, { seed: 1 });
+      const game = await createGame(old.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       const ids: string[] = [];
       for (const deliveredAt of [100, 100, null]) {
         const row = await old.pool.query<{ id: string }>(

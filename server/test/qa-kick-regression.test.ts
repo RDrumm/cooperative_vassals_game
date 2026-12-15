@@ -10,6 +10,7 @@ import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
 import { createTestDatabase } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 describe("freeze reasons refused before #303", () => {
   let db: TestDatabase;
@@ -18,7 +19,7 @@ describe("freeze reasons refused before #303", () => {
   beforeEach(async () => {
     db = await createTestDatabase();
     await runMigrations(db.pool, MIGRATIONS_DIR);
-    gameId = await createGame(db.pool, new FakeWallClock(), { seed: 1, sandbox: true });
+    gameId = await createGame(db.pool, new FakeWallClock(), { map: FIXTURE_MAP, seed: 1, sandbox: true });
   });
   afterEach(async () => {
     await db.close();

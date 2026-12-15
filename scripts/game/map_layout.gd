@@ -4,9 +4,11 @@ extends RefCounted
 ## space a bearer is in and its progress along its edge at a given server time. The hexes are
 ## pointy-topped. "Hex size" is the distance from a hex's centre to a corner.
 ##
-## Remove when: real map generation replaces the fixed map and sends each space's hex (Milestone 5).
+## Games now use generated maps, whose spaces are not in this table, so the client draws none of
+## them; only the server's test fixture matches it (designer, 2026-12-15).
+## Remove when: #335
 
-## Each space's hex in axial coordinates (q, r), copied from `HEXES` in server/src/world/map.ts;
+## Each space's hex in axial coordinates (q, r), copied from `HEXES` in server/test/fixtures/map.ts;
 ## tests/unit/test_contract.gd fails when the two differ.
 const HEXES: Dictionary[String, Vector2i] = {
 	"A_hold": Vector2i(-3, 0),
