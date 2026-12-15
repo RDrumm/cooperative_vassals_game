@@ -97,7 +97,8 @@ version 2, placeholders; the rough percentage is at least 100 and the road one a
 (#300); games of earlier versions are not supported.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
-drops it and starts again. Unit ids are random, so they reveal no counts. The fixed map (`map.ts`) gives each space hex
+drops it and starts again. Unit ids are random, so they reveal no counts. The fixed map (`map.ts`; decided 2026-12-14 to
+leave games and `dev.sh`, #334) gives each space hex
 coordinates and terrain and each edge an optional road; spaces share an edge exactly when their hexes share a side. A
 game's changed road conditions are rows in `road_conditions`. `spawnUnit`, `setUnitDestination` and `setRoadCondition`
 are server functions with no route, and they do not check ownership (players' orders go through bearers, C2). The view adds `units.own` (`id`, `kind`,
@@ -346,7 +347,7 @@ kicks with the reason `vote`, logs `vote_kick`, and looks again, oldest vote fir
 every kick (`kickSeat`), since a freeze shrinks the electorate. A freeze also closes the vote against that seat and
 takes out its yes on the others. An expiry is a `kick_vote_expiry` event at the game time the vote ends. Every view
 lists `kickVotes: [{voteId, target, yes, needed, youVoted}]` in target order, the target's own entry included
-(`youVoted` false); the other seats' yes are never read into the view. Only 3 seats fit the fixed map, so counts for
+(`youVoted` false); the other seats' yes are never read into the view. Only 3 seats fit the fixed map (until #334), so counts for
 4 to 12 seats are tested with bare seat rows.
 
 **As built (M4-T3).** The frozen seat (#301, migrations 0015 and 0016). `seats.frozen_reason` (`inactivity`, `vote` or `qa`, else null)

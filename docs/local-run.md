@@ -15,11 +15,14 @@ Git Bash (Windows), from the repository root. Opening the Godot windows is Windo
 
 ```bash
 bash tools/local/dev.sh up              # clean database, server, 2 signed-in Godot windows
-bash tools/local/dev.sh up --players 3  # 1 to 3 players (a game has at most 3 seats)
+bash tools/local/dev.sh up --players 3  # 1 to 3 players (the fixed map has 3 seats)
 bash tools/local/dev.sh qa advance 10m  # control time (see below)
 bash tools/local/dev.sh logs            # follow the server log
 bash tools/local/dev.sh down            # close the windows, stop the server and the database
 ```
+
+Decided 2026-12-14, not built yet (#334): the fixed 9-space map leaves `dev.sh`, and `up` will always create a 4-seat
+game and open windows for 1 to 3 players; the other seats stay empty.
 
 `up` always starts from nothing and can be run again at any time to start over. In order it:
 
@@ -66,7 +69,7 @@ bash tools/local/dev.sh qa list                # all sandbox games (create, list
 
 `qa advance` and an open game window both reset the idle time that `qa opened` sets.
 
-The spaces are `A_hold`, `a1`, `a2`, `hub`, `b2`, `b1`, `B_hold`, `c1` and `C_hold`.
+The spaces of the fixed map, used until #334, are `A_hold`, `a1`, `a2`, `hub`, `b2`, `b1`, `B_hold`, `c1` and `C_hold`.
 
 `qa refresh` is saved on the game and the open windows pick it up at their next refresh, no restart. A window's own
 default is the `CV_REFRESH_SEC` environment variable (0.5 to 60 seconds, default 5; an invalid value means 5); a
