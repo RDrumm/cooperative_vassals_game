@@ -18,7 +18,7 @@ import { worldHandlers } from "../src/world/handlers.ts";
 import { generateMap, hexDistance, parseSpaceId } from "../src/world/mapgen.ts";
 import { fastestRoute, hopTimeMs, nextHop, unitPace } from "../src/world/movement.ts";
 import { sendOrder } from "../src/world/orders.ts";
-import { qaOrder } from "../src/world/qa.ts";
+import { qaOrder, qaSpawnUnit } from "../src/world/qa.ts";
 import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { settle } from "../src/world/settle.ts";
@@ -252,6 +252,17 @@ describe("games on generated maps", () => {
     );
     assert.equal(await count("units"), 0);
     await spawnUnit(world, { gameId: id, seat: 0, kind: "scout", space: "r" });
+  });
+
+  /** Guards that no unit is put in a pocket the seat's hold has no way to, where an order could not reach it: a 400, never a server error later. */
+  it("refuses to spawn a unit in a pocket no hold reaches", async () => {
+    const id = await create({ map: RIVER, sandbox: true });
+    await assert.rejects(
+      spawnUnit(world, { gameId: id, seat: 0, kind: "scout", space: "x" }),
+      refusedWith(400, "unreachable_space"),
+    );
+    await assert.rejects(qaSpawnUnit(world, id, { kind: "scout", seat: 0, space: "x" }), refusedWith(400, "unreachable_space"));
+    assert.equal(await count("units"), 0);
   });
 
   /** Guards the scouting rule (designer, 2026-12-15): a river with a road rises at the rough rate, mountains without one never rise. */

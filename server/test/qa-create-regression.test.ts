@@ -125,6 +125,19 @@ describe("QA create refusals kept from before #334", () => {
     await assertNoGame();
   });
 
+  /** Guards that more accounts than seats are refused, every account real so no other check can be what refuses them. */
+  it("refuses more accounts than seats", async () => {
+    for (const name of ["Cy", "Dee", "Eve"]) {
+      const response = await app.inject({ method: "POST", url: "/accounts", payload: { name } });
+      accountIds.push(response.json<{ account_id: string }>().account_id);
+    }
+    for (const body of [{ accountIds }, { accountIds, seats: 4 }]) {
+      const response = await post("/qa/games", body);
+      assert.equal(response.statusCode, 400, JSON.stringify(body));
+    }
+    await assertNoGame();
+  });
+
   /** Guards that a space that is not on the game's map is refused by spawn, enemy spawn, order and intel, and nothing changes. */
   it("refuses a space that is not on the map", async () => {
     const created = await post("/qa/games", { accountIds, seed: 1 });

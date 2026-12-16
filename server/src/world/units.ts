@@ -156,6 +156,10 @@ export async function createUnit(client: pg.PoolClient, moment: Moment, unit: Ne
     throw new AppError(400, "impassable_space", "A unit cannot be on Mountains or River without a road.");
   }
   await requireSeat(client, moment.gameId, unit.seat);
+  // No bearer can get to a pocket the seat's hold has no way to, so no unit is put in one.
+  if (!moment.map.reachable(moment.map.holdForSeat(unit.seat), unit.space)) {
+    throw new AppError(400, "unreachable_space", "There is no way from the seat's hold to that space.");
+  }
   const created = await client.query<{ id: string }>(
     `INSERT INTO units (game_id, id, seat, kind, space) VALUES ($1, COALESCE($2::uuid, gen_random_uuid()), $3, $4, $5)
      RETURNING id`,
@@ -165,7 +169,7 @@ export async function createUnit(client: pg.PoolClient, moment: Moment, unit: Ne
   return (created.rows[0] as { id: string }).id;
 }
 
-/** Creates an idle unit for a seat and returns its id. Games start with no units (Q3 in #196). */
+/** Creates an idle unit for a seat and returns its id, beside the units every domain starts with. */
 export function spawnUnit(deps: WorldDeps, input: SpawnUnitInput): Promise<string> {
   return command(deps, input.gameId, async ({ client, game, map, now }) => {
     const schedule: Scheduler = (kind, dueAt, payload) => scheduleEvent(client, game.id, kind, dueAt, payload);

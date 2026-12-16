@@ -88,6 +88,8 @@ func _draw() -> void:
 func _draw_ground(area: Rect2, radius: float) -> void:
 	for space in view.spaces:
 		if MapLayout.has_space(space):
+			# The server now names rough ground "forest" or "hills", which this draws as open.
+			# Remove when: #335
 			var fill := ROUGH_COLOR if view.terrain.get(space) == "rough" else OPEN_COLOR
 			draw_colored_polygon(MapLayout.corners(space, area), fill)
 	var width := maxf(2.0, radius * 0.1)
@@ -203,11 +205,20 @@ func _draw_units(area: Rect2, radius: float, server_ms: int) -> void:
 		_draw_text(at + Vector2(0, 0.08) * radius, marker.label, radius * 0.75, Color.WHITE)
 
 
+## Whether a travelling bearer is drawn: only when the client knows both hexes of its edge. On a
+## generated map it knows none, so nothing is drawn.
+## Remove when: #335
+static func draws_bearer(travel: GameView.Travel) -> bool:
+	return MapLayout.has_space(travel.from_space) and MapLayout.has_space(travel.to_space)
+
+
 func _draw_bearers(area: Rect2, radius: float, server_ms: int) -> void:
 	for bearer in view.own_bearers:
-		if bearer.travel != null:
+		if bearer.travel != null and draws_bearer(bearer.travel):
 			_draw_bearer(bearer.travel, server_ms, area, radius, OWN_BEARER_COLOR, "")
 	for other in view.others:
+		if not draws_bearer(other.travel):
+			continue
 		var label := "to %s" % other.travel.destination
 		_draw_bearer(other.travel, server_ms, area, radius, ALLY_BEARER_COLOR, label)
 

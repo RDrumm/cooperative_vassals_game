@@ -129,7 +129,7 @@ var seat: int = 0
 var refresh_interval_ms: int = -1
 var spaces: Array[String] = []
 var edges: Array[Edge] = []
-## Terrain ("open" or "rough") of every space in `spaces`.
+## Terrain ("open", "forest", "hills", "mountains" or "river") of every space in `spaces`.
 var terrain: Dictionary[String, String] = { }
 ## The spaces in this seat's vision; everything else is fogged.
 var vision: Array[String] = []
