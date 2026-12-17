@@ -376,3 +376,40 @@ func test_visible_hexes_follow_the_camera() -> void:
 	assert_same(map._visible_indices(), first, "still camera reuses the list")
 	map.camera.pan_by(Vector2(500, 500))
 	assert_ne(map._visible_indices(), first, "a pan gives a new list")
+
+
+## Fog dims roads and place markers as it dims the ground: a road is dimmed when both its ends are
+## outside the vision and a place when its own space is, and `shade` darkens a colour.
+func test_fog_dims_roads_and_places() -> void:
+	var view := _view(0, [])
+	view.market = "0,0"
+	view.vision.assign(["-3,0", "-2,0"])
+	var seen_road := GameView.Edge.new()
+	seen_road.from_space = "-3,0"
+	seen_road.to_space = "-2,0"
+	seen_road.road_condition = 100.0
+	var half_road := GameView.Edge.new()
+	half_road.from_space = "-2,0"
+	half_road.to_space = "-1,0"
+	half_road.road_condition = 100.0
+	var fogged_road := GameView.Edge.new()
+	fogged_road.from_space = "0,0"
+	fogged_road.to_space = "1,-1"
+	fogged_road.road_condition = 100.0
+	view.edges.assign([seen_road, half_road, fogged_road])
+	var map: MapView = autofree(MapView.new())
+	map.size = SIZE
+	map.view = view
+	assert_eq(map._road_fogged, [false, false, true] as Array[bool])
+	# Holds of seats 0, 1 and 2 are "-3,0" (seen), "3,-3" and "0,2" (fogged); the market is fogged.
+	assert_eq(map._place_kinds, PackedInt32Array([0, 1, 1, 1]))
+	assert_eq(map._place_fogged, [true, false, true, true] as Array[bool])
+	var plain := MapView.ROAD_COLOR
+	assert_eq(MapView.shade(plain, false), plain)
+	assert_lt(MapView.shade(plain, true).get_luminance(), plain.get_luminance())
+	var gold := MapView.MARKET_COLOR
+	assert_lt(MapView.shade(gold, true).get_luminance(), gold.get_luminance())
+	view.vision.assign(["0,0", "1,-1"])
+	map.view = view
+	var after: Array[bool] = [true, true, false]
+	assert_eq(map._road_fogged, after, "follows the vision of the next view")

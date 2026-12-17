@@ -91,9 +91,13 @@ var _hex_centers := PackedVector2Array()
 var _road_starts := PackedVector2Array()
 var _road_ends := PackedVector2Array()
 var _road_solid: Array[bool] = []
+## Whether a road has both ends outside the vision (drawn dimmed, like the ground under it).
+var _road_fogged: Array[bool] = []
 ## The market (kind 0), holds (1) and towns (2) as unit points, worked out once per view.
 var _place_points := PackedVector2Array()
 var _place_kinds := PackedInt32Array()
+## Whether each place is outside the vision (drawn dimmed).
+var _place_fogged: Array[bool] = []
 ## The visible hexes for the camera state in `_visible_key`, so a still camera does no culling.
 var _visible_cache := PackedInt32Array()
 var _visible_key: Array = []
@@ -248,16 +252,22 @@ func _rebuild_overlays() -> void:
 	_road_starts = PackedVector2Array()
 	_road_ends = PackedVector2Array()
 	_road_solid = []
+	_road_fogged = []
+	_place_fogged = []
 	_place_points = PackedVector2Array()
 	_place_kinds = PackedInt32Array()
 	_visible_key = []
 	if view == null:
 		return
+	var seen: Dictionary[String, bool] = { }
+	for space in view.vision:
+		seen[space] = true
 	for edge in view.edges:
 		if edge.road_condition < 0.0:
 			continue
 		if not (MapLayout.has_space(edge.from_space) and MapLayout.has_space(edge.to_space)):
 			continue
+		_road_fogged.append(not seen.has(edge.from_space) and not seen.has(edge.to_space))
 		_road_starts.append(MapLayout.unit_center(MapLayout.hex_of(edge.from_space)))
 		_road_ends.append(MapLayout.unit_center(MapLayout.hex_of(edge.to_space)))
 		_road_solid.append(edge.road_condition >= 100.0)
@@ -271,6 +281,7 @@ func _rebuild_overlays() -> void:
 		if view.spaces.has(space) and MapLayout.has_space(space):
 			_place_points.append(MapLayout.unit_center(MapLayout.hex_of(space)))
 			_place_kinds.append(spot[1])
+			_place_fogged.append(not seen.has(space))
 
 
 ## Rebuilds the ground and border meshes from the view, unless the spaces, terrain, capital and
@@ -340,9 +351,7 @@ static func ground_color(terrain: String, in_capital: bool, fogged: bool) -> Col
 	var color: Color = TERRAIN_COLORS.get(terrain, TERRAIN_COLORS["open"])
 	if in_capital:
 		color = color.lerp(CAPITAL_TINT, CAPITAL_TINT_AMOUNT)
-	if fogged:
-		color = color.lerp(FOG_COLOR, FOG_AMOUNT)
-	return color
+	return shade(color, fogged)
 
 
 func _draw() -> void:
@@ -396,10 +405,11 @@ func _draw_roads(radius: float) -> void:
 		var end := camera.to_screen(_road_ends[index])
 		if not rect.has_point(start) and not rect.has_point(end):
 			continue
+		var color := shade(ROAD_COLOR, _road_fogged[index])
 		if _road_solid[index]:
-			draw_line(start, end, ROAD_COLOR, width)
+			draw_line(start, end, color, width)
 		else:
-			draw_dashed_line(start, end, ROAD_COLOR, width, width * 1.5)
+			draw_dashed_line(start, end, color, width, width * 1.5)
 
 
 ## The market, every hold and every town that is on screen. Always drawn, since a 12-player map is
@@ -411,36 +421,45 @@ func _draw_places(radius: float) -> void:
 		var at := camera.to_screen(_place_points[index])
 		if not rect.has_point(at):
 			continue
+		var fogged := _place_fogged[index]
 		match _place_kinds[index]:
 			0:
-				_draw_market(at, radius)
+				_draw_market(at, radius, fogged)
 			1:
-				_draw_hold(at, radius)
+				_draw_hold(at, radius, fogged)
 			_:
-				_draw_town(at, radius)
+				_draw_town(at, radius, fogged)
 
 
-func _draw_market(at: Vector2, radius: float) -> void:
-	draw_circle(at, radius * 0.5, HOLD_COLOR)
-	draw_circle(at, radius * 0.4, MARKET_COLOR)
+func _draw_market(at: Vector2, radius: float, fogged: bool) -> void:
+	var dark := shade(HOLD_COLOR, fogged)
+	draw_circle(at, radius * 0.5, dark)
+	draw_circle(at, radius * 0.4, shade(MARKET_COLOR, fogged))
 	if radius >= DETAIL_MIN_SIZE:
-		_draw_text(at + Vector2(0, 0.14) * radius, "M", radius, HOLD_COLOR)
+		_draw_text(at + Vector2(0, 0.14) * radius, "M", radius, dark)
 
 
 ## A hold: a dark square with a lighter one inside, bigger than a town.
-func _draw_hold(at: Vector2, radius: float) -> void:
+func _draw_hold(at: Vector2, radius: float, fogged: bool) -> void:
 	var half := radius * 0.42
-	draw_rect(Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0), HOLD_COLOR)
+	draw_rect(Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0), shade(HOLD_COLOR, fogged))
 	var inner := half * 0.55
-	draw_rect(Rect2(at - Vector2(inner, inner), Vector2(inner, inner) * 2.0), TOWN_COLOR)
+	var light := shade(TOWN_COLOR, fogged)
+	draw_rect(Rect2(at - Vector2(inner, inner), Vector2(inner, inner) * 2.0), light)
 
 
 ## A town: a small house, a square with a roof.
-func _draw_town(at: Vector2, radius: float) -> void:
+func _draw_town(at: Vector2, radius: float, fogged: bool) -> void:
 	var half := radius * 0.28
 	var roof := _triangle(at, -half * 1.5, -half * 0.1, half * 1.3)
-	draw_rect(Rect2(at + Vector2(-half, -half * 0.1), Vector2(half * 2.0, half * 1.4)), TOWN_COLOR)
-	draw_colored_polygon(roof, HOLD_COLOR)
+	var wall := Rect2(at + Vector2(-half, -half * 0.1), Vector2(half * 2.0, half * 1.4))
+	draw_rect(wall, shade(TOWN_COLOR, fogged))
+	draw_colored_polygon(roof, shade(HOLD_COLOR, fogged))
+
+
+## A colour as it looks outside the viewer's vision: darkened the way the ground under it is.
+static func shade(color: Color, fogged: bool) -> Color:
+	return color.lerp(FOG_COLOR, FOG_AMOUNT) if fogged else color
 
 
 ## Pictures for the terrain, names and intel of the hexes on screen.
