@@ -3,7 +3,11 @@ import type pg from "pg";
 import { startInactivityTimer } from "./inactivity.ts";
 import { createInvite } from "./invites.ts";
 import { isUint32 } from "./rng.ts";
-import { SEAT_HOLDS, holdForSeat } from "./map.ts";
+import { AppError } from "../errors.ts";
+import { WorldMap, saveMap } from "./game-map.ts";
+import type { StoredMap } from "./game-map.ts";
+import { refreshIntel } from "./intel.ts";
+import { MAX_MAP_PLAYERS, MIN_MAP_PLAYERS, generateMap } from "./mapgen.ts";
 import { parseRuleset, resolveRuleset } from "./ruleset.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { ClockState, WallClock } from "./clock.ts";
@@ -37,13 +41,18 @@ export interface SeatRow {
 export interface CreateGameOptions {
   /** Unsigned 32-bit integer. */
   seed: number;
-  /** Number of seats, 1 to 3 on the fixed map. Defaults to 3. */
+  /** Number of seats: 4 to 12 (default 4), or with `map` 1 to the seats that map has (default all of them). */
   seats?: number;
   sandbox?: boolean;
   /** Account for each seat, in seat order; shorter than the seat count leaves the rest empty. */
   accountIds?: readonly string[];
   /** Runs inside the creation transaction once the game and seats exist; throwing rolls the game back. */
   afterCreate?: (client: pg.PoolClient, gameId: string) => Promise<void>;
+  /**
+   * For tests only: a hand-made map used instead of a generated one. No route passes it (designer, 2026-12-14: tests
+   * may keep small maps as fixtures that no game can use).
+   */
+  map?: StoredMap;
   /** Overrides applied on top of the default ruleset; the result is validated. */
   ruleset?: Partial<Ruleset>;
 }
@@ -101,16 +110,36 @@ export function toGameRow(row: GameDbRow): GameRow {
   };
 }
 
-/** Creates a game with its seats. The ruleset is resolved and validated here, then stored; nothing reads defaults later. */
+/** The map a new game gets. Settings the generator cannot build from are refused, before anything is stored. */
+function mapFor(seed: number, seats: number, config: Ruleset): StoredMap {
+  try {
+    return generateMap(seed, seats, config);
+  } catch (error) {
+    // The seed and the seat count are checked first, so what the generator still refuses is the map settings.
+    if (error instanceof RangeError) {
+      throw new AppError(400, "invalid_map_settings", `No map can be built with these settings: ${error.message}.`);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Creates a game with its map, seats and starting units. The ruleset and the map are resolved
+ * here, then stored; nothing reads defaults later.
+ */
 export async function createGame(pool: pg.Pool, wall: WallClock, options: CreateGameOptions): Promise<string> {
   if (!isUint32(options.seed)) {
     throw new RangeError("seed must be an unsigned 32-bit integer");
   }
-  const seatCount = options.seats ?? SEAT_HOLDS.length;
-  if (!Number.isInteger(seatCount) || seatCount < 1 || seatCount > SEAT_HOLDS.length) {
-    throw new RangeError(`seats must be a whole number from 1 to ${String(SEAT_HOLDS.length)}`);
+  const fixture = options.map;
+  const fewest = fixture === undefined ? MIN_MAP_PLAYERS : 1;
+  const most = fixture === undefined ? MAX_MAP_PLAYERS : fixture.domains.length;
+  const seatCount = options.seats ?? (fixture === undefined ? MIN_MAP_PLAYERS : most);
+  if (!Number.isInteger(seatCount) || seatCount < fewest || seatCount > most) {
+    throw new RangeError(`seats must be a whole number from ${String(fewest)} to ${String(most)}`);
   }
   const config = resolveRuleset(options.ruleset);
+  const stored = fixture ?? mapFor(options.seed, seatCount, config);
 
   const client = await pool.connect();
   let discard = false;
@@ -123,12 +152,14 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
       [options.seed, options.sandbox ?? false, JSON.stringify(config), wall.nowMs()],
     );
     const id = (created.rows[0] as { id: string }).id;
+    await saveMap(client, id, stored);
+    const map = new WorldMap(stored);
     for (let index = 0; index < seatCount; index += 1) {
       await client.query("INSERT INTO seats (game_id, index, account_id, hold_space) VALUES ($1, $2, $3, $4)", [
         id,
         index,
         options.accountIds?.[index] ?? null,
-        holdForSeat(index),
+        map.holdForSeat(index),
       ]);
       if (options.accountIds?.[index] !== undefined) {
         await startInactivityTimer(client, config, id, index, 0);
@@ -137,6 +168,20 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
         await client.query("INSERT INTO bearers (game_id, seat, slot) VALUES ($1, $2, $3)", [id, index, slot]);
       }
     }
+    // Every seat starts with its domain's units, empty seats too (designer, 2026-12-15).
+    for (const domain of stored.domains.slice(0, seatCount)) {
+      for (const unit of domain.units) {
+        await client.query("INSERT INTO units (game_id, seat, kind, space) VALUES ($1, $2, $3, $4)", [
+          id,
+          domain.seat,
+          unit.kind,
+          unit.space,
+        ]);
+      }
+    }
+    const schedule = (kind: string, dueAt: number, payload: Json): Promise<void> =>
+      scheduleEvent(client, id, kind, dueAt, payload);
+    await refreshIntel({ client, gameId: id, config, map, now: 0, schedule });
     // The host is seat 0 (designer, 2026-12-13); with no player there, the game has no host.
     if (options.accountIds?.[0] !== undefined) {
       await createInvite(client, id, 0);

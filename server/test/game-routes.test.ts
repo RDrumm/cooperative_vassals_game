@@ -10,6 +10,7 @@ import { createGame } from "../src/world/game.ts";
 import type { SeatView } from "../src/world/view.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 const SECRET = "the-secret-body";
 const HOP_MS = 600_000;
@@ -49,7 +50,7 @@ describe("game routes", () => {
     await runMigrations(db.pool, MIGRATIONS_DIR);
     wall = new FakeWallClock();
     app = await buildApp({ config: testConfig(), pool: db.pool, wall });
-    gameId = await createGame(db.pool, wall, { seed: 1 });
+    gameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
     tokens.length = 0;
     for (const [index, name] of ["Alice", "Bob", "Cy"].entries()) {
       const response = await app.inject({ method: "POST", url: "/accounts", payload: { name } });
@@ -74,7 +75,7 @@ describe("game routes", () => {
 
   /** Guards that the list holds only the caller's own seats, with the seat and the seat count and no other fields. */
   it("GET /games lists the caller's games with seat and seat count only", async () => {
-    const second = await createGame(db.pool, wall, { seed: 2 });
+    const second = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 2 });
     const bob = await db.pool.query<{ account_id: string }>("SELECT account_id FROM seats WHERE game_id = $1 AND index = 1", [gameId]);
     await db.pool.query("UPDATE seats SET account_id = $2 WHERE game_id = $1 AND index = 2", [second, bob.rows[0]?.account_id]);
     const result = await call<{ games: Record<string, unknown>[] }>("GET", "/games", tokens[1] as string);

@@ -20,6 +20,7 @@ import { settle } from "../src/world/settle.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 interface Account {
   id: string;
@@ -71,7 +72,7 @@ describe("refusals around a frozen seat", () => {
     alice = await register("Alice");
     bob = await register("Bob");
     mallory = await register("Mallory");
-    gameId = await createGame(db.pool, wall, { seed: 1, accountIds: [alice.id, bob.id] });
+    gameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, accountIds: [alice.id, bob.id] });
     // Bob opens the game, so only Alice's time runs out.
     wall.advance((DEFAULT_RULESET.inactivity_kick_days - 1) * DAY_MS);
     assert.equal(await status("view", bob), 200);

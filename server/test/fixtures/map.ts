@@ -1,18 +1,16 @@
 /**
- * The fixed map, as data. Every game uses it; there is no other map yet. It is a small patch of same-size hexes
- * (design decision 2026-11-29): two spaces are joined by an edge exactly when their hexes share a side.
- *
- * Remove when: real map generation replaces the fixed map (Milestone 5).
+ * A small hand-made 9-space map for tests of the rules (designer, 2026-12-14: tests may keep small maps as fixtures
+ * that no game route can select). `createGame` takes `FIXTURE_MAP` as its `map` option. The lookups here are kept
+ * apart from the server's, so tests can compare the two.
  */
+import { WorldMap, sharesSide } from "../../src/world/game-map.ts";
+import type { StoredMap } from "../../src/world/game-map.ts";
+import type { Hex, MapTerrain } from "../../src/world/mapgen.ts";
+
+export { sharesSide };
 
 export const SPACES = ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold", "c1", "C_hold"] as const;
 export type SpaceId = (typeof SPACES)[number];
-
-/** A hex in axial coordinates. */
-export interface Hex {
-  q: number;
-  r: number;
-}
 
 /** Where each space sits on the hex grid. */
 export const HEXES: Readonly<Record<SpaceId, Hex>> = {
@@ -27,16 +25,9 @@ export const HEXES: Readonly<Record<SpaceId, Hex>> = {
   C_hold: { q: 0, r: 2 },
 };
 
-/** Whether two hexes share a side (each hex has up to six such neighbours). */
-export function sharesSide(a: Hex, b: Hex): boolean {
-  const q = a.q - b.q;
-  const r = a.r - b.r;
-  return Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) === 1;
-}
-
+/** "rough" stands for Forest here. */
 export type Terrain = "open" | "rough";
 
-/** Placeholder terrain. Remove when: real map generation places terrain (Milestone 5). */
 export const TERRAIN: Readonly<Record<SpaceId, Terrain>> = {
   A_hold: "open",
   a1: "open",
@@ -60,10 +51,7 @@ export interface Edge {
   road: Road | null;
 }
 
-/**
- * Each edge with the starting condition of its road, or null for no road. A game's later changes are stored per game
- * (table `road_conditions`). Placeholder roads. Remove when: real map generation places roads (Milestone 5).
- */
+/** Each edge with the starting condition of its road, or null for no road. */
 const EDGE_ROADS: readonly (readonly [SpaceId, SpaceId, number | null])[] = [
   ["A_hold", "a1", 100],
   ["a1", "a2", 100],
@@ -174,4 +162,45 @@ export function hopDistances(start: SpaceId): Map<SpaceId, number> {
     }
   }
   return distance;
+}
+
+/** The fixture as a game stores it. */
+export const FIXTURE_MAP: StoredMap = {
+  generatorVersion: 0,
+  players: SEAT_HOLDS.length,
+  radius: 3,
+  market: "hub",
+  capital: ["hub"],
+  spaces: [...SPACES],
+  terrain: Object.fromEntries(SPACES.map((space) => [space, TERRAIN[space] === "rough" ? "forest" : "open"])),
+  roads: EDGES.flatMap(({ from, to, road }) => (road === null ? [] : [{ from, to, condition: road.condition }])),
+  domains: SEAT_HOLDS.map((hold, seat) => ({ seat, hold, towns: [], units: [] })),
+  hexes: { ...HEXES },
+};
+
+/** The fixture as the rules use it, for tests of pure functions. */
+export const FIXTURE_WORLD = new WorldMap(FIXTURE_MAP);
+
+/** A hand-made map of the named hexes, listed in that order, with seat i's hold at `holds[i]`. */
+export function storedMapOf(
+  hexes: Readonly<Record<string, Hex>>,
+  terrain: Readonly<Record<string, MapTerrain>> = {},
+  roads: readonly (readonly [string, string, number])[] = [],
+  holds: readonly string[] = [],
+): StoredMap {
+  const spaces = Object.keys(hexes);
+  return {
+    ...FIXTURE_MAP,
+    players: holds.length,
+    spaces,
+    hexes: { ...hexes },
+    terrain: Object.fromEntries(spaces.map((space) => [space, terrain[space] ?? "open"])),
+    roads: roads.map(([from, to, condition]) => ({ from, to, condition })),
+    domains: holds.map((hold, seat) => ({ seat, hold, towns: [], units: [] })),
+  };
+}
+
+/** The same, as the rules use it, for path tests. */
+export function worldOf(...parts: Parameters<typeof storedMapOf>): WorldMap {
+  return new WorldMap(storedMapOf(...parts));
 }

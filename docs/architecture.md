@@ -97,8 +97,8 @@ version 2, placeholders; the rough percentage is at least 100 and the road one a
 (#300), and 7 adds the map settings (#333); games of earlier versions are not supported.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
-drops it and starts again. Unit ids are random, so they reveal no counts. The fixed map (`map.ts`; decided 2026-12-14
-to leave games and `dev.sh`, #334) gives each space hex coordinates and terrain and each edge an optional road; spaces
+drops it and starts again. Unit ids are random, so they reveal no counts. Before #334 one fixed map (decided 2026-12-14
+to leave games and `dev.sh`, #334) gave each space hex coordinates and terrain and each edge an optional road; spaces
 share an edge exactly when their hexes share a side. A game's changed road conditions are rows in `road_conditions`.
 `spawnUnit`, `setUnitDestination` and `setRoadCondition` are server functions with no route, and they do not check
 ownership (players' orders go through bearers, C2). The view adds `units.own` (`id`, `kind`, `space`, `travel`) for
@@ -111,16 +111,27 @@ least-time path under the roads as they are then, going out and coming home. A b
 first on the way home), replaced at every hop.
 
 **As built (M5-T1, map generator).** `generateMap(seed, players, ruleset)` (`server/src/world/mapgen.ts`) returns a
-three-ring map for 4 to 12 players as plain JSON data; no game uses it yet (#334). The map is a hexagon around the
+three-ring map for 4 to 12 players as plain JSON data; `createGame` uses it (#334). The map is a hexagon around the
 market at `0,0`, with space ids of axial coordinates (`q,r`). The capital is every hex within its radius (all open).
 Holds sit on one hex ring, so all are equally far from the centre, and the ring is the one whose evenly spread holds
 come closest to `map_hold_spacing_hexes` (within 1 hex at the default 10). Seats go round it in order. Each hold gets
 random shortest-path roads to the market, straight out to the map edge and to its towns. Its starting units stand on
 road hexes beside it. Holds, towns and unit spaces are open. Elsewhere rough (`forest`, `hills`) and impassable
 (`mountains`, `river`) odds rise in straight lines from none at the capital's rim, through the values at the holds, to
-the values at the map edge. A game's map will be stored once in its own `game_maps` table with the generator version,
-so a later generator change leaves running games alone (#334). `isPassable` and `isRough` classify the terrain;
-movement does not use them until #334.
+the values at the map edge. A game's map is stored once in its own `game_maps` table with the generator version,
+so a later generator change leaves running games alone. `isPassable` and `isRough` classify the terrain;
+`game_maps` and the movement rules are built: see below.
+
+**As built (#334, generated maps in games).** `createGame` runs `generateMap` with the game seed and the seat count (4 to 12,
+default 4) and stores the result in `game_maps` (game id, the map as JSON, generator version; a trigger refuses updates).
+Settings the generator cannot build are refused with 400 `invalid_map_settings` before anything is stored. Every settle,
+command and view loads the map once (`game-map.ts`, `WorldMap`) and caches nothing across them. Seats hold their domain's
+hold, and every domain's units are created with the game. An edge is crossed along a road or between two passable spaces;
+Mountains and River with a road are entered and scouted as rough ground, and without one are never scouted. Routes use a
+binary-heap search that settles ties by the map's space order. An order to a space with no way to it is refused (400
+`unreachable_space`), as is spawning a unit on roadless Mountains or River (400 `impassable_space`). The view sends every
+space with its terrain (`open`, `forest`, `hills`, `mountains`, `river`) and only the edges with a road; neighbours follow
+from the `q,r` ids. Tests may pass `createGame` a small hand-made map (`server/test/fixtures/map.ts`); no route can.
 
 ### A3. GameClock (one-way)
 
@@ -359,7 +370,7 @@ kicks with the reason `vote`, logs `vote_kick`, and looks again, oldest vote fir
 every kick (`kickSeat`), since a freeze shrinks the electorate. A freeze also closes the vote against that seat and
 takes out its yes on the others. An expiry is a `kick_vote_expiry` event at the game time the vote ends. Every view
 lists `kickVotes: [{voteId, target, yes, needed, youVoted}]` in target order, the target's own entry included
-(`youVoted` false); the other seats' yes are never read into the view. Only 3 seats fit the fixed map (until #334), so counts for
+(`youVoted` false); the other seats' yes are never read into the view. When this was built games had 3 seats, so counts for
 4 to 12 seats are tested with bare seat rows.
 
 **As built (M4-T3).** The frozen seat (#301, migrations 0015 and 0016). `seats.frozen_reason` (`inactivity`, `vote` or `qa`, else null)
@@ -564,7 +575,7 @@ a top strip above the screens. Later touch UI (Milestone 3) builds on these dp u
 draws fog without knowing the vision ranges; it follows from the seat's hold and own units alone (designer, 2026-11-29).
 `GameView` parses terrain, roads, vision, own, allied and enemy units and intel as strictly as the older fields.
 `MapView` draws pointy-topped hexes from a client copy of the server's hex coordinates (`MapLayout`, checked against
-`map.ts` by the contract test; remove when real map generation sends them, Milestone 5). A unit is drawn in the view's
+the test fixture map by the contract test; remove when #335 draws generated maps). A unit is drawn in the view's
 `space`. A rising or draining intel level does not move the revision, so the client works the shown percent out from
 `level`, `changesAt` and the server clock. Orders: `OrderDraft` holds the selected unit and destination, the `OrderBar`
 row confirms, and `GameService.send_order` reuses the idempotency key on a retry of the same unit and destination; a new

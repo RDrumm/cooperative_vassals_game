@@ -15,7 +15,7 @@ import { sendMessage } from "../src/world/bearers.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
-import type { SpaceId } from "../src/world/map.ts";
+import type { SpaceId } from "./fixtures/map.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import { setUnitDestination, spawnUnit } from "../src/world/units.ts";
 import type { UnitKind } from "../src/world/units.ts";
@@ -23,6 +23,7 @@ import type { SeatView } from "../src/world/view.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 /** The clock step, equal to the base `bearer_seconds_per_hop` (600 game seconds). A hop varies with terrain and road. */
 const BEARER_HOP_MS = 600_000;
@@ -43,7 +44,7 @@ describe("what the view keeps hidden", () => {
     wall = new FakeWallClock();
     world = { pool: db.pool, wall, handlers: worldHandlers };
     app = await buildApp({ config: testConfig(), pool: db.pool, wall });
-    gameId = await createGame(db.pool, wall, { seed: 1 });
+    gameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
     tokens.length = 0;
     for (const [index, name] of ["Alice", "Bob", "Cy"].entries()) {
       const response = await app.inject({ method: "POST", url: "/accounts", payload: { name } });

@@ -13,9 +13,8 @@ import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
 import { scheduleEvent } from "./game.ts";
 import { refreshIntel } from "./intel.ts";
-import { SPACES, edgeBetween } from "./map.ts";
-import type { SpaceId } from "./map.ts";
-import { currentEdges, nextHop, unitPace } from "./movement.ts";
+import type { SpaceId, WorldMap } from "./game-map.ts";
+import { nextHop, unitPace } from "./movement.ts";
 import type { Hop, RoadCondition } from "./movement.ts";
 import { runCommand } from "./settle.ts";
 import type { CommandContext, CommandOutcome, EventContext, EventHandlers, WorldDeps } from "./settle.ts";
@@ -29,8 +28,18 @@ export type UnitKind = (typeof UNIT_KINDS)[number];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function isSpace(value: string): value is SpaceId {
-  return (SPACES as readonly string[]).includes(value);
+/** Refuses (400) a space that is not on the game's map. */
+export function requireSpace(map: WorldMap, space: string): void {
+  if (!map.has(space)) {
+    throw new AppError(400, "unknown_space", "That space is not on the map.");
+  }
+}
+
+/** Refuses (400) a destination there is no way to from where the unit is: Mountains or River without a road. */
+export function requireWay(map: WorldMap, from: SpaceId, destination: SpaceId): void {
+  if (!map.reachable(from, destination)) {
+    throw new AppError(400, "unreachable_space", "There is no way to that space.");
+  }
 }
 
 /** Runs a command on a running game; a missing or finished game is an error. */
@@ -73,9 +82,9 @@ interface Departure {
 }
 
 /** The hop a unit would start now, from the road conditions as they are now. */
-async function planHop(client: pg.PoolClient, config: Ruleset, departure: Departure): Promise<Hop> {
-  const edges = currentEdges(await loadRoadConditions(client, departure.gameId));
-  const hop = nextHop(unitPace(config), edges, departure.space, departure.destination);
+async function planHop(client: pg.PoolClient, config: Ruleset, map: WorldMap, departure: Departure): Promise<Hop> {
+  const changed = await loadRoadConditions(client, departure.gameId);
+  const hop = nextHop(unitPace(config), map, changed, departure.space, departure.destination);
   if (hop === null) {
     throw new Error(`No hop from ${departure.space} to ${departure.destination} (game ${departure.gameId})`);
   }
@@ -86,6 +95,7 @@ async function planHop(client: pg.PoolClient, config: Ruleset, departure: Depart
 export interface Moment {
   gameId: string;
   config: Ruleset;
+  map: WorldMap;
   now: number;
   schedule: Scheduler;
 }
@@ -93,7 +103,7 @@ export interface Moment {
 /** Brings what follows from where units are up to date, after one appeared, moved or changed what it is doing. */
 async function afterUnitChange(client: pg.PoolClient, moment: Moment): Promise<void> {
   await refreshIntel({ client, ...moment });
-  await noteSeenDeliveries(client, moment.gameId, moment.config);
+  await noteSeenDeliveries(client, moment.gameId, moment.config, moment.map);
 }
 
 /**
@@ -141,10 +151,15 @@ export async function createUnit(client: pg.PoolClient, moment: Moment, unit: Ne
   if (!UNIT_KINDS.includes(unit.kind)) {
     throw new AppError(400, "bad_request", "That is not a kind of unit.");
   }
-  if (!isSpace(unit.space)) {
-    throw new AppError(400, "unknown_space", "That space is not on the map.");
+  requireSpace(moment.map, unit.space);
+  if (!moment.map.canStand(unit.space)) {
+    throw new AppError(400, "impassable_space", "A unit cannot be on Mountains or River without a road.");
   }
   await requireSeat(client, moment.gameId, unit.seat);
+  // No bearer can get to a pocket the seat's hold has no way to, so no unit is put in one.
+  if (!moment.map.reachable(moment.map.holdForSeat(unit.seat), unit.space)) {
+    throw new AppError(400, "unreachable_space", "There is no way from the seat's hold to that space.");
+  }
   const created = await client.query<{ id: string }>(
     `INSERT INTO units (game_id, id, seat, kind, space) VALUES ($1, COALESCE($2::uuid, gen_random_uuid()), $3, $4, $5)
      RETURNING id`,
@@ -154,11 +169,11 @@ export async function createUnit(client: pg.PoolClient, moment: Moment, unit: Ne
   return (created.rows[0] as { id: string }).id;
 }
 
-/** Creates an idle unit for a seat and returns its id. Games start with no units (Q3 in #196). */
+/** Creates an idle unit for a seat and returns its id, beside the units every domain starts with. */
 export function spawnUnit(deps: WorldDeps, input: SpawnUnitInput): Promise<string> {
-  return command(deps, input.gameId, async ({ client, game, now }) => {
+  return command(deps, input.gameId, async ({ client, game, map, now }) => {
     const schedule: Scheduler = (kind, dueAt, payload) => scheduleEvent(client, game.id, kind, dueAt, payload);
-    const moment: Moment = { gameId: game.id, config: game.config, now, schedule };
+    const moment: Moment = { gameId: game.id, config: game.config, map, now, schedule };
     return { value: await createUnit(client, moment, input), changed: true };
   });
 }
@@ -229,6 +244,7 @@ async function cancelArrival(client: pg.PoolClient, gameId: string, unitId: stri
 async function applyDestination(
   client: pg.PoolClient,
   config: Ruleset,
+  map: WorldMap,
   gameId: string,
   unit: UnitDbRow,
   destination: SpaceId,
@@ -242,13 +258,13 @@ async function applyDestination(
     return false;
   }
   const departure: Departure = { gameId, unitId: id, space, destination, now };
-  const hop = stopping ? null : await planHop(client, config, departure);
+  const hop = stopping ? null : await planHop(client, config, map, departure);
   if (hop !== null && hop.to === unit.next_space) {
     await client.query("UPDATE units SET destination = $3 WHERE game_id = $1 AND id = $2", [gameId, id, destination]);
     return destination !== unit.destination;
   }
   await cancelArrival(client, gameId, id);
-  const moment: Moment = { gameId, config, now, schedule };
+  const moment: Moment = { gameId, config, map, now, schedule };
   if (hop === null) {
     await stopUnit(client, id, space, moment);
   } else {
@@ -259,24 +275,27 @@ async function applyDestination(
 
 /** Tells a unit to move to a space at once, with no bearer (see `applyDestination` for what that does mid-hop). */
 export function setUnitDestination(deps: WorldDeps, input: SetDestinationInput): Promise<void> {
-  return command<undefined>(deps, input.gameId, async ({ client, game, now }) => {
-    if (!isSpace(input.destination)) {
-      throw new AppError(400, "unknown_space", "That space is not on the map.");
-    }
+  return command<undefined>(deps, input.gameId, async ({ client, game, map, now }) => {
+    requireSpace(map, input.destination);
     const unit = UUID.test(input.unitId) ? await lockUnit(client, game.id, input.unitId) : undefined;
     if (unit === undefined) {
       throw new AppError(404, "unit_not_found", "That unit is not in this game.");
     }
+    requireWay(map, unit.space, input.destination);
     const schedule: Scheduler = (kind, dueAt, payload) => scheduleEvent(client, game.id, kind, dueAt, payload);
-    const changed = await applyDestination(client, game.config, game.id, unit, input.destination, now, schedule);
+    const changed = await applyDestination(client, game.config, map, game.id, unit, input.destination, now, schedule);
     return { value: undefined, changed };
   });
 }
 
-/** The seat that owns a unit, or null when the game has no such unit. Locks the unit's row. */
-export async function unitSeat(client: pg.PoolClient, gameId: string, unitId: string): Promise<number | null> {
+/** A unit's owner and the space it is in, or null when the game has no such unit. Locks the unit's row. */
+export async function unitPosition(
+  client: pg.PoolClient,
+  gameId: string,
+  unitId: string,
+): Promise<{ seat: number; space: SpaceId } | null> {
   const unit = UUID.test(unitId) ? await lockUnit(client, gameId, unitId) : undefined;
-  return unit?.seat ?? null;
+  return unit === undefined ? null : { seat: unit.seat, space: unit.space };
 }
 
 /** The space a seat's own unit is in, or null when the seat has no unit with that id (removed, or another seat's). */
@@ -310,6 +329,7 @@ export type OrderResult = "applied" | "ignored" | "unit_gone";
 export async function receiveOrder(
   client: pg.PoolClient,
   config: Ruleset,
+  map: WorldMap,
   order: ReceivedOrder,
   now: number,
   schedule: Scheduler,
@@ -326,7 +346,7 @@ export async function receiveOrder(
     unit.id,
     order.seq,
   ]);
-  await applyDestination(client, config, order.gameId, unit, order.destination, now, schedule);
+  await applyDestination(client, config, map, order.gameId, unit, order.destination, now, schedule);
   return "applied";
 }
 
@@ -340,8 +360,8 @@ export interface SetRoadConditionInput {
 
 /** Sets a road's condition. Hops already under way keep their timing; later ones use the new condition. */
 export function setRoadCondition(deps: WorldDeps, input: SetRoadConditionInput): Promise<void> {
-  return command<undefined>(deps, input.gameId, async ({ client, game }) => {
-    const edge = edgeBetween(...input.between);
+  return command<undefined>(deps, input.gameId, async ({ client, game, map }) => {
+    const edge = map.edgeBetween(...input.between);
     if (edge === undefined || edge.road === null) {
       throw new AppError(404, "road_not_found", "There is no road between those spaces.");
     }
@@ -376,14 +396,14 @@ export async function onUnitArrive(context: EventContext): Promise<ArrivalOutcom
     throw new Error(`Unit ${unitId} arrived but is not travelling (game ${context.gameId})`);
   }
   const at = unit.next_space;
-  const { gameId, config, now, schedule } = context;
-  const moment: Moment = { gameId, config, now, schedule };
+  const { gameId, config, map, now, schedule } = context;
+  const moment: Moment = { gameId, config, map, now, schedule };
   if (at === unit.destination) {
     await stopUnit(context.client, unitId, at, moment);
     return { unitId, at, result: "arrived" };
   }
   const departure = { gameId: context.gameId, unitId, space: at, destination: unit.destination, now: context.now };
-  const hop = await planHop(context.client, context.config, departure);
+  const hop = await planHop(context.client, context.config, context.map, departure);
   await startHop(context.client, departure, hop, moment);
   return { unitId, at, result: "onward" };
 }

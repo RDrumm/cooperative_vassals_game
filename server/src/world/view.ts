@@ -55,10 +55,10 @@ import { loadKickVotes } from "./kick-votes.ts";
 import type { KickVote } from "./kick-votes.ts";
 import { NO_PLAYER, holdsSeat } from "./seat-access.ts";
 import type { FreezeReason, SeatActor } from "./seat-access.ts";
-import { FULL_INTEL, intelChangesAt, intelLevelAt } from "./intel.ts";
+import { FULL_INTEL, intelChangesAt, intelGround, intelLevelAt } from "./intel.ts";
 import type { IntelState } from "./intel.ts";
-import { SPACES, TERRAIN, holdForSeat } from "./map.ts";
-import type { Edge, SpaceId, Terrain } from "./map.ts";
+import { loadMap } from "./game-map.ts";
+import type { Edge, SpaceId, Terrain, WorldMap } from "./game-map.ts";
 import { currentEdges } from "./movement.ts";
 import type { RoadCondition } from "./movement.ts";
 import type { Ruleset } from "./ruleset.ts";
@@ -129,6 +129,7 @@ export interface WorldSnapshot {
   /** The QA refresh interval for this game in milliseconds, or null when unset. */
   refreshIntervalMs: number | null;
   config: ViewConfig;
+  map: WorldMap;
   bearers: readonly BearerState[];
   units: readonly UnitState[];
   enemies: readonly EnemyState[];
@@ -253,13 +254,13 @@ export function ownUnitView(unit: UnitState): OwnUnitView {
 }
 
 /** The one space a bearer is in: its hold while waiting, the space it left until it arrives while travelling. */
-function spaceOf(bearer: BearerState, travel: Travel | null): SpaceId {
-  return travel === null ? holdForSeat(bearer.seat) : travel.from;
+function spaceOf(map: WorldMap, bearer: BearerState, travel: Travel | null): SpaceId {
+  return travel === null ? map.holdForSeat(bearer.seat) : travel.from;
 }
 
 /** The seat's own intel levels at the snapshot's time. A level that has drained away is left out. */
 export function intelOf(
-  snapshot: Pick<WorldSnapshot, "config" | "intel" | "serverTime">,
+  snapshot: Pick<WorldSnapshot, "config" | "intel" | "map" | "serverTime">,
   seat: number,
 ): IntelView[] {
   const entries: IntelView[] = [];
@@ -268,10 +269,11 @@ export function intelOf(
       continue;
     }
     const { space, rising } = state;
-    const level = intelLevelAt(snapshot.config, TERRAIN[space], state, snapshot.serverTime);
+    const ground = intelGround(snapshot.map, space);
+    const level = intelLevelAt(snapshot.config, ground, state, snapshot.serverTime);
     if (level > 0 || rising) {
       const held = rising && level === FULL_INTEL;
-      const changesAt = held ? null : intelChangesAt(snapshot.config, TERRAIN[space], state);
+      const changesAt = held ? null : intelChangesAt(snapshot.config, ground, state);
       entries.push({ space, level, rising, changesAt });
     }
   }
@@ -285,7 +287,7 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
   const others: OtherBearerView[] = [];
   for (const bearer of snapshot.bearers) {
     const travel = travelOf(bearer);
-    if (!vision.has(spaceOf(bearer, travel))) {
+    if (!vision.has(spaceOf(snapshot.map, bearer, travel))) {
       continue;
     }
     if (bearer.seat === seat) {
@@ -309,7 +311,8 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
     revision: snapshot.revision,
     refreshIntervalMs: snapshot.refreshIntervalMs,
     seat,
-    map: { spaces: SPACES, terrain: TERRAIN, edges: currentEdges(snapshot.roads) },
+    // The whole map is public. Only edges with a road are listed: which spaces are neighbours follows from their hexes.
+    map: { spaces: snapshot.map.spaces, terrain: snapshot.map.terrain, edges: currentEdges(snapshot.map, snapshot.roads) },
     units: {
       own: snapshot.units.filter((unit) => unit.seat === seat).map(ownUnitView),
       allies: snapshot.units
@@ -322,7 +325,7 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
       bearers,
       others,
     },
-    vision: SPACES.filter((space) => vision.has(space)),
+    vision: snapshot.map.spaces.filter((space) => vision.has(space)),
     intel,
     messages: snapshot.messages.filter(
       (message) => message.fromSeat === seat || (message.toSeat === seat && message.deliveredAt !== null),
@@ -498,6 +501,7 @@ export async function loadView(
       [gameId, seat],
     );
     const roads = await loadRoadConditions(client, gameId);
+    const map = await loadMap(client, gameId);
     const frozenSeats = await loadFrozenSeats(client, gameId);
     const kickVotes = await loadKickVotes(client, gameId, seat);
     const messages = await queryVisibleMessages(client, gameId, seat);
@@ -511,6 +515,7 @@ export async function loadView(
         revision: game.revision,
         refreshIntervalMs: game.refreshIntervalMs,
         config: game.config,
+        map,
         bearers: bearerRows.rows.map(bearerStateOf),
         units: unitRows.rows.map(unitStateOf),
         enemies: enemyRows.rows,

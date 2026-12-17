@@ -25,6 +25,7 @@ import { spawnUnit } from "../src/world/units.ts";
 import { loadView } from "../src/world/view.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP, FIXTURE_WORLD } from "./fixtures/map.ts";
 
 const NOT_FOUND = { error: { code: "game_not_found", message: "That game does not exist." } };
 const QA_TOKEN = "q".repeat(32);
@@ -70,7 +71,7 @@ describe("the inactivity kick", () => {
 
   /** A game with Alice in seat 0 and Bob in seat 1; seat 2 is empty. */
   function newGame(options: { sandbox?: boolean; days?: number } = {}): Promise<string> {
-    return createGame(db.pool, wall, {
+    return createGame(db.pool, wall, { map: FIXTURE_MAP,
       seed: 1,
       sandbox: options.sandbox ?? false,
       accountIds: [alice().id, bob().id],
@@ -126,7 +127,7 @@ describe("the inactivity kick", () => {
   async function kickContext(client: pg.PoolClient): Promise<BearerContext> {
     const game = await loadGame(client, gameId);
     assert.ok(game !== null);
-    return { client, gameId, config: game.config, now: 0, schedule: () => Promise.resolve() };
+    return { client, gameId, config: game.config, map: FIXTURE_WORLD, now: 0, schedule: () => Promise.resolve() };
   }
 
   const message = (): Record<string, unknown> => ({ toSeat: 1, body: "hello", idempotencyKey: randomUUID() });
@@ -353,7 +354,7 @@ describe("the inactivity kick", () => {
     );
     await db.pool.query(seat, [gameId, 0, cy().id]);
     assert.equal(await seatAccount(0), cy().id);
-    const other = await createGame(db.pool, wall, { seed: 2 });
+    const other = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 2 });
     await db.pool.query(seat, [other, 0, alice().id]);
   });
 
@@ -397,7 +398,7 @@ describe("the inactivity kick", () => {
     await db.pool.query("UPDATE games SET status = 'finished' WHERE id = $1", [gameId]);
     await pass(2 * N);
     assert.equal(await seatAccount(0), alice().id);
-    const empty = await createGame(db.pool, wall, { seed: 3 });
+    const empty = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 3 });
     await pass(2 * N, empty);
     assert.deepEqual(await kicks(empty), []);
   });

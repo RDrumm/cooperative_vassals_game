@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
-import { sharesSide } from "../src/world/map.ts";
+import { sharesSide } from "./fixtures/map.ts";
 import {
   generateMap,
   hexDistance,

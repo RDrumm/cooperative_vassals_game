@@ -48,6 +48,19 @@ func test_no_dots_without_a_waiting_bearer_or_a_hold() -> void:
 	assert_eq(no_hold.idle_bearer_positions(AREA, radius).size(), 0, "hold not in view")
 
 
+## A travelling bearer is drawn only between hexes the client knows, so a generated map's bearers,
+## whose ids are coordinates, are not piled up in the middle of an empty map.
+func test_bearers_of_unknown_spaces_are_not_drawn() -> void:
+	var travel := GameView.Travel.new()
+	travel.from_space = "A_hold"
+	travel.to_space = "a1"
+	assert_true(MapView.draws_bearer(travel))
+	travel.to_space = "-3,0"
+	assert_false(MapView.draws_bearer(travel))
+	travel.from_space = "-3,1"
+	assert_false(MapView.draws_bearer(travel))
+
+
 ## The outline goes on the hold of the view's own seat, so each seat gets a different one.
 func test_each_seat_has_its_own_hold_outlined() -> void:
 	var holds: Array[String] = ["A_hold", "B_hold", "C_hold"]

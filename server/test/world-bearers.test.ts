@@ -10,8 +10,8 @@ import type { SentMessage } from "../src/world/bearers.ts";
 import { createGame, loadGame } from "../src/world/game.ts";
 import { sendOrder } from "../src/world/orders.ts";
 import { setRoadCondition, spawnUnit } from "../src/world/units.ts";
-import { EDGES } from "../src/world/map.ts";
-import type { Edge, SpaceId } from "../src/world/map.ts";
+import { FIXTURE_WORLD, worldOf } from "./fixtures/map.ts";
+import type { SpaceId } from "./fixtures/map.ts";
 import { bearerPace, fastestRoute } from "../src/world/movement.ts";
 import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
 import { qaViewAs } from "../src/world/qa.ts";
@@ -20,6 +20,7 @@ import type { WorldDeps } from "../src/world/settle.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { createTestDatabase, visibleMessages } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 /** The default bearer hop into open ground without a road; rough ground doubles it and an undamaged road halves it. */
 const HOP_MS = 600_000;
@@ -39,8 +40,8 @@ interface BearerRow {
 }
 
 describe("bearer routes", () => {
-  const path = (from: "A_hold" | "C_hold" | "hub", to: "B_hold" | "A_hold" | "hub", edges = EDGES): string[] | undefined =>
-    fastestRoute(bearerPace(DEFAULT_RULESET), edges, from, to)?.path;
+  const path = (from: "A_hold" | "C_hold" | "hub", to: "B_hold" | "A_hold" | "hub"): string[] | undefined =>
+    fastestRoute(bearerPace(DEFAULT_RULESET), FIXTURE_WORLD, [], from, to)?.path;
 
   /** Guards route finding on the fixed map: hold to hold goes through the hub, in order, both directions. */
   it("finds the route between holds", () => {
@@ -51,18 +52,19 @@ describe("bearer routes", () => {
 
   /** Guards the designer's rule (#222): a bearer takes the quickest route, even when it has more hops than another. */
   it("takes more hops when that is quicker", () => {
-    // Into rough a2 without a road: 20 minutes direct, 15 minutes by road through a1.
-    const direct: Edge = { from: "A_hold", to: "a2", road: null };
-    assert.deepEqual(fastestRoute(bearerPace(DEFAULT_RULESET), [...EDGES, direct], "A_hold", "a2"), {
-      path: ["A_hold", "a1", "a2"],
-      first: { to: "a1", durationMs: ROAD_MS },
+    // s and g share a side, g is rough: the road round through m is quicker.
+    const hexes = { s: { q: 0, r: 0 }, g: { q: 1, r: 0 }, m: { q: 1, r: -1 } };
+    const world = worldOf(hexes, { g: "forest" }, [["s", "m", 100], ["m", "g", 100]]);
+    assert.deepEqual(fastestRoute(bearerPace(DEFAULT_RULESET), world, [], "s", "g"), {
+      path: ["s", "m", "g"],
+      first: { to: "m", durationMs: ROAD_MS },
     });
   });
 
   /** Guards that bearers have their own base speed: it follows bearer_seconds_per_hop, not the units' number. */
   it("times hops from the bearer's own base speed", () => {
     const config = { ...DEFAULT_RULESET, bearer_seconds_per_hop: 100, unit_seconds_per_hop: 999 };
-    assert.equal(fastestRoute(bearerPace(config), EDGES, "A_hold", "a1")?.first.durationMs, 50_000);
+    assert.equal(fastestRoute(bearerPace(config), FIXTURE_WORLD, [], "A_hold", "a1")?.first.durationMs, 50_000);
   });
 });
 
@@ -117,7 +119,7 @@ describe("bearers and messages", () => {
   describe("creating a game", () => {
     /** Guards bearer setup: every seat gets exactly bearers_per_seat bearers, all at the hold, from the game's own config. */
     it("gives each seat its bearers at the hold", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1, ruleset: { bearers_per_seat: 3 } });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, ruleset: { bearers_per_seat: 3 } });
       for (const seat of [0, 1, 2]) {
         assert.deepEqual(await states(id, seat), ["at_hold", "at_hold", "at_hold"]);
       }
@@ -127,7 +129,7 @@ describe("bearers and messages", () => {
   describe("delivery", () => {
     /** Guards hop-by-hop timing over six hops: the message is undelivered until the final arrival, then delivered_at is exactly the sum of the hop times, and each hop was its own event. */
     it("delivers after the sum of the hop times", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       const sent = await send(id, 0, 1, "march at dawn");
       assert.equal(sent.sentAt, 0);
       assert.deepEqual(await states(id, 0), ["outbound", "at_hold"]);
@@ -161,8 +163,8 @@ describe("bearers and messages", () => {
 
     /** Guards the route choice and the config snapshot: a shorter trip to seat 2 takes five hops, and a game created with a faster bearer uses its own stored speed. */
     it("uses the shortest route and the game's own speed", async () => {
-      const slow = await createGame(db.pool, wall, { seed: 1 });
-      const fast = await createGame(db.pool, wall, { seed: 1, ruleset: { bearer_seconds_per_hop: 300 } });
+      const slow = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
+      const fast = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, ruleset: { bearer_seconds_per_hop: 300 } });
       await send(slow, 0, 2);
       await send(fast, 0, 2);
       wall.advance(A_TO_C_MS / 2);
@@ -174,7 +176,7 @@ describe("bearers and messages", () => {
 
     /** Guards the return trip: after delivery the bearer is returning along the same route and is unavailable until it reaches its own hold, taking as long as the trip out. */
     it("returns along the same route and becomes available at home", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1, ruleset: { bearers_per_seat: 1 } });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, ruleset: { bearers_per_seat: 1 } });
       await send(id, 0, 1);
 
       wall.advance(A_TO_B_MS);
@@ -198,7 +200,7 @@ describe("bearers and messages", () => {
 
     /** Guards that a long absence is caught up in one settle: sending, then nobody looking until after the whole round trip, still delivers at the right game time and frees the bearer. */
     it("catches up a whole round trip in one settle", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1, ruleset: { bearers_per_seat: 1 } });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, ruleset: { bearers_per_seat: 1 } });
       const sent = await send(id, 0, 2);
       wall.advance(10 * A_TO_C_MS);
       const seen = await visibleMessages(deps(), id, 2);
@@ -211,7 +213,7 @@ describe("bearers and messages", () => {
   describe("a missing route", () => {
     /** Guards the loud failure on the event path: an arrival that cannot start the next hop fails the settle and rolls back, so the bearer keeps its pending arrival instead of travelling for ever. */
     it("fails the settle when a bearer has nowhere to go", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       await send(id, 0, 1);
       // The fixed map is connected, so only a destination that is not on it has no route.
       await db.pool.query("UPDATE bearers SET route = array_append(route, 'nowhere') WHERE game_id = $1 AND state = 'outbound'", [id]);
@@ -245,7 +247,7 @@ describe("bearers and messages", () => {
 
     /** Guards the timing rule (#222): a hop into rough ground takes twice as long as one into open ground, a road halves it, a half-condition road gives half the speed-up and no road gives none. */
     it("times each hop from the terrain entered and the road", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       await send(id, 0, 2);
       // a1 (open, road), a2 (rough, road), hub (open, road), c1 (rough, half road), C_hold (open, no road).
       assert.deepEqual(await hopTimes(id, 5), [ROAD_MS, HOP_MS, ROAD_MS, 900_000, HOP_MS]);
@@ -253,8 +255,8 @@ describe("bearers and messages", () => {
 
     /** Guards road damage: a damaged road gives a bearer less speed-up and a ruined one none, in the game that damaged it only. */
     it("slows a hop along a damaged road", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
-      const other = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
+      const other = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       await damage(id, ["A_hold", "a1"], 50);
       await damage(id, ["a1", "a2"], 0);
       await send(id, 0, 2);
@@ -265,7 +267,7 @@ describe("bearers and messages", () => {
 
     /** Guards when roads are read: damage done while a bearer is on its way leaves the hop under way alone and slows the later ones, the way home included. */
     it("times each hop from the roads as it starts", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1, ruleset: { bearers_per_seat: 1 } });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, ruleset: { bearers_per_seat: 1 } });
       await send(id, 0, 1);
       await damage(id, ["A_hold", "a1"], 0);
       await damage(id, ["a1", "a2"], 0);
@@ -277,7 +279,7 @@ describe("bearers and messages", () => {
 
     /** Guards that an order's bearer is timed like a message's, going out and coming back. */
     it("times an order's bearer the same way", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       const unitId = await spawnUnit(deps(), { gameId: id, seat: 0, kind: "soldier", space: "a2" });
       await sendOrder(deps(), { gameId: id, fromSeat: 0, unitId, destination: "a2", accountId: NO_PLAYER, idempotencyKey: randomUUID() });
       // Out: a1 by road, then rough a2 by road. Back: a1, then A_hold.
@@ -288,7 +290,7 @@ describe("bearers and messages", () => {
   describe("bearer supply", () => {
     /** Guards exhaustion and recovery: with two bearers a third send fails with 409 no_bearer_available and leaves no trace, other seats are unaffected, and the first bearer back at the hold makes sending possible again. */
     it("runs out of bearers and recovers", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       await send(id, 0, 2);
       await send(id, 0, 2);
       const before = (await loadGame(db.pool, id))?.revision;
@@ -308,7 +310,7 @@ describe("bearers and messages", () => {
   describe("idempotency", () => {
     /** Guards replay: the same key returns the first result, creates no second message, uses no second bearer and does not move the revision. */
     it("returns the first result for a repeated key", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       const key = randomUUID();
       const first = await send(id, 0, 1, "one", key);
       const revision = (await loadGame(db.pool, id))?.revision;
@@ -325,7 +327,7 @@ describe("bearers and messages", () => {
 
     /** Guards the retry that matters: after the first call took the last bearer, a repeat still answers with the first result instead of no_bearer_available, while a new key is refused. */
     it("answers a retry even when no bearer is left", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1, ruleset: { bearers_per_seat: 1 } });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, ruleset: { bearers_per_seat: 1 } });
       const key = randomUUID();
       const first = await send(id, 0, 1, "x", key);
       assert.deepEqual(await send(id, 0, 1, "x", key), first);
@@ -334,7 +336,7 @@ describe("bearers and messages", () => {
 
     /** Guards scoping: keys are per sender, so another seat reusing the same key sends its own message. */
     it("scopes keys to the sending seat", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       const key = randomUUID();
       const a = await send(id, 0, 1, "a", key);
       const b = await send(id, 1, 0, "b", key);
@@ -345,7 +347,7 @@ describe("bearers and messages", () => {
   describe("validation", () => {
     /** Guards input checks: self-addressed, empty, over-long (counted in characters, from the game's config), unknown seats, a bad key and an unknown game are each refused with a stable code, and nothing is created. */
     it("refuses bad commands", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1, ruleset: { message_max_length: 5 } });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, ruleset: { message_max_length: 5 } });
       await rejectsWith(send(id, 0, 0), 400, "message_to_self");
       await rejectsWith(send(id, 0, 1, "   "), 400, "message_empty");
       await rejectsWith(send(id, 0, 1, "123456"), 400, "message_too_long");
@@ -362,7 +364,7 @@ describe("bearers and messages", () => {
 
     /** Guards that a seat the game does not have (a two-seat game's third seat) is refused as unknown. */
     it("refuses a seat the game was created without", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1, seats: 2 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, seats: 2 });
       await rejectsWith(send(id, 0, 2), 404, "seat_not_found");
     });
   });
@@ -370,7 +372,7 @@ describe("bearers and messages", () => {
   describe("message privacy", () => {
     /** Guards the delivery rule at every point: before sending, in flight, one tick before delivery, at delivery and after the return, the body is absent from the recipient's and a bystander's data, always present for the sender, and present for the recipient exactly from delivery. */
     it("never shows an undelivered body to anyone but the sender", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       const secret = "the-password-is-swordfish";
       const ticks = [0, HOP_MS, A_TO_B_MS - 1, A_TO_B_MS, A_TO_B_MS + HOP_MS, 2 * A_TO_B_MS];
 
@@ -389,7 +391,7 @@ describe("bearers and messages", () => {
 
     /** Guards the sender's view: they see their own message as undelivered (deliveredAt null) while it is in flight, and the recipient never sees a message addressed to someone else. */
     it("shows the sender their own pending message", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       const sent = await send(id, 0, 1, "pending");
       assert.deepEqual(await visibleMessages(deps(), id, 0), [
         { id: sent.messageId, fromSeat: 0, toSeat: 1, body: "pending", sentAt: 0, deliveredAt: null },
@@ -401,7 +403,7 @@ describe("bearers and messages", () => {
     /** Guards that reading a seat's view, messages included, for a game or a seat that does not exist is a 404, not an empty inbox. The QA view-as call is the one read where the caller names the seat. */
     it("refuses to read an unknown game or seat", async () => {
       await rejectsWith(qaViewAs(deps(), randomUUID(), 0), 404, "game_not_found");
-      const id = await createGame(db.pool, wall, { seed: 1, sandbox: true });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox: true });
       await rejectsWith(qaViewAs(deps(), id, 5), 404, "seat_not_found");
       await rejectsWith(qaViewAs(deps(), id, 0.5), 404, "seat_not_found");
     });
@@ -411,7 +413,7 @@ describe("bearers and messages", () => {
     /** Guards replayability: two games with the same seed and the same commands at the same game times produce identical event logs and delivery times. */
     it("produces the same history for the same inputs", async () => {
       async function play(): Promise<unknown[]> {
-        const id = await createGame(db.pool, wall, { seed: 9 });
+        const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 9 });
         await send(id, 0, 1, "a");
         wall.advance(HOP_MS);
         await send(id, 2, 0, "b");

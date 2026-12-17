@@ -47,7 +47,7 @@ Last updated: 2026-12-15 | Status: draft, nothing final
 
 * **Open.**
 * **Rough** (Forest or Hills): slower to cross and slower to scout.
-* **Impassable** (Mountains or River): units cannot enter.
+* **Impassable** (Mountains or River): units cannot enter or leave except along a road. A hex with a road is scouted like rough ground; one without a road cannot be scouted (*decided 2026-12-15*).
 
 **Roads:** a road makes any hex passable, including mountains and river (*decided 2026-12-14*). Travel by road across mountains or river is as fast as by road across rough ground; a damaged road there is slower, as elsewhere, but never stops the crossing (*decided 2026-12-14*).
 
@@ -355,3 +355,7 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
 |2026-12-14|Travel by road across mountains or river is as fast as by road across rough ground (Forest or Hills). A damaged road there is slower, as elsewhere, but never blocks crossing.|Designer's answer to the PR 337 review (#332).|
 |2026-12-15|A generated map is stored in its own `game_maps` table (added with game creation, #334); the generator (#333) returns it as plain data. Space ids are hex coordinates such as `-3,2`, and terrain is one of `open`, `forest`, `hills`, `mountains`, `river`.|Designer's answers to the #333 design question: a running game keeps its map when the generator changes, and the large map stays out of the ruleset snapshot.|
 |2026-12-15|The map numbers are whole-number `map_*` ruleset settings, ruleset version 7, so games created before it cannot be loaded. Movement over impassable terrain and roads is applied with game creation (#334), not by the generator.|Designer's answers to the #333 design question.|
+|2026-12-15|Until the client draws generated maps (#335), its windows draw none of a generated map.|Accepted as temporary rather than adding a throwaway drawing to #334.|
+|2026-12-15|A step into or out of Mountains or River needs a road; every other step is free of that rule.|Restricting only entry would let a unit step off a road into an enclosed pocket it could never leave.|
+|2026-12-15|A Mountains or River hex with a road is scouted like rough ground; one without a road cannot be scouted (intel never rises).|Designer's answer to the #334 approach note.|
+|2026-12-15|Creating a game puts each domain's Scout, Soldier and Builder beside every hold, empty seats included.|Design section 2 gives each player these units; an empty seat keeps them for whoever takes it.|

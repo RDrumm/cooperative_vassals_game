@@ -10,6 +10,7 @@ import { SettleTimer, systemScheduler } from "../src/world/timer.ts";
 import type { Scheduler } from "../src/world/timer.ts";
 import { createTestDatabase, defineHandlers, payloadText } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 /** A scheduler that records the pending timeout instead of waiting for it. */
 class FakeScheduler implements Scheduler {
@@ -85,7 +86,7 @@ describe("SettleTimer", () => {
 
   /** Guards the wake-up: with only a future event the timer sleeps exactly until it is due, then settles it when the delay passes. */
   it("sleeps until the next event and settles it", async () => {
-    const id = await createGame(db.pool, wall, { seed: 1 });
+    const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
     await scheduleEvent(db.pool, id, "note", 5_000, "x");
     const timer = newTimer();
     timer.start();
@@ -112,7 +113,7 @@ describe("SettleTimer", () => {
         return null;
       },
     });
-    const id = await createGame(db.pool, wall, { seed: 1 });
+    const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
     await scheduleEvent(db.pool, id, "chain", 1_000, { count: 2 });
     wall.advance(1_000);
     const timer = newTimer();
@@ -137,7 +138,7 @@ describe("SettleTimer", () => {
 
   /** Guards the idle sleep: with nothing queued the timer still re-checks after the maximum sleep, so events from other writers are noticed. */
   it("re-checks after the maximum sleep when idle", async () => {
-    await createGame(db.pool, wall, { seed: 1 });
+    await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
     const timer = newTimer({ maxSleepMs: 7_000 });
     timer.start();
     await timer.whenIdle();
@@ -147,7 +148,7 @@ describe("SettleTimer", () => {
 
   /** Guards speed handling: at 10x the timer wakes after a tenth of the game-time gap. */
   it("honours the game's speed", async () => {
-    const id = await createGame(db.pool, wall, { seed: 1 });
+    const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
     await db.pool.query("UPDATE games SET clock_speed = 10 WHERE id = $1", [id]);
     await scheduleEvent(db.pool, id, "note", 10_000, "x");
     const timer = newTimer();
@@ -159,7 +160,7 @@ describe("SettleTimer", () => {
 
   /** Guards that a paused game is left alone however far wall time moves. */
   it("ignores paused games", async () => {
-    const id = await createGame(db.pool, wall, { seed: 1, sandbox: true });
+    const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox: true });
     await scheduleEvent(db.pool, id, "note", 1_000, "x");
     await qaPause(deps(), id);
     wall.advance(1_000_000);
@@ -172,7 +173,7 @@ describe("SettleTimer", () => {
 
   /** Guards the backlog case: events already due when the timer starts (a restart) are settled by its first run, in order. */
   it("settles a backlog on its first run", async () => {
-    const id = await createGame(db.pool, wall, { seed: 1 });
+    const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
     await scheduleEvent(db.pool, id, "note", 2_000, "second");
     await scheduleEvent(db.pool, id, "note", 1_000, "first");
     wall.advance(10_000);
@@ -195,7 +196,7 @@ describe("SettleTimer", () => {
         return null;
       },
     });
-    const id = await createGame(db.pool, wall, { seed: 1 });
+    const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
     await scheduleEvent(db.pool, id, "flaky", 1);
     wall.advance(10);
     const timer = newTimer();
@@ -235,8 +236,8 @@ describe("SettleTimer", () => {
         throw new Error("boom");
       },
     });
-    const bad = await createGame(db.pool, wall, { seed: 1 });
-    const good = await createGame(db.pool, wall, { seed: 2 });
+    const bad = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
+    const good = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 2 });
     await scheduleEvent(db.pool, bad, "boom", 1);
     wall.advance(10);
     const timer = newTimer();
@@ -267,8 +268,8 @@ describe("SettleTimer", () => {
         throw new Error("boom");
       },
     });
-    const bad = await createGame(db.pool, wall, { seed: 1 });
-    const good = await createGame(db.pool, wall, { seed: 2 });
+    const bad = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
+    const good = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 2 });
     await scheduleEvent(db.pool, bad, "boom", 1);
     await scheduleEvent(db.pool, good, "note", 1, "fine");
     wall.advance(10);
@@ -282,8 +283,8 @@ describe("SettleTimer", () => {
 
   /** Guards isolation from a stored ruleset this server cannot read: the game holding it is reported and retried with back-off, and a game listed after it is still settled. */
   it("settles other games when one has an unreadable ruleset", async () => {
-    const bad = await createGame(db.pool, wall, { seed: 1 });
-    const good = await createGame(db.pool, wall, { seed: 2 });
+    const bad = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
+    const good = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 2 });
     await scheduleEvent(db.pool, bad, "note", 1, "unreadable");
     await scheduleEvent(db.pool, good, "note", 1, "fine");
     await db.pool.query("UPDATE games SET config = '{}' WHERE id = $1", [bad]);
@@ -373,7 +374,7 @@ describe("SettleTimer", () => {
         return null;
       },
     });
-    const id = await createGame(db.pool, wall, { seed: 1 });
+    const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
     await scheduleEvent(db.pool, id, "slow", 5_000);
     const { counted, runs } = countingDeps();
     const timer = new SettleTimer(counted, { scheduler });
@@ -407,7 +408,7 @@ describe("SettleTimer", () => {
 
   /** Guards the database-failure path: when the query listing the games fails, the failure is reported (for no game), the retry delay doubles from the first delay up to the cap, a recovered database is settled and returns to the normal sleep, and a later failure starts again from the first delay. */
   it("backs off while the database fails and recovers", async () => {
-    const id = await createGame(db.pool, wall, { seed: 1 });
+    const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
     await scheduleEvent(db.pool, id, "note", 1, "after recovery");
     wall.advance(10);
     await db.pool.query("ALTER TABLE games RENAME TO games_away");
@@ -462,7 +463,7 @@ describe("SettleTimer", () => {
         return null;
       },
     });
-    const id = await createGame(db.pool, wall, { seed: 1 });
+    const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
     await scheduleEvent(db.pool, id, "slow", 1);
     wall.advance(10);
     const timer = newTimer();

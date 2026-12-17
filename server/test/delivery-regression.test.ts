@@ -18,6 +18,7 @@ import type { SeatView } from "../src/world/view.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { FLAT_GROUND, createTestDatabase, visibleMessages } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 const HOP_MS = 600_000;
 /** Seat 0 to seat 1 is six hops; the bearer is home after as many again. */
@@ -38,7 +39,7 @@ describe("what delivery keeps hidden and shown", () => {
     await runMigrations(db.pool, MIGRATIONS_DIR);
     wall = new FakeWallClock();
     world = { pool: db.pool, wall, handlers: worldHandlers };
-    gameId = await createGame(db.pool, wall, { seed: 1, sandbox: true, ruleset: FLAT_GROUND });
+    gameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox: true, ruleset: FLAT_GROUND });
     const sent = await sendMessage(world, { gameId, fromSeat: 0, toSeat: 1, body: SECRET, accountId: NO_PLAYER, idempotencyKey: randomUUID() });
     messageId = sent.messageId;
     elapsed = 0;

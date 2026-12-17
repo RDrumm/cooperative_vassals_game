@@ -15,14 +15,14 @@ Git Bash (Windows), from the repository root. Opening the Godot windows is Windo
 
 ```bash
 bash tools/local/dev.sh up              # clean database, server, 2 signed-in Godot windows
-bash tools/local/dev.sh up --players 3  # 1 to 3 players (the fixed map has 3 seats)
+bash tools/local/dev.sh up --players 3  # 1 to 3 players; the game always has 4 seats
 bash tools/local/dev.sh qa advance 10m  # control time (see below)
 bash tools/local/dev.sh logs            # follow the server log
 bash tools/local/dev.sh down            # close the windows, stop the server and the database
 ```
 
-Decided 2026-12-14, not built yet (#334): the fixed 9-space map leaves `dev.sh`, and `up` will always create a 4-seat
-game and open windows for 1 to 3 players; the other seats stay empty.
+The game has 4 seats on a generated map (seat 3, and any other seat without a window, stays empty). Until #335 the
+windows draw nothing of a generated map: use `qa view` and `qa reveal` to see it.
 
 `up` always starts from nothing and can be run again at any time to start over. In order it:
 
@@ -32,7 +32,7 @@ game and open windows for 1 to 3 players; the other seats stay empty.
    `cooperative_vassals`, port `CV_DB_PORT`);
 3. starts the server in the background on `http://127.0.0.1:3000` (migrations run at start; log in
    `.local-run/server.log`, git-ignored);
-4. registers one account per player (`Player1`, `Player2`, ...) and creates one sandbox game with that many seats.
+4. registers one account per player (`Player1`, `Player2`, ...) and creates one 4-seat sandbox game.
    Seats are numbered from 0, so `Player<i>` is in seat i-1; the list `up` prints at the end shows each player's seat;
 5. saves each account's sign-in in its own client data folder `$HOME/cv-client-<i>` and opens one Godot window per
    player with that folder as its `APPDATA`, tiled side by side. The windows start signed in, so there is no
@@ -55,11 +55,11 @@ bash tools/local/dev.sh qa refresh default    # back to the client's own setting
 bash tools/local/dev.sh qa advance 10m         # milliseconds, or 90s, 10m, 2h, 1d
 bash tools/local/dev.sh qa deliver <seat> <slot>   # deliver that seat's bearer now
 bash tools/local/dev.sh qa view <seat>         # what that seat can see, as JSON
-bash tools/local/dev.sh qa spawn 0 scout A_hold    # a soldier, scout or builder for a seat
-bash tools/local/dev.sh qa spawn enemy a1           # an enemy marker (no seat)
-bash tools/local/dev.sh qa order <unit> hub         # move a unit now, no bearer (spawn and reveal print unit ids)
+bash tools/local/dev.sh qa spawn 0 scout -3,2       # a soldier, scout or builder for a seat
+bash tools/local/dev.sh qa spawn enemy -2,2         # an enemy marker (no seat)
+bash tools/local/dev.sh qa order <unit> 0,0         # move a unit now, no bearer (spawn and reveal print unit ids)
 bash tools/local/dev.sh qa remove <unit>            # a unit or a marker
-bash tools/local/dev.sh qa intel 0 a1 100           # a seat's intel on a space, 0 to 100; pause first to keep 100
+bash tools/local/dev.sh qa intel 0 -2,2 100           # a seat's intel on a space, 0 to 100; pause first to keep 100
 bash tools/local/dev.sh qa reveal                   # everything in the game, no fog (no message bodies)
 bash tools/local/dev.sh qa kick 1                  # kick seat 1's account now; the seat freezes (reason qa)
 bash tools/local/dev.sh qa opened 1 2d             # seat 1 last opened the game 2 game days ago; past the grace it is kicked
@@ -69,7 +69,8 @@ bash tools/local/dev.sh qa list                # all sandbox games (create, list
 
 `qa advance` and an open game window both reset the idle time that `qa opened` sets.
 
-The spaces of the fixed map, used until #334, are `A_hold`, `a1`, `a2`, `hub`, `b2`, `b1`, `B_hold`, `c1` and `C_hold`.
+Space ids are hex coordinates `q,r`; `0,0` is the market. `qa reveal` lists every space, the holds, the units
+and the roads. Games start with a Scout, a Soldier and a Builder beside every hold.
 
 `qa refresh` is saved on the game and the open windows pick it up at their next refresh, no restart. A window's own
 default is the `CV_REFRESH_SEC` environment variable (0.5 to 60 seconds, default 5; an invalid value means 5); a

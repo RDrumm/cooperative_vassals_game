@@ -21,6 +21,7 @@ import type { SeatView } from "../src/world/view.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 const TOKEN = "qa-token-0123456789-abcdef";
 const SECRET = "the-secret-body";
@@ -82,7 +83,7 @@ describe("QA and player refusals kept from before #200", () => {
   const asQa = (call: Call): Promise<LightMyRequestResponse> => send(call, { "x-qa-token": TOKEN });
 
   function game(sandbox: boolean): Promise<string> {
-    return createGame(db.pool, wall, { seed: 1, sandbox, accountIds });
+    return createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox, accountIds });
   }
 
   /** Everything a refused call must leave alone. */

@@ -20,6 +20,7 @@ import type { SeatView } from "../src/world/view.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { createTestDatabase, defineHandlers, payloadText, testConfig, visibleMessages } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 /** Registers an account through the real route. */
 async function register(app: FastifyInstance, name: string): Promise<{ id: string; token: string }> {
@@ -49,7 +50,7 @@ describe("two games side by side", () => {
   });
 
   function newGame(options: Partial<CreateGameOptions> = {}): Promise<string> {
-    return createGame(db.pool, wall, { seed: 1, ...options });
+    return createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, ...options });
   }
 
   async function send(
@@ -287,7 +288,7 @@ describe("SettleTimer with two games", () => {
   });
 
   async function gameWithEvent(speed: number, dueAt: number, note: string): Promise<void> {
-    const id = await createGame(db.pool, wall, { seed: 1 });
+    const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
     await db.pool.query("UPDATE games SET clock_speed = $2 WHERE id = $1", [id, speed]);
     await scheduleEvent(db.pool, id, "note", dueAt, note);
   }

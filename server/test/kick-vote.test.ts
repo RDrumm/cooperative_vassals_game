@@ -26,6 +26,7 @@ import { startKickVote, voteYes, withdrawYes } from "../src/world/vote-commands.
 import type { VoteReply } from "../src/world/vote-commands.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP, FIXTURE_WORLD } from "./fixtures/map.ts";
 
 /** The default time a vote stays open. */
 const OPEN = 48 * HOUR_MS;
@@ -73,7 +74,7 @@ describe("the ally kick vote", () => {
       accounts.push(await register(`Player ${String(accounts.length)}`));
     }
     const ids = accounts.slice(0, Math.min(seats, 3)).map((account) => account.id);
-    gameId = await createGame(db.pool, wall, { seed: 1, seats: Math.min(seats, 3), accountIds: ids, ruleset });
+    gameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, seats: Math.min(seats, 3), accountIds: ids, ruleset });
     for (let seat = 3; seat < seats; seat += 1) {
       await db.pool.query("INSERT INTO seats (game_id, index, account_id, hold_space) VALUES ($1, $2, $3, 'none')", [
         gameId,
@@ -101,7 +102,7 @@ describe("the ally kick vote", () => {
     await runCommand(world, gameId, async ({ client, game, now }) => {
       const schedule = (kind: string, dueAt: number, payload?: Json): Promise<void> =>
         scheduleEvent(client, gameId, kind, dueAt, payload);
-      const kicked = await kickSeat({ client, gameId, config: game.config, now, schedule }, seat, "inactivity");
+      const kicked = await kickSeat({ client, gameId, config: game.config, map: FIXTURE_WORLD, now, schedule }, seat, "inactivity");
       return { value: kicked, changed: true };
     });
   }

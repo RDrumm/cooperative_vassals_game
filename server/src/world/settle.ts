@@ -8,7 +8,8 @@ import { GameClock } from "./clock.ts";
 import type { WallClock } from "./clock.ts";
 import { GAME_COLUMNS, toGameRow } from "./game.ts";
 import type { EventActor, GameRow, Json } from "./game.ts";
-import { EDGES, SPACES } from "./map.ts";
+import { loadMap } from "./game-map.ts";
+import type { WorldMap } from "./game-map.ts";
 import { Rng } from "./rng.ts";
 import type { Ruleset } from "./ruleset.ts";
 
@@ -16,7 +17,7 @@ import type { Ruleset } from "./ruleset.ts";
 export interface EventContext {
   gameId: string;
   config: Ruleset;
-  map: { spaces: typeof SPACES; edges: typeof EDGES };
+  map: WorldMap;
   event: { id: string; kind: string; dueAt: number; payload: Json; sequence: number };
   now: number;
   rng: Rng;
@@ -76,6 +77,7 @@ export async function lockGame(client: pg.PoolClient, gameId: string): Promise<v
 export interface CommandContext {
   client: pg.PoolClient;
   game: GameRow;
+  map: WorldMap;
   /** Game time now. */
   now: number;
   rng: Rng;
@@ -122,7 +124,14 @@ async function inTransaction<T>(pool: pg.Pool, body: (client: pg.PoolClient) => 
 }
 
 /** Processes every event due at or before the clock's current time. Returns the count and the updated rng. */
-async function drain(client: pg.PoolClient, game: GameRow, clock: GameClock, rng: Rng, deps: WorldDeps): Promise<number> {
+async function drain(
+  client: pg.PoolClient,
+  game: GameRow,
+  map: WorldMap,
+  clock: GameClock,
+  rng: Rng,
+  deps: WorldDeps,
+): Promise<number> {
   let processed = 0;
   // Fixed for the whole drain, so the result does not depend on how long the settle takes to run.
   const horizon = clock.now();
@@ -150,7 +159,7 @@ async function drain(client: pg.PoolClient, game: GameRow, clock: GameClock, rng
     const outcome = await handler({
       gameId: game.id,
       config: game.config,
-      map: { spaces: SPACES, edges: EDGES },
+      map,
       event: { id: row.id, kind: row.kind, dueAt, payload: row.payload, sequence: Number(row.sequence) },
       now: dueAt,
       rng,
@@ -211,6 +220,7 @@ async function runWithValue<T>(
       return { result: { found: false, processed: 0, gameNow: 0, revision: 0 }, value: undefined };
     }
     const game = toGameRow(row);
+    const map = await loadMap(client, gameId);
     // Wall time is read after the lock is held, so a settle that waited does not act on a stale instant.
     const clock = new GameClock(game.clock, deps.wall);
     const rng = new Rng(game.rngState);
@@ -220,17 +230,17 @@ async function runWithValue<T>(
     let commandChanged = false;
 
     if (game.status === "running") {
-      processed += await drain(client, game, clock, rng, deps);
+      processed += await drain(client, game, map, clock, rng, deps);
       const before = clock.now();
       if (options.mutate !== undefined) {
         options.mutate(clock);
         clockChanged = true;
       }
       if (options.enqueue !== undefined) {
-        await options.enqueue({ client, game, now: clock.now(), rng });
+        await options.enqueue({ client, game, map, now: clock.now(), rng });
       }
       if (options.mutate !== undefined || options.enqueue !== undefined) {
-        const settledAfter = await drain(client, game, clock, rng, deps);
+        const settledAfter = await drain(client, game, map, clock, rng, deps);
         processed += settledAfter;
         if (options.record !== undefined) {
           const outcome = { gameNow: clock.now(), settledEvents: settledAfter };
@@ -239,7 +249,7 @@ async function runWithValue<T>(
       }
     }
     if (options.command !== undefined) {
-      const outcome = await options.command({ client, game, now: clock.now(), rng });
+      const outcome = await options.command({ client, game, map, now: clock.now(), rng });
       value = outcome.value;
       commandChanged = outcome.changed;
     }

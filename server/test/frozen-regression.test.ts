@@ -22,6 +22,7 @@ import type { WorldDeps } from "../src/world/settle.ts";
 import { spawnUnit } from "../src/world/units.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 interface Account {
   id: string;
@@ -90,7 +91,7 @@ describe("refusals in a game with a kicked seat", () => {
     alice = await register("Alice");
     bob = await register("Bob");
     mallory = await register("Mallory");
-    gameId = await createGame(db.pool, wall, { seed: 1, accountIds: [alice.id, bob.id] });
+    gameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, accountIds: [alice.id, bob.id] });
     aliceUnit = await spawnUnit(world, { gameId, seat: 0, kind: "soldier", space: "a1" });
     bobUnit = await spawnUnit(world, { gameId, seat: 1, kind: "soldier", space: "b1" });
     wall.advance(2 * DAY_MS);

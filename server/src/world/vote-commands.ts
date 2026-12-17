@@ -6,6 +6,7 @@
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
 import { scheduleEvent } from "./game.ts";
+import type { WorldMap } from "./game-map.ts";
 import type { GameRow, Json } from "./game.ts";
 import { passKickVotes } from "./inactivity.ts";
 import { HOUR_MS, KICK_VOTE_EXPIRY } from "./kick-votes.ts";
@@ -36,6 +37,7 @@ export interface VoteReply {
 interface Acting {
   client: pg.PoolClient;
   game: GameRow;
+  map: WorldMap;
   now: number;
 }
 
@@ -53,7 +55,7 @@ async function voteCommand(
   input: VoteCommandInput,
   apply: (acting: Acting) => Promise<Applied>,
 ): Promise<VoteReply> {
-  const reply = await runCommand<VoteReply | null>(deps, input.gameId, async ({ client, game, now }) => {
+  const reply = await runCommand<VoteReply | null>(deps, input.gameId, async ({ client, game, map, now }) => {
     // First, and answered instead of thrown, so a kick the settle just made is kept.
     if (!(await holdsSeat(client, game.id, input.fromSeat, input.accountId))) {
       return { value: null, changed: false };
@@ -74,7 +76,7 @@ async function voteCommand(
     if (game.status !== "running") {
       throw new AppError(409, "game_finished", "The game is over.");
     }
-    const { voteId, changed } = await apply({ client, game, now });
+    const { voteId, changed } = await apply({ client, game, map, now });
     await client.query(
       "INSERT INTO kick_vote_keys (game_id, seat, idempotency_key, vote_id) VALUES ($1, $2, $3, $4)",
       [game.id, input.fromSeat, key, voteId],
@@ -148,7 +150,7 @@ async function openVote(client: pg.PoolClient, gameId: string, voteId: string): 
 
 /** Adds the seat's yes; saying it again changes nothing. The yes that completes a majority kicks the target. */
 export function voteYes(deps: WorldDeps, input: VoteCommandInput & { voteId: string }): Promise<VoteReply> {
-  return voteCommand(deps, input, async ({ client, game, now }) => {
+  return voteCommand(deps, input, async ({ client, game, map, now }) => {
     const vote = await openVote(client, game.id, input.voteId);
     if (vote.target === input.fromSeat) {
       throw ownVote();
@@ -159,7 +161,7 @@ export function voteYes(deps: WorldDeps, input: VoteCommandInput & { voteId: str
     );
     const schedule = (kind: string, dueAt: number, payload?: Json): Promise<void> =>
       scheduleEvent(client, game.id, kind, dueAt, payload);
-    await passKickVotes({ client, gameId: game.id, config: game.config, now, schedule });
+    await passKickVotes({ client, gameId: game.id, config: game.config, map, now, schedule });
     return { voteId: vote.id, changed: (added.rowCount ?? 0) > 0 };
   });
 }

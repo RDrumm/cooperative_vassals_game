@@ -11,6 +11,7 @@ import { lockGame, settle } from "../src/world/settle.ts";
 import type { EventHandlers, WorldDeps } from "../src/world/settle.ts";
 import { createTestDatabase, defineHandlers, payloadText } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 interface LogRow {
   kind: string;
@@ -79,7 +80,7 @@ describe("world core", () => {
   describe("createGame", () => {
     /** Guards the creation contract: the seed and RNG state are stored, the ruleset snapshot is stored on the game, the clock starts at 0 running, and revision starts at 0. */
     it("stores the seed, ruleset snapshot and clock", async () => {
-      const id = await createGame(db.pool, wall, { seed: 123, ruleset: { bearers_per_seat: 4 } });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 123, ruleset: { bearers_per_seat: 4 } });
       const game = await loadGame(db.pool, id);
       assert.ok(game !== null);
       assert.equal(game.seed, 123);
@@ -93,7 +94,7 @@ describe("world core", () => {
 
     /** Guards the fixed seat layout: three seats whose holds are A_hold, B_hold, C_hold, with no account yet. */
     it("creates seats on the fixed holds", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       assert.deepEqual(await loadSeats(db.pool, id), [
         { index: 0, accountId: null, holdSpace: "A_hold" },
         { index: 1, accountId: null, holdSpace: "B_hold" },
@@ -103,18 +104,18 @@ describe("world core", () => {
 
     /** Guards validation at creation: a bad ruleset, seed or seat count creates nothing at all. */
     it("rejects invalid input and writes nothing", async () => {
-      await assert.rejects(createGame(db.pool, wall, { seed: 1, ruleset: { vision_radius_hops: 0 } }), RulesetError);
-      await assert.rejects(createGame(db.pool, wall, { seed: -1 }), RangeError);
-      await assert.rejects(createGame(db.pool, wall, { seed: 2 ** 32 }), RangeError);
-      await assert.rejects(createGame(db.pool, wall, { seed: 1, seats: 4 }), RangeError);
+      await assert.rejects(createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, ruleset: { vision_radius_hops: 0 } }), RulesetError);
+      await assert.rejects(createGame(db.pool, wall, { map: FIXTURE_MAP, seed: -1 }), RangeError);
+      await assert.rejects(createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 2 ** 32 }), RangeError);
+      await assert.rejects(createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, seats: 4 }), RangeError);
       const count = await db.pool.query<{ n: string }>("SELECT count(*) AS n FROM games");
       assert.equal((count.rows[0] as { n: string }).n, "0");
     });
 
     /** Guards that a game keeps its own snapshot: a later change to the defaults, or a hand edit of another game, does not alter it. */
     it("reads config only from the game row", async () => {
-      const a = await createGame(db.pool, wall, { seed: 1 });
-      const b = await createGame(db.pool, wall, { seed: 2 });
+      const a = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
+      const b = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 2 });
       await db.pool.query("UPDATE games SET config = jsonb_set(config, '{message_max_length}', '10') WHERE id = $1", [b]);
       assert.equal((await loadGame(db.pool, a))?.config.message_max_length, DEFAULT_RULESET.message_max_length);
       assert.equal((await loadGame(db.pool, b))?.config.message_max_length, 10);
@@ -124,7 +125,7 @@ describe("world core", () => {
   describe("settle", () => {
     /** Guards ordering: due events run in (due time, insertion sequence) order regardless of insertion order, and later events are left queued. */
     it("processes due events in due-time then sequence order", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       await scheduleEvent(db.pool, id, "note", 3_000, "c");
       await scheduleEvent(db.pool, id, "note", 1_000, "b1");
       await scheduleEvent(db.pool, id, "note", 1_000, "b2");
@@ -145,7 +146,7 @@ describe("world core", () => {
 
     /** Guards that handlers see the event's own due time, never the wall clock, so a late settle gives the same result as an on-time one. */
     it("passes the event time, not the settle time", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       await scheduleEvent(db.pool, id, "note", 500, "x");
       wall.advance(1_000_000);
       await settle(deps(), id);
@@ -154,7 +155,7 @@ describe("world core", () => {
 
     /** Guards chaining: an event that schedules more events due inside the same settle gets them processed in that settle, in order. */
     it("processes events scheduled by events", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       await scheduleEvent(db.pool, id, "chain", 0, { count: 3 });
       wall.advance(2_500);
       await settle(deps(), id);
@@ -170,7 +171,7 @@ describe("world core", () => {
           return null;
         },
       });
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       await scheduleEvent(db.pool, id, "bad", 100);
       wall.advance(200);
       await assert.rejects(settle(deps(), id), /cannot be scheduled before/);
@@ -178,7 +179,7 @@ describe("world core", () => {
 
     /** Guards revision semantics: it bumps once when a settle changed something and not at all for a settle that did nothing. */
     it("bumps revision only when something changed", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       await scheduleEvent(db.pool, id, "note", 1_000, "x");
       assert.equal((await settle(deps(), id)).revision, 0, "nothing due yet");
       wall.advance(1_000);
@@ -189,7 +190,7 @@ describe("world core", () => {
 
     /** Guards the audit trail: the log records each settled event with its due time, outcome and actor, and a QA-scheduled event is logged as qa. */
     it("appends to the event log with the actor", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       await scheduleEvent(db.pool, id, "note", 10, "s");
       await scheduleEvent(db.pool, id, "note", 20, "q", "qa");
       wall.advance(100);
@@ -211,7 +212,7 @@ describe("world core", () => {
           throw new Error("boom");
         },
       });
-      const id = await createGame(db.pool, wall, { seed: 5 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 5 });
       await scheduleEvent(db.pool, id, "roll", 1);
       await scheduleEvent(db.pool, id, "boom", 2);
       wall.advance(10);
@@ -226,7 +227,7 @@ describe("world core", () => {
 
     /** Guards that push stays best effort: an error thrown by onSettled is swallowed, so a settle that already committed still succeeds and keeps its work. */
     it("swallows an error thrown by onSettled", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       await scheduleEvent(db.pool, id, "note", 1, "x");
       wall.advance(10);
       let calls = 0;
@@ -243,7 +244,7 @@ describe("world core", () => {
 
     /** Guards the failure mode for an event kind with no handler: it fails loudly and keeps the event rather than dropping it. */
     it("fails on an unknown event kind without losing the event", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       await scheduleEvent(db.pool, id, "mystery", 1);
       wall.advance(10);
       await assert.rejects(settle(deps(), id), /No handler for event kind "mystery"/);
@@ -258,7 +259,7 @@ describe("world core", () => {
 
     /** Guards that a finished game is never settled. */
     it("skips games that are not running", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       await scheduleEvent(db.pool, id, "note", 1, "x");
       await db.pool.query("UPDATE games SET status = 'finished' WHERE id = $1", [id]);
       wall.advance(100);
@@ -269,7 +270,7 @@ describe("world core", () => {
 
   describe("determinism", () => {
     async function runGame(seed: number): Promise<{ log: LogRow[]; rngState: number }> {
-      const id = await createGame(db.pool, wall, { seed });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed });
       for (let i = 0; i < 20; i += 1) {
         await scheduleEvent(db.pool, id, "roll", i * 100);
       }
@@ -291,7 +292,7 @@ describe("world core", () => {
     /** Guards that RNG state persists across settles: settling in two halves draws the same numbers as settling once. */
     it("continues the RNG across settles", async () => {
       const whole = await runGame(5);
-      const id = await createGame(db.pool, wall, { seed: 5 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 5 });
       for (let i = 0; i < 20; i += 1) {
         await scheduleEvent(db.pool, id, "roll", i * 100);
       }
@@ -312,7 +313,7 @@ describe("world core", () => {
   describe("clock operations", () => {
     /** Guards that a paused game does not settle events that would otherwise be due, and resumes settling afterwards. */
     it("does not settle while paused", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1, sandbox: true });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox: true });
       await scheduleEvent(db.pool, id, "note", 5_000, "x");
       wall.advance(1_000);
       await qaPause(deps(), id);
@@ -330,7 +331,7 @@ describe("world core", () => {
 
     /** Guards that pausing first settles what was already due (those events belong before the pause) and that pause and resume bump the revision. */
     it("settles due events before pausing", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1, sandbox: true });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox: true });
       await scheduleEvent(db.pool, id, "note", 500, "early");
       wall.advance(1_000);
       const result = await qaPause(deps(), id);
@@ -341,7 +342,7 @@ describe("world core", () => {
 
     /** Guards the speed multiplier end to end: at 10x an event due in 10 s of game time is settled after 1 s of wall time. */
     it("settles faster at a higher speed", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1, sandbox: true });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox: true });
       await scheduleEvent(db.pool, id, "note", 10_000, "x");
       await qaSetSpeed(deps(), id, 10);
       wall.advance(999);
@@ -354,7 +355,7 @@ describe("world core", () => {
 
     /** Guards that an invalid speed fails without changing the stored clock or revision. */
     it("rejects an invalid speed without changes", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1, sandbox: true });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox: true });
       await assert.rejects(qaSetSpeed(deps(), id, 0), RangeError);
       const game = await loadGame(db.pool, id);
       assert.ok(game !== null);
@@ -365,7 +366,7 @@ describe("world core", () => {
     /** Guards the jump: qaAdvance settles a month of events in order, including ones scheduled during the jump, in a single call with no wall time passing. */
     it("jumps a month and settles everything in order", async () => {
       const month = 30 * 24 * 3_600_000;
-      const id = await createGame(db.pool, wall, { seed: 1, sandbox: true });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox: true });
       await scheduleEvent(db.pool, id, "chain", 0, { count: 29 });
       await scheduleEvent(db.pool, id, "note", 12 * 3_600_000, "mid");
       await qaAdvance(deps(), id, month);
@@ -380,7 +381,7 @@ describe("world core", () => {
   describe("locking", () => {
     /** Guards one-writer-per-game: while another transaction holds the game's advisory lock, a settle waits, and it completes once the lock is released. */
     it("waits for the game lock", async () => {
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       await scheduleEvent(db.pool, id, "note", 1, "x");
       wall.advance(10);
 
@@ -425,7 +426,7 @@ describe("world core", () => {
           return null;
         },
       });
-      const id = await createGame(db.pool, wall, { seed: 1 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       for (let i = 0; i < 10; i += 1) {
         await scheduleEvent(db.pool, id, "slow", i);
       }
@@ -439,8 +440,8 @@ describe("world core", () => {
 
     /** Guards that different games do not block each other: a held lock on one game does not stop another from settling. */
     it("does not block other games", async () => {
-      const a = await createGame(db.pool, wall, { seed: 1 });
-      const b = await createGame(db.pool, wall, { seed: 2 });
+      const a = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
+      const b = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 2 });
       await scheduleEvent(db.pool, b, "note", 1, "b");
       wall.advance(10);
       const holder = await db.pool.connect();
@@ -459,7 +460,7 @@ describe("world core", () => {
   describe("restart", () => {
     /** Guards the lazy catch-up promise: a game left alone (server down) for a long time settles its whole backlog in order on the next settle, even from a brand-new set of dependencies. */
     it("settles a backlog in order after downtime", async () => {
-      const id = await createGame(db.pool, wall, { seed: 9 });
+      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 9 });
       for (const [index, due] of [5_000, 1_000, 3_000, 2_000, 4_000].entries()) {
         await scheduleEvent(db.pool, id, "note", due, String(index));
       }

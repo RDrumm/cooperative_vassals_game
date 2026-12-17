@@ -13,6 +13,7 @@ import { createGame, scheduleEvent } from "../src/world/game.ts";
 import { QA_EVENT_CREATE_GAME } from "../src/world/qa.ts";
 import { createTestDatabase, testDatabaseUrl } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 const SERVER_DIR = fileURLToPath(new URL("..", import.meta.url));
 
@@ -116,7 +117,7 @@ describe("startup files", () => {
     // The event is queued before the server starts, so the schema has to exist already for it.
     const first = run("src/migrate-cli.ts", { DATABASE_URL: schemaUrl(db.schema) });
     assert.equal(await first.exited, 0, first.output());
-    const gameId = await createGame(db.pool, systemWallClock, { seed: 1 });
+    const gameId = await createGame(db.pool, systemWallClock, { map: FIXTURE_MAP, seed: 1 });
     await scheduleEvent(db.pool, gameId, QA_EVENT_CREATE_GAME, 0, { accountIds: [], seats: 3 }, "qa");
 
     const port = await freePort();
@@ -158,7 +159,7 @@ describe("startup files", () => {
     const gap = 10 * 86_400_000;
     const stoppedAt = Date.now() - gap;
     const stopped = { nowMs: (): number => stoppedAt };
-    const gameId = await createGame(db.pool, stopped, { seed: 1 });
+    const gameId = await createGame(db.pool, stopped, { map: FIXTURE_MAP, seed: 1 });
     await db.pool.query("INSERT INTO server_heartbeat (alive_until) VALUES ($1)", [stoppedAt]);
 
     const server = run(

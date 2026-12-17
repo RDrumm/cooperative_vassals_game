@@ -1,7 +1,7 @@
 /**
  * Scout intel (design MH-03): how well each seat knows each space. A Scout standing still raises its seat's intel on
  * its own space and the adjacent ones; two Scouts raise it no faster than one, and rough terrain slows the space being
- * scouted. Without such a Scout the level drains in a straight line, and the row is deleted once it reaches 0.
+ * scouted, and Mountains or River without a road are never scouted. Without such a Scout the level drains in a straight line, and the row is deleted once it reaches 0.
  *
  * A level is stored with the time it was true and whether it is rising, and computed for any later time, so the result
  * does not depend on when the game is settled. It is rewritten only when Scout coverage changes (`refreshIntel`).
@@ -11,8 +11,7 @@
  * Intel is only what the view needs in order to show enemies inside vision; it reveals nothing by itself (`view.ts`).
  */
 import type pg from "pg";
-import { TERRAIN, hopDistances } from "./map.ts";
-import type { SpaceId, Terrain } from "./map.ts";
+import type { Ground, SpaceId, WorldMap } from "./game-map.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
 
@@ -36,7 +35,7 @@ export interface IntelState {
 }
 
 /** Game milliseconds to go from empty to full. */
-export function riseTimeMs(config: IntelConfig, terrain: Terrain): number {
+export function riseTimeMs(config: IntelConfig, terrain: Ground): number {
   const percent = terrain === "rough" ? config.rough_intel_time_percent : 100;
   // seconds * 1000 ms * percent / 100
   return config.intel_rise_seconds * percent * 10;
@@ -57,7 +56,7 @@ function mulDivUp(a: number, b: number, c: number): number {
  * The level at game time `now` (at or after `since`). A gain is rounded down and a loss up, so a level is full only
  * once the whole rise time has passed, and stops being full as soon as any drain time has.
  */
-export function intelLevelAt(config: IntelConfig, terrain: Terrain, state: IntelState, now: number): number {
+export function intelLevelAt(config: IntelConfig, terrain: Ground, state: IntelState, now: number): number {
   const full = state.rising ? riseTimeMs(config, terrain) : drainTimeMs(config);
   const elapsed = Math.min(Math.max(0, now - state.since), full);
   return state.rising
@@ -70,7 +69,7 @@ export function intelLevelAt(config: IntelConfig, terrain: Terrain, state: Intel
  * already full and rising, since nothing more will happen. Because a loss is rounded up, a level reaches 0 up to one
  * millionth of the drain time early.
  */
-export function intelChangesAt(config: IntelConfig, terrain: Terrain, state: IntelState): number | null {
+export function intelChangesAt(config: IntelConfig, terrain: Ground, state: IntelState): number | null {
   if (state.rising) {
     return state.level >= FULL_INTEL
       ? null
@@ -87,6 +86,7 @@ export interface IntelRefresh {
   client: pg.PoolClient;
   gameId: string;
   config: IntelConfig;
+  map: WorldMap;
   /** The game time at which coverage changed. */
   now: number;
   schedule: IntelScheduler;
@@ -103,7 +103,11 @@ interface IntelDbRow {
 const keyOf = (seat: number, space: SpaceId): string => `${String(seat)} ${space}`;
 
 /** The seat and space pairs that an idle Scout is scouting now. */
-async function coverage(client: pg.PoolClient, gameId: string): Promise<Map<string, [number, SpaceId]>> {
+async function coverage(
+  client: pg.PoolClient,
+  gameId: string,
+  map: WorldMap,
+): Promise<Map<string, [number, SpaceId]>> {
   const scouts = await client.query<{ seat: number; space: SpaceId }>(
     `SELECT DISTINCT seat, space FROM units
      WHERE game_id = $1 AND kind = 'scout' AND destination IS NULL ORDER BY seat, space`,
@@ -111,14 +115,17 @@ async function coverage(client: pg.PoolClient, gameId: string): Promise<Map<stri
   );
   const covered = new Map<string, [number, SpaceId]>();
   for (const { seat, space } of scouts.rows) {
-    for (const [near, hops] of hopDistances(space)) {
-      if (hops <= SCOUT_REACH_HOPS) {
+    for (const near of map.hopsWithin(space, SCOUT_REACH_HOPS).keys()) {
+      if (map.scoutGround(near) !== null) {
         covered.set(keyOf(seat, near), [seat, near]);
       }
     }
   }
   return covered;
 }
+
+/** The ground intel is timed by. An unscoutable space never rises, and draining does not depend on the ground. */
+export const intelGround = (map: WorldMap, space: SpaceId): Ground => map.scoutGround(space) ?? "rough";
 
 /**
  * Drops a pair's events that are not due yet. One already due stays: its crossing happened. The integer cast of `seat`
@@ -147,7 +154,7 @@ async function turn(refresh: IntelRefresh, seat: number, space: SpaceId, state: 
      DO UPDATE SET level = EXCLUDED.level, since = EXCLUDED.since, rising = EXCLUDED.rising`,
     [gameId, seat, space, state.level, state.since, state.rising],
   );
-  const end = intelChangesAt(config, TERRAIN[space], state);
+  const end = intelChangesAt(config, intelGround(refresh.map, space), state);
   if (end === null) {
     return;
   }
@@ -168,7 +175,7 @@ async function turn(refresh: IntelRefresh, seat: number, space: SpaceId, state: 
  */
 export async function refreshIntel(refresh: IntelRefresh): Promise<void> {
   const { client, gameId, config, now } = refresh;
-  const covered = await coverage(client, gameId);
+  const covered = await coverage(client, gameId, refresh.map);
   const stored = await client.query<IntelDbRow>(
     "SELECT seat, space, level, since, rising FROM intel WHERE game_id = $1 ORDER BY seat, space",
     [gameId],
@@ -179,7 +186,7 @@ export async function refreshIntel(refresh: IntelRefresh): Promise<void> {
     covered.delete(key);
     if (wanted !== row.rising) {
       const state = { level: row.level, since: Number(row.since), rising: row.rising };
-      const level = intelLevelAt(config, TERRAIN[row.space], state, now);
+      const level = intelLevelAt(config, intelGround(refresh.map, row.space), state, now);
       await turn(refresh, row.seat, row.space, { level, since: now, rising: wanted });
     }
   }
@@ -199,7 +206,7 @@ export async function setIntel(
   space: SpaceId,
   level: number,
 ): Promise<{ rising: boolean }> {
-  const rising = (await coverage(refresh.client, refresh.gameId)).has(keyOf(seat, space));
+  const rising = (await coverage(refresh.client, refresh.gameId, refresh.map)).has(keyOf(seat, space));
   await turn(refresh, seat, space, { level, since: refresh.now, rising });
   return { rising };
 }
@@ -224,7 +231,7 @@ async function onEmpty(context: EventContext): Promise<Crossing> {
   const row = found.rows[0];
   if (row !== undefined && !row.rising) {
     const state = { level: row.level, since: Number(row.since), rising: false };
-    if (intelLevelAt(context.config, TERRAIN[space], state, context.now) === 0) {
+    if (intelLevelAt(context.config, intelGround(context.map, space), state, context.now) === 0) {
       await context.client.query("DELETE FROM intel WHERE game_id = $1 AND seat = $2 AND space = $3", [
         context.gameId,
         seat,

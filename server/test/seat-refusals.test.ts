@@ -16,6 +16,7 @@ import type { WorldDeps } from "../src/world/settle.ts";
 import { spawnUnit } from "../src/world/units.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
 
 const NOT_FOUND = { error: { code: "game_not_found", message: "That game does not exist." } };
 
@@ -52,8 +53,8 @@ describe("refusals on the game routes", () => {
     const wall = new FakeWallClock();
     world = { pool: db.pool, wall, handlers: worldHandlers };
     app = await buildApp({ config: testConfig(), pool: db.pool, wall });
-    gameId = await createGame(db.pool, wall, { seed: 1 });
-    otherGameId = await createGame(db.pool, wall, { seed: 2 });
+    gameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
+    otherGameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 2 });
     alice = await account("Alice", gameId, 0);
     bob = await account("Bob", gameId, 1);
     mallory = await account("Mallory", otherGameId, 0);

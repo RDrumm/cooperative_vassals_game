@@ -67,7 +67,7 @@ func test_view_seat0_parses() -> void:
 	assert_eq(view.seat, 0)
 	assert_eq(view.refresh_interval_ms, -1, "null means the client default")
 	assert_eq(view.spaces.size(), 9)
-	assert_eq(view.edges.size(), 8)
+	assert_eq(view.edges.size(), 7)
 	assert_eq(view.edges[0].from_space, "A_hold")
 	assert_eq(view.edges[0].to_space, "a1")
 	assert_eq(view.own_bearers.size(), 2)
@@ -91,9 +91,9 @@ func test_view_seat0_parses() -> void:
 func test_view_seat0_map_units_and_intel() -> void:
 	var view := GameView.parse(_golden("view_seat0.json"))
 	assert_not_null(view)
-	assert_eq([view.terrain["a2"], view.terrain["hub"]], ["rough", "open"])
+	assert_eq([view.terrain["a2"], view.terrain["hub"]], ["forest", "open"])
 	var damaged := view.edges[1]
-	assert_eq([damaged.road_condition, view.edges[7].road_condition], [40.0, -1.0])
+	assert_eq(damaged.road_condition, 40.0)
 	var seen := ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold", "c1"]
 	assert_eq(view.vision, seen as Array[String], "all but seat 2's hold")
 	assert_eq(view.own_units.size(), 2)
@@ -231,8 +231,9 @@ func test_poller_interval_from_golden_views() -> void:
 		assert_eq(poller.current_interval(), expected[file_name], file_name)
 
 
-## The map space ids drawn by the client are exactly the server's (taken from the golden map), so
-## a renamed or added space on one side fails here.
+## The map space ids drawn by the client are exactly those of the server's fixture map (taken from
+## the golden map), so a renamed or added space on one side fails here. A generated map's spaces are
+## not in the client's table until #335.
 func test_map_layout_matches_server_spaces() -> void:
 	var view := GameView.parse(_golden("view_seat0.json"))
 	var client_spaces: Array = MapLayout.HEXES.keys()
@@ -242,27 +243,21 @@ func test_map_layout_matches_server_spaces() -> void:
 	assert_eq(client_spaces, server_spaces)
 	for hold in MapLayout.HOLDS:
 		assert_true(hold in view.spaces, "%s is a server space" % hold)
-	var joined: Array[String] = []
+	# The view lists only edges with a road, so each must join two hexes that share a side.
+	assert_gt(view.edges.size(), 0)
 	for edge in view.edges:
-		var pair := [edge.from_space, edge.to_space]
-		pair.sort()
-		joined.append("%s-%s" % pair)
-	var touching: Array[String] = []
-	for first: String in MapLayout.HEXES:
-		for second: String in MapLayout.HEXES:
-			if first < second and MapLayout.shares_side(MapLayout.HEXES[first], MapLayout.HEXES[second]):
-				touching.append("%s-%s" % [first, second])
-	joined.sort()
-	touching.sort()
-	assert_eq(touching, joined, "hexes share a side exactly where the server has an edge")
+		var label := "%s-%s" % [edge.from_space, edge.to_space]
+		var from_hex := MapLayout.HEXES[edge.from_space]
+		var to_hex := MapLayout.HEXES[edge.to_space]
+		assert_true(MapLayout.shares_side(from_hex, to_hex), label)
 
 
-## The client's hex table is a copy of the server's: read from server/src/world/map.ts, so moving a
-## space on one side only fails here.
+## The client's hex table is a copy of the fixture's: read from server/test/fixtures/map.ts, so a
+## space moved on one side only fails here.
 func test_map_layout_hexes_match_server_source() -> void:
-	var source := FileAccess.get_file_as_string("res://server/src/world/map.ts")
+	var source := FileAccess.get_file_as_string("res://server/test/fixtures/map.ts")
 	var start := source.find("export const HEXES")
-	assert_gt(start, -1, "HEXES is in map.ts")
+	assert_gt(start, -1, "HEXES is in the fixture")
 	var table := source.substr(start, source.find("};", start) - start)
 	var pattern := RegEx.create_from_string(r"(\w+): \{ q: (-?\d+), r: (-?\d+) \}")
 	var found: Dictionary[String, Vector2i] = { }

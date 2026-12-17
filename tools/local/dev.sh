@@ -2,8 +2,8 @@
 # The one entry point for running the game locally (database, server, players). See docs/local-run.md.
 # Windows only (Git Bash): the Godot windows are opened and closed with Windows tools.
 #
-#   tools/local/dev.sh up [--players N]   Clean database, server, N signed-in Godot windows (N is 1 to 3, default 2).
-#                                         Running it again starts over.
+#   tools/local/dev.sh up [--players N]   Clean database, server, N signed-in Godot windows (N is 1 to 3, default 2),
+#                                         in a 4-seat game. Running it again starts over.
 #   tools/local/dev.sh down               Close the windows, stop the server and the database, delete the seeded sessions.
 #   tools/local/dev.sh qa <command> ...   The QA CLI against the local server; the game id is filled in for
 #                                         every command except list and create. `qa --help` lists the commands.
@@ -116,7 +116,7 @@ cmd_up() {
 		esac
 	done
 	if ! is_count_in_range "$players" 3; then
-		echo "--players must be a number from 1 to 3 (a game has at most 3 seats)." >&2
+		echo "--players must be a number from 1 to 3 (the game always has 4 seats)." >&2
 		return 2
 	fi
 	players=$((10#$players))
@@ -169,7 +169,7 @@ cmd_up() {
 		write_session "$CV_CLIENTS_DIR/cv-client-$n" "$id" "$token"
 	done
 	local game game_id
-	game="$(cmd_qa create "${ids[@]}" --seats "$players")"
+	game="$(cmd_qa create "${ids[@]}" --seats 4)"
 	game_id="$(json_get id <<<"$game")"
 	echo "$game_id" >"$CV_GAME_FILE"
 
