@@ -1,8 +1,12 @@
 extends GutTest
-## Covers MapView's idle bearer dots (how many there are and where they go in the own hold) and
-## which space gets the own-hold outline.
+## Covers MapView without drawing: the idle bearer dots in the own hold and which space gets the
+## own-hold outline, the opening view centred on the own hold, tap, drag, mouse wheel and pinch
+## input (a tap on a hex still works while zoomed or panned and a drag is never a tap), the ground
+## colours of every terrain, and that a generated 12-player map builds its meshes.
 
-const AREA := Rect2(4, 4, 352, 300)
+const SIZE := Vector2(360, 300)
+## Hexes of a small map: a row from the hold of seat 0 ("-3,0") to the hold of seat 1 ("3,-3").
+const SPACES: Array[String] = ["-3,0", "-2,0", "-1,0", "0,0", "1,-1", "2,-2", "3,-3", "0,1", "0,2"]
 
 
 func _bearer(state: String) -> GameView.OwnBearer:
@@ -11,24 +15,46 @@ func _bearer(state: String) -> GameView.OwnBearer:
 	return bearer
 
 
-func _map(seat: int, states: Array[String]) -> MapView:
+func _view(seat: int, states: Array[String]) -> GameView:
 	var view := GameView.new()
 	view.seat = seat
-	view.spaces.assign(MapLayout.HEXES.keys())
+	view.spaces.assign(SPACES)
+	view.holds = { 0: "-3,0", 1: "3,-3", 2: "0,2" }
 	for state in states:
 		view.own_bearers.append(_bearer(state))
+	return view
+
+
+func _map(seat: int, states: Array[String]) -> MapView:
 	var map: MapView = autofree(MapView.new())
-	map.view = view
+	map.size = SIZE
+	map.view = _view(seat, states)
 	return map
+
+
+func _button(map: MapView, index: MouseButton, at: Vector2, pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = index
+	event.pressed = pressed
+	event.position = at
+	map._gui_input(event)
+
+
+func _move(map: MapView, to: Vector2, by: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = to
+	event.relative = by
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT
+	map._gui_input(event)
 
 
 ## One dot per own bearer waiting at the hold, none for one in another state, in a centred row below
 ## the middle of the own hold's hex.
 func test_one_dot_per_bearer_at_the_hold() -> void:
 	var map := _map(1, ["at_hold", "travelling", "at_hold", "at_hold"])
-	var radius := MapLayout.hex_size(AREA)
-	var center := MapLayout.center_of(MapLayout.hold_for_seat(1), AREA)
-	var positions := map.idle_bearer_positions(AREA, radius)
+	var radius := map.camera.hex_size
+	var center := MapLayout.center_of("3,-3", map.camera)
+	var positions := map.idle_bearer_positions(map.camera, radius)
 	assert_eq(positions.size(), 3)
 	if positions.size() != 3:
 		return
@@ -38,32 +64,41 @@ func test_one_dot_per_bearer_at_the_hold() -> void:
 		assert_almost_eq(positions[index], expected, Vector2(0.01, 0.01), "dot %d" % index)
 
 
-## No dots when no bearer waits at the hold, or when the view does not contain the own hold.
+## No dots when no bearer waits at the hold, or when the view does not contain the own hold. A hold
+## the view does not know of (the old stopgap that hid every bearer dot on a generated map) is the
+## same case.
 func test_no_dots_without_a_waiting_bearer_or_a_hold() -> void:
-	var radius := MapLayout.hex_size(AREA)
 	var away := _map(0, ["travelling"])
-	assert_eq(away.idle_bearer_positions(AREA, radius).size(), 0, "none waiting")
+	assert_eq(away.idle_bearer_positions(away.camera, 10.0).size(), 0, "none waiting")
 	var no_hold := _map(0, ["at_hold"])
-	no_hold.view.spaces.erase(MapLayout.hold_for_seat(0))
-	assert_eq(no_hold.idle_bearer_positions(AREA, radius).size(), 0, "hold not in view")
+	no_hold.view.spaces.erase("-3,0")
+	assert_eq(no_hold.idle_bearer_positions(no_hold.camera, 10.0).size(), 0, "hold not in view")
+	var unknown := _map(0, ["at_hold"])
+	unknown.view.holds.erase(0)
+	assert_eq(unknown.idle_bearer_positions(unknown.camera, 10.0).size(), 0, "no hold named")
 
 
-## A travelling bearer is drawn only between hexes the client knows, so a generated map's bearers,
-## whose ids are coordinates, are not piled up in the middle of an empty map.
-func test_bearers_of_unknown_spaces_are_not_drawn() -> void:
+## Idle dots appear on a generated map's own hold: bearers on any hex id are drawn, not dropped.
+func test_dots_are_drawn_on_a_generated_map() -> void:
+	var map := _map(0, ["at_hold", "at_hold"])
+	assert_eq(map.idle_bearer_positions(map.camera, map.camera.hex_size).size(), 2)
+
+
+## A travelling bearer is drawn between hexes with ids, not for ids that are not hexes.
+func test_bearers_are_drawn_only_between_hex_ids() -> void:
 	var travel := GameView.Travel.new()
-	travel.from_space = "A_hold"
-	travel.to_space = "a1"
+	travel.from_space = "-3,0"
+	travel.to_space = "-2,0"
 	assert_true(MapView.draws_bearer(travel))
-	travel.to_space = "-3,0"
+	travel.to_space = "hub"
 	assert_false(MapView.draws_bearer(travel))
-	travel.from_space = "-3,1"
+	travel.from_space = ""
 	assert_false(MapView.draws_bearer(travel))
 
 
 ## The outline goes on the hold of the view's own seat, so each seat gets a different one.
 func test_each_seat_has_its_own_hold_outlined() -> void:
-	var holds: Array[String] = ["A_hold", "B_hold", "C_hold"]
+	var holds: Array[String] = ["-3,0", "3,-3", "0,2"]
 	for seat in holds.size():
 		var map := _map(seat, [])
 		assert_eq(map.outlined_own_hold(), holds[seat], "seat %d" % seat)
@@ -72,5 +107,220 @@ func test_each_seat_has_its_own_hold_outlined() -> void:
 ## Nothing is outlined when the view does not contain the own hold, even if it has other holds.
 func test_no_outline_without_the_own_hold_in_view() -> void:
 	var map := _map(1, [])
-	map.view.spaces.erase("B_hold")
+	map.view.spaces.erase("3,-3")
 	assert_eq(map.outlined_own_hold(), "")
+
+
+## The game opens centred on the seat's own hold: the hold's hex is in the middle of the area, and
+## another seat's view is centred on its own hold.
+func test_opens_centred_on_the_own_hold() -> void:
+	var holds: Array[String] = ["-3,0", "3,-3", "0,2"]
+	for seat in holds.size():
+		var map := _map(seat, [])
+		var at := MapLayout.center_of(holds[seat], map.camera)
+		var middle := map.camera.area.get_center()
+		var shown := map.camera.visible_unit_rect()
+		var unit := MapLayout.unit_center(MapLayout.hex_of(holds[seat]))
+		assert_true(shown.has_point(unit), "seat %d hold is on screen" % seat)
+		# At the map's edge the limits keep the hold off the middle by at most half the area.
+		assert_lt(at.distance_to(middle), map.camera.area.size.length() / 2.0, "seat %d" % seat)
+
+
+## On a map big enough to scroll, the own hold sits exactly in the middle of the area.
+func test_hold_is_exactly_in_the_middle_on_a_big_map() -> void:
+	var map: MapView = autofree(MapView.new())
+	map.size = SIZE
+	var view := _view(1, [])
+	for q in range(-12, 13):
+		for r in range(-12, 13):
+			if absi(q + r) <= 12:
+				view.spaces.append("%d,%d" % [q, r])
+	view.holds = { 0: "0,0", 1: "2,-6" }
+	map.view = view
+	var middle := map.camera.area.get_center()
+	assert_almost_eq(MapLayout.center_of("2,-6", map.camera), middle, Vector2(0.01, 0.01))
+	assert_gt(map.camera.hex_size, map.camera.fit_size(), "opened zoomed in")
+
+
+## A refresh with the same map keeps the player's pan and zoom; a different map frames again.
+func test_refresh_keeps_the_camera() -> void:
+	var map := _map(0, [])
+	map.camera.zoom_about(map.camera.area.get_center(), 1.0)
+	map.camera.hex_size = map.camera.hex_size
+	var size_before := map.camera.hex_size
+	_button(map, MOUSE_BUTTON_WHEEL_UP, Vector2(100, 100), true)
+	var zoomed := map.camera.hex_size
+	assert_ne(zoomed, size_before)
+	map.view = _view(0, [])
+	assert_eq(map.camera.hex_size, zoomed, "same map, same zoom")
+	var bigger := _view(0, [])
+	bigger.spaces.append("5,5")
+	map.view = bigger
+	assert_ne(map.camera.hex_size, zoomed, "a new map frames again")
+
+
+## A press and release on a hex is a tap on it, also after zooming and panning, using the hex that
+## was under the press.
+func test_tap_works_while_zoomed_and_panned() -> void:
+	var map := _map(0, [])
+	watch_signals(map)
+	_button(map, MOUSE_BUTTON_WHEEL_UP, map.camera.area.get_center(), true)
+	_button(map, MOUSE_BUTTON_WHEEL_UP, Vector2(80, 90), true)
+	map.camera.pan_by(Vector2(17, 9))
+	for space in SPACES:
+		var at := MapLayout.center_of(space, map.camera)
+		if not map.map_area().has_point(at):
+			continue
+		_button(map, MOUSE_BUTTON_LEFT, at, true)
+		_button(map, MOUSE_BUTTON_LEFT, at, false)
+		assert_eq(get_signal_parameters(map, "space_tapped"), [space], space)
+
+
+## A press that moves past the threshold pans the map and is not a tap; a small wobble still is.
+func test_drag_pans_and_is_not_a_tap() -> void:
+	var map := _map(0, [])
+	map.camera.zoom_about(map.camera.area.get_center(), 3.0)
+	var centre_before := map.camera.center
+	var start := Vector2(180, 150)
+	watch_signals(map)
+	_button(map, MOUSE_BUTTON_LEFT, start, true)
+	_move(map, start + Vector2(4, 0), Vector2(4, 0))
+	assert_eq(map.camera.center, centre_before, "below the threshold nothing moves")
+	_move(map, start + Vector2(30, 0), Vector2(26, 0))
+	_move(map, start + Vector2(40, 0), Vector2(10, 0))
+	_button(map, MOUSE_BUTTON_LEFT, start + Vector2(40, 0), false)
+	assert_ne(map.camera.center, centre_before, "the map moved")
+	assert_signal_not_emitted(map, "space_tapped")
+	_button(map, MOUSE_BUTTON_LEFT, start, true)
+	_move(map, start + Vector2(3, 2), Vector2(3, 2))
+	_button(map, MOUSE_BUTTON_LEFT, start + Vector2(3, 2), false)
+	assert_signal_emit_count(map, "space_tapped", 1)
+
+
+## The mouse wheel zooms about the pointer (up closer, down farther) and releasing the wheel does
+## nothing.
+func test_wheel_zooms_about_the_pointer() -> void:
+	var map := _map(0, [])
+	map.camera.zoom_about(map.camera.area.get_center(), 0.0001)
+	map.camera.zoom_about(map.camera.area.get_center(), 1.5)
+	var pointer := Vector2(190, 160)
+	var before := map.camera.to_unit(pointer)
+	var size_before := map.camera.hex_size
+	_button(map, MOUSE_BUTTON_WHEEL_UP, pointer, true)
+	_button(map, MOUSE_BUTTON_WHEEL_UP, pointer, false)
+	assert_almost_eq(map.camera.hex_size, size_before * MapView.WHEEL_FACTOR, 0.0001)
+	assert_almost_eq(map.camera.to_unit(pointer), before, Vector2(0.001, 0.001))
+	_button(map, MOUSE_BUTTON_WHEEL_DOWN, pointer, true)
+	assert_almost_eq(map.camera.hex_size, size_before, 0.0001)
+
+
+func _touch(map: MapView, index: int, at: Vector2, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = at
+	event.pressed = pressed
+	map._gui_input(event)
+
+
+func _finger(map: MapView, index: int, at: Vector2) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = index
+	event.position = at
+	map._gui_input(event)
+
+
+## Two fingers moving apart zoom in about their midpoint and moving together zoom out; the lift of
+## the fingers afterwards is not a tap, and a single finger tap works again after.
+func test_pinch_zooms_and_is_not_a_tap() -> void:
+	var map := _map(0, [])
+	watch_signals(map)
+	var size_before := map.camera.hex_size
+	_touch(map, 0, Vector2(150, 150), true)
+	_touch(map, 1, Vector2(210, 150), true)
+	_finger(map, 0, Vector2(130, 150))
+	_finger(map, 1, Vector2(230, 150))
+	assert_gt(map.camera.hex_size, size_before, "fingers apart zoom in")
+	var zoomed := map.camera.hex_size
+	_finger(map, 0, Vector2(150, 150))
+	_finger(map, 1, Vector2(210, 150))
+	assert_lt(map.camera.hex_size, zoomed, "fingers together zoom out")
+	_touch(map, 1, Vector2(210, 150), false)
+	_touch(map, 0, Vector2(150, 150), false)
+	_button(map, MOUSE_BUTTON_LEFT, Vector2(150, 150), false)
+	assert_signal_not_emitted(map, "space_tapped")
+	var at := MapLayout.center_of("0,0", map.camera)
+	_button(map, MOUSE_BUTTON_LEFT, at, true)
+	_button(map, MOUSE_BUTTON_LEFT, at, false)
+	assert_signal_emit_count(map, "space_tapped", 1)
+
+
+## A touchpad pinch zooms, and the zoom stops at the limits.
+func test_magnify_gesture_zooms_within_limits() -> void:
+	var map := _map(0, [])
+	var event := InputEventMagnifyGesture.new()
+	event.position = Vector2(100, 100)
+	event.factor = 1.5
+	map._gui_input(event)
+	assert_gt(map.camera.hex_size, map.camera.fit_size())
+	event.factor = 1000.0
+	map._gui_input(event)
+	assert_almost_eq(map.camera.hex_size, MapCamera.MAX_HEX_SIZE, 0.0001)
+
+
+## Every terrain has its own ground colour, each differing from the others; an unknown name is drawn
+## as open; the capital is tinted and fog darkens.
+func test_ground_colours() -> void:
+	var seen: Array[Color] = []
+	for terrain: String in ["open", "forest", "hills", "mountains", "river"]:
+		var color := MapView.ground_color(terrain, false, false)
+		assert_false(seen.has(color), terrain)
+		seen.append(color)
+	assert_eq(MapView.ground_color("rough", false, false), MapView.ground_color("open", false, false))
+	var plain := MapView.ground_color("hills", false, false)
+	assert_ne(MapView.ground_color("hills", true, false), plain, "capital tint")
+	assert_lt(MapView.ground_color("hills", false, true).get_luminance(), plain.get_luminance(), "fog")
+
+
+## A 12-player sized map (about two thousand hexes) builds its meshes, and the tap mapping on it is
+## exact at the edge of the map.
+func test_a_large_map_builds() -> void:
+	var map: MapView = autofree(MapView.new())
+	map.size = SIZE
+	var view := GameView.new()
+	var radius := 26
+	for q in range(-radius, radius + 1):
+		for r in range(maxi(-radius, -q - radius), mini(radius, -q + radius) + 1):
+			var id := "%d,%d" % [q, r]
+			view.spaces.append(id)
+			view.terrain[id] = ["open", "forest", "hills", "mountains", "river"][(q * 7 + r * 3 + 100) % 5]
+	view.holds = { 0: "-20,0" }
+	map.view = view
+	assert_eq(view.spaces.size(), 3 * radius * (radius + 1) + 1)
+	assert_not_null(map._ground)
+	assert_eq(map._hex_spaces.size(), view.spaces.size())
+	watch_signals(map)
+	var edge := MapLayout.center_of("26,-26", map.camera)
+	if map.map_area().has_point(edge):
+		_button(map, MOUSE_BUTTON_LEFT, edge, true)
+		_button(map, MOUSE_BUTTON_LEFT, edge, false)
+		assert_eq(get_signal_parameters(map, "space_tapped"), ["26,-26"])
+
+
+## A refresh that changes nothing the meshes are built from keeps them (no rebuild per poll); a
+## change of vision builds new ones.
+func test_unchanged_refresh_keeps_the_meshes() -> void:
+	var map := _map(0, [])
+	var ground := map._ground
+	assert_not_null(ground)
+	map.view = _view(0, ["at_hold"])
+	assert_same(map._ground, ground, "same map and vision")
+	var seen := _view(0, [])
+	seen.vision.append("-3,0")
+	map.view = seen
+	assert_not_same(map._ground, ground, "vision changed")
+	var now := map._ground
+	var capital := _view(0, [])
+	capital.vision.append("-3,0")
+	capital.capital.append("0,0")
+	map.view = capital
+	assert_not_same(map._ground, now, "capital changed")

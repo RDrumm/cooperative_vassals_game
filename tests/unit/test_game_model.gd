@@ -23,11 +23,17 @@ func _view_body() -> Dictionary:
 		"revision": 3,
 		"seat": 0,
 		"map": {
-			"spaces": ["A_hold", "a1", "B_hold"],
-			"terrain": { "A_hold": "open", "a1": "open", "B_hold": "open" },
-			"edges": [{ "from": "A_hold", "to": "a1", "road": null }],
+			"spaces": ["-3,0", "-2,0", "3,-3"],
+			"terrain": { "-3,0": "open", "-2,0": "open", "3,-3": "open" },
+			"edges": [{ "from": "-3,0", "to": "-2,0", "road": null }],
+			"places": {
+				"market": "0,0",
+				"capital": ["0,0"],
+				"holds": [{ "seat": 0, "space": "-3,0" }],
+				"towns": [{ "seat": 0, "space": "-2,0" }],
+			},
 		},
-		"vision": ["A_hold", "a1"],
+		"vision": ["-3,0", "-2,0"],
 		"intel": [],
 		"units": {
 			"own": [],
@@ -39,10 +45,10 @@ func _view_body() -> Dictionary:
 					"slot": 1,
 					"state": "outbound",
 					"messageId": "m1",
-					"travel": _travel_dict(["A_hold", "a1"], [1000, 3000], "B_hold"),
+					"travel": _travel_dict(["-3,0", "-2,0"], [1000, 3000], "3,-3"),
 				},
 			],
-			"others": [{ "seat": 1, "travel": _travel_dict(["a1", "hub"], [0, 4000], "A_hold") }],
+			"others": [{ "seat": 1, "travel": _travel_dict(["-2,0", "0,0"], [0, 4000], "-3,0") }],
 		},
 		"frozenSeats": [], "kickVotes": [], "isHost": false, "inviteCode": null,
 		"messages": [
@@ -184,9 +190,9 @@ func test_view_parse() -> void:
 	assert_eq(view.edges.size(), 1)
 	assert_eq(view.own_bearers.size(), 2)
 	assert_null(view.own_bearers[0].travel)
-	assert_eq(view.own_bearers[1].travel.destination, "B_hold")
+	assert_eq(view.own_bearers[1].travel.destination, "3,-3")
 	assert_eq(view.others[0].seat, 1)
-	assert_eq(view.others[0].travel.destination, "A_hold")
+	assert_eq(view.others[0].travel.destination, "-3,0")
 	assert_false(view.messages[0].is_delivered())
 	assert_eq(view.messages[1].delivered_at, 900)
 
@@ -194,33 +200,33 @@ func test_view_parse() -> void:
 ## A bearer is in the space it left until it arrives, then in the space it arrives at: before and
 ## just after departure, mid-hop, at and after arrival. It is never drawn between spaces.
 func test_space_of_is_departure_space_until_arrival() -> void:
-	var travel := _travel("A_hold", "a1", 1000, 3000)
-	assert_eq(MapLayout.space_of(travel, 0), "A_hold", "before departure")
-	assert_eq(MapLayout.space_of(travel, 1001), "A_hold", "just after departure")
-	assert_eq(MapLayout.space_of(travel, 2000), "A_hold", "mid-hop")
-	assert_eq(MapLayout.space_of(travel, 2999), "A_hold", "just before arrival")
-	assert_eq(MapLayout.space_of(travel, 3000), "a1", "at arrival")
-	assert_eq(MapLayout.space_of(travel, 9999), "a1", "after arrival")
-	var area := Rect2(0, 0, 400, 400)
+	var travel := _travel("-3,0", "-2,0", 1000, 3000)
+	assert_eq(MapLayout.space_of(travel, 0), "-3,0", "before departure")
+	assert_eq(MapLayout.space_of(travel, 1001), "-3,0", "just after departure")
+	assert_eq(MapLayout.space_of(travel, 2000), "-3,0", "mid-hop")
+	assert_eq(MapLayout.space_of(travel, 2999), "-3,0", "just before arrival")
+	assert_eq(MapLayout.space_of(travel, 3000), "-2,0", "at arrival")
+	assert_eq(MapLayout.space_of(travel, 9999), "-2,0", "after arrival")
+	var area := _camera(Rect2(0, 0, 400, 400))
 	var before := MapLayout.bearer_space_position(travel, 2000, area)
-	assert_eq(before, MapLayout.center_of("A_hold", area))
-	assert_eq(MapLayout.bearer_space_position(travel, 3000, area), MapLayout.center_of("a1", area))
+	assert_eq(before, MapLayout.center_of("-3,0", area))
+	assert_eq(MapLayout.bearer_space_position(travel, 3000, area), MapLayout.center_of("-2,0", area))
 
 
 ## On a multi-hop route each hop is its own travel; the bearer steps from space to space and the
 ## space is always a node, never a point on a road.
 func test_space_of_across_a_multi_hop_route() -> void:
 	var hops: Array[GameView.Travel] = [
-		_travel("A_hold", "a1", 0, 1000),
-		_travel("a1", "a2", 1000, 2000),
-		_travel("a2", "hub", 2000, 3000),
+		_travel("-3,0", "-2,0", 0, 1000),
+		_travel("-2,0", "-1,0", 1000, 2000),
+		_travel("-1,0", "0,0", 2000, 3000),
 	]
-	var expected: Array[String] = ["A_hold", "a1", "a2", "hub"]
+	var expected: Array[String] = ["-3,0", "-2,0", "-1,0", "0,0"]
 	for time: int in [0, 500, 1000, 1500, 2000, 2500, 3000, 4000]:
 		var hop: GameView.Travel = hops[mini(time / 1000, 2)]
 		var want: String = expected[mini(time / 1000, 2) + (1 if time >= 3000 else 0)]
 		assert_eq(MapLayout.space_of(hop, time), want, "at %d" % time)
-		var area := Rect2(0, 0, 400, 400)
+		var area := _camera(Rect2(0, 0, 400, 400))
 		var point := MapLayout.bearer_space_position(hop, time, area)
 		assert_eq(point, MapLayout.center_of(want, area), "on a space at %d" % time)
 
@@ -254,7 +260,7 @@ func test_inbox() -> void:
 func test_inbox_does_not_guess_delivery_from_bearers() -> void:
 	var body := _view_body()
 	var units: Dictionary = body["units"]
-	var returning := _travel_dict(["a1", "A_hold"], [1000, 3000], "A_hold")
+	var returning := _travel_dict(["-2,0", "-3,0"], [1000, 3000], "-3,0")
 	var bearer := { "slot": 1, "state": "returning", "messageId": "m1", "travel": returning }
 	for bearers: Array in [[bearer], []]:
 		units["bearers"] = bearers
@@ -341,3 +347,11 @@ func test_server_clock_guard_yields_to_pause_and_speed_change() -> void:
 	clock.observe(200_000, 10_000, 10.0)
 	assert_eq(clock.now_ms(10_000), 200_000, "a speed change takes the new reading even if lower")
 	assert_eq(clock.now_ms(11_000), 210_000)
+
+
+## A camera showing the whole of a few spaces in `area`.
+func _camera(area: Rect2) -> MapCamera:
+	var spaces: Array[String] = ["-3,0", "-2,0", "-1,0", "0,0"]
+	var camera := MapCamera.new()
+	camera.setup(MapLayout.unit_bounds(spaces), area)
+	return camera

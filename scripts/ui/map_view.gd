@@ -1,17 +1,34 @@
 class_name MapView
 extends Control
-## Draws the map as hexes: terrain, roads (dashed when damaged), a dark overlay on every space
-## outside the view's vision, the viewer's own hold outlined, the seat's intel on each space, one
-## disc per unit the view contains with a line to a moving unit's destination, idle bearers as dots
-## in the own hold, and travelling bearers in the space they are in (the one they left until they
-## arrive). A lighter progress marker moves along the edge from the server clock for moving bearers
-## and units; it is a testing aid that can be switched off with `show_progress`. A tap on a hex
-## emits `space_tapped`. All the geometry comes from `MapLayout` and `MapMarkers`; this node only
-## draws and reads taps.
+## Draws the map as hexes and lets the player pan, zoom and tap it. Ground is one mesh (a colour
+## per hex vertex, rebuilt only when the view changes), so a 12-player map of about two thousand
+## hexes is a few draw calls; details (terrain pictures, names, intel) are drawn only for the
+## hexes on screen and only when they are big enough to read. Terrain: Forest, Hills, Mountains
+## and River each have their own colour and picture. The capital is tinted gold; the market, every
+## hold and every town are marked, and the viewer's own hold is outlined. Roads are dashed when
+## damaged, a dark overlay (baked into the mesh) covers every space outside the view's vision, the
+## seat's intel is on each space, one disc is drawn per unit the view contains with a line to a
+## moving unit's destination, idle bearers are dots in the own hold, and travelling bearers are in
+## the space they are in. A lighter progress marker moves along the edge from the server clock;
+## it is a testing aid that can be switched off with `show_progress`.
+##
+## Input: a drag pans, the mouse wheel and a two-finger pinch zoom (a touchpad pinch too), and a tap
+## (a press and release that did not drag) on a hex emits `space_tapped`, at any zoom. The map first
+## opens centred on the seat's own hold. All the geometry comes from `MapCamera`, `MapLayout` and
+## `MapMarkers`.
 
 signal space_tapped(space: String)
 
 const MARGIN := 4.0
+## How many hexes show across the shorter side when a game opens.
+const OPEN_HEXES_ACROSS := 9.0
+## A press that moves farther than this many pixels is a drag, not a tap.
+const DRAG_THRESHOLD := 10.0
+const WHEEL_FACTOR := 1.15
+## The hex size from which terrain pictures, markers' letters and names are drawn.
+const DETAIL_MIN_SIZE := 14.0
+const NAME_MIN_SIZE := 30.0
+const BORDER_MIN_SIZE := 5.0
 const DISC_RADIUS := 0.22
 const PROGRESS_ALPHA := 0.4
 ## Where a travelling bearer and an idle one are drawn, in hex sizes from the hex's centre.
@@ -25,12 +42,23 @@ const INTEL_BASELINE_Y := 0.74
 const INTEL_FONT_SCALE := 0.25
 const INTEL_ARROW_GAP := 0.04
 const INTEL_ARROW_HALF := 0.08
-const OPEN_COLOR := Color(0.56, 0.66, 0.42)
-const ROUGH_COLOR := Color(0.42, 0.31, 0.2)
-const FOG_COLOR := Color(0.0, 0.0, 0.05, 0.55)
-const BORDER_COLOR := Color(0.1, 0.1, 0.12)
+const TERRAIN_COLORS: Dictionary[String, Color] = {
+	"open": Color(0.56, 0.66, 0.42),
+	"forest": Color(0.27, 0.46, 0.27),
+	"hills": Color(0.68, 0.56, 0.34),
+	"mountains": Color(0.5, 0.5, 0.54),
+	"river": Color(0.3, 0.56, 0.82),
+}
+const CAPITAL_TINT := Color(0.97, 0.85, 0.4)
+const CAPITAL_TINT_AMOUNT := 0.4
+const FOG_COLOR := Color(0.0, 0.0, 0.05)
+const FOG_AMOUNT := 0.55
+const BORDER_COLOR := Color(0.1, 0.1, 0.12, 0.8)
 const ROAD_COLOR := Color(0.9, 0.85, 0.7)
 const OWN_HOLD_COLOR := Color(1.0, 0.8, 0.2)
+const HOLD_COLOR := Color(0.16, 0.16, 0.2)
+const TOWN_COLOR := Color(0.95, 0.92, 0.85)
+const MARKET_COLOR := Color(1.0, 0.82, 0.25)
 const DESTINATION_COLOR := Color(1.0, 1.0, 1.0)
 const OWN_COLOR := Color(0.15, 0.45, 0.85)
 const ALLY_COLOR := Color(0.15, 0.6, 0.25)
@@ -42,108 +70,340 @@ const FULL_INTEL_COLOR := Color(1.0, 0.9, 0.2)
 
 ## Draws the progress marker along the road. On by default so the click-through shows speed.
 var show_progress: bool = true
-var view: GameView = null
+var view: GameView = null:
+	set(value):
+		view = value
+		_rebuild()
+		_frame()
 var clock: ServerClock = null
 ## The order being put together, for the selection highlights; may be null.
 var order: OrderDraft = null
+var camera := MapCamera.new()
+
+var _ground: ArrayMesh = null
+## What the meshes were built from, so a refresh that changed none of it builds nothing.
+var _mesh_key: Array = []
+var _borders: ArrayMesh = null
+## The hex id of every space in the view that has one, with its unit centre, for culling.
+var _hex_spaces: Array[String] = []
+var _hex_centers := PackedVector2Array()
+## The map the camera was last set up for: a changed map re-frames, a plain refresh does not.
+var _framed_for := ""
+var _pressed := false
+var _press_at := Vector2.ZERO
+var _dragging := false
+var _touches: Dictionary[int, Vector2] = { }
+var _pinched := false
 
 
 func _process(_delta: float) -> void:
 	queue_redraw()
 
 
-## A press on a hex of a space in the view. A touch arrives as a left mouse press.
-func _gui_input(event: InputEvent) -> void:
-	var press: InputEventMouseButton = event as InputEventMouseButton
-	if press == null or not press.pressed or press.button_index != MOUSE_BUTTON_LEFT:
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED:
+		camera.set_area(map_area())
+		_frame()
+
+
+## The pixel rectangle the map is shown in.
+func map_area() -> Rect2:
+	var inner := (size - Vector2(MARGIN, MARGIN) * 2.0).max(Vector2.ZERO)
+	return Rect2(Vector2(MARGIN, MARGIN), inner)
+
+
+## The view's spaces as a signature, so an unchanged map is not framed again.
+func _map_key() -> String:
+	if view == null or view.spaces.is_empty():
+		return ""
+	return "%d|%s|%s" % [view.spaces.size(), view.spaces[0], view.spaces[-1]]
+
+
+## Sets the camera up for a new map and opens it centred on the own hold. Does nothing while the
+## area has no size yet (it runs again when the control is resized) or the map is the same.
+func _frame() -> void:
+	var key := _map_key()
+	var area := map_area()
+	if key.is_empty() or key == _framed_for or area.size.x <= 0.0 or area.size.y <= 0.0:
 		return
-	var space := MapLayout.space_at(press.position, map_area())
+	_framed_for = key
+	var typed: Array[String] = []
+	typed.assign(view.spaces)
+	camera.setup(MapLayout.unit_bounds(typed), area)
+	var hold := view.hold_of(view.seat)
+	var target := camera.bounds.get_center()
+	if MapLayout.has_space(hold):
+		target = MapLayout.unit_center(MapLayout.hex_of(hold))
+	camera.open_on(target, OPEN_HEXES_ACROSS)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		_on_button(event as InputEventMouseButton)
+	elif event is InputEventMouseMotion:
+		_on_motion(event as InputEventMouseMotion)
+	elif event is InputEventScreenTouch:
+		_on_touch(event as InputEventScreenTouch)
+	elif event is InputEventScreenDrag:
+		_on_touch_drag(event as InputEventScreenDrag)
+	elif event is InputEventMagnifyGesture:
+		var magnify := event as InputEventMagnifyGesture
+		camera.zoom_about(magnify.position, magnify.factor)
+		accept_event()
+
+
+func _on_button(press: InputEventMouseButton) -> void:
+	if press.button_index == MOUSE_BUTTON_WHEEL_UP or press.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		if press.pressed:
+			var factor := WHEEL_FACTOR if press.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / WHEEL_FACTOR
+			camera.zoom_about(press.position, factor)
+			accept_event()
+		return
+	if press.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if press.pressed:
+		_pressed = true
+		_dragging = false
+		_press_at = press.position
+		return
+	if not _pressed:
+		return
+	_pressed = false
+	if _dragging or _pinched:
+		_dragging = false
+		return
+	var space := MapLayout.space_at(_press_at, camera)
 	if view != null and view.spaces.has(space):
 		accept_event()
 		space_tapped.emit(space)
 
 
-## The pixel rectangle the map is fitted into.
-func map_area() -> Rect2:
-	return Rect2(Vector2(MARGIN, MARGIN), size - Vector2(MARGIN, MARGIN) * 2.0)
+## A drag with the left button (or one finger, which arrives as the same) pans once it has moved
+## past the threshold; a second finger turns it into a pinch instead.
+func _on_motion(motion: InputEventMouseMotion) -> void:
+	if not _pressed or _pinched or not (motion.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		return
+	if not _dragging:
+		if motion.position.distance_to(_press_at) < DRAG_THRESHOLD:
+			return
+		_dragging = true
+		# Pan by what moved since the press, so the map does not jump by the threshold.
+		camera.pan_by(motion.position - _press_at)
+		accept_event()
+		return
+	camera.pan_by(motion.relative)
+	accept_event()
+
+
+func _on_touch(touch: InputEventScreenTouch) -> void:
+	if touch.pressed:
+		_touches[touch.index] = touch.position
+		if _touches.size() >= 2:
+			_pinched = true
+	else:
+		_touches.erase(touch.index)
+		if _touches.is_empty():
+			_pinched = false
+
+
+## Two fingers: zoom by the change in their distance and pan with their midpoint.
+func _on_touch_drag(drag: InputEventScreenDrag) -> void:
+	if not _touches.has(drag.index):
+		return
+	var before := _touches.duplicate()
+	_touches[drag.index] = drag.position
+	if _touches.size() != 2:
+		return
+	var keys: Array = _touches.keys()
+	var a: int = keys[0]
+	var b: int = keys[1]
+	var old_a: Vector2 = before[a]
+	var old_b: Vector2 = before[b]
+	var old_distance := old_a.distance_to(old_b)
+	var distance := (_touches[a] as Vector2).distance_to(_touches[b])
+	var old_mid := (old_a + old_b) / 2.0
+	var mid := ((_touches[a] as Vector2) + (_touches[b] as Vector2)) / 2.0
+	camera.pan_by(mid - old_mid)
+	if old_distance > 0.0 and distance > 0.0:
+		camera.zoom_about(mid, distance / old_distance)
+	accept_event()
+
+
+## Rebuilds the ground and border meshes from the view, unless the spaces, terrain, capital and
+## vision are the ones they were built from (every refresh sends a new view, mostly unchanged).
+func _rebuild() -> void:
+	var key: Array = []
+	if view != null:
+		key = [view.spaces.hash(), hash(view.terrain), view.capital.hash(), view.vision.hash()]
+	if not key.is_empty() and key == _mesh_key and _ground != null:
+		return
+	_mesh_key = key
+	_hex_spaces = []
+	_hex_centers = PackedVector2Array()
+	_ground = null
+	_borders = null
+	if view == null:
+		return
+	var ground_points := PackedVector2Array()
+	var ground_colors := PackedColorArray()
+	var ground_indices := PackedInt32Array()
+	var border_points := PackedVector2Array()
+	var corners := MapLayout.unit_corners()
+	var capital: Dictionary[String, bool] = { }
+	for space in view.capital:
+		capital[space] = true
+	var fogged: Dictionary[String, bool] = { }
+	for space in view.spaces:
+		fogged[space] = true
+	for space in view.vision:
+		fogged.erase(space)
+	for space in view.spaces:
+		if not MapLayout.has_space(space):
+			continue
+		var center := MapLayout.unit_center(MapLayout.hex_of(space))
+		_hex_spaces.append(space)
+		_hex_centers.append(center)
+		var color := ground_color(view.terrain.get(space, "open"), capital.has(space), fogged.has(space))
+		var first := ground_points.size()
+		for corner in corners:
+			ground_points.append(center + corner)
+			ground_colors.append(color)
+		for step in 4:
+			ground_indices.append_array([first, first + step + 1, first + step + 2])
+		for index in 6:
+			border_points.append(center + corners[index])
+			border_points.append(center + corners[(index + 1) % 6])
+	if ground_points.is_empty():
+		return
+	_ground = ArrayMesh.new()
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = ground_points
+	arrays[Mesh.ARRAY_COLOR] = ground_colors
+	arrays[Mesh.ARRAY_INDEX] = ground_indices
+	_ground.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_borders = ArrayMesh.new()
+	var line_arrays: Array = []
+	line_arrays.resize(Mesh.ARRAY_MAX)
+	line_arrays[Mesh.ARRAY_VERTEX] = border_points
+	_borders.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, line_arrays)
+
+
+## The colour a space's hex is filled with: its terrain (open for one the client does not know),
+## tinted gold in the capital and darkened outside the viewer's vision.
+static func ground_color(terrain: String, in_capital: bool, fogged: bool) -> Color:
+	var color: Color = TERRAIN_COLORS.get(terrain, TERRAIN_COLORS["open"])
+	if in_capital:
+		color = color.lerp(CAPITAL_TINT, CAPITAL_TINT_AMOUNT)
+	if fogged:
+		color = color.lerp(FOG_COLOR, FOG_AMOUNT)
+	return color
 
 
 func _draw() -> void:
-	if view == null or clock == null:
+	if view == null or clock == null or not camera.is_valid():
 		return
-	var area := map_area()
-	var radius := MapLayout.hex_size(area)
-	if radius <= 0.0:
-		return
+	var radius := camera.hex_size
 	var server_ms := clock.now_ms(ServerClock.device_now_ms())
-	_draw_ground(area, radius)
-	_draw_outlines(area)
-	_draw_texts(area, radius, server_ms)
-	_draw_idle_bearers(area, radius)
-	_draw_units(area, radius, server_ms)
-	_draw_bearers(area, radius, server_ms)
+	var visible := _visible_indices()
+	_draw_ground()
+	_draw_roads(radius)
+	_draw_places(visible, radius)
+	if radius >= DETAIL_MIN_SIZE:
+		_draw_details(visible, radius, server_ms)
+	_draw_own_hold(radius)
+	_draw_idle_bearers(camera, radius)
+	_draw_units(camera, radius, server_ms)
+	_draw_bearers(camera, radius, server_ms)
 
 
-## Terrain, then roads, then fog over both.
-func _draw_ground(area: Rect2, radius: float) -> void:
-	for space in view.spaces:
-		if MapLayout.has_space(space):
-			# The server now names rough ground "forest" or "hills", which this draws as open.
-			# Remove when: #335
-			var fill := ROUGH_COLOR if view.terrain.get(space) == "rough" else OPEN_COLOR
-			draw_colored_polygon(MapLayout.corners(space, area), fill)
-	var width := maxf(2.0, radius * 0.1)
+## The indices (into `_hex_spaces`) of the hexes whose centre is on screen, with one hex of slack.
+func _visible_indices() -> PackedInt32Array:
+	var found := PackedInt32Array()
+	var rect := camera.visible_unit_rect().grow(2.0)
+	for index in _hex_centers.size():
+		if rect.has_point(_hex_centers[index]):
+			found.append(index)
+	return found
+
+
+func _draw_ground() -> void:
+	if _ground == null:
+		return
+	var radius := camera.hex_size
+	draw_set_transform(camera.to_screen(Vector2.ZERO), 0.0, Vector2(radius, radius))
+	draw_mesh(_ground, null)
+	if radius >= BORDER_MIN_SIZE and _borders != null:
+		draw_mesh(_borders, null, Transform2D.IDENTITY, BORDER_COLOR)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+func _draw_roads(radius: float) -> void:
+	var width := maxf(1.5, radius * 0.1)
+	var rect := Rect2(Vector2.ZERO, size).grow(radius * 2.0)
 	for edge in view.edges:
 		if edge.road_condition < 0.0:
 			continue
 		if not (MapLayout.has_space(edge.from_space) and MapLayout.has_space(edge.to_space)):
 			continue
-		var start := MapLayout.center_of(edge.from_space, area)
-		var end := MapLayout.center_of(edge.to_space, area)
+		var start := MapLayout.center_of(edge.from_space, camera)
+		var end := MapLayout.center_of(edge.to_space, camera)
+		if not rect.has_point(start) and not rect.has_point(end):
+			continue
 		if edge.road_condition < 100.0:
 			draw_dashed_line(start, end, ROAD_COLOR, width, width * 1.5)
 		else:
 			draw_line(start, end, ROAD_COLOR, width)
-	for space in view.spaces:
-		if MapLayout.has_space(space) and not view.vision.has(space):
-			draw_colored_polygon(MapLayout.corners(space, area), FOG_COLOR)
 
 
-## The space that gets the own-hold outline: the seat's hold, or "" when the view does not contain
-## it. Needs `view`.
-func outlined_own_hold() -> String:
-	var own_hold := MapLayout.hold_for_seat(view.seat)
-	if view.spaces.has(own_hold):
-		return own_hold
-	return ""
+## The market, every hold and every town. Always drawn, since a 12-player map is mostly seen from
+## far away and these are what to find on it.
+func _draw_places(visible: PackedInt32Array, radius: float) -> void:
+	var on_screen: Dictionary[String, bool] = { }
+	for index in visible:
+		on_screen[_hex_spaces[index]] = true
+	if on_screen.has(view.market):
+		_draw_market(MapLayout.center_of(view.market, camera), radius)
+	for seat: int in view.holds:
+		var space: String = view.holds[seat]
+		if on_screen.has(space):
+			_draw_hold(MapLayout.center_of(space, camera), radius)
+	for space: String in view.towns:
+		if on_screen.has(space):
+			_draw_town(MapLayout.center_of(space, camera), radius)
 
 
-func _draw_outlines(area: Rect2) -> void:
-	for space in view.spaces:
-		if MapLayout.has_space(space):
-			_draw_outline(space, area, BORDER_COLOR, 1.5)
-	var own_hold := outlined_own_hold()
-	if not own_hold.is_empty():
-		_draw_outline(own_hold, area, OWN_HOLD_COLOR, 3.0)
-	if order != null and MapLayout.has_space(order.destination):
-		_draw_outline(order.destination, area, DESTINATION_COLOR, 4.0)
+func _draw_market(at: Vector2, radius: float) -> void:
+	draw_circle(at, radius * 0.5, HOLD_COLOR)
+	draw_circle(at, radius * 0.4, MARKET_COLOR)
+	if radius >= DETAIL_MIN_SIZE:
+		_draw_text(at + Vector2(0, 0.14) * radius, "M", radius, HOLD_COLOR)
 
 
-func _draw_outline(space: String, area: Rect2, color: Color, width: float) -> void:
-	var points := MapLayout.corners(space, area)
-	points.append(points[0])
-	draw_polyline(points, color, width)
+## A hold: a dark square with a lighter one inside, bigger than a town.
+func _draw_hold(at: Vector2, radius: float) -> void:
+	var half := radius * 0.42
+	draw_rect(Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0), HOLD_COLOR)
+	var inner := half * 0.55
+	draw_rect(Rect2(at - Vector2(inner, inner), Vector2(inner, inner) * 2.0), TOWN_COLOR)
 
 
-## Each space's name, "rough" on rough ground and the seat's intel.
-func _draw_texts(area: Rect2, radius: float, server_ms: int) -> void:
-	for space in view.spaces:
-		if not MapLayout.has_space(space):
-			continue
-		var center := MapLayout.center_of(space, area)
-		_draw_text(center + Vector2(0, -0.6) * radius, space, radius, Color.WHITE)
-		if view.terrain.get(space) == "rough":
-			_draw_text(center + Vector2(0, -0.34) * radius, "rough", radius, Color.WHITE)
+## A town: a small house, a square with a roof.
+func _draw_town(at: Vector2, radius: float) -> void:
+	var half := radius * 0.28
+	var roof := _triangle(at, -half * 1.5, -half * 0.1, half * 1.3)
+	draw_rect(Rect2(at + Vector2(-half, -half * 0.1), Vector2(half * 2.0, half * 1.4)), TOWN_COLOR)
+	draw_colored_polygon(roof, HOLD_COLOR)
+
+
+## Pictures for the terrain, names and intel of the hexes on screen.
+func _draw_details(visible: PackedInt32Array, radius: float, server_ms: int) -> void:
+	for index in visible:
+		var space := _hex_spaces[index]
+		var center := MapLayout.center_of(space, camera)
+		_draw_terrain_picture(view.terrain.get(space, "open"), center, radius)
+		if radius >= NAME_MIN_SIZE:
+			_draw_text(center + Vector2(0, -0.6) * radius, space, radius, Color.WHITE)
 	for entry in view.intel:
 		if not MapLayout.has_space(entry.space):
 			continue
@@ -152,32 +412,102 @@ func _draw_texts(area: Rect2, radius: float, server_ms: int) -> void:
 			continue
 		var full := MapMarkers.intel_is_full(entry, server_ms, view.server_time)
 		var color := FULL_INTEL_COLOR if full else INTEL_COLOR
-		var center := MapLayout.center_of(entry.space, area)
-		_draw_intel(center, radius, text, entry.rising, color)
+		_draw_intel(MapLayout.center_of(entry.space, camera), radius, text, entry.rising, color)
+
+
+## A small picture of a terrain kind in a hex: trees, humps, peaks or waves. Open ground has none.
+func _draw_terrain_picture(terrain: String, center: Vector2, radius: float) -> void:
+	match terrain:
+		"forest":
+			var tree := Color(0.12, 0.3, 0.14)
+			for dot: Vector2 in [Vector2(-0.3, 0.1), Vector2(0.3, 0.1), Vector2(0.0, -0.2)]:
+				var base := center + dot * radius
+				var h := radius * 0.28
+				draw_colored_polygon(_triangle(base, -h, h * 0.6, h * 0.7), tree)
+		"hills":
+			var hump := Color(0.45, 0.34, 0.18)
+			for dot: Vector2 in [Vector2(-0.28, 0.18), Vector2(0.28, 0.18), Vector2(0.0, -0.18)]:
+				draw_arc(center + dot * radius, radius * 0.22, PI, TAU, 10, hump, maxf(1.5, radius * 0.06))
+		"mountains":
+			var peak := Color(0.3, 0.3, 0.34)
+			for dot: Vector2 in [Vector2(-0.25, 0.2), Vector2(0.25, 0.2)]:
+				var base := center + dot * radius
+				var h := radius * 0.42
+				draw_colored_polygon(_triangle(base, -h, h * 0.5, h * 0.8), peak)
+				draw_colored_polygon(_triangle(base, -h, -h * 0.35, h * 0.3), Color.WHITE)
+		"river":
+			var wave := Color(0.85, 0.93, 1.0)
+			for y: float in [-0.2, 0.15]:
+				var points := PackedVector2Array()
+				for step in 7:
+					var x := -0.45 + step * 0.15
+					points.append(center + Vector2(x, y + (0.06 if step % 2 == 0 else -0.06)) * radius)
+				draw_polyline(points, wave, maxf(1.5, radius * 0.05))
+
+
+## A triangle whose apex is `top` above `at` and whose base is `bottom` below it, `half_width`
+## either side of its middle.
+static func _triangle(
+		at: Vector2,
+		top: float,
+		bottom: float,
+		half_width: float,
+) -> PackedVector2Array:
+	return PackedVector2Array(
+		[
+			at + Vector2(0, top),
+			at + Vector2(half_width, bottom),
+			at + Vector2(-half_width, bottom),
+		],
+	)
+
+
+## The own hold gets a bright outline, and the order's destination a white one.
+func _draw_own_hold(radius: float) -> void:
+	var own_hold := outlined_own_hold()
+	if not own_hold.is_empty():
+		_draw_outline(own_hold, OWN_HOLD_COLOR, maxf(2.0, radius * 0.08))
+	if order != null and MapLayout.has_space(order.destination):
+		_draw_outline(order.destination, DESTINATION_COLOR, maxf(2.5, radius * 0.1))
+
+
+## The space that gets the own-hold outline: the seat's hold, or "" when the view does not contain
+## it. Needs `view`.
+func outlined_own_hold() -> String:
+	var own_hold := view.hold_of(view.seat)
+	if view.spaces.has(own_hold):
+		return own_hold
+	return ""
+
+
+func _draw_outline(space: String, color: Color, width: float) -> void:
+	var points := MapLayout.corners(space, camera)
+	points.append(points[0])
+	draw_polyline(points, color, width)
 
 
 ## The pixel centres of the idle bearer dots: one in the own hold for each own bearer waiting there,
 ## in a centred row. Empty when the view does not contain the hold. Needs `view`.
-func idle_bearer_positions(area: Rect2, radius: float) -> Array[Vector2]:
+func idle_bearer_positions(on: MapCamera, radius: float) -> Array[Vector2]:
 	var positions: Array[Vector2] = []
-	var hold := MapLayout.hold_for_seat(view.seat)
+	var hold := view.hold_of(view.seat)
 	if not view.spaces.has(hold):
 		return positions
 	var count := BearerSummary.at_hold_count(view)
-	var center := MapLayout.center_of(hold, area)
+	var center := MapLayout.center_of(hold, on)
 	for index in count:
 		var x := (index - (count - 1) / 2.0) * IDLE_BEARER_STEP
 		positions.append(center + Vector2(x, IDLE_BEARER_Y) * radius)
 	return positions
 
 
-func _draw_idle_bearers(area: Rect2, radius: float) -> void:
-	for at in idle_bearer_positions(area, radius):
+func _draw_idle_bearers(on: MapCamera, radius: float) -> void:
+	for at in idle_bearer_positions(on, radius):
 		draw_circle(at, radius * IDLE_BEARER_RADIUS, OWN_BEARER_COLOR)
 
 
 ## Destination lines first, so no line covers a disc.
-func _draw_units(area: Rect2, radius: float, server_ms: int) -> void:
+func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 	var markers := MapMarkers.for_view(view)
 	for marker in markers:
 		if marker.unit == null or marker.unit.travel == null:
@@ -186,10 +516,10 @@ func _draw_units(area: Rect2, radius: float, server_ms: int) -> void:
 		if not (MapLayout.has_space(marker.space) and MapLayout.has_space(travel.destination)):
 			continue
 		var color := _faction_color(marker.faction)
-		var start := MapLayout.center_of(marker.space, area) + marker.offset * radius
-		draw_line(start, MapLayout.center_of(travel.destination, area), color, 2.0)
+		var start := MapLayout.center_of(marker.space, on) + marker.offset * radius
+		draw_line(start, MapLayout.center_of(travel.destination, on), color, 2.0)
 		if show_progress:
-			var along := MapLayout.progress_position(travel, server_ms, area)
+			var along := MapLayout.progress_position(travel, server_ms, on)
 			draw_circle(
 				along + marker.offset * radius,
 				radius * DISC_RADIUS * 0.7,
@@ -198,43 +528,42 @@ func _draw_units(area: Rect2, radius: float, server_ms: int) -> void:
 	for marker in markers:
 		if not MapLayout.has_space(marker.space):
 			continue
-		var at := MapLayout.center_of(marker.space, area) + marker.offset * radius
+		var at := MapLayout.center_of(marker.space, on) + marker.offset * radius
 		draw_circle(at, radius * DISC_RADIUS, _faction_color(marker.faction))
 		if order != null and marker.unit != null and marker.unit.id == order.unit_id:
 			draw_arc(at, radius * DISC_RADIUS + 2.0, 0.0, TAU, 32, DESTINATION_COLOR, 3.0)
-		_draw_text(at + Vector2(0, 0.08) * radius, marker.label, radius * 0.75, Color.WHITE)
+		if radius >= DETAIL_MIN_SIZE:
+			_draw_text(at + Vector2(0, 0.08) * radius, marker.label, radius * 0.75, Color.WHITE)
 
 
-## Whether a travelling bearer is drawn: only when the client knows both hexes of its edge. On a
-## generated map it knows none, so nothing is drawn.
-## Remove when: #335
+## Whether a travelling bearer is drawn: only when both ends of its edge are hex ids.
 static func draws_bearer(travel: GameView.Travel) -> bool:
 	return MapLayout.has_space(travel.from_space) and MapLayout.has_space(travel.to_space)
 
 
-func _draw_bearers(area: Rect2, radius: float, server_ms: int) -> void:
+func _draw_bearers(camera: MapCamera, radius: float, server_ms: int) -> void:
 	for bearer in view.own_bearers:
 		if bearer.travel != null and draws_bearer(bearer.travel):
-			_draw_bearer(bearer.travel, server_ms, area, radius, OWN_BEARER_COLOR, "")
+			_draw_bearer(bearer.travel, server_ms, camera, radius, OWN_BEARER_COLOR, "")
 	for other in view.others:
 		if not draws_bearer(other.travel):
 			continue
 		var label := "to %s" % other.travel.destination
-		_draw_bearer(other.travel, server_ms, area, radius, ALLY_BEARER_COLOR, label)
+		_draw_bearer(other.travel, server_ms, camera, radius, ALLY_BEARER_COLOR, label)
 
 
 func _draw_bearer(
 		travel: GameView.Travel,
 		server_ms: int,
-		area: Rect2,
+		camera: MapCamera,
 		radius: float,
 		color: Color,
 		label: String,
 ) -> void:
 	var offset := BEARER_OFFSET * radius
-	var point := MapLayout.bearer_space_position(travel, server_ms, area) + offset
+	var point := MapLayout.bearer_space_position(travel, server_ms, camera) + offset
 	if show_progress:
-		var along := MapLayout.progress_position(travel, server_ms, area) + offset
+		var along := MapLayout.progress_position(travel, server_ms, camera) + offset
 		draw_circle(along, radius * 0.1, Color(color, PROGRESS_ALPHA))
 	draw_circle(point, radius * 0.1, color)
 	if not label.is_empty():

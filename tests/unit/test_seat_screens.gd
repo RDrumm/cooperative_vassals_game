@@ -33,7 +33,12 @@ func _view(revision: int, extra: Dictionary = { }) -> ApiResult:
 		"clockPaused": false,
 		"revision": revision,
 		"seat": 0,
-		"map": { "spaces": [], "terrain": { }, "edges": [] },
+		"map": {
+			"spaces": [],
+			"terrain": { },
+			"edges": [],
+			"places": { "market": "", "capital": [], "holds": [], "towns": [] },
+		},
 		"units": { "own": [], "allies": [], "enemies": [], "bearers": [], "others": [] },
 		"vision": [],
 		"intel": [],

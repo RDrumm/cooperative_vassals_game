@@ -158,6 +158,26 @@ describe("games on generated maps", () => {
     }
   });
 
+  /** Guards what `map.places` holds: the market, the capital, and every seat's hold and towns, in the same view for every seat, and nothing else. */
+  it("sends the public map places to every seat", async () => {
+    const id = await create();
+    const map = generateMap(11, 4, DEFAULT_RULESET);
+    const places = {
+      market: map.market,
+      capital: map.capital,
+      holds: map.domains.map((domain) => ({ seat: domain.seat, space: domain.hold })),
+      towns: map.domains.flatMap((domain) => domain.towns.map((space) => ({ seat: domain.seat, space }))),
+    };
+    for (const seat of [0, 1, 2, 3]) {
+      const view = await loadView(world, id, seat, NO_PLAYER);
+      assert.ok(view !== null);
+      assert.deepEqual(view.map.places, places, `seat ${String(seat)}`);
+      assert.deepEqual(Object.keys(view.map.places).sort(), ["capital", "holds", "market", "towns"]);
+    }
+    assert.equal(places.holds.length, 4);
+    assert.ok(places.towns.length > 0);
+  });
+
   /** Guards the faster route search: on a generated map it gives the path the plain search gives, ties included. */
   it("finds the same routes as a plain search", async () => {
     const id = await create({ seats: 4 });
