@@ -87,12 +87,24 @@ var _borders: ArrayMesh = null
 ## The hex id of every space in the view that has one, with its unit centre, for culling.
 var _hex_spaces: Array[String] = []
 var _hex_centers := PackedVector2Array()
+## Each road as two unit points and whether it is undamaged, worked out once per view.
+var _road_starts := PackedVector2Array()
+var _road_ends := PackedVector2Array()
+var _road_solid: Array[bool] = []
+## The market (kind 0), holds (1) and towns (2) as unit points, worked out once per view.
+var _place_points := PackedVector2Array()
+var _place_kinds := PackedInt32Array()
+## The visible hexes for the camera state in `_visible_key`, so a still camera does no culling.
+var _visible_cache := PackedInt32Array()
+var _visible_key: Array = []
 ## The map the camera was last set up for: a changed map re-frames, a plain refresh does not.
 var _framed_for := ""
 var _pressed := false
 var _press_at := Vector2.ZERO
 var _dragging := false
 var _touches: Dictionary[int, Vector2] = { }
+## A second finger came down since the last press: the lift of the fingers is not a tap, whichever
+## of the touch and the emulated mouse release arrives first.
 var _pinched := false
 
 
@@ -162,6 +174,9 @@ func _on_button(press: InputEventMouseButton) -> void:
 	if press.button_index != MOUSE_BUTTON_LEFT:
 		return
 	if press.pressed:
+		# A new gesture starts: forget a pinch that ended before it.
+		if _touches.is_empty():
+			_pinched = false
 		_pressed = true
 		_dragging = false
 		_press_at = press.position
@@ -202,8 +217,6 @@ func _on_touch(touch: InputEventScreenTouch) -> void:
 			_pinched = true
 	else:
 		_touches.erase(touch.index)
-		if _touches.is_empty():
-			_pinched = false
 
 
 ## Two fingers: zoom by the change in their distance and pan with their midpoint.
@@ -229,9 +242,41 @@ func _on_touch_drag(drag: InputEventScreenDrag) -> void:
 	accept_event()
 
 
+## Works out the road and place points in unit coordinates (they change with every view: roads
+## are damaged and repaired), so drawing them each frame needs no parsing of ids.
+func _rebuild_overlays() -> void:
+	_road_starts = PackedVector2Array()
+	_road_ends = PackedVector2Array()
+	_road_solid = []
+	_place_points = PackedVector2Array()
+	_place_kinds = PackedInt32Array()
+	_visible_key = []
+	if view == null:
+		return
+	for edge in view.edges:
+		if edge.road_condition < 0.0:
+			continue
+		if not (MapLayout.has_space(edge.from_space) and MapLayout.has_space(edge.to_space)):
+			continue
+		_road_starts.append(MapLayout.unit_center(MapLayout.hex_of(edge.from_space)))
+		_road_ends.append(MapLayout.unit_center(MapLayout.hex_of(edge.to_space)))
+		_road_solid.append(edge.road_condition >= 100.0)
+	var spots: Array[Array] = [[view.market, 0]]
+	for seat: int in view.holds:
+		spots.append([view.holds[seat], 1])
+	for space: String in view.towns:
+		spots.append([space, 2])
+	for spot in spots:
+		var space: String = spot[0]
+		if view.spaces.has(space) and MapLayout.has_space(space):
+			_place_points.append(MapLayout.unit_center(MapLayout.hex_of(space)))
+			_place_kinds.append(spot[1])
+
+
 ## Rebuilds the ground and border meshes from the view, unless the spaces, terrain, capital and
 ## vision are the ones they were built from (every refresh sends a new view, mostly unchanged).
 func _rebuild() -> void:
+	_rebuild_overlays()
 	var key: Array = []
 	if view != null:
 		key = [view.spaces.hash(), hash(view.terrain), view.capital.hash(), view.vision.hash()]
@@ -308,7 +353,7 @@ func _draw() -> void:
 	var visible := _visible_indices()
 	_draw_ground()
 	_draw_roads(radius)
-	_draw_places(visible, radius)
+	_draw_places(radius)
 	if radius >= DETAIL_MIN_SIZE:
 		_draw_details(visible, radius, server_ms)
 	_draw_own_hold(radius)
@@ -317,14 +362,19 @@ func _draw() -> void:
 	_draw_bearers(camera, radius, server_ms)
 
 
-## The indices (into `_hex_spaces`) of the hexes whose centre is on screen, with one hex of slack.
+## The indices (into `_hex_spaces`) of the hexes whose centre is on screen, with two hexes of slack.
+## Worked out again only when the camera or the view changed.
 func _visible_indices() -> PackedInt32Array:
-	var found := PackedInt32Array()
+	var key: Array = [camera.center, camera.hex_size, camera.area]
+	if key == _visible_key:
+		return _visible_cache
+	_visible_key = key
+	_visible_cache = PackedInt32Array()
 	var rect := camera.visible_unit_rect().grow(2.0)
 	for index in _hex_centers.size():
 		if rect.has_point(_hex_centers[index]):
-			found.append(index)
-	return found
+			_visible_cache.append(index)
+	return _visible_cache
 
 
 func _draw_ground() -> void:
@@ -341,36 +391,33 @@ func _draw_ground() -> void:
 func _draw_roads(radius: float) -> void:
 	var width := maxf(1.5, radius * 0.1)
 	var rect := Rect2(Vector2.ZERO, size).grow(radius * 2.0)
-	for edge in view.edges:
-		if edge.road_condition < 0.0:
-			continue
-		if not (MapLayout.has_space(edge.from_space) and MapLayout.has_space(edge.to_space)):
-			continue
-		var start := MapLayout.center_of(edge.from_space, camera)
-		var end := MapLayout.center_of(edge.to_space, camera)
+	for index in _road_starts.size():
+		var start := camera.to_screen(_road_starts[index])
+		var end := camera.to_screen(_road_ends[index])
 		if not rect.has_point(start) and not rect.has_point(end):
 			continue
-		if edge.road_condition < 100.0:
-			draw_dashed_line(start, end, ROAD_COLOR, width, width * 1.5)
-		else:
+		if _road_solid[index]:
 			draw_line(start, end, ROAD_COLOR, width)
+		else:
+			draw_dashed_line(start, end, ROAD_COLOR, width, width * 1.5)
 
 
-## The market, every hold and every town. Always drawn, since a 12-player map is mostly seen from
-## far away and these are what to find on it.
-func _draw_places(visible: PackedInt32Array, radius: float) -> void:
-	var on_screen: Dictionary[String, bool] = { }
-	for index in visible:
-		on_screen[_hex_spaces[index]] = true
-	if on_screen.has(view.market):
-		_draw_market(MapLayout.center_of(view.market, camera), radius)
-	for seat: int in view.holds:
-		var space: String = view.holds[seat]
-		if on_screen.has(space):
-			_draw_hold(MapLayout.center_of(space, camera), radius)
-	for space: String in view.towns:
-		if on_screen.has(space):
-			_draw_town(MapLayout.center_of(space, camera), radius)
+## The market, every hold and every town that is on screen. Always drawn, since a 12-player map is
+## mostly seen from far away and these are what to find on it. They are not darkened by fog:
+## where a place is is public.
+func _draw_places(radius: float) -> void:
+	var rect := Rect2(Vector2.ZERO, size).grow(radius * 2.0)
+	for index in _place_points.size():
+		var at := camera.to_screen(_place_points[index])
+		if not rect.has_point(at):
+			continue
+		match _place_kinds[index]:
+			0:
+				_draw_market(at, radius)
+			1:
+				_draw_hold(at, radius)
+			_:
+				_draw_town(at, radius)
 
 
 func _draw_market(at: Vector2, radius: float) -> void:
@@ -541,29 +588,29 @@ static func draws_bearer(travel: GameView.Travel) -> bool:
 	return MapLayout.has_space(travel.from_space) and MapLayout.has_space(travel.to_space)
 
 
-func _draw_bearers(camera: MapCamera, radius: float, server_ms: int) -> void:
+func _draw_bearers(on: MapCamera, radius: float, server_ms: int) -> void:
 	for bearer in view.own_bearers:
 		if bearer.travel != null and draws_bearer(bearer.travel):
-			_draw_bearer(bearer.travel, server_ms, camera, radius, OWN_BEARER_COLOR, "")
+			_draw_bearer(bearer.travel, server_ms, on, radius, OWN_BEARER_COLOR, "")
 	for other in view.others:
 		if not draws_bearer(other.travel):
 			continue
 		var label := "to %s" % other.travel.destination
-		_draw_bearer(other.travel, server_ms, camera, radius, ALLY_BEARER_COLOR, label)
+		_draw_bearer(other.travel, server_ms, on, radius, ALLY_BEARER_COLOR, label)
 
 
 func _draw_bearer(
 		travel: GameView.Travel,
 		server_ms: int,
-		camera: MapCamera,
+		on: MapCamera,
 		radius: float,
 		color: Color,
 		label: String,
 ) -> void:
 	var offset := BEARER_OFFSET * radius
-	var point := MapLayout.bearer_space_position(travel, server_ms, camera) + offset
+	var point := MapLayout.bearer_space_position(travel, server_ms, on) + offset
 	if show_progress:
-		var along := MapLayout.progress_position(travel, server_ms, camera) + offset
+		var along := MapLayout.progress_position(travel, server_ms, on) + offset
 		draw_circle(along, radius * 0.1, Color(color, PROGRESS_ALPHA))
 	draw_circle(point, radius * 0.1, color)
 	if not label.is_empty():

@@ -145,8 +145,6 @@ func test_hold_is_exactly_in_the_middle_on_a_big_map() -> void:
 ## A refresh with the same map keeps the player's pan and zoom; a different map frames again.
 func test_refresh_keeps_the_camera() -> void:
 	var map := _map(0, [])
-	map.camera.zoom_about(map.camera.area.get_center(), 1.0)
-	map.camera.hex_size = map.camera.hex_size
 	var size_before := map.camera.hex_size
 	_button(map, MOUSE_BUTTON_WHEEL_UP, Vector2(100, 100), true)
 	var zoomed := map.camera.hex_size
@@ -235,19 +233,32 @@ func test_pinch_zooms_and_is_not_a_tap() -> void:
 	var map := _map(0, [])
 	watch_signals(map)
 	var size_before := map.camera.hex_size
-	_touch(map, 0, Vector2(150, 150), true)
-	_touch(map, 1, Vector2(210, 150), true)
-	_finger(map, 0, Vector2(130, 150))
-	_finger(map, 1, Vector2(230, 150))
+	# The first finger also arrives as a mouse press on a hex; the lift of the fingers must not turn
+	# it into a tap, in either order of the touch and mouse releases.
+	var mid := MapLayout.center_of("0,0", map.camera)
+	var left := mid + Vector2(-30, 0)
+	var right := mid + Vector2(30, 0)
+	_button(map, MOUSE_BUTTON_LEFT, left, true)
+	_touch(map, 0, left, true)
+	_touch(map, 1, right, true)
+	_finger(map, 0, mid + Vector2(-50, 0))
+	_finger(map, 1, mid + Vector2(50, 0))
 	assert_gt(map.camera.hex_size, size_before, "fingers apart zoom in")
 	var zoomed := map.camera.hex_size
-	_finger(map, 0, Vector2(150, 150))
-	_finger(map, 1, Vector2(210, 150))
+	_finger(map, 0, left)
+	_finger(map, 1, right)
 	assert_lt(map.camera.hex_size, zoomed, "fingers together zoom out")
-	_touch(map, 1, Vector2(210, 150), false)
-	_touch(map, 0, Vector2(150, 150), false)
-	_button(map, MOUSE_BUTTON_LEFT, Vector2(150, 150), false)
-	assert_signal_not_emitted(map, "space_tapped")
+	_touch(map, 1, right, false)
+	_touch(map, 0, left, false)
+	_button(map, MOUSE_BUTTON_LEFT, left, false)
+	assert_signal_not_emitted(map, "space_tapped", "mouse release after the touches")
+	_button(map, MOUSE_BUTTON_LEFT, left, true)
+	_touch(map, 0, left, true)
+	_touch(map, 1, right, true)
+	_button(map, MOUSE_BUTTON_LEFT, left, false)
+	_touch(map, 1, right, false)
+	_touch(map, 0, left, false)
+	assert_signal_not_emitted(map, "space_tapped", "mouse release before the touches")
 	var at := MapLayout.center_of("0,0", map.camera)
 	_button(map, MOUSE_BUTTON_LEFT, at, true)
 	_button(map, MOUSE_BUTTON_LEFT, at, false)
@@ -299,11 +310,13 @@ func test_a_large_map_builds() -> void:
 	assert_not_null(map._ground)
 	assert_eq(map._hex_spaces.size(), view.spaces.size())
 	watch_signals(map)
-	var edge := MapLayout.center_of("26,-26", map.camera)
-	if map.map_area().has_point(edge):
+	for corner: String in ["26,-26", "-26,26", "26,0", "0,26"]:
+		map.camera.center_on(MapLayout.unit_center(MapLayout.hex_of(corner)))
+		var edge := MapLayout.center_of(corner, map.camera)
+		assert_true(map.map_area().has_point(edge), "%s is on screen" % corner)
 		_button(map, MOUSE_BUTTON_LEFT, edge, true)
 		_button(map, MOUSE_BUTTON_LEFT, edge, false)
-		assert_eq(get_signal_parameters(map, "space_tapped"), ["26,-26"])
+		assert_eq(get_signal_parameters(map, "space_tapped"), [corner], corner)
 
 
 ## A refresh that changes nothing the meshes are built from keeps them (no rebuild per poll); a
@@ -324,3 +337,42 @@ func test_unchanged_refresh_keeps_the_meshes() -> void:
 	capital.capital.append("0,0")
 	map.view = capital
 	assert_not_same(map._ground, now, "capital changed")
+
+
+## Roads and places are worked out per view: a repaired road turns solid and a damaged one dashed
+## with the next view, only roads between hex ids are kept, and places the view does not contain
+## are skipped.
+func test_roads_and_places_follow_the_view() -> void:
+	var view := _view(0, [])
+	view.market = "0,0"
+	view.towns = { "-2,0": 0, "9,9": 0 }
+	var road := GameView.Edge.new()
+	road.from_space = "-3,0"
+	road.to_space = "-2,0"
+	road.road_condition = 40.0
+	var none := GameView.Edge.new()
+	var named := GameView.Edge.new()
+	named.from_space = "hub"
+	named.to_space = "-2,0"
+	named.road_condition = 100.0
+	view.edges.assign([road, none, named])
+	var map: MapView = autofree(MapView.new())
+	map.size = SIZE
+	map.view = view
+	assert_eq(map._road_starts.size(), 1, "only the road between hexes")
+	assert_false(map._road_solid[0], "damaged road is dashed")
+	assert_eq(map._place_kinds, PackedInt32Array([0, 1, 1, 1, 2]), "market, 3 holds, 1 known town")
+	road.road_condition = 100.0
+	map.view = view
+	assert_true(map._road_solid[0], "repaired road is solid")
+
+
+## The visible hexes are worked out again only when the camera moves.
+func test_visible_hexes_follow_the_camera() -> void:
+	var map := _map(0, [])
+	map.camera.zoom_about(map.camera.area.get_center(), 0.0001)
+	map.camera.zoom_about(map.camera.area.get_center(), 3.0)
+	var first := map._visible_indices()
+	assert_same(map._visible_indices(), first, "still camera reuses the list")
+	map.camera.pan_by(Vector2(500, 500))
+	assert_ne(map._visible_indices(), first, "a pan gives a new list")
