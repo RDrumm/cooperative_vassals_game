@@ -85,6 +85,12 @@ Nothing is kept yet. Aim: holds and starting towns just outside the safe area, a
   the hold ring. It is drawn with a different `map_capital_radius_base_hexes` per player count; the generator has no
   such setting yet. 4 is the smallest gap that fits starting towns 3 hexes from their hold.
 
+* Designer, 2026-12-18, on seeing today's map beside a fixed gap with holds 8 and 10 apart: one tuning variable for all
+  player counts "is probably folly". They are thinking of allowing only 4, 8 or 12 players and tuning each size on its
+  own. Not settled yet: a game that starts with another number of players (design MH-23).
+* Next, 4 players first. Shown: holds 8 apart with safe area 1, 10 apart with 3, and 14 apart with 5, all with a gap
+  of 4.
+
 ## Tried and dropped
 
 Nothing yet. One line per attempt: date, what was changed, why it was dropped, and the saved set if there is one.
