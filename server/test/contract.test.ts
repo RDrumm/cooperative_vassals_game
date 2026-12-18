@@ -312,8 +312,8 @@ describe("golden contract fixtures", () => {
     };
     const options = parseArgs(["--players", "4", "--seeds", "5"]);
     const variants = [
-      { name: "default", overrides: {} },
-      { name: "map_hold_spacing_hexes=99", overrides: { map_hold_spacing_hexes: 99 } },
+      { name: "default", savedFor: null, overrides: {} },
+      { name: "map_hold_spacing_hexes=99", savedFor: null, overrides: { map_hold_spacing_hexes: 99 } },
     ];
     checkGolden("map_sheet.json", buildSheet(options, variants, () => map));
   });

@@ -108,6 +108,34 @@ describe("games on generated maps", () => {
     }
   });
 
+  /** Guards that a game stored before #350, with a version 7 ruleset, still loads and settles, with its map untouched. */
+  it("loads and settles a game stored with ruleset version 7", async () => {
+    const id = await create();
+    await db.pool.query(
+      `UPDATE games SET config = (config - 'map_capital_radius_hexes' - 'map_outer_width_hexes') || $2::jsonb WHERE id = $1`,
+      [
+        id,
+        JSON.stringify({
+          version: 7,
+          message_max_length: 99,
+          map_capital_radius_base_hexes: 1,
+          map_capital_radius_players_per_hex: 4,
+          map_outer_width_base_hexes: 3,
+          map_outer_width_players_per_hex: 2,
+        }),
+      ],
+    );
+    const stored = async (): Promise<unknown> =>
+      (await db.pool.query("SELECT map FROM game_maps WHERE game_id = $1", [id])).rows;
+    const before = await stored();
+    wall.advance(60_000);
+    await settle(world, id);
+    const config = (await loadGame(db.pool, id))?.config;
+    assert.deepEqual([config?.version, config?.message_max_length], [8, 99]);
+    assert.notEqual(await loadView(world, id, 0, NO_PLAYER), null);
+    assert.deepEqual(await stored(), before);
+  });
+
   /** Guards that a game made with no seat count has four seats, and that its Scouts are scouting from the start. */
   it("defaults to four seats and starts intel at creation", async () => {
     const id = await create();

@@ -127,12 +127,28 @@ describe("map workbench", () => {
     assert.equal(existsSync(join(root, "docs", "map-settings")), false);
 
     assert.equal(command(["--players", "8", "--seeds", "1", "--variant", "default", "--save", "eight"]), 0);
-    const sheet = sheetOf(["--seeds", "1", "--variant", "eight"]);
+    const sheet = sheetOf(["--players", "4", "8", "--seeds", "1", "--variant", "eight"]);
     assert.notDeepEqual(sheet.cells[0]?.changes, []);
     assert.deepEqual(sheet.cells[1]?.changes, []);
     lines = [];
     command(["--list"]);
     assert.match(lines.join("\n"), /eight \(8 players\): the default settings/);
+  });
+
+  /** A saved set is drawn at the size it was saved for, and drawing it at another size says so. */
+  it("draws a saved set at its own size of game", () => {
+    command(["--players", "8", "--seeds", "1", "--variant", "default", "--save", "eight"]);
+    command(["--players", "4", "--seeds", "1", "--variant", "default", "--save", "four"]);
+    lines = [];
+    const sizes = (argv: string[]): number[] => sheetOf(["--seeds", "1", ...argv]).cells.map((cell) => cell.players);
+    assert.deepEqual(sizes(["--variant", "eight"]), [8]);
+    assert.deepEqual(sizes(["--variant", "default", "--variant", "four,map_towns_per_domain=1"]), [4, 4]);
+    assert.equal(lines.filter((line) => line.startsWith("Note:")).length, 0);
+    assert.deepEqual(sizes(["--players", "8", "--variant", "four"]), [8]);
+    assert.match(lines.join("\n"), /Note: "four" was saved for 4 players and is also drawn for 8/);
+    lines = [];
+    assert.deepEqual(sizes(["--variant", "four", "--variant", "eight"]), [4, 4, 8, 8]);
+    assert.equal(lines.filter((line) => line.startsWith("Note:")).length, 2);
   });
 
   /** A set that cannot be built, or two sets at once, is not saved. */

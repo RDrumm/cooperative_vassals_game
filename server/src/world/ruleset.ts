@@ -15,8 +15,8 @@ export function isPlayerCount(value: unknown): value is PlayerCount {
 export interface Ruleset {
   /**
    * Bumped whenever the default numbers or the settings change. A game keeps the values it was created with, but one
-   * that lacks a newer setting cannot be loaded: games of older versions are not supported (designer, 2026-11-29,
-   * #197 and #199).
+   * that lacks a newer setting cannot be loaded (designer, 2026-11-29, #197 and #199). The one exception is version 7,
+   * which `parseStoredRuleset` upgrades.
    */
   version: number;
   /** Game seconds a bearer needs to hop into an open space without a road; terrain and roads then scale it. */

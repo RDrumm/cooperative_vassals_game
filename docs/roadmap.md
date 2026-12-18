@@ -314,7 +314,7 @@ Milestone 7 economy. The generator (#333) builds none.
 
 **Tasks.** Suggested order: DOC1, then T1, then T2 and T3 (both build on T1's map shape), then T4.
 1. *Must* – M5-DOC1: record the design answers (docs only; first) (#332).
-2. *Must* – M5-T1-M1: deterministic map generator for 4 to 12 players (#333).
+2. *Must* – M5-T1-M1: deterministic map generator for 4 to 12 players (#333; now 4 or 8, #350).
 3. *Must* – M5-T2-M1: game creation uses the generator; the fixed map leaves games and `dev.sh` (#334).
 4. *Must* – M5-T3-M1: the client draws generated maps, with pan and zoom (#335).
 5. *Must* – M5-T5-M1: map workbench and tuning rounds, `docs/map-tuning.md` (#344; replaces the QA map preview, #336).

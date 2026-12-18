@@ -35,7 +35,7 @@ export const USAGE = `Draws pages of generated maps into build/map-workbench/.
   node server/scripts/map-workbench.ts --variant default --variant wide
   node server/scripts/map-workbench.ts --list                       the saved sets
 
-  --players <list>     4, 8 or 4,8
+  --players <list>     4, 8 or 4,8 (without it: the sizes the saved sets are for, or both)
   --seeds <list>       which maps, for example 1,2,7 or 1-6
   --variant <set>      default, a saved name, or map_x=1,map_y=2; give it again to compare side by side
   --save <name>        save the one --variant, for one --players size, under a name (docs/map-settings/)
@@ -56,6 +56,7 @@ const MAX_OUTPUT_LINES = 60;
 export class UsageError extends Error {}
 
 export interface Options {
+  /** Empty when not given: then the sizes the saved sets are for, or every size. */
   players: PlayerCount[];
   seeds: number[];
   variants: string[];
@@ -69,6 +70,8 @@ export type Settings = Record<string, number>;
 
 export interface Variant {
   name: string;
+  /** The size of game its saved set is for; null when it starts from the defaults. */
+  savedFor: PlayerCount | null;
   overrides: Settings;
 }
 
@@ -112,7 +115,7 @@ function numberList(text: string, flag: string, min: number, max: number): numbe
 
 export function parseArgs(argv: readonly string[]): Options {
   const options: Options = {
-    players: [...PLAYER_COUNTS],
+    players: [],
     seeds: [1, 2, 3],
     variants: [],
     save: null,
@@ -203,6 +206,7 @@ function loadSaved(settingsDir: string, name: string): { players: PlayerCount; s
 /** A `--variant` value: an optional `default` or saved name, then `key=value` changes. */
 export function parseVariant(spec: string, settingsDir: string): Variant {
   let overrides: Settings = {};
+  let savedFor: PlayerCount | null = null;
   for (const [index, part] of spec.split(",").filter((item) => item !== "").entries()) {
     const equals = part.indexOf("=");
     if (equals >= 0) {
@@ -212,10 +216,12 @@ export function parseVariant(spec: string, settingsDir: string): Variant {
     } else if (index > 0) {
       throw new UsageError(`--variant "${spec}": "${part}" must be key=value (a saved name goes first)`);
     } else if (part !== "default") {
-      overrides = { ...loadSaved(settingsDir, part).settings };
+      const saved = loadSaved(settingsDir, part);
+      overrides = { ...saved.settings };
+      savedFor = saved.players;
     }
   }
-  return { name: spec, overrides };
+  return { name: spec, savedFor, overrides };
 }
 
 /** The ruleset of a game of `players` for a set of `map_*` changes; throws with every problem. */
@@ -253,6 +259,21 @@ export function saveSettings(settingsDir: string, name: string, overrides: Setti
   mkdirSync(settingsDir, { recursive: true });
   writeFileSync(path, `${JSON.stringify({ generatorVersion: MAP_GENERATOR_VERSION, players, settings }, null, 2)}\n`);
   return path;
+}
+
+/** The sizes to draw when the command names none: those the saved sets are for, or every size. */
+function sizesFor(variants: readonly Variant[]): PlayerCount[] {
+  const saved = PLAYER_COUNTS.filter((players) => variants.some((variant) => variant.savedFor === players));
+  return saved.length > 0 ? saved : [...PLAYER_COUNTS];
+}
+
+/** One line for each saved set drawn at a size of game it was not saved for. */
+function sizeWarnings(players: readonly PlayerCount[], variants: readonly Variant[]): string[] {
+  return variants.flatMap(({ name, savedFor }) =>
+    players
+      .filter((size) => savedFor !== null && size !== savedFor)
+      .map((size) => `Note: "${name}" was saved for ${String(savedFor)} players and is also drawn for ${String(size)}.`),
+  );
 }
 
 /** Every map the options ask for. A set the generator refuses gives cells with an `error`, not a failure. */
@@ -335,11 +356,15 @@ export function run(argv: readonly string[], io: Io): number {
     if (options.save !== null && variants.length !== 1) {
       throw new UsageError("--save takes one --variant at a time");
     }
+    if (options.players.length === 0) {
+      options.players = sizesFor(variants);
+    }
     const [size, ...otherSizes] = options.players;
     if (options.save !== null && otherSizes.length > 0) {
       throw new UsageError(`--save needs one size of game: add --players ${PLAYER_COUNTS.join(" or --players ")}`);
     }
     const sheet = buildSheet(options, variants);
+    sizeWarnings(options.players, variants).forEach(io.log);
     refusals(sheet).forEach(io.log);
     // Last, so that a command that fails leaves nothing saved.
     if (options.save !== null && size !== undefined) {

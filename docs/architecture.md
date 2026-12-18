@@ -93,8 +93,8 @@ arrival times. No route is stored, unlike a bearer's: the next hop is chosen whe
 the path with the least total travel time (`movement.ts`), and each `unit_arrive` event starts the following one. Hop
 time is `unit_seconds_per_hop`, scaled by `rough_terrain_time_percent` when the space entered is rough and by the road:
 from 100% at condition 0 or no road, in a straight line to `road_time_percent` at condition 100 (added in ruleset
-version 2, placeholders; the rough percentage is at least 100 and the road one at most 100). The current version is 6
-(#300), and 7 adds the map settings (#333); games of earlier versions are not supported.
+version 2, placeholders; the rough percentage is at least 100 and the road one at most 100). Version 6 came with
+#300, 7 adds the map settings (#333) and 8 sets them per game size (#350); games from before version 7 are not supported.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
 drops it and starts again. Unit ids are random, so they reveal no counts. Before #334 one fixed map (decided 2026-12-14
@@ -106,7 +106,7 @@ the caller's units wherever they are, `map.terrain`, `map.places` (`market`, `ca
 (Unit vision, allies and enemies: see M3-T3 under C1. QA spawns and orders units: 10.2.)
 
 **As built (#222).** Bearers are timed and routed like units: a hop takes `bearer_seconds_per_hop`, scaled by the same
-terrain and road numbers (ruleset version 4; older games are not supported), and each hop starts on the first step of the
+terrain and road numbers (ruleset version 4; older games were not supported then), and each hop starts on the first step of the
 least-time path under the roads as they are then, going out and coming home. A bearer's row still stores that path (hold
 first on the way home), replaced at every hop.
 
@@ -158,7 +158,7 @@ seconds, never take any back. A sleeping host or a lost database under a live se
 Because numbers are tunable config, changing a number must not alter games already running. At creation, a
 game stores its full resolved config (a ruleset version plus values). Tuning produces a new version; old
 games keep theirs. Cheap now, painful to retrofit. One limit as built: a game whose snapshot lacks a newer setting
-cannot be loaded, so version 1 games are not supported (decided 2026-11-29, #197; there were none to keep).
+cannot be loaded, so version 1 games are not supported. The one exception is version 7, which is upgraded on load (#350) (decided 2026-11-29, #197; there were none to keep).
 
 ## 4. Persistence
 
@@ -304,7 +304,7 @@ are events: `intel_full` at the fill time, `intel_lost` 1 ms after coverage of a
 which deletes the row. They also move the revision, so a polling client refetches; this adds to the global revision
 signal accepted 2026-11-07 and kept at its Milestone 3 revisit (2026-11-29). Enemy markers (`enemies` table, spawned and removed by QA, 10.2) stand in for raiders.
 The database refuses an event or event-log payload whose `seat` is not a
-whole number from 0 to 32767 (migration 0011). The intel settings came in ruleset version 3 (now 7, #333). Scouting does not change the hold: it gives no intel.
+whole number from 0 to 32767 (migration 0011). The intel settings came in ruleset version 3 (now 8, #350). Scouting does not change the hold: it gives no intel.
 
 **Message content and the seat.** Messages address a *seat*, not an account, so a replacement player (MH-13)
 finds the inbox with its full history, sent and received (decided 2026-10-31).
@@ -376,7 +376,7 @@ every kick (`kickSeat`), since a freeze shrinks the electorate. A freeze also cl
 takes out its yes on the others. An expiry is a `kick_vote_expiry` event at the game time the vote ends. Every view
 lists `kickVotes: [{voteId, target, yes, needed, youVoted}]` in target order, the target's own entry included
 (`youVoted` false); the other seats' yes are never read into the view. When this was built games had 3 seats, so counts for
-4 to 12 seats are tested with bare seat rows.
+4 to 12 seats are tested with bare seat rows (a game now has 4 or 8, #350).
 
 **As built (M4-T3).** The frozen seat (#301, migrations 0015 and 0016). `seats.frozen_reason` (`inactivity`, `vote` or `qa`, else null)
 marks a frozen seat; `kickSeat(context, seat, reason)` sets it (the

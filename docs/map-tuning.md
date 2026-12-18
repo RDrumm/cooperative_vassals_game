@@ -19,8 +19,8 @@ The pages land in `build/map-workbench/<date>_<time>/`, for example `8-players.p
 | Compare settings side by side | `--variant default --variant map_outer_width_hexes=12` |
 | Several settings in one variant | `--variant map_outer_width_hexes=12,map_towns_per_domain=3` |
 | Save a variant under a name | `--players 8 --variant map_outer_width_hexes=12 --save wide` |
-| Draw a saved set again | `--players 8 --variant wide` |
-| A saved set with one more change | `--players 8 --variant wide,map_towns_per_domain=3` |
+| Draw a saved set again, at the size it was saved for | `--variant wide` |
+| A saved set with one more change | `--variant wide,map_towns_per_domain=3` |
 | See the saved sets | `--list` |
 | Bigger maps, with terrain pictures | `--map-size 1800` |
 
@@ -78,14 +78,14 @@ The same for both sizes (placeholders, but for the towns and starting units):
 | `map_starting_soldiers` | 1 |
 | `map_starting_builders` | 1 |
 
-What that gives, averaged over 5 maps (travel by road, with today's unit speed):
+What that gives, averaged over 20 maps (travel by road, with today's unit speed):
 
 | | 4 players | 8 players |
 | --- | --- | --- |
-| Hold to market | 5 hexes, 26 minutes | 8 hexes, 40 minutes |
-| Hold to the next hold | 7 to 8 hexes, 50 minutes | 6 hexes, 51 minutes |
-| Hold to the map edge | 8 hexes, 59 minutes | 10 hexes, 59 minutes |
-| Hexes beyond the holds, per player | 114 | 75 |
+| Hold to market | 5 hexes, 25 minutes | 8 hexes, 40 minutes |
+| Hold to the next hold | 7 to 8 hexes, 50 minutes | 6 hexes, 52 minutes |
+| Hold to the map edge | 8 hexes, 58 minutes | 10 hexes, 73 minutes |
+| Hexes beyond the holds, per player | 114 | 101 |
 
 ## Round 1 (kept 2026-12-18, #350)
 
