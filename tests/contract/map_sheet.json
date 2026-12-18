@@ -64,7 +64,7 @@
       "seed": 5,
       "variant": "map_hold_spacing_hexes=99",
       "changes": [
-        "map_hold_spacing_hexes = 99 (default 10)"
+        "map_hold_spacing_hexes = 99 (default 8)"
       ],
       "error": "Invalid ruleset: map_hold_spacing_hexes must be a whole number from 2 to 30",
       "map": null

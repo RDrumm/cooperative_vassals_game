@@ -3,7 +3,7 @@
  * It needs no server, database or game: this script runs the real generator and hands the maps to
  * `tools/map/render_sheet.gd`, which draws them with the game's own `MapView`. See `docs/map-tuning.md`.
  *
- *   node server/scripts/map-workbench.ts [--players 4,8,12] [--seeds 1-3] [--variant <settings>]...
+ *   node server/scripts/map-workbench.ts [--players 4,8] [--seeds 1-3] [--variant <settings>]...
  *        [--save <name>] [--list] [--map-size <pixels>]
  *
  * `<settings>` is `default`, the name of a saved set, or `map_x=1,map_y=2`; a saved name may be followed by changes
@@ -14,24 +14,31 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MAP_GENERATOR_VERSION, MAX_MAP_PLAYERS, MIN_MAP_PLAYERS, generateMap } from "../src/world/mapgen.ts";
+import { MAP_GENERATOR_VERSION, generateMap } from "../src/world/mapgen.ts";
 import type { GameMap } from "../src/world/mapgen.ts";
-import { DEFAULT_RULESET, resolveRuleset } from "../src/world/ruleset.ts";
-import type { Ruleset } from "../src/world/ruleset.ts";
+import {
+  DEFAULT_RULESET,
+  PLAYER_COUNTS,
+  PLAYER_COUNTS_TEXT,
+  defaultRuleset,
+  isPlayerCount,
+  resolveRuleset,
+} from "../src/world/ruleset.ts";
+import type { PlayerCount, Ruleset } from "../src/world/ruleset.ts";
 
 export const USAGE = `Draws pages of generated maps into build/map-workbench/.
 
-  node server/scripts/map-workbench.ts                              seeds 1-3, for 4, 8 and 12 players
+  node server/scripts/map-workbench.ts                              seeds 1-3, for 4 and 8 players
   node server/scripts/map-workbench.ts --players 8 --seeds 1-6
-  node server/scripts/map-workbench.ts --variant default --variant map_town_distance_hexes=4
-  node server/scripts/map-workbench.ts --variant map_outer_width_base_hexes=5 --save wide
+  node server/scripts/map-workbench.ts --variant default --variant map_town_distance_hexes=2
+  node server/scripts/map-workbench.ts --players 8 --variant map_outer_width_hexes=12 --save wide
   node server/scripts/map-workbench.ts --variant default --variant wide
   node server/scripts/map-workbench.ts --list                       the saved sets
 
-  --players <list>     4 to 12, for example 4,8 or 4-6
+  --players <list>     4, 8 or 4,8
   --seeds <list>       which maps, for example 1,2,7 or 1-6
   --variant <set>      default, a saved name, or map_x=1,map_y=2; give it again to compare side by side
-  --save <name>        save the one --variant under a name (docs/map-settings/)
+  --save <name>        save the one --variant, for one --players size, under a name (docs/map-settings/)
   --map-size <pixels>  size of each map, 200 to 4000 (default 900); 1800 shows terrain pictures`;
 
 const MAP_KEYS = (Object.keys(DEFAULT_RULESET) as (keyof Ruleset)[]).filter((key) => key.startsWith("map_"));
@@ -49,7 +56,7 @@ const MAX_OUTPUT_LINES = 60;
 export class UsageError extends Error {}
 
 export interface Options {
-  players: number[];
+  players: PlayerCount[];
   seeds: number[];
   variants: string[];
   save: string | null;
@@ -66,10 +73,10 @@ export interface Variant {
 }
 
 export interface Cell {
-  players: number;
+  players: PlayerCount;
   seed: number;
   variant: string;
-  /** The `map_*` settings that differ from the defaults, one line each. */
+  /** The `map_*` settings that differ from the defaults for this many players, one line each. */
   changes: string[];
   /** Why the map could not be made, or null. */
   error: string | null;
@@ -105,7 +112,7 @@ function numberList(text: string, flag: string, min: number, max: number): numbe
 
 export function parseArgs(argv: readonly string[]): Options {
   const options: Options = {
-    players: [4, 8, 12],
+    players: [...PLAYER_COUNTS],
     seeds: [1, 2, 3],
     variants: [],
     save: null,
@@ -136,7 +143,11 @@ export function parseArgs(argv: readonly string[]): Options {
       throw new UsageError(`${flag} needs a value`);
     }
     if (flag === "--players") {
-      options.players = numberList(value, flag, MIN_MAP_PLAYERS, MAX_MAP_PLAYERS);
+      const players = numberList(value, flag, 1, 100);
+      if (!players.every(isPlayerCount)) {
+        throw new UsageError(`--players must be ${PLAYER_COUNTS_TEXT}`);
+      }
+      options.players = players;
     } else if (flag === "--seeds") {
       options.seeds = numberList(value, flag, 0, 4_294_967_295);
     } else if (flag === "--variant") {
@@ -166,23 +177,27 @@ export function savedNames(settingsDir: string): string[] {
     .sort();
 }
 
-function loadSaved(settingsDir: string, name: string): Settings {
+/** A saved set: every `map_*` setting, and the size of game it was saved for. */
+function loadSaved(settingsDir: string, name: string): { players: PlayerCount; settings: Settings } {
   const names = savedNames(settingsDir);
   if (!names.includes(name)) {
     const known = names.length === 0 ? "none yet" : names.join(", ");
     throw new UsageError(`there is no saved set "${name}" (saved sets: ${known})`);
   }
-  let settings: unknown;
+  let file: { players?: unknown; settings?: unknown };
   try {
-    const file = JSON.parse(readFileSync(join(settingsDir, `${name}.json`), "utf8")) as { settings?: unknown };
-    settings = file.settings;
+    file = JSON.parse(readFileSync(join(settingsDir, `${name}.json`), "utf8")) as typeof file;
   } catch (error) {
     throw new UsageError(`the saved set "${name}" cannot be read: ${(error as Error).message}`);
   }
+  const { players, settings } = file;
   if (typeof settings !== "object" || settings === null) {
     throw new UsageError(`the saved set "${name}" has no settings`);
   }
-  return settings as Settings;
+  if (!isPlayerCount(players)) {
+    throw new UsageError(`the saved set "${name}" does not say whether it is for ${PLAYER_COUNTS_TEXT} players`);
+  }
+  return { players, settings: settings as Settings };
 }
 
 /** A `--variant` value: an optional `default` or saved name, then `key=value` changes. */
@@ -197,45 +212,46 @@ export function parseVariant(spec: string, settingsDir: string): Variant {
     } else if (index > 0) {
       throw new UsageError(`--variant "${spec}": "${part}" must be key=value (a saved name goes first)`);
     } else if (part !== "default") {
-      overrides = { ...loadSaved(settingsDir, part) };
+      overrides = { ...loadSaved(settingsDir, part).settings };
     }
   }
   return { name: spec, overrides };
 }
 
-/** The ruleset for a set of `map_*` changes; throws with every problem. */
-export function rulesetFor(overrides: Settings): Ruleset {
+/** The ruleset of a game of `players` for a set of `map_*` changes; throws with every problem. */
+export function rulesetFor(overrides: Settings, players: PlayerCount): Ruleset {
   const others = Object.keys(overrides).filter((key) => !(MAP_KEYS as string[]).includes(key));
   if (others.length > 0) {
     throw new RangeError(`not a map setting: ${others.join(", ")}`);
   }
-  return resolveRuleset(overrides);
+  return resolveRuleset(overrides, players);
 }
 
-export function changesFrom(overrides: Settings): string[] {
+export function changesFrom(overrides: Settings, players: PlayerCount): string[] {
+  const defaults = defaultRuleset(players) as unknown as Record<string, number | undefined>;
   return Object.entries(overrides)
-    .filter(([key, value]) => (DEFAULT_RULESET as unknown as Record<string, number>)[key] !== value)
+    .filter(([key, value]) => defaults[key] !== value)
     .map(([key, value]) => {
-      const usual = (DEFAULT_RULESET as unknown as Record<string, number | undefined>)[key];
+      const usual = defaults[key];
       return `${key} = ${String(value)}${usual === undefined ? "" : ` (default ${String(usual)})`}`;
     });
 }
 
 /** Saves every `map_*` setting, so the same maps come back even after the defaults change. */
-export function saveSettings(settingsDir: string, name: string, overrides: Settings): string {
+export function saveSettings(settingsDir: string, name: string, overrides: Settings, players: PlayerCount): string {
   const path = join(settingsDir, `${name}.json`);
   if (existsSync(path)) {
     throw new UsageError(`"${name}" is already saved; pick another name (or delete ${path} first)`);
   }
   let config: Ruleset;
   try {
-    config = rulesetFor(overrides);
+    config = rulesetFor(overrides, players);
   } catch (error) {
     throw new UsageError(`not saved: ${(error as Error).message}`);
   }
   const settings = Object.fromEntries(MAP_KEYS.map((key) => [key, config[key]]));
   mkdirSync(settingsDir, { recursive: true });
-  writeFileSync(path, `${JSON.stringify({ generatorVersion: MAP_GENERATOR_VERSION, settings }, null, 2)}\n`);
+  writeFileSync(path, `${JSON.stringify({ generatorVersion: MAP_GENERATOR_VERSION, players, settings }, null, 2)}\n`);
   return path;
 }
 
@@ -257,12 +273,12 @@ export function buildSheet(options: Options, variants: readonly Variant[], gener
           players,
           seed,
           variant: variant.name,
-          changes: changesFrom(variant.overrides),
+          changes: changesFrom(variant.overrides, players),
           error: null,
           map: null,
         };
         try {
-          cell.map = generate(seed, players, rulesetFor(variant.overrides));
+          cell.map = generate(seed, players, rulesetFor(variant.overrides, players));
         } catch (error) {
           cell.error = (error as Error).message;
         }
@@ -308,8 +324,9 @@ export function run(argv: readonly string[], io: Io): number {
       const names = savedNames(settingsDir);
       io.log(names.length === 0 ? "No saved sets yet (--save <name> makes one)." : "Saved sets:");
       for (const name of names) {
-        const changes = changesFrom(loadSaved(settingsDir, name));
-        io.log(`  ${name}: ${changes.length === 0 ? "the default settings" : changes.join(", ")}`);
+        const { players, settings } = loadSaved(settingsDir, name);
+        const changes = changesFrom(settings, players);
+        io.log(`  ${name} (${String(players)} players): ${changes.length === 0 ? "the default settings" : changes.join(", ")}`);
       }
       return 0;
     }
@@ -318,15 +335,19 @@ export function run(argv: readonly string[], io: Io): number {
     if (options.save !== null && variants.length !== 1) {
       throw new UsageError("--save takes one --variant at a time");
     }
+    const [size, ...otherSizes] = options.players;
+    if (options.save !== null && otherSizes.length > 0) {
+      throw new UsageError(`--save needs one size of game: add --players ${PLAYER_COUNTS.join(" or --players ")}`);
+    }
     const sheet = buildSheet(options, variants);
     refusals(sheet).forEach(io.log);
     // Last, so that a command that fails leaves nothing saved.
-    if (options.save !== null) {
+    if (options.save !== null && size !== undefined) {
       const refused = sheet.cells.find((cell) => cell.error !== null);
       if (refused !== undefined) {
         throw new UsageError(`not saved: ${refused.error ?? ""}`);
       }
-      const path = saveSettings(settingsDir, options.save, variants[0]?.overrides ?? {});
+      const path = saveSettings(settingsDir, options.save, variants[0]?.overrides ?? {}, size);
       io.log(`Saved as "${options.save}" in ${path}`);
     }
 

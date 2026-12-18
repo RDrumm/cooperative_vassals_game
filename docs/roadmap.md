@@ -132,7 +132,7 @@ milestone together.
 | 2 | Phone proof | Android export and push notifications |
 | 3 | Units, orders and fog | Hidden information done properly; order rules; touch UI for a fogged map |
 | 4 | Seats: removal and replacement | Lost devices and absent players: kicks, votes, frozen realms, replacement (doubles as recovery) |
-| 5 | The real map | Map generation for 4 to 12 players |
+| 5 | The real map | Map generation for 4 and 8 players |
 | 6 | Raiders, combat and repair | Core enemy loop |
 | 7 | Economy and market | Interdependence and trade |
 | 8 | Sieges, holds and the final battle | The whole game can be won or lost |
@@ -294,7 +294,7 @@ rejoin.
 
 ## Milestone 5 – The real map
 
-**Slice.** A game generates a full three-ring map for 4 to 12 players from a seed: capital and market at the centre,
+**Slice.** A game generates a full three-ring map for 4 or 8 players from a seed: capital and market at the centre,
 player domains with holds, towns and roads to the capital and edge, and rougher terrain further out.
 
 **Risks retired.** Architecture risk 6, plus map performance on a phone.
@@ -304,8 +304,8 @@ player domains with holds, towns and roads to the capital and edge, and rougher 
 has 2 towns (config), map locations only until the economy. Terrain is open, rough (Forest or Hills) or impassable
 (Mountains or River; units cannot enter); the subtypes of a type differ only in look. Each hold has roads to the
 capital, the map edge and each of its towns, and a road makes any hex passable. Each seat starts with a Scout, a
-Soldier and a Builder near its hold (config). Neighbouring holds are about 10 hexes apart (config). The capital's
-size and the outer ring's width scale with the player count (formula in config). The fixed 9-space map leaves every
+Soldier and a Builder near its hold (config). The hold spacing, the capital's size and the
+outer ring's width are set for each game size, 4 or 8 players (config, tuned in #350). The fixed 9-space map leaves every
 game, the sandbox and `dev.sh`; tests may keep small hand-made maps as fixtures that no game can use. `dev.sh`
 always creates a 4-seat game and opens windows for 1 to 3 players.
 
@@ -318,12 +318,13 @@ Milestone 7 economy. The generator (#333) builds none.
 3. *Must* – M5-T2-M1: game creation uses the generator; the fixed map leaves games and `dev.sh` (#334).
 4. *Must* – M5-T3-M1: the client draws generated maps, with pan and zoom (#335).
 5. *Must* – M5-T5-M1: map workbench and tuning rounds, `docs/map-tuning.md` (#344; replaces the QA map preview, #336).
-6. Moved here at the Milestone 4 close-out: movement display (#233), one-step phone test setup (#231) and a contract
+6. *Must* – M5-T8-M1: map tuning round 1, separate layouts for 4 and 8 players (#350).
+7. Moved here at the Milestone 4 close-out: movement display (#233), one-step phone test setup (#231) and a contract
    test for the vote freeze reason (#328). Done already: #293, #247.
-7. *Later* (no issue) – map variety and believable terrain patterns (rivers in lines, clumped forests, ranges of hills
+8. *Later* (no issue) – map variety and believable terrain patterns (rivers in lines, clumped forests, ranges of hills
    and mountains); terrain limiting buildings (farms on open ground, ore in mountains). Not decided.
 
-**You click through.** Create sandbox games for 4, 8 and 12 players. Confirm every domain has roads to the capital,
+**You click through.** Create sandbox games for 4 and 8 players. Confirm every domain has roads to the capital,
 the edge and its own towns, the outer ring is rougher, each seat starts with a Scout, a Soldier and a Builder, and the
 map pans and zooms smoothly on the phone.
 
@@ -446,7 +447,7 @@ cost justifies it.
 
 Yearly council (WL-01), diplomats (WL-02), random events (WL-03), towns producing by terrain (WL-04), refineries
 (WL-05), core plus specialty resources (WL-06), difficulty scaling (WL-07), layered asymmetry (WL-08), cavalry
-(SG-01), magic (SG-02), scheduled starts (SG-04), QA debug panel in the client, bots (stretch goal, very low
+(SG-01), magic (SG-02), scheduled starts (SG-04), 12-player games (SG-05), QA debug panel in the client, bots (stretch goal, very low
 priority), iOS.
 
 ## Rules for implementation sessions

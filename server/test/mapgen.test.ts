@@ -13,12 +13,21 @@ import {
   spaceId,
 } from "../src/world/mapgen.ts";
 import type { GameMap, MapTerrain } from "../src/world/mapgen.ts";
-import { DEFAULT_RULESET, RulesetError, parseRuleset, resolveRuleset } from "../src/world/ruleset.ts";
+import {
+  DEFAULT_RULESET,
+  PLAYER_COUNTS,
+  RulesetError,
+  defaultRuleset,
+  parseRuleset,
+  parseStoredRuleset,
+  resolveRuleset,
+} from "../src/world/ruleset.ts";
 import type { Ruleset } from "../src/world/ruleset.ts";
 
 const CENTRE = { q: 0, r: 0 };
 const SEEDS = [0, 1, 2, 3, 42, 1234, 99_999, 4_294_967_295];
-const EVERY_COUNT = [4, 5, 6, 7, 8, 9, 10, 11, 12];
+/** The settings version 1 was first pinned with, whatever the defaults are now. */
+const KNOWN_SETTINGS = { map_hold_spacing_hexes: 10, map_capital_radius_hexes: 2, map_outer_width_hexes: 5 };
 const KNOWN_DIGEST = "a98609eba4d074f1233f20f197b5bfd90f52133f8771d515f61da2e3e7ae5b09";
 
 const fromCentre = (id: string): number => hexDistance(CENTRE, parseSpaceId(id));
@@ -76,24 +85,24 @@ function share(maps: readonly GameMap[], from: number, to: number, matches: (ter
 describe("map generator", () => {
   /** Guards determinism: a seed and player count always give the same map, and another seed gives another. */
   it("gives the same map for the same seed and player count", () => {
-    for (const players of [4, 8, 12]) {
-      const first = generateMap(7, players, DEFAULT_RULESET);
-      assert.deepEqual(generateMap(7, players, DEFAULT_RULESET), first);
-      assert.notDeepEqual(generateMap(8, players, DEFAULT_RULESET), first);
+    for (const players of PLAYER_COUNTS) {
+      const first = generateMap(7, players, defaultRuleset(players));
+      assert.deepEqual(generateMap(7, players, defaultRuleset(players)), first);
+      assert.notDeepEqual(generateMap(8, players, defaultRuleset(players)), first);
       assert.deepEqual(JSON.parse(JSON.stringify(first)), first);
     }
   });
 
   /** Guards generator version 1's whole output: a change to it needs a new MAP_GENERATOR_VERSION and a new digest. */
   it("keeps the map of a known seed", () => {
-    const map = generateMap(1, 4, DEFAULT_RULESET);
+    const map = generateMap(1, 4, resolveRuleset(KNOWN_SETTINGS));
     assert.equal(map.generatorVersion, 1);
     assert.equal(createHash("sha256").update(JSON.stringify(map)).digest("hex"), KNOWN_DIGEST);
   });
 
   /** Guards the grid: a full hexagon around the market, with neighbours exactly where hexes share a side. */
   it("is a hexagon of spaces around the market", () => {
-    const map = generateMap(3, 8, DEFAULT_RULESET);
+    const map = generateMap(3, 8, defaultRuleset(8));
     assert.equal(map.market, "0,0");
     assert.equal(map.spaces.length, 3 * map.radius * (map.radius + 1) + 1);
     assert.equal(new Set(map.spaces).size, map.spaces.length);
@@ -107,26 +116,25 @@ describe("map generator", () => {
     }
   });
 
-  /** Guards that the capital's radius and the outer ring's width grow with the player count, by the config formulas. */
-  it("scales the capital and the outer ring with the player count", () => {
-    const sizes = [4, 8, 12].map((players) => {
-      const map = generateMap(5, players, DEFAULT_RULESET);
-      const capital = Math.max(...map.capital.map(fromCentre));
-      assert.equal(map.capital.length, 3 * capital * (capital + 1) + 1);
-      return { capital, outer: map.radius - fromCentre((map.domains[0] as GameMap["domains"][number]).hold) };
-    });
-    assert.deepEqual(sizes, [
-      { capital: 2, outer: 5 },
-      { capital: 3, outer: 7 },
-      { capital: 4, outer: 9 },
-    ]);
+  /** Guards that the capital's radius and the outer ring's width are exactly their settings, and the capital a full hexagon. */
+  it("gives the capital and the outer ring their configured size", () => {
+    for (const [capital, outer] of [[0, 1], [2, 6]] as const) {
+      for (const players of PLAYER_COUNTS) {
+        const config = resolveRuleset({ map_capital_radius_hexes: capital, map_outer_width_hexes: outer }, players);
+        const map = generateMap(5, players, { ...config, map_hold_spacing_hexes: 10 });
+        assert.equal(Math.max(...map.capital.map(fromCentre)), capital);
+        assert.equal(map.capital.length, 3 * capital * (capital + 1) + 1);
+        assert.equal(map.radius - fromCentre((map.domains[0] as GameMap["domains"][number]).hold), outer);
+      }
+    }
   });
 
-  /** Guards hold placement for every player count: equally far from the centre, about 10 hexes from each neighbour. */
+  /** Guards hold placement for every player count: equally far from the centre, within a hex of the set spacing from each neighbour. */
   it("places holds evenly on one ring", () => {
-    for (const players of EVERY_COUNT) {
+    for (const players of PLAYER_COUNTS) {
+      const config = defaultRuleset(players);
       for (const seed of SEEDS) {
-        const map = generateMap(seed, players, DEFAULT_RULESET);
+        const map = generateMap(seed, players, config);
         const holds = map.domains.map((domain) => parseSpaceId(domain.hold));
         assert.deepEqual(
           map.domains.map((domain) => domain.seat),
@@ -135,7 +143,7 @@ describe("map generator", () => {
         assert.equal(new Set(holds.map((hold) => hexDistance(CENTRE, hold))).size, 1);
         holds.forEach((hold, seat) => {
           const gap = hexDistance(hold, holds[(seat + 1) % players] as typeof hold);
-          assert.ok(Math.abs(gap - 10) <= 1, `${String(players)} players: a gap of ${String(gap)}`);
+          assert.ok(Math.abs(gap - config.map_hold_spacing_hexes) <= 1, `${String(players)} players: a gap of ${String(gap)}`);
         });
       }
     }
@@ -143,10 +151,13 @@ describe("map generator", () => {
 
   /** Guards that the spacing setting is followed, so the designer can tune it. */
   it("follows the spacing setting", () => {
-    for (const spacing of [8, 14]) {
-      const map = generateMap(11, 6, resolveRuleset({ map_hold_spacing_hexes: spacing }));
-      const [first, second] = map.domains.map((domain) => parseSpaceId(domain.hold));
-      assert.equal(hexDistance(first as typeof CENTRE, second as typeof CENTRE), spacing);
+    for (const spacing of [9, 14]) {
+      for (const players of PLAYER_COUNTS) {
+        const map = generateMap(11, players, resolveRuleset({ map_hold_spacing_hexes: spacing }, players));
+        const [first, second] = map.domains.map((domain) => parseSpaceId(domain.hold));
+        const gap = hexDistance(first as typeof CENTRE, second as typeof CENTRE);
+        assert.ok(Math.abs(gap - spacing) <= 1, `${String(players)} players: a gap of ${String(gap)}`);
+      }
     }
   });
 
@@ -155,9 +166,10 @@ describe("map generator", () => {
    * (so another seat's road cannot stand in for it), and its towns are reached without crossing the capital.
    */
   it("connects every hold to the capital, the map edge and its towns by road", () => {
-    for (const players of EVERY_COUNT) {
+    for (const players of PLAYER_COUNTS) {
+      const config = defaultRuleset(players);
       for (const seed of SEEDS) {
-        const map = generateMap(seed, players, DEFAULT_RULESET);
+        const map = generateMap(seed, players, config);
         const capital = new Set(map.capital);
         for (const domain of map.domains) {
           assert.ok(byRoad(map, domain.hold).has(map.market), "no road to the capital");
@@ -177,10 +189,9 @@ describe("map generator", () => {
   /** Guards the towns: two per domain (config), near their own hold, outside the capital and not on one another. */
   it("puts the configured number of towns near each hold", () => {
     for (const count of [2, 3]) {
-      const config = resolveRuleset({ map_towns_per_domain: count });
-      const map = generateMap(2, 12, config);
+      const map = generateMap(2, 8, resolveRuleset({ map_towns_per_domain: count }, 8));
       const towns = map.domains.flatMap((domain) => domain.towns);
-      assert.equal(new Set([...towns, ...map.domains.map((domain) => domain.hold)]).size, 12 * (count + 1));
+      assert.equal(new Set([...towns, ...map.domains.map((domain) => domain.hold)]).size, 8 * (count + 1));
       for (const domain of map.domains) {
         assert.equal(domain.towns.length, count);
         for (const town of domain.towns) {
@@ -193,7 +204,7 @@ describe("map generator", () => {
 
   /** Guards the starting units: a Scout, a Soldier and a Builder by default (config), beside the hold, on its roads. */
   it("starts each seat with its units beside the hold", () => {
-    const map = generateMap(4, 8, DEFAULT_RULESET);
+    const map = generateMap(4, 8, defaultRuleset(8));
     for (const domain of map.domains) {
       assert.deepEqual(
         domain.units.map((unit) => unit.kind),
@@ -210,14 +221,15 @@ describe("map generator", () => {
 
   /** Guards that no hold, town or starting unit is ever on impassable terrain, even on a map that is mostly impassable. */
   it("never puts a hold, town or unit on impassable terrain", () => {
-    const harsh = resolveRuleset({
+    const harsh = {
       map_impassable_percent_at_holds: 100,
       map_impassable_percent_at_edge: 100,
       map_rough_percent_at_holds: 0,
       map_rough_percent_at_edge: 0,
-    });
-    for (const config of [DEFAULT_RULESET, harsh]) {
-      for (const players of EVERY_COUNT) {
+    };
+    for (const overrides of [{}, harsh]) {
+      for (const players of PLAYER_COUNTS) {
+        const config = resolveRuleset(overrides, players);
         for (const seed of SEEDS) {
           const map = generateMap(seed, players, config);
           for (const domain of map.domains) {
@@ -232,8 +244,8 @@ describe("map generator", () => {
 
   /** Guards the terrain gradient: an open capital, then rough and impassable ground rarer at the holds than beyond. */
   it("makes rough and impassable terrain more common farther out", () => {
-    for (const players of [4, 8, 12]) {
-      const maps = SEEDS.map((seed) => generateMap(seed, players, DEFAULT_RULESET));
+    for (const players of PLAYER_COUNTS) {
+      const maps = SEEDS.map((seed) => generateMap(seed, players, defaultRuleset(players)));
       const map = maps[0] as GameMap;
       const capital = Math.max(...map.capital.map(fromCentre));
       const holds = fromCentre((map.domains[0] as GameMap["domains"][number]).hold);
@@ -246,10 +258,10 @@ describe("map generator", () => {
     }
   });
 
-  /** Guards the refusals: a player count outside 4 to 12, a bad seed, and settings under which things do not fit. */
+  /** Guards the refusals: a player count other than 4 or 8, a bad seed, and settings under which things do not fit. */
   it("refuses bad arguments and settings that do not fit", () => {
-    for (const players of [3, 13, 4.5, Number.NaN]) {
-      assert.throws(() => generateMap(1, players, DEFAULT_RULESET), /players must be a whole number from 4 to 12/);
+    for (const players of [0, 3, 5, 6, 7, 9, 12, 4.5, Number.NaN]) {
+      assert.throws(() => generateMap(1, players, DEFAULT_RULESET), /players must be 4 or 8/);
     }
     assert.throws(() => generateMap(-1, 4, DEFAULT_RULESET), RangeError);
     assert.throws(() => parseSpaceId("hub"), /is not a space id/);
@@ -258,7 +270,7 @@ describe("map generator", () => {
       /too close to the capital/,
     );
     assert.throws(
-      () => generateMap(1, 4, resolveRuleset({ map_town_distance_hexes: 2, map_towns_per_domain: 6, map_hold_spacing_hexes: 8, map_capital_radius_base_hexes: 0 })),
+      () => generateMap(1, 4, resolveRuleset({ map_town_distance_hexes: 2, map_towns_per_domain: 6, map_hold_spacing_hexes: 8, map_capital_radius_hexes: 0 })),
       /no room for every town/,
     );
   });
@@ -267,10 +279,8 @@ describe("map generator", () => {
   it("accepts each map setting at its bounds and refuses one past them", () => {
     const bounds: readonly (readonly [keyof Ruleset, number, number])[] = [
       ["map_hold_spacing_hexes", 2, 30],
-      ["map_capital_radius_base_hexes", 0, 20],
-      ["map_capital_radius_players_per_hex", 1, 1_000_000],
-      ["map_outer_width_base_hexes", 1, 30],
-      ["map_outer_width_players_per_hex", 1, 1_000_000],
+      ["map_capital_radius_hexes", 0, 20],
+      ["map_outer_width_hexes", 1, 30],
       ["map_towns_per_domain", 0, 6],
       ["map_town_distance_hexes", 2, 10],
       ["map_rough_percent_at_holds", 0, 100],
@@ -304,11 +314,46 @@ describe("map generator", () => {
     }
   });
 
+  /** Guards that each size of game has its own layout, that only the map settings differ, and that overrides win at every size. */
+  it("has default settings for each size of game", () => {
+    const shared = (config: Ruleset): [string, unknown][] =>
+      Object.entries(config).filter(([key]) => !key.startsWith("map_"));
+    assert.deepEqual(defaultRuleset(4), DEFAULT_RULESET);
+    assert.notDeepEqual(defaultRuleset(8), DEFAULT_RULESET);
+    for (const players of PLAYER_COUNTS) {
+      assert.deepEqual(resolveRuleset({}, players), defaultRuleset(players));
+      assert.deepEqual(shared(defaultRuleset(players)), shared(DEFAULT_RULESET));
+      assert.equal(resolveRuleset({ map_outer_width_hexes: 3 }, players).map_outer_width_hexes, 3);
+    }
+  });
+
+  /** Guards games made before #350: a stored version 7 ruleset keeps its own numbers, and one that is broken is still refused. */
+  it("reads a ruleset stored by version 7", () => {
+    const kept = Object.fromEntries(
+      Object.entries(DEFAULT_RULESET).filter(([key]) => !/capital_radius|outer_width/.test(key)),
+    );
+    const stored = {
+      ...kept,
+      version: 7,
+      bearers_per_seat: 4,
+      map_capital_radius_base_hexes: 2,
+      map_capital_radius_players_per_hex: 4,
+      map_outer_width_base_hexes: 3,
+      map_outer_width_players_per_hex: 2,
+    };
+    const read = parseStoredRuleset(stored);
+    assert.deepEqual(read, { ...kept, bearers_per_seat: 4, map_capital_radius_hexes: 2, map_outer_width_hexes: 3 });
+    assert.deepEqual(parseStoredRuleset(read), read);
+    assert.throws(() => parseStoredRuleset({ ...stored, bearers_per_seat: 0 }), /bearers_per_seat/);
+    assert.throws(() => parseStoredRuleset({ ...stored, version: 8 }), /unknown setting/);
+    assert.throws(() => parseStoredRuleset({ ...stored, extra: 1 }), /unknown setting "extra"/);
+    assert.throws(() => parseStoredRuleset(null), RulesetError);
+  });
+
   /** Guards the ranges of the map settings: zero odds are allowed, odds must not fall outward or pass 100 in total. */
   it("validates the map settings", () => {
     assert.equal(resolveRuleset({ map_impassable_percent_at_holds: 0 }).map_impassable_percent_at_holds, 0);
     assert.throws(() => resolveRuleset({ map_hold_spacing_hexes: 31 }), /map_hold_spacing_hexes must be a whole number from 2 to 30/);
-    assert.throws(() => resolveRuleset({ map_capital_radius_players_per_hex: 0 }), /map_capital_radius_players_per_hex/);
     assert.throws(
       () => resolveRuleset({ map_rough_percent_at_holds: 60 }),
       /map_rough_percent_at_edge must be at least map_rough_percent_at_holds/,

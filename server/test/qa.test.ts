@@ -251,12 +251,12 @@ describe("QA API", () => {
     assert.equal((await db.pool.query("SELECT 1 FROM games")).rowCount, 1);
   });
 
-  /** Guards `seats` independent of players: 4 to 12 seats, unfilled seats keep their hold and are viewable, and bad seat/account counts are refused. */
+  /** Guards `seats` independent of players: 4 or 8 seats, unfilled seats keep their hold and are viewable, and bad seat/account counts are refused. */
   it("creates games with a chosen seat count and fewer players than seats", async () => {
     const [first = "", second = ""] = accountIds;
     const cases: { seats: number | undefined; players: string[]; expectSeats: number }[] = [
       { seats: 4, players: [first], expectSeats: 4 },
-      { seats: 5, players: [first, second], expectSeats: 5 },
+      { seats: 8, players: [first, second], expectSeats: 8 },
       { seats: undefined, players: [first, second], expectSeats: 4 },
     ];
     for (const { seats, players, expectSeats } of cases) {
@@ -284,7 +284,8 @@ describe("QA API", () => {
     const bad: object[] = [
       { accountIds: [first], seats: 1 },
       { accountIds: [first], seats: 3 },
-      { accountIds: [first], seats: 13 },
+      { accountIds: [first], seats: 6 },
+      { accountIds: [first], seats: 12 },
       { accountIds: [first], seats: 4.5 },
       { accountIds: [first], seats: "4" },
       { accountIds: [], seats: 4 },
@@ -602,9 +603,9 @@ describe("QA API", () => {
     const small = await run(["create", accountIds[0] ?? "", "--seed", "5"]);
     assert.equal(small.code, 0);
     assert.equal((JSON.parse(small.out) as { seats: unknown[] }).seats.length, 4);
-    const two = await run(["create", accountIds[0] ?? "", "--seats", "5"]);
+    const two = await run(["create", accountIds[0] ?? "", "--seats", "8"]);
     assert.equal(two.code, 0);
-    assert.deepEqual((JSON.parse(two.out) as { seats: { accountId: string | null }[] }).seats.map((s) => s.accountId), [accountIds[0], null, null, null, null]);
+    assert.deepEqual((JSON.parse(two.out) as { seats: { accountId: string | null }[] }).seats.map((s) => s.accountId), [accountIds[0], ...Array<null>(7).fill(null)]);
     assert.equal((await run(["create", accountIds[0] ?? "", "--seats"])).code, 2);
     assert.equal((await run(["create", accountIds[0] ?? "", "--bogus"])).code, 2);
     assert.equal((await run(["create", accountIds[0] ?? "", "--seats", "1", "--seats", "2"])).code, 2);

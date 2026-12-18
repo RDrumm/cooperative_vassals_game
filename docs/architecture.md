@@ -16,7 +16,7 @@ These requirements come from `docs/design.md`, not from any earlier project.
    hidden stockpiles, hidden pool, hidden siege schedule). A single leaked field breaks the game.
 3. **Slow cadence, long duration.** Events happen over minutes to hours. A game lasts about a month, so losing
    state or corrupting the world is catastrophic, and a one-hour outage must not change who wins.
-4. **Small scale.** 4 to 12 players per game, probably few games at a time. Throughput is irrelevant;
+4. **Small scale.** 4 or 8 players per game, probably few games at a time. Throughput is irrelevant;
    correctness, fairness and testability are what matter.
 5. **Things in flight can change.** A bearer's route can be damaged or blocked by a raider after it left, so
    a delivery time cannot be fixed at send time.
@@ -111,10 +111,10 @@ least-time path under the roads as they are then, going out and coming home. A b
 first on the way home), replaced at every hop.
 
 **As built (M5-T1, map generator).** `generateMap(seed, players, ruleset)` (`server/src/world/mapgen.ts`) returns a
-three-ring map for 4 to 12 players as plain JSON data; `createGame` uses it (#334). The map is a hexagon around the
+three-ring map for 4 or 8 players as plain JSON data; `createGame` uses it (#334). The map is a hexagon around the
 market at `0,0`, with space ids of axial coordinates (`q,r`). The capital is every hex within its radius (all open).
 Holds sit on one hex ring, so all are equally far from the centre, and the ring is the one whose evenly spread holds
-come closest to `map_hold_spacing_hexes` (within 1 hex at the default 10). Seats go round it in order. Each hold gets
+come closest to `map_hold_spacing_hexes` (within 1 hex at the defaults). Seats go round it in order. Each hold gets
 random shortest-path roads to the market, straight out to the map edge and to its towns. Its starting units stand on
 road hexes beside it. Holds, towns and unit spaces are open. Elsewhere rough (`forest`, `hills`) and impassable
 (`mountains`, `river`) odds rise in straight lines from none at the capital's rim, through the values at the holds, to
@@ -122,7 +122,12 @@ the values at the map edge. A game's map is stored once in its own `game_maps` t
 so a later generator change leaves running games alone. `isPassable` and `isRough` classify the terrain;
 `game_maps` and the movement rules are built: see below.
 
-**As built (#334, generated maps in games).** `createGame` runs `generateMap` with the game seed and the seat count (4 to 12,
+**As built (#350, two sizes of game).** A game has exactly 4 or 8 players (`PLAYER_COUNTS` in `ruleset.ts`). Each size has
+its own hold spacing, capital radius and outer ring width (`MAP_LAYOUTS`), resolved by `defaultRuleset(players)` and stored
+on the game as plain numbers; no formula depends on the player count. This is ruleset version 8. A stored version 7 ruleset
+is brought up to date when its game is loaded (`parseStoredRuleset`), so older games keep running on their stored maps.
+
+**As built (#334, generated maps in games).** `createGame` runs `generateMap` with the game seed and the seat count (4 or 8,
 default 4) and stores the result in `game_maps` (game id, the map as JSON, generator version; a trigger refuses updates).
 Settings the generator cannot build are refused with 400 `invalid_map_settings` before anything is stored. Every settle,
 command and view loads the map once (`game-map.ts`, `WorldMap`) and caches nothing across them. Seats hold their domain's
@@ -167,7 +172,7 @@ events, writes the changes and appends to the event log, then commits. There is 
 repair a live server with a normal database client such as DBeaver. A SQLite file on the server's volume
 cannot be edited safely while the server runs (single writer), and an in-memory world would ignore or
 overwrite hand edits anyway. Postgres accepts a direct client connection, and loading per settle makes
-an edit between settles take effect. Scale was never the deciding factor: 4 to 12 players per game fits
+an edit between settles take effect. Scale was never the deciding factor: 4 or 8 players per game fits
 either database.
 
 **Safe manual edits.** A hand edit can still break an invariant (for example a unit mid-hop with no arrival
@@ -439,7 +444,7 @@ would then look like an inactive player and be kicked permanently. An account mu
 - **Security (when built):** one-time links expire quickly and are single use, are stored only as hashes, and are
   rate limited per address and per IP. Sending a link never reveals whether an address has an account.
 
-**Game membership.** Games are created by a host and are public or invite only (MH-23). The host sets the maximum player count (4 to 12). A public game needs a config-defined minimum before it can start, then the host can start it or a timer does; an invite game starts at the host's choice with at least 4 players. The server generates the map from a seed at start, for the players present, and the roster is then fixed except for replacements (MH-13). The lobby timer and expiry details are open (OQ-23).
+**Game membership.** Games are created by a host and are public or invite only (MH-23). The host sets the game's size (4 or 8 players). A public game needs a config-defined minimum before it can start, then the host can start it or a timer does; an invite game starts at the host's choice with at least 4 players. The server generates the map from a seed at start, for the players present, and the roster is then fixed except for replacements (MH-13). The lobby timer and expiry details are open (OQ-23).
 
 ## 7. Hosting
 
@@ -699,7 +704,7 @@ comes later.
 4. **Godot Android export and signing from Windows.** Export, signing and the phone-to-PC connection are built in
    Milestone 2 (see E2 and `docs/android.md`); the on-phone check is done by the designer.
 5. **Time-scaled testing** (a month in minutes) of a pause/speed clock.
-6. **Map generation** for 4 to 12 players (holds placed by per-player slices) with the three-ring constraints.
+6. **Map generation** for 4 or 8 players (holds placed by per-player slices) with the three-ring constraints.
 7. **Touch UI for a map with fog.** Not architecture, but the slowest to iterate on.
 
 ## 12. Lessons checklist (from the earlier project's `docs/lessons.md`, used as pitfalls, not defaults)

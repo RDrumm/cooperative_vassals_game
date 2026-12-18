@@ -16,7 +16,7 @@ import {
 } from "../scripts/map-workbench.ts";
 import type { Sheet } from "../scripts/map-workbench.ts";
 import { generateMap } from "../src/world/mapgen.ts";
-import { DEFAULT_RULESET, resolveRuleset } from "../src/world/ruleset.ts";
+import { DEFAULT_RULESET, defaultRuleset, resolveRuleset } from "../src/world/ruleset.ts";
 
 let root: string;
 let lines: string[];
@@ -52,32 +52,32 @@ function sheetOf(argv: string[]): Sheet {
 }
 
 describe("map workbench", () => {
-  /** With no options it draws seeds 1 to 3 for 4, 8 and 12 players with the default settings, using the generator. */
+  /** With no options it draws seeds 1 to 3 for 4 and 8 players, each with its own default settings, using the generator. */
   it("draws the default page set with the real generator", () => {
     const sheet = sheetOf([]);
-    assert.equal(sheet.cells.length, 9);
+    assert.equal(sheet.cells.length, 6);
     assert.equal(sheet.columns, 3);
     const last = sheet.cells.at(-1);
-    assert.deepEqual([last?.players, last?.seed, last?.changes, last?.error], [12, 3, [], null]);
-    assert.deepEqual(last?.map, JSON.parse(JSON.stringify(generateMap(3, 12, DEFAULT_RULESET))));
+    assert.deepEqual([last?.players, last?.seed, last?.changes, last?.error], [8, 3, [], null]);
+    assert.deepEqual(last?.map, JSON.parse(JSON.stringify(generateMap(3, 8, defaultRuleset(8)))));
   });
 
   /** Variants sit side by side over the same seeds, each labelled with only the settings that differ. */
   it("compares variants on the same seeds", () => {
-    const sheet = sheetOf(["--players", "4", "--seeds", "7-8", "--variant", "default", "--variant", "map_town_distance_hexes=4,map_towns_per_domain=2"]);
+    const sheet = sheetOf(["--players", "4", "--seeds", "7-8", "--variant", "default", "--variant", "map_town_distance_hexes=2,map_towns_per_domain=2"]);
     assert.equal(sheet.columns, 2);
     assert.deepEqual(sheet.cells.map((cell) => cell.seed), [7, 7, 8, 8]);
-    assert.deepEqual(sheet.cells[1]?.changes, ["map_town_distance_hexes = 4 (default 3)"]);
-    const expected = generateMap(7, 4, resolveRuleset({ map_town_distance_hexes: 4 }));
+    assert.deepEqual(sheet.cells[1]?.changes, ["map_town_distance_hexes = 2 (default 3)"]);
+    const expected = generateMap(7, 4, resolveRuleset({ map_town_distance_hexes: 2 }));
     assert.deepEqual(sheet.cells[1].map, JSON.parse(JSON.stringify(expected)));
   });
 
   /** PowerShell hands `4,8` or `a=1,b=2` over as separate arguments, which mean the same as the joined text. */
   it("reads comma lists split into separate arguments", () => {
-    const options = parseArgs(["--players", "4", "8", "--seeds", "1", "3-4", "--variant", "map_towns_per_domain=1", "map_town_distance_hexes=4"]);
+    const options = parseArgs(["--players", "4", "8", "--seeds", "1", "3-4", "--variant", "map_towns_per_domain=1", "map_town_distance_hexes=2"]);
     assert.deepEqual(options.players, [4, 8]);
     assert.deepEqual(options.seeds, [1, 3, 4]);
-    assert.deepEqual(options.variants, ["map_towns_per_domain=1,map_town_distance_hexes=4"]);
+    assert.deepEqual(options.variants, ["map_towns_per_domain=1,map_town_distance_hexes=2"]);
   });
 
   /** A set the generator or the ruleset refuses is reported in the terminal and on the page; the rest are drawn. */
@@ -100,44 +100,59 @@ describe("map workbench", () => {
 
   /** A saved set keeps every map setting, can be listed, drawn again and changed further, and is never overwritten. */
   it("saves a named set and draws it again", () => {
-    command(["--players", "4", "--seeds", "1", "--variant", "map_town_distance_hexes=4", "--save", "far-towns"]);
+    command(["--players", "4", "--seeds", "1", "--variant", "map_town_distance_hexes=2", "--save", "far-towns"]);
     const file = JSON.parse(readFileSync(join(root, "docs", "map-settings", "far-towns.json"), "utf8")) as {
       settings: Record<string, number>;
     };
-    assert.equal(file.settings["map_town_distance_hexes"], 4);
+    assert.equal(file.settings["map_town_distance_hexes"], 2);
     const mapKeys = Object.keys(DEFAULT_RULESET).filter((key) => key.startsWith("map_"));
     assert.deepEqual(Object.keys(file.settings).sort(), mapKeys.sort());
 
     const sheet = sheetOf(["--players", "4", "--seeds", "1", "--variant", "far-towns", "--variant", "far-towns,map_towns_per_domain=1"]);
-    assert.deepEqual(sheet.cells[0]?.changes, ["map_town_distance_hexes = 4 (default 3)"]);
+    assert.deepEqual(sheet.cells[0]?.changes, ["map_town_distance_hexes = 2 (default 3)"]);
     assert.equal(sheet.cells[1]?.changes.length, 2);
     assert.deepEqual(sheet.cells[0].map, drawn[0]?.sheet.cells[0]?.map);
 
     lines = [];
     assert.equal(command(["--list"]), 0);
-    assert.match(lines.join("\n"), /far-towns: map_town_distance_hexes = 4/);
-    assert.equal(command(["--variant", "default", "--save", "far-towns"]), 2);
+    assert.match(lines.join("\n"), /far-towns \(4 players\): map_town_distance_hexes = 2/);
+    assert.equal(command(["--players", "4", "--variant", "default", "--save", "far-towns"]), 2);
     assert.match(lines.join("\n"), /already saved/);
+  });
+
+  /** The defaults depend on the size of the game, so a set is saved for one size and compared with that size's defaults. */
+  it("saves a set for one size of game", () => {
+    assert.equal(command(["--variant", "map_town_distance_hexes=2", "--save", "both"]), 2);
+    assert.match(lines.join("\n"), /--save needs one size of game/);
+    assert.equal(existsSync(join(root, "docs", "map-settings")), false);
+
+    assert.equal(command(["--players", "8", "--seeds", "1", "--variant", "default", "--save", "eight"]), 0);
+    const sheet = sheetOf(["--seeds", "1", "--variant", "eight"]);
+    assert.notDeepEqual(sheet.cells[0]?.changes, []);
+    assert.deepEqual(sheet.cells[1]?.changes, []);
+    lines = [];
+    command(["--list"]);
+    assert.match(lines.join("\n"), /eight \(8 players\): the default settings/);
   });
 
   /** A set that cannot be built, or two sets at once, is not saved. */
   it("does not save refused settings", () => {
-    assert.equal(command(["--variant", "map_towns_per_domain=99", "--save", "bad"]), 2);
-    assert.equal(command(["--variant", "default", "--variant", "default", "--save", "two"]), 2);
+    assert.equal(command(["--players", "4", "--variant", "map_towns_per_domain=99", "--save", "bad"]), 2);
+    assert.equal(command(["--players", "4", "--variant", "default", "--variant", "default", "--save", "two"]), 2);
     assert.equal(existsSync(join(root, "docs", "map-settings")), false);
   });
 
   /** A command that fails elsewhere saves nothing, so the corrected command can still use the name. */
   it("does not save when the rest of the command is wrong", () => {
-    assert.equal(command(["--seeds", "1-100", "--variant", "map_town_distance_hexes=4", "--save", "kept"]), 2);
+    assert.equal(command(["--players", "4", "--seeds", "1-150", "151-201", "--variant", "map_town_distance_hexes=2", "--save", "kept"]), 2);
     assert.match(lines.join("\n"), /at most 200/);
     assert.equal(existsSync(join(root, "docs", "map-settings")), false);
-    assert.equal(command(["--players", "4", "--seeds", "1", "--variant", "map_town_distance_hexes=4", "--save", "kept"]), 0);
+    assert.equal(command(["--players", "4", "--seeds", "1", "--variant", "map_town_distance_hexes=2", "--save", "kept"]), 0);
   });
 
-  /** A set the ruleset accepts but the generator refuses, even for only some of the maps, is not saved. */
+  /** A set the ruleset accepts but the generator refuses, is not saved. */
   it("does not save a set the generator refuses", () => {
-    assert.equal(command(["--variant", "map_hold_spacing_hexes=3", "--save", "close"]), 2);
+    assert.equal(command(["--players", "4", "--variant", "map_hold_spacing_hexes=3", "--save", "close"]), 2);
     assert.match(lines.join("\n"), /not saved: the holds are too close/);
     assert.equal(existsSync(join(root, "docs", "map-settings")), false);
     assert.equal(drawn.length, 0);
@@ -147,7 +162,9 @@ describe("map workbench", () => {
   it("refuses a wrong command", () => {
     const wrong = [
       ["--players", "3"],
-      ["--players", "13"],
+      ["--players", "6"],
+      ["--players", "4-8"],
+      ["--players", "12"],
       ["--seeds", "5-1"],
       ["--seeds", "x"],
       ["--seeds", ","],
@@ -158,7 +175,7 @@ describe("map workbench", () => {
       ["--map-size", "10"],
       ["--variant", "nothing-saved"],
       ["--variant", "map_towns_per_domain=1,default"],
-      ["--seeds", "1-100"],
+      ["--seeds", "1-101"],
       ["--variant", "default", "--variant", "default", "--variant", "default", "--variant", "default", "--variant", "default", "--map-size", "4000"],
     ];
     for (const argv of wrong) {
@@ -177,6 +194,8 @@ describe("map workbench", () => {
     assert.throws(() => parseVariant("kept", join(root, "docs", "map-settings")), UsageError);
     writeFileSync(path, "{}");
     assert.throws(() => parseVariant("kept", join(root, "docs", "map-settings")), /has no settings/);
+    writeFileSync(path, JSON.stringify({ settings: {} }));
+    assert.throws(() => parseVariant("kept", join(root, "docs", "map-settings")), /does not say whether it is for 4 or 8 players/);
   });
 
   /** Each run writes into its own folder named after the local time, hidden from Godot's importer. */

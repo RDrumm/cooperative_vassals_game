@@ -11,7 +11,7 @@ Environment: QA_URL (server base URL, for example http://localhost:3000) and QA_
 Commands:
   list                                  List sandbox games.
   create <account1> [<account2> ...] [--seats <n>] [--seed <n>]
-                                        Create a sandbox game on a generated map with n seats (4 to 12, default 4);
+                                        Create a sandbox game on a generated map with n seats (4 or 8, default 4);
                                         account i fills seat i, the rest stay unfilled.
   pause <game>                          Pause the game clock.
   resume <game>                         Resume the game clock.

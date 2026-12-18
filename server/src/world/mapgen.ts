@@ -1,5 +1,5 @@
 /**
- * The map generator (design section 2, MH-05): a three-ring hex map for 4 to 12 players, fixed by the seed, the player
+ * The map generator (design section 2, MH-05): a three-ring hex map for 4 or 8 players, fixed by the seed, the player
  * count and the `map_*` settings of the ruleset. `createGame` (`game.ts`) stores its result for each game.
  *
  * The map is a hexagon around the centre hex (0, 0), where the market is. The capital is every hex within its radius.
@@ -10,6 +10,7 @@
  * numbers are drawn in a fixed order. Bump `MAP_GENERATOR_VERSION` when a change alters the map a seed gives.
  */
 import { Rng } from "./rng.ts";
+import { PLAYER_COUNTS_TEXT, isPlayerCount } from "./ruleset.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { UnitKind } from "./units.ts";
 
@@ -20,8 +21,6 @@ export interface Hex {
   q: number;
   r: number;
 }
-export const MIN_MAP_PLAYERS = 4;
-export const MAX_MAP_PLAYERS = 12;
 
 /** Forest and Hills are rough; Mountains and River are impassable. The two of a kind differ only in look. */
 export type MapTerrain = "open" | "forest" | "hills" | "mountains" | "river";
@@ -191,24 +190,20 @@ function path(rng: Rng, from: Hex, to: Hex): Hex[] {
 }
 
 /**
- * The map of `players` (4 to 12) for a seed (unsigned 32-bit). Throws a RangeError for a bad player count or seed, and
+ * The map of `players` (4 or 8) for a seed (unsigned 32-bit). Throws a RangeError for a bad player count or seed, and
  * for settings under which the holds or towns do not fit.
  */
 export function generateMap(seed: number, players: number, config: Ruleset): GameMap {
-  if (!Number.isInteger(players) || players < MIN_MAP_PLAYERS || players > MAX_MAP_PLAYERS) {
-    throw new RangeError(
-      `players must be a whole number from ${String(MIN_MAP_PLAYERS)} to ${String(MAX_MAP_PLAYERS)}`,
-    );
+  if (!isPlayerCount(players)) {
+    throw new RangeError(`players must be ${PLAYER_COUNTS_TEXT}`);
   }
   const rng = new Rng(seed);
-  const capitalRadius =
-    config.map_capital_radius_base_hexes + Math.floor(players / config.map_capital_radius_players_per_hex);
-  const outerWidth = config.map_outer_width_base_hexes + Math.floor(players / config.map_outer_width_players_per_hex);
+  const capitalRadius = config.map_capital_radius_hexes;
   const holds = holdRing(players, config.map_hold_spacing_hexes);
   if (holds.radius <= capitalRadius + config.map_town_distance_hexes) {
     throw new RangeError("the holds are too close to the capital: raise the spacing or shrink the capital");
   }
-  const radius = holds.radius + outerWidth;
+  const radius = holds.radius + config.map_outer_width_hexes;
 
   // Turning the whole ring by a sixth is a shift of `holds.radius` positions, which changes no distance.
   const offset = pick(rng, holds.offsets) + rng.nextInt(6) * holds.radius;

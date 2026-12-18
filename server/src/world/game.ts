@@ -7,8 +7,14 @@ import { AppError } from "../errors.ts";
 import { WorldMap, saveMap } from "./game-map.ts";
 import type { StoredMap } from "./game-map.ts";
 import { refreshIntel } from "./intel.ts";
-import { MAX_MAP_PLAYERS, MIN_MAP_PLAYERS, generateMap } from "./mapgen.ts";
-import { parseRuleset, resolveRuleset } from "./ruleset.ts";
+import { generateMap } from "./mapgen.ts";
+import {
+  DEFAULT_PLAYER_COUNT,
+  PLAYER_COUNTS_TEXT,
+  isPlayerCount,
+  parseStoredRuleset,
+  resolveRuleset,
+} from "./ruleset.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { ClockState, WallClock } from "./clock.ts";
 
@@ -41,7 +47,7 @@ export interface SeatRow {
 export interface CreateGameOptions {
   /** Unsigned 32-bit integer. */
   seed: number;
-  /** Number of seats: 4 to 12 (default 4), or with `map` 1 to the seats that map has (default all of them). */
+  /** Number of seats: 4 or 8 (default 4), or with `map` 1 to the seats that map has (default all of them). */
   seats?: number;
   sandbox?: boolean;
   /** Account for each seat, in seat order; shorter than the seat count leaves the rest empty. */
@@ -53,7 +59,7 @@ export interface CreateGameOptions {
    * may keep small maps as fixtures that no game can use).
    */
   map?: StoredMap;
-  /** Overrides applied on top of the default ruleset; the result is validated. */
+  /** Overrides applied on top of the default ruleset for the game's size; the result is validated. */
   ruleset?: Partial<Ruleset>;
 }
 
@@ -105,7 +111,7 @@ export function toGameRow(row: GameDbRow): GameRow {
     sandbox: row.sandbox,
     createdAt: row.created_at,
     refreshIntervalMs: row.refresh_interval_ms,
-    config: parseRuleset(row.config),
+    config: parseStoredRuleset(row.config),
     clock: toClockState(row),
   };
 }
@@ -132,13 +138,15 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
     throw new RangeError("seed must be an unsigned 32-bit integer");
   }
   const fixture = options.map;
-  const fewest = fixture === undefined ? MIN_MAP_PLAYERS : 1;
-  const most = fixture === undefined ? MAX_MAP_PLAYERS : fixture.domains.length;
-  const seatCount = options.seats ?? (fixture === undefined ? MIN_MAP_PLAYERS : most);
-  if (!Number.isInteger(seatCount) || seatCount < fewest || seatCount > most) {
-    throw new RangeError(`seats must be a whole number from ${String(fewest)} to ${String(most)}`);
+  const seatCount = options.seats ?? fixture?.domains.length ?? DEFAULT_PLAYER_COUNT;
+  if (fixture === undefined && !isPlayerCount(seatCount)) {
+    throw new RangeError(`seats must be ${PLAYER_COUNTS_TEXT}`);
   }
-  const config = resolveRuleset(options.ruleset);
+  if (fixture !== undefined && (!Number.isInteger(seatCount) || seatCount < 1 || seatCount > fixture.domains.length)) {
+    throw new RangeError(`seats must be a whole number from 1 to ${String(fixture.domains.length)}`);
+  }
+  // A hand-made map may have any number of seats; it has no use for the map settings.
+  const config = resolveRuleset(options.ruleset, isPlayerCount(seatCount) ? seatCount : DEFAULT_PLAYER_COUNT);
   const stored = fixture ?? mapFor(options.seed, seatCount, config);
 
   const client = await pool.connect();
