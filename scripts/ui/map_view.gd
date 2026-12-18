@@ -87,11 +87,12 @@ var _borders: ArrayMesh = null
 ## The hex id of every space in the view that has one, with its unit centre, for culling.
 var _hex_spaces: Array[String] = []
 var _hex_centers := PackedVector2Array()
-## Each road as two unit points and whether it is undamaged, worked out once per view.
+## The road parts to draw, each two unit points and whether it is undamaged, worked out once per
+## view. A road across the edge of the vision is two parts, one in each hex.
 var _road_starts := PackedVector2Array()
 var _road_ends := PackedVector2Array()
 var _road_solid: Array[bool] = []
-## Whether a road has both ends outside the vision (drawn dimmed, like the ground under it).
+## Whether each road part lies in a hex outside the vision (drawn dimmed, like the ground).
 var _road_fogged: Array[bool] = []
 ## The market (kind 0), holds (1) and towns (2) as unit points, worked out once per view.
 var _place_points := PackedVector2Array()
@@ -267,10 +268,18 @@ func _rebuild_overlays() -> void:
 			continue
 		if not (MapLayout.has_space(edge.from_space) and MapLayout.has_space(edge.to_space)):
 			continue
-		_road_fogged.append(not seen.has(edge.from_space) and not seen.has(edge.to_space))
-		_road_starts.append(MapLayout.unit_center(MapLayout.hex_of(edge.from_space)))
-		_road_ends.append(MapLayout.unit_center(MapLayout.hex_of(edge.to_space)))
-		_road_solid.append(edge.road_condition >= 100.0)
+		var start := MapLayout.unit_center(MapLayout.hex_of(edge.from_space))
+		var end := MapLayout.unit_center(MapLayout.hex_of(edge.to_space))
+		var from_fogged := not seen.has(edge.from_space)
+		var to_fogged := not seen.has(edge.to_space)
+		var solid := edge.road_condition >= 100.0
+		if from_fogged == to_fogged:
+			_add_road_part(start, end, solid, from_fogged)
+		else:
+			# Two neighbouring hexes' border crosses the middle of the line between their centres.
+			var border := (start + end) / 2.0
+			_add_road_part(start, border, solid, from_fogged)
+			_add_road_part(border, end, solid, to_fogged)
 	var spots: Array[Array] = [[view.market, 0]]
 	for seat: int in view.holds:
 		spots.append([view.holds[seat], 1])
@@ -282,6 +291,13 @@ func _rebuild_overlays() -> void:
 			_place_points.append(MapLayout.unit_center(MapLayout.hex_of(space)))
 			_place_kinds.append(spot[1])
 			_place_fogged.append(not seen.has(space))
+
+
+func _add_road_part(start: Vector2, end: Vector2, solid: bool, fogged: bool) -> void:
+	_road_starts.append(start)
+	_road_ends.append(end)
+	_road_solid.append(solid)
+	_road_fogged.append(fogged)
 
 
 ## Rebuilds the ground and border meshes from the view, unless the spaces, terrain, capital and
