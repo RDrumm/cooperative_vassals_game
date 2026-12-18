@@ -356,8 +356,10 @@ Watch a road slow a bearer after a raid, then repair it.
 time, and players trade through the market using bearers and Wagons, including recurring trades.
 
 **Design questions first.** **OQ-07 final resource list and refineries** and **OQ-27 how towns are claimed and gather
-resources** must be answered; OQ-09 how starting asymmetry works; OQ-17 and OQ-21 can be placeholders. These are real
-design decisions, so the designer is asked before the issues are written.
+resources** must be answered, and so must two effects of lost or late Wagons: whether they can cost a unit through
+unpaid upkeep (OQ-17) and when recurring trades run (OQ-20). Also OQ-09, how starting asymmetry works. The numbers in
+OQ-17 and OQ-21 can be placeholders. These are real design decisions, so the designer is asked before the issues are
+written.
 
 **Tasks (outline).** *Must* – resource production, caps, upkeep with random disbanding on shortfall; *Must* –
 training queue at the hold; *Must* – one Wagon system for trades and town supply (MH-22, MH-25); *Must* – market

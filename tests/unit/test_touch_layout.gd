@@ -54,9 +54,10 @@ func _game_screen(frame: Control) -> GameScreen:
 		"revision": 1,
 		"seat": 0,
 		"map": {
-			"spaces": ["A_hold", "B_hold"],
-			"terrain": { "A_hold": "open", "B_hold": "open" },
+			"spaces": ["-3,0", "3,-3"],
+			"terrain": { "-3,0": "open", "3,-3": "open" },
 			"edges": [],
+			"places": { "market": "", "capital": [], "holds": [], "towns": [] },
 		},
 		"units": {
 			"own": [],

@@ -68,7 +68,8 @@ func _bar(screen: GameScreen) -> OrderBar:
 ## A left press on the middle of a space's hex, as a touch arrives.
 func _tap(screen: GameScreen, space: String) -> void:
 	var map := _map(screen)
-	_press(map, MapLayout.center_of(space, map.map_area()))
+	_press(map, MapLayout.center_of(space, map.camera))
+	_press(map, MapLayout.center_of(space, map.camera), MOUSE_BUTTON_LEFT, false)
 
 
 func _press(map: MapView, point: Vector2, button := MOUSE_BUTTON_LEFT, pressed := true) -> void:
@@ -95,26 +96,32 @@ func _posts(api: FakeApiClient) -> Array[Dictionary]:
 	return posts
 
 
-## Only a left press on a hex of the view is a tap: other buttons, releases, motion, points off the
-## map and a map with no view report nothing.
+## Only a left press and release on a hex of the view is a tap: other buttons, a release with no
+## press, motion, points off the map and a map with no view report nothing.
 func test_map_reports_only_taps_on_spaces() -> void:
 	var map := MapView.new()
 	add_child_autofree(map)
 	map.size = Vector2(400, 400)
 	watch_signals(map)
-	var hub := MapLayout.center_of("hub", map.map_area())
-	_press(map, hub)
+	_press(map, Vector2(200, 200))
+	_press(map, Vector2(200, 200), MOUSE_BUTTON_LEFT, false)
 	assert_signal_not_emitted(map, "space_tapped", "no view yet")
-	map.view = GameView.new()
-	map.view.spaces = ["hub"]
+	var view := GameView.new()
+	view.spaces = ["0,0"]
+	map.view = view
+	var hub := MapLayout.center_of("0,0", map.camera)
 	_press(map, hub, MOUSE_BUTTON_RIGHT)
+	_press(map, hub, MOUSE_BUTTON_RIGHT, false)
 	_press(map, hub, MOUSE_BUTTON_LEFT, false)
 	_press(map, Vector2(-5, -5))
-	_press(map, MapLayout.center_of("c1", map.map_area()))
+	_press(map, Vector2(-5, -5), MOUSE_BUTTON_LEFT, false)
+	_press(map, MapLayout.center_of("0,1", map.camera))
+	_press(map, MapLayout.center_of("0,1", map.camera), MOUSE_BUTTON_LEFT, false)
 	map._gui_input(InputEventMouseMotion.new())
 	assert_signal_not_emitted(map, "space_tapped")
 	_press(map, hub)
-	assert_signal_emitted_with_parameters(map, "space_tapped", ["hub"])
+	_press(map, hub, MOUSE_BUTTON_LEFT, false)
+	assert_signal_emitted_with_parameters(map, "space_tapped", ["0,0"])
 
 
 ## The row is hidden until an own unit is tapped, offers Send only once a destination is tapped,
@@ -124,18 +131,18 @@ func test_select_destination_and_cancel() -> void:
 	var screen := await _ready_screen(api)
 	var bar := _bar(screen)
 	assert_false(bar.visible)
-	_tap(screen, "c1")
+	_tap(screen, "0,1")
 	assert_false(bar.visible, "no own unit there")
-	_tap(screen, "B_hold")
+	_tap(screen, "3,-3")
 	assert_true(bar.visible)
-	assert_eq(bar.prompt_text(), "Sct at B_hold: tap a destination")
+	assert_eq(bar.prompt_text(), "Sct at 3,-3: tap a destination")
 	assert_false(bar.send_button().visible)
 	assert_eq(bar.unit_buttons().size(), 0, "one unit there needs no choice")
-	_tap(screen, "b1")
-	assert_eq(bar.prompt_text(), "Send Sct to b1?")
+	_tap(screen, "2,-2")
+	assert_eq(bar.prompt_text(), "Send Sct to 2,-2?")
 	assert_true(bar.send_button().visible)
 	assert_false(bar.send_button().disabled)
-	assert_eq(_map(screen).order.destination, "b1", "the map outlines it")
+	assert_eq(_map(screen).order.destination, "2,-2", "the map outlines it")
 	assert_eq(_posts(api).size(), 0, "nothing is sent before the confirm")
 	bar.cancel_button().pressed.emit()
 	assert_false(bar.visible)
@@ -150,20 +157,20 @@ func test_map_taps_do_nothing_while_the_keyboard_is_open() -> void:
 	var bar := _bar(screen)
 	var keyboard := { "px": 700 }
 	screen.read_keyboard_height = func() -> int: return keyboard["px"]
-	_tap(screen, "B_hold")
+	_tap(screen, "3,-3")
 	assert_false(bar.visible, "no selection while typing")
 	keyboard["px"] = 0
-	_tap(screen, "B_hold")
+	_tap(screen, "3,-3")
 	keyboard["px"] = 700
-	_tap(screen, "b1")
-	assert_eq(bar.prompt_text(), "Sct at B_hold: tap a destination", "selection kept, no target")
+	_tap(screen, "2,-2")
+	assert_eq(bar.prompt_text(), "Sct at 3,-3: tap a destination", "selection kept, no target")
 	keyboard["px"] = 0
-	_tap(screen, "b1")
+	_tap(screen, "2,-2")
 	keyboard["px"] = 700
-	_tap(screen, "c1")
+	_tap(screen, "0,1")
 	assert_true(bar.visible, "order row kept")
-	assert_eq(bar.prompt_text(), "Send Sct to b1?")
-	assert_eq(_map(screen).order.destination, "b1")
+	assert_eq(bar.prompt_text(), "Send Sct to 2,-2?")
+	assert_eq(_map(screen).order.destination, "2,-2")
 
 
 ## Several own units in one hex get a button each; pressing one orders that unit.
@@ -172,21 +179,21 @@ func test_choose_between_units() -> void:
 	var result := _view_result(1)
 	var units: Dictionary = result.body["units"]
 	var own: Array = units["own"]
-	own.append({ "id": "second", "kind": "builder", "space": "B_hold", "travel": null })
+	own.append({ "id": "second", "kind": "builder", "space": "3,-3", "travel": null })
 	api.queue(result)
 	var screen := _screen(api)
 	await wait_process_frames(3)
 	_map(screen).size = Vector2(400, 400)
 	var bar := _bar(screen)
-	_tap(screen, "B_hold")
+	_tap(screen, "3,-3")
 	var buttons := bar.unit_buttons()
 	assert_eq([buttons[0].text, buttons[1].text], ["Sct", "Bld"])
 	assert_eq([buttons[0].button_pressed, buttons[1].button_pressed], [true, false])
 	assert_gte(buttons[1].custom_minimum_size.y, TouchLayout.MIN_TOUCH_SIZE)
 	buttons[1].pressed.emit()
-	assert_eq(bar.prompt_text(), "Bld at B_hold: tap a destination")
+	assert_eq(bar.prompt_text(), "Bld at 3,-3: tap a destination")
 	assert_true(bar.unit_buttons()[1].button_pressed)
-	_tap(screen, "b1")
+	_tap(screen, "2,-2")
 	assert_eq(bar.unit_buttons().size(), 0, "the confirm step has only Send and Cancel")
 	api.queue(ApiResult.success(200, { "orderId": "o1", "sentAt": 5 }))
 	api.queue(_view_result(2))
@@ -198,19 +205,19 @@ func test_choose_between_units() -> void:
 func test_accepted_order_reports_sent() -> void:
 	var api := FakeApiClient.new()
 	var screen := await _ready_screen(api)
-	_tap(screen, "B_hold")
-	_tap(screen, "b1")
+	_tap(screen, "3,-3")
+	_tap(screen, "2,-2")
 	api.queue(ApiResult.success(200, { "orderId": "o1", "sentAt": 5 }))
 	api.queue(_view_result(2))
 	_bar(screen).send_button().pressed.emit()
 	await wait_process_frames(2)
 	var posts := _posts(api)
 	assert_eq(posts.size(), 1)
-	assert_eq([posts[0]["unitId"], posts[0]["destination"]], [SCOUT, "b1"])
+	assert_eq([posts[0]["unitId"], posts[0]["destination"]], [SCOUT, "2,-2"])
 	assert_true(_has_label(screen, GameScreen.ORDER_SENT_TEXT))
 	assert_false(_bar(screen).visible)
 	assert_eq(api.calls.back()["path"], "/games/g1/view?since=1")
-	_tap(screen, "B_hold")
+	_tap(screen, "3,-3")
 	assert_false(_has_label(screen, GameScreen.ORDER_SENT_TEXT), "a new selection clears it")
 
 
@@ -222,15 +229,15 @@ func test_row_is_locked_while_sending() -> void:
 	api.answer(0, _view_result(1))
 	await wait_process_frames(2)
 	_map(screen).size = Vector2(400, 400)
-	_tap(screen, "B_hold")
-	_tap(screen, "b1")
+	_tap(screen, "3,-3")
+	_tap(screen, "2,-2")
 	screen.send_order()
 	var bar := _bar(screen)
 	assert_true(bar.send_button().disabled)
 	assert_true(bar.cancel_button().disabled)
-	_tap(screen, "c1")
+	_tap(screen, "0,1")
 	screen.send_order()
-	assert_eq(bar.prompt_text(), "Send Sct to b1?")
+	assert_eq(bar.prompt_text(), "Send Sct to 2,-2?")
 	assert_eq(api.calls.size(), 2, "one view, one order")
 	api.answer(1, ApiResult.success(200, { }))
 
@@ -239,8 +246,8 @@ func test_row_is_locked_while_sending() -> void:
 func test_lost_order_keeps_the_row_for_a_retry() -> void:
 	var api := FakeApiClient.new()
 	var screen := await _ready_screen(api)
-	_tap(screen, "B_hold")
-	_tap(screen, "b1")
+	_tap(screen, "3,-3")
+	_tap(screen, "2,-2")
 	api.queue(ApiResult.network_failure())
 	await screen.send_order()
 	var bar := _bar(screen)
@@ -262,15 +269,15 @@ func test_abandoned_order_gets_a_new_key() -> void:
 	var screen := await _ready_screen(api)
 	var service := screen.service
 	for attempt in 3:
-		_tap(screen, "B_hold")
-		_tap(screen, "b1")
+		_tap(screen, "3,-3")
+		_tap(screen, "2,-2")
 		api.queue(ApiResult.network_failure())
 		await screen.send_order()
 		if attempt < 2:
 			_bar(screen).cancel_button().pressed.emit()
 	screen.get_parent().remove_child(screen)
 	api.queue(ApiResult.network_failure())
-	await service.send_order("g1", SCOUT, "b1")
+	await service.send_order("g1", SCOUT, "2,-2")
 	screen.free()
 	var keys: Array[String] = []
 	for post in _posts(api):
@@ -285,8 +292,8 @@ func test_abandoned_order_gets_a_new_key() -> void:
 func test_refused_order_shows_the_reason() -> void:
 	var api := FakeApiClient.new()
 	var screen := await _ready_screen(api)
-	_tap(screen, "B_hold")
-	_tap(screen, "b1")
+	_tap(screen, "3,-3")
+	_tap(screen, "2,-2")
 	api.queue(ApiResult.failure(409, "no_bearer_available", "No bearer is free."))
 	await screen.send_order()
 	assert_true(_has_label(screen, "No bearer is free."))
@@ -301,8 +308,8 @@ func test_order_outcome_survives_an_earlier_poll_error() -> void:
 	api.queue(ApiResult.bad_json_failure(200))
 	screen.refresh_now()
 	await wait_process_frames(2)
-	_tap(screen, "B_hold")
-	_tap(screen, "b1")
+	_tap(screen, "3,-3")
+	_tap(screen, "2,-2")
 	api.queue(ApiResult.success(200, { }))
 	api.queue(_view_result(2))
 	await screen.send_order()
@@ -314,8 +321,8 @@ func test_order_outcome_survives_an_earlier_poll_error() -> void:
 func test_selection_ends_when_the_unit_is_gone() -> void:
 	var api := FakeApiClient.new()
 	var screen := await _ready_screen(api)
-	_tap(screen, "B_hold")
-	_tap(screen, "b1")
+	_tap(screen, "3,-3")
+	_tap(screen, "2,-2")
 	api.queue(_view_result(2, false))
 	screen.refresh_now()
 	await wait_process_frames(2)
@@ -330,7 +337,7 @@ func test_order_row_does_not_resize_the_map() -> void:
 	var result := _view_result(1)
 	var units: Dictionary = result.body["units"]
 	var own: Array = units["own"]
-	own.append({ "id": "second", "kind": "builder", "space": "B_hold", "travel": null })
+	own.append({ "id": "second", "kind": "builder", "space": "3,-3", "travel": null })
 	api.queue(result)
 	var screen := _screen(api)
 	screen.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -338,12 +345,12 @@ func test_order_row_does_not_resize_the_map() -> void:
 	await wait_process_frames(3)
 	var map := _map(screen)
 	var before := map.get_global_rect()
-	_tap(screen, "B_hold")
+	_tap(screen, "3,-3")
 	await wait_process_frames(2)
 	assert_eq(map.get_global_rect(), before)
 	var buttons := _bar(screen).unit_buttons()
 	assert_eq(buttons[0].global_position.y, buttons[1].global_position.y)
-	_tap(screen, "b1")
+	_tap(screen, "2,-2")
 	await wait_process_frames(2)
 	assert_eq(map.get_global_rect(), before)
 
@@ -353,8 +360,8 @@ func test_order_row_does_not_resize_the_map() -> void:
 func test_map_draws_the_golden_view() -> void:
 	var api := FakeApiClient.new()
 	var screen := await _ready_screen(api)
-	_tap(screen, "B_hold")
-	_tap(screen, "b1")
+	_tap(screen, "3,-3")
+	_tap(screen, "2,-2")
 	_map(screen).queue_redraw()
 	await wait_process_frames(3)
 	assert_not_null(_map(screen).view)

@@ -193,8 +193,8 @@ func test_failed_order_send_is_not_resent() -> void:
 	for lost in _lost_results():
 		var api := FakeApiClient.new()
 		var screen := _loaded_game_screen(api)
-		screen._on_space_tapped("B_hold")
-		screen._on_space_tapped("b1")
+		screen._on_space_tapped("3,-3")
+		screen._on_space_tapped("2,-2")
 		api.queue(lost)
 		screen._order_bar.send_button().pressed.emit()
 		for round_number in 3:

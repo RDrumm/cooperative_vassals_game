@@ -68,19 +68,19 @@ func test_view_seat0_parses() -> void:
 	assert_eq(view.refresh_interval_ms, -1, "null means the client default")
 	assert_eq(view.spaces.size(), 9)
 	assert_eq(view.edges.size(), 7)
-	assert_eq(view.edges[0].from_space, "A_hold")
-	assert_eq(view.edges[0].to_space, "a1")
+	assert_eq(view.edges[0].from_space, "-3,0")
+	assert_eq(view.edges[0].to_space, "-2,0")
 	assert_eq(view.own_bearers.size(), 2)
 	assert_eq(view.own_bearers[0].state, "at_hold")
 	assert_null(view.own_bearers[0].travel)
 	var travel := view.own_bearers[1].travel
 	assert_eq(view.own_bearers[1].state, "outbound")
 	assert_not_null(travel)
-	assert_eq([travel.from_space, travel.to_space, travel.destination], ["A_hold", "a1", "B_hold"])
+	assert_eq([travel.from_space, travel.to_space, travel.destination], ["-3,0", "-2,0", "3,-3"])
 	assert_eq([travel.departed_at, travel.arrives_at], [1000, 3000])
 	assert_eq(view.others.size(), 2, "seat 2's is in the vision of one of seat 0's units")
 	assert_eq([view.others[0].seat, view.others[1].seat], [1, 2])
-	assert_eq(view.others[0].travel.destination, "B_hold", "returning: route start")
+	assert_eq(view.others[0].travel.destination, "3,-3", "returning: route start")
 	assert_eq(view.messages.size(), 3, "its own two sent messages and the one delivered to it")
 	assert_eq(view.messages[0].body, "undelivered from 0 to 1")
 	assert_false(view.messages[0].is_delivered())
@@ -91,27 +91,27 @@ func test_view_seat0_parses() -> void:
 func test_view_seat0_map_units_and_intel() -> void:
 	var view := GameView.parse(_golden("view_seat0.json"))
 	assert_not_null(view)
-	assert_eq([view.terrain["a2"], view.terrain["hub"]], ["forest", "open"])
+	assert_eq([view.terrain["-1,0"], view.terrain["0,0"]], ["forest", "open"])
 	var damaged := view.edges[1]
 	assert_eq(damaged.road_condition, 40.0)
-	var seen := ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold", "c1"]
+	var seen := ["-3,0", "-2,0", "-1,0", "0,0", "1,-1", "2,-2", "3,-3", "0,1"]
 	assert_eq(view.vision, seen as Array[String], "all but seat 2's hold")
 	assert_eq(view.own_units.size(), 2)
 	var scout := view.own_units[0]
-	assert_eq([scout.kind, scout.space, scout.seat], ["scout", "B_hold", 0])
+	assert_eq([scout.kind, scout.space, scout.seat], ["scout", "3,-3", 0])
 	assert_null(scout.travel)
 	var soldier := view.own_units[1]
-	assert_eq([soldier.kind, soldier.space, soldier.travel.destination], ["soldier", "hub", "C_hold"])
+	assert_eq([soldier.kind, soldier.space, soldier.travel.destination], ["soldier", "0,0", "0,2"])
 	assert_eq(view.ally_units.size(), 2)
-	assert_eq([view.ally_units[0].seat, view.ally_units[0].space], [1, "A_hold"])
+	assert_eq([view.ally_units[0].seat, view.ally_units[0].space], [1, "-3,0"])
 	assert_eq(view.enemies.size(), 1)
-	assert_eq(view.enemies[0].space, "b1")
+	assert_eq(view.enemies[0].space, "2,-2")
 	assert_eq(view.intel.size(), 2)
 	var full := view.intel[0]
-	var expected := ["b1", GameView.Intel.FULL, true, -1]
+	var expected := ["2,-2", GameView.Intel.FULL, true, -1]
 	assert_eq([full.space, full.level, full.rising, full.changes_at], expected)
 	var rising := view.intel[1]
-	assert_eq([rising.space, rising.level, rising.changes_at], ["b2", 250, 3604100])
+	assert_eq([rising.space, rising.level, rising.changes_at], ["1,-1", 250, 3604100])
 
 
 ## The seat 1 view (refreshIntervalMs a number) parses: the interval is read in milliseconds and
@@ -231,40 +231,44 @@ func test_poller_interval_from_golden_views() -> void:
 		assert_eq(poller.current_interval(), expected[file_name], file_name)
 
 
-## The map space ids drawn by the client are exactly those of the server's fixture map (taken from
-## the golden map), so a renamed or added space on one side fails here. A generated map's spaces are
-## not in the client's table until #335.
-func test_map_layout_matches_server_spaces() -> void:
+## The client reads every space id of the golden map as a hex ("q,r"), every road joins two hexes
+## that share a side, and the places (market, capital, holds, towns) are spaces of the map: the
+## server's output and the client's reading of it agree.
+func test_golden_map_is_readable_as_hexes() -> void:
 	var view := GameView.parse(_golden("view_seat0.json"))
-	var client_spaces: Array = MapLayout.HEXES.keys()
-	var server_spaces: Array = view.spaces.duplicate()
-	client_spaces.sort()
-	server_spaces.sort()
-	assert_eq(client_spaces, server_spaces)
-	for hold in MapLayout.HOLDS:
-		assert_true(hold in view.spaces, "%s is a server space" % hold)
+	for space in view.spaces:
+		assert_true(MapLayout.has_space(space), "%s is a hex id" % space)
+		assert_eq(MapLayout.space_of_hex(MapLayout.hex_of(space)), space, "%s round trips" % space)
 	# The view lists only edges with a road, so each must join two hexes that share a side.
 	assert_gt(view.edges.size(), 0)
 	for edge in view.edges:
 		var label := "%s-%s" % [edge.from_space, edge.to_space]
-		var from_hex := MapLayout.HEXES[edge.from_space]
-		var to_hex := MapLayout.HEXES[edge.to_space]
+		var from_hex := MapLayout.hex_of(edge.from_space)
+		var to_hex := MapLayout.hex_of(edge.to_space)
 		assert_true(MapLayout.shares_side(from_hex, to_hex), label)
+	assert_true(view.market in view.spaces, "the market is a space")
+	assert_gt(view.capital.size(), 0)
+	for space in view.capital:
+		assert_true(space in view.spaces, "capital %s" % space)
+	assert_eq(view.holds.size(), 3)
+	for seat: int in view.holds:
+		assert_true(view.holds[seat] in view.spaces, "hold of seat %d" % seat)
+	assert_gt(view.towns.size(), 0)
+	for space: String in view.towns:
+		assert_true(space in view.spaces, "town %s" % space)
 
 
-## The client's hex table is a copy of the fixture's: read from server/test/fixtures/map.ts, so a
-## space moved on one side only fails here.
-func test_map_layout_hexes_match_server_source() -> void:
-	var source := FileAccess.get_file_as_string("res://server/test/fixtures/map.ts")
-	var start := source.find("export const HEXES")
-	assert_gt(start, -1, "HEXES is in the fixture")
-	var table := source.substr(start, source.find("};", start) - start)
-	var pattern := RegEx.create_from_string(r"(\w+): \{ q: (-?\d+), r: (-?\d+) \}")
-	var found: Dictionary[String, Vector2i] = { }
-	for hit in pattern.search_all(table):
-		var hex := Vector2i(hit.get_string(2).to_int(), hit.get_string(3).to_int())
-		found[hit.get_string(1)] = hex
-	assert_eq(found, MapLayout.HEXES)
+## Every seat is sent the same places, so each can mark every hold and town and centre on its own.
+func test_places_are_the_same_in_every_seat_view() -> void:
+	var first := GameView.parse(_golden("view_seat0.json"))
+	var second := GameView.parse(_golden("view_seat1.json"))
+	assert_eq(first.market, second.market)
+	assert_eq(first.capital, second.capital)
+	assert_eq(first.holds, second.holds)
+	assert_eq(first.towns, second.towns)
+	assert_eq(first.hold_of(0), "-3,0")
+	assert_eq(second.hold_of(1), "3,-3")
+	assert_eq(second.hold_of(9), "", "no hold for an unknown seat")
 
 
 ## The client refresh bounds equal the range the server accepts (taken from the golden limits).

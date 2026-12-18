@@ -28,11 +28,11 @@ func _service(api: ApiClient) -> GameService:
 func test_send_order_request() -> void:
 	var api := FakeApiClient.new()
 	api.queue(ApiResult.success(200, { "orderId": "o1", "sentAt": 5 }))
-	var result := await _service(api).send_order("g1", "u1", "hub")
+	var result := await _service(api).send_order("g1", "u1", "0,0")
 	assert_true(result.ok)
 	assert_eq([api.calls[0]["method"], api.calls[0]["path"]], ["POST", "/games/g1/orders"])
 	var body: Dictionary = api.calls[0]["body"]
-	assert_eq([body["unitId"], body["destination"]], ["u1", "hub"])
+	assert_eq([body["unitId"], body["destination"]], ["u1", "0,0"])
 	assert_eq(str(body["idempotencyKey"]).length(), 36)
 
 
@@ -47,7 +47,7 @@ func test_send_order_key_reuse() -> void:
 	api.queue(ApiResult.success(200, { }))
 	var service := _service(api)
 	for attempt in 5:
-		await service.send_order("g1", "u1", "hub")
+		await service.send_order("g1", "u1", "0,0")
 	var keys := _keys(api)
 	assert_eq([keys[1], keys[2]], [keys[0], keys[0]], "retries reuse the key")
 	assert_ne(keys[3], keys[2], "a new key after success")
@@ -61,10 +61,10 @@ func test_send_order_new_destination_forgets_the_old_key() -> void:
 	for attempt in 4:
 		api.queue(ApiResult.timeout_failure())
 	var service := _service(api)
-	await service.send_order("g1", "u1", "hub")
-	await service.send_order("g1", "u2", "hub")
-	await service.send_order("g1", "u1", "b2")
-	await service.send_order("g1", "u1", "hub")
+	await service.send_order("g1", "u1", "0,0")
+	await service.send_order("g1", "u2", "0,0")
+	await service.send_order("g1", "u1", "1,-1")
+	await service.send_order("g1", "u1", "0,0")
 	var keys := _keys(api)
 	for first in keys.size():
 		for second in range(first + 1, keys.size()):
@@ -75,8 +75,8 @@ func test_send_order_new_destination_forgets_the_old_key() -> void:
 func test_send_order_one_at_a_time() -> void:
 	var api := DeferredApiClient.new()
 	var service := _service(api)
-	service.send_order("g1", "u1", "hub")
-	var second := await service.send_order("g1", "u2", "hub")
+	service.send_order("g1", "u1", "0,0")
+	var second := await service.send_order("g1", "u2", "0,0")
 	assert_eq([second.ok, second.kind], [false, ApiResult.KIND_LOCAL])
 	assert_eq(api.calls.size(), 1)
 	api.answer(0, ApiResult.success(200, { }))

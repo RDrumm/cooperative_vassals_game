@@ -1,38 +1,31 @@
 class_name MapLayout
 extends RefCounted
-## Where the fixed map's hexes are drawn inside a pixel area, which space a point is in, and the
-## space a bearer is in and its progress along its edge at a given server time. The hexes are
-## pointy-topped. "Hex size" is the distance from a hex's centre to a corner.
-##
-## Games now use generated maps, whose spaces are not in this table, so the client draws none of
-## them; only the server's test fixture matches it (designer, 2026-12-15).
-## Remove when: #335
+## Where a space's hex is drawn, which space a pixel is in, and the space a bearer is in and its
+## progress along its edge at a given server time. A space's id is its hex in axial coordinates
+## ("q,r", for example "-3,2"; designer, 2026-12-15), so no table is needed. The hexes are
+## pointy-topped. "Hex size" is the distance from a hex's centre to a corner. Pixel positions come
+## from a `MapCamera`.
 
-## Each space's hex in axial coordinates (q, r), copied from `HEXES` in server/test/fixtures/map.ts;
-## tests/unit/test_contract.gd fails when the two differ.
-const HEXES: Dictionary[String, Vector2i] = {
-	"A_hold": Vector2i(-3, 0),
-	"a1": Vector2i(-2, 0),
-	"a2": Vector2i(-1, 0),
-	"hub": Vector2i(0, 0),
-	"b2": Vector2i(1, -1),
-	"b1": Vector2i(2, -2),
-	"B_hold": Vector2i(3, -3),
-	"c1": Vector2i(0, 1),
-	"C_hold": Vector2i(0, 2),
-}
-## The hold of seat 0, 1 and 2 on the fixed map.
-const HOLDS: Array[String] = ["A_hold", "B_hold", "C_hold"]
+const SQRT3 := 1.7320508075688772
 
 
+## Whether `space` is a hex id ("q,r" with whole numbers).
 static func has_space(space: String) -> bool:
-	return HEXES.has(space)
+	var parts := space.split(",")
+	return parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int()
 
 
-static func hold_for_seat(seat: int) -> String:
-	if seat >= 0 and seat < HOLDS.size():
-		return HOLDS[seat]
-	return ""
+## The hex of a space id; (0, 0) for an id that is not one (check `has_space` first).
+static func hex_of(space: String) -> Vector2i:
+	var parts := space.split(",")
+	if parts.size() != 2 or not parts[0].is_valid_int() or not parts[1].is_valid_int():
+		return Vector2i.ZERO
+	return Vector2i(parts[0].to_int(), parts[1].to_int())
+
+
+## The id of a hex.
+static func space_of_hex(hex: Vector2i) -> String:
+	return "%d,%d" % [hex.x, hex.y]
 
 
 ## Whether two hexes share a side (each hex has up to six such neighbours).
@@ -43,53 +36,76 @@ static func shares_side(a: Vector2i, b: Vector2i) -> bool:
 
 ## A hex's centre when the hex size is 1 and hex (0, 0) is at the origin.
 static func unit_center(hex: Vector2i) -> Vector2:
-	return Vector2(sqrt(3.0) * (hex.x + hex.y / 2.0), 1.5 * hex.y)
+	return Vector2(SQRT3 * (hex.x + hex.y / 2.0), 1.5 * hex.y)
 
 
-## The rectangle all the map's hexes cover at hex size 1.
-static func unit_bounds() -> Rect2:
+## The rectangle all the given spaces' hexes cover at hex size 1; empty for no (valid) spaces.
+static func unit_bounds(spaces: Array[String]) -> Rect2:
 	var low := Vector2(INF, INF)
 	var high := Vector2(-INF, -INF)
-	var half := Vector2(sqrt(3.0) / 2.0, 1.0)
-	for hex: Vector2i in HEXES.values():
-		low = low.min(unit_center(hex) - half)
-		high = high.max(unit_center(hex) + half)
+	var half := Vector2(SQRT3 / 2.0, 1.0)
+	for space in spaces:
+		if not has_space(space):
+			continue
+		var center := unit_center(hex_of(space))
+		low = low.min(center - half)
+		high = high.max(center + half)
+	if low.x > high.x:
+		return Rect2()
 	return Rect2(low, high - low)
 
 
-## The largest hex size at which the whole map fits in `area`, never below 0.
-static func hex_size(area: Rect2) -> float:
-	var bounds := unit_bounds()
-	return maxf(0.0, minf(area.size.x / bounds.size.x, area.size.y / bounds.size.y))
+## The pixel centre of a space's hex.
+static func center_of(space: String, camera: MapCamera) -> Vector2:
+	return camera.to_screen(unit_center(hex_of(space)))
 
 
-## The pixel centre of a space's hex, with the map centred in `area`. An unknown space gets the
-## middle of the area.
-static func center_of(space: String, area: Rect2) -> Vector2:
-	if not has_space(space):
-		return area.get_center()
-	var from_middle := unit_center(HEXES[space]) - unit_bounds().get_center()
-	return area.get_center() + from_middle * hex_size(area)
-
-
-## The six corners of a space's hex, in order, starting at the top.
-static func corners(space: String, area: Rect2) -> PackedVector2Array:
-	var center := center_of(space, area)
-	var radius := hex_size(area)
+## The six corners of a space's hex at hex size 1 around its centre, in order, starting at the top.
+static func unit_corners() -> PackedVector2Array:
 	var points := PackedVector2Array()
 	for index in 6:
-		points.append(center + Vector2.from_angle(deg_to_rad(60.0 * index - 90.0)) * radius)
+		points.append(Vector2.from_angle(deg_to_rad(60.0 * index - 90.0)))
 	return points
 
 
-## The space whose hex holds `point`, or "" when the point is on no hex.
-static func space_at(point: Vector2, area: Rect2) -> String:
-	if hex_size(area) <= 0.0:
+## The six corners of a space's hex in pixels.
+static func corners(space: String, camera: MapCamera) -> PackedVector2Array:
+	var center := center_of(space, camera)
+	var points := PackedVector2Array()
+	for corner in unit_corners():
+		points.append(center + corner * camera.hex_size)
+	return points
+
+
+## The space whose hex holds the pixel `point`, or "" while the camera has no size. It does not
+## know which spaces exist: a point beyond the map's edge names a hex that is not in the view.
+static func space_at(point: Vector2, camera: MapCamera) -> String:
+	if not camera.is_valid():
 		return ""
-	for space: String in HEXES:
-		if Geometry2D.is_point_in_polygon(point, corners(space, area)):
-			return space
-	return ""
+	var unit := camera.to_unit(point)
+	var q := (SQRT3 / 3.0 * unit.x - unit.y / 3.0)
+	var r := 2.0 / 3.0 * unit.y
+	return space_of_hex(_round_hex(q, r))
+
+
+## The hex a fractional axial position falls in (cube rounding).
+static func _round_hex(q: float, r: float) -> Vector2i:
+	var x := q
+	var z := r
+	var y := -x - z
+	var rx := roundf(x)
+	var ry := roundf(y)
+	var rz := roundf(z)
+	var dx := absf(rx - x)
+	var dy := absf(ry - y)
+	var dz := absf(rz - z)
+	if dx > dy and dx > dz:
+		rx = -ry - rz
+	elif dy > dz:
+		ry = -rx - rz
+	else:
+		rz = -rx - ry
+	return Vector2i(int(rx), int(rz))
 
 
 ## The space a travelling bearer is in at `server_ms`: the space it left until it arrives, then the
@@ -101,13 +117,21 @@ static func space_of(travel: GameView.Travel, server_ms: int) -> String:
 
 
 ## Where a bearer is drawn: the centre of the space it is in.
-static func bearer_space_position(travel: GameView.Travel, server_ms: int, area: Rect2) -> Vector2:
-	return center_of(space_of(travel, server_ms), area)
+static func bearer_space_position(
+		travel: GameView.Travel,
+		server_ms: int,
+		camera: MapCamera,
+) -> Vector2:
+	return center_of(space_of(travel, server_ms), camera)
 
 
 ## The point along the travel's edge at `server_ms`. Only for the progress marker (a testing aid);
 ## the bearer or unit itself is drawn in its space.
-static func progress_position(travel: GameView.Travel, server_ms: int, area: Rect2) -> Vector2:
-	var start := center_of(travel.from_space, area)
-	var end := center_of(travel.to_space, area)
+static func progress_position(
+		travel: GameView.Travel,
+		server_ms: int,
+		camera: MapCamera,
+) -> Vector2:
+	var start := center_of(travel.from_space, camera)
+	var end := center_of(travel.to_space, camera)
 	return start.lerp(end, travel.progress(server_ms))

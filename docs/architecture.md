@@ -102,7 +102,7 @@ to leave games and `dev.sh`, #334) gave each space hex coordinates and terrain a
 share an edge exactly when their hexes share a side. A game's changed road conditions are rows in `road_conditions`.
 `spawnUnit`, `setUnitDestination` and `setRoadCondition` are server functions with no route, and they do not check
 ownership (players' orders go through bearers, C2). The view adds `units.own` (`id`, `kind`, `space`, `travel`) for
-the caller's units wherever they are, `map.terrain`, and `road` (`{condition}` or null) on each edge for every seat.
+the caller's units wherever they are, `map.terrain`, `map.places` (`market`, `capital`, `holds` and `towns` as `{seat, space}`; public to every seat, design 2026-12-16, #335), and `road` (`{condition}` or null) on each edge for every seat.
 (Unit vision, allies and enemies: see M3-T3 under C1. QA spawns and orders units: 10.2.)
 
 **As built (#222).** Bearers are timed and routed like units: a hop takes `bearer_seconds_per_hop`, scaled by the same
@@ -574,9 +574,8 @@ a top strip above the screens. Later touch UI (Milestone 3) builds on these dp u
 **As built (M3-T6).** The view also carries `vision`, the spaces in the viewing seat's vision in map order, so the client
 draws fog without knowing the vision ranges; it follows from the seat's hold and own units alone (designer, 2026-11-29).
 `GameView` parses terrain, roads, vision, own, allied and enemy units and intel as strictly as the older fields.
-`MapView` draws pointy-topped hexes from a client copy of the server's hex coordinates (`MapLayout`, checked against
-the test fixture map by the contract test; remove when #335 draws generated maps). A unit is drawn in the view's
-`space`. A rising or draining intel level does not move the revision, so the client works the shown percent out from
+`MapView` draws pointy-topped hexes read from the space ids (`MapLayout`: an id is the hex "q,r"). A unit is drawn in
+the view's `space`. A rising or draining intel level does not move the revision, so the client works the shown percent out from
 `level`, `changesAt` and the server clock. Orders: `OrderDraft` holds the selected unit and destination, the `OrderBar`
 row confirms, and `GameService.send_order` reuses the idempotency key on a retry of the same unit and destination; a new
 destination for that unit gets a new key, as does an order given up by Cancel or by leaving the

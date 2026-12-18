@@ -19,7 +19,7 @@ import type { BearerState, UnitState, WorldSnapshot } from "../src/world/view.ts
 import type { MessageView } from "../src/world/bearers.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
-import { FIXTURE_MAP, FIXTURE_WORLD } from "./fixtures/map.ts";
+import { FIXTURE_MAP, HEX_ID_WORLD } from "./fixtures/map.ts";
 
 const CONTRACT_DIR = join(import.meta.dirname, "..", "..", "tests", "contract");
 const FIXED_GAME_ID = "00000000-0000-4000-8000-0000000000aa";
@@ -94,7 +94,7 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
     revision: 7,
     refreshIntervalMs,
     config: DEFAULT_RULESET,
-    map: FIXTURE_WORLD,
+    map: HEX_ID_WORLD,
     messages,
     frozenSeats: [{ seat: 1, reason: "qa" }, { seat: 2, reason: "inactivity" }],
     // Seat 0 is the host: the code is in its view and not in seat 1's.
@@ -104,40 +104,40 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       { voteId: V2, target: 0, yes: 0, needed: 2, youVoted: false },
     ],
     units: [
-      idleUnit(0, U1, "scout", "B_hold"),
+      idleUnit(0, U1, "scout", "3,-3"),
       {
-        seat: 0, id: U2, kind: "soldier", space: "hub", destination: "C_hold", nextSpace: "c1",
+        seat: 0, id: U2, kind: "soldier", space: "0,0", destination: "0,2", nextSpace: "0,1",
         departedAt: 4000, arrivesAt: 904_000,
       },
-      idleUnit(1, U3, "builder", "A_hold"),
-      idleUnit(2, U4, "soldier", "hub"),
+      idleUnit(1, U3, "builder", "-3,0"),
+      idleUnit(2, U4, "soldier", "0,0"),
     ],
-    roads: [{ from: "a1", to: "a2", condition: 40 }],
+    roads: [{ from: "-2,0", to: "-1,0", condition: 40 }],
     enemies: [
-      { id: E1, space: "b1" },
-      { id: E2, space: "C_hold" },
+      { id: E1, space: "2,-2" },
+      { id: E2, space: "0,2" },
     ],
     intel: [
-      { seat: 0, space: "b1", level: FULL_INTEL, since: 2000, rising: true },
-      { seat: 0, space: "b2", level: 0, since: 4100, rising: true },
-      { seat: 1, space: "C_hold", level: FULL_INTEL, since: 1400, rising: false },
+      { seat: 0, space: "2,-2", level: FULL_INTEL, since: 2000, rising: true },
+      { seat: 0, space: "1,-1", level: 0, since: 4100, rising: true },
+      { seat: 1, space: "0,2", level: FULL_INTEL, since: 1400, rising: false },
     ],
     bearers: [
       atHold(0, 0),
       {
         seat: 0, slot: 1, state: "outbound", messageId: M1, orderId: null,
-        route: ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold"],
+        route: ["-3,0", "-2,0", "-1,0", "0,0", "1,-1", "2,-2", "3,-3"],
         fromIndex: 0, toIndex: 1, departedAt: 1000, arrivesAt: 3000,
       },
       atHold(1, 0),
       {
         seat: 1, slot: 1, state: "returning", messageId: M2, orderId: null,
-        route: ["B_hold", "b1", "b2", "hub", "a2", "a1", "A_hold"],
+        route: ["3,-3", "2,-2", "1,-1", "0,0", "-1,0", "-2,0", "-3,0"],
         fromIndex: 4, toIndex: 5, departedAt: 2000, arrivesAt: 4000,
       },
       {
         seat: 2, slot: 0, state: "outbound", messageId: M3, orderId: null,
-        route: ["C_hold", "c1", "hub", "b2", "b1", "B_hold"],
+        route: ["0,2", "0,1", "0,0", "1,-1", "2,-2", "3,-3"],
         fromIndex: 3, toIndex: 4, departedAt: 3000, arrivesAt: 6000,
       },
     ],

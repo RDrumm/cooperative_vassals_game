@@ -131,6 +131,14 @@ var spaces: Array[String] = []
 var edges: Array[Edge] = []
 ## Terrain ("open", "forest", "hills", "mountains" or "river") of every space in `spaces`.
 var terrain: Dictionary[String, String] = { }
+## The market's space ("" when the server names none).
+var market: String = ""
+## The capital's spaces: the King's land.
+var capital: Array[String] = []
+## Each seat's hold space, by seat. Every seat's hold is public (design.md, 2026-12-16).
+var holds: Dictionary[int, String] = { }
+## Each town's space and the seat whose domain it is in.
+var towns: Dictionary[String, int] = { }
 ## The spaces in this seat's vision; everything else is fogged.
 var vision: Array[String] = []
 var own_units: Array[Unit] = []
@@ -150,6 +158,55 @@ var invite_code: String = ""
 ## JSON numbers arrive as floats; whole numbers built in code are ints. Both count.
 static func is_num(value: Variant) -> bool:
 	return typeof(value) == TYPE_FLOAT or typeof(value) == TYPE_INT
+
+
+## The hold of `seat`, or "" when the view has none for it.
+func hold_of(seat_index: int) -> String:
+	return holds.get(seat_index, "")
+
+
+## Reads `map.places` (market, capital, holds, towns) into `view`; false when it is malformed.
+static func _parse_places(view: GameView, value: Variant) -> bool:
+	if not value is Dictionary:
+		return false
+	var places: Dictionary = value
+	var market_value: Variant = places.get("market")
+	var capital_value: Variant = places.get("capital")
+	var holds_value: Variant = places.get("holds")
+	var towns_value: Variant = places.get("towns")
+	if not market_value is String or not capital_value is Array:
+		return false
+	if not holds_value is Array or not towns_value is Array:
+		return false
+	view.market = str(market_value)
+	var capital_list: Array = capital_value
+	for space: Variant in capital_list:
+		if not space is String:
+			return false
+		view.capital.append(str(space))
+	var holds_list: Array = holds_value
+	for entry: Variant in holds_list:
+		var parsed := _seat_space(entry)
+		if parsed.is_empty():
+			return false
+		view.holds[int(parsed["seat"])] = str(parsed["space"])
+	var towns_list: Array = towns_value
+	for entry: Variant in towns_list:
+		var parsed := _seat_space(entry)
+		if parsed.is_empty():
+			return false
+		view.towns[str(parsed["space"])] = int(parsed["seat"])
+	return true
+
+
+## `{ seat, space }` as a dictionary with those two keys, or an empty one when `entry` is not that.
+static func _seat_space(entry: Variant) -> Dictionary:
+	if not entry is Dictionary:
+		return { }
+	var dict: Dictionary = entry
+	if not is_num(dict.get("seat")) or not dict.get("space") is String:
+		return { }
+	return { "seat": int(dict["seat"]), "space": str(dict["space"]) }
 
 
 static func parse(body: Dictionary) -> GameView:
@@ -190,6 +247,8 @@ static func parse(body: Dictionary) -> GameView:
 		if not units.get(key) is Array:
 			return null
 	if not map_dict.get("terrain") is Dictionary:
+		return null
+	if not _parse_places(view, map_dict.get("places")):
 		return null
 	var vision_value: Variant = body.get("vision")
 	var intel_value: Variant = body.get("intel")

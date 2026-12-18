@@ -53,6 +53,8 @@ func _numbers() -> Array[Array]:
 	paths.append(["units", "others", 0, "seat"])
 	paths.append(["units", "allies", 0, "seat"])
 	paths.append(["map", "edges", 0, "road", "condition"])
+	paths.append(["map", "places", "holds", 0, "seat"])
+	paths.append(["map", "places", "towns", 0, "seat"])
 	paths.append(["intel", 0, "level"])
 	paths.append(["frozenSeats", 0, "seat"])
 	for key: String in ["target", "yes", "needed"]:
@@ -74,14 +76,17 @@ func _strings() -> Array[Array]:
 	paths.append(["units", "enemies", 0, "id"])
 	paths.append(["units", "enemies", 0, "space"])
 	paths.append(["intel", 0, "space"])
-	paths.append(["map", "terrain", "hub"])
+	paths.append(["map", "terrain", "0,0"])
+	paths.append(["map", "places", "market"])
+	paths.append(["map", "places", "holds", 0, "space"])
+	paths.append(["map", "places", "towns", 0, "space"])
 	paths.append(["frozenSeats", 0, "reason"])
 	paths.append(["kickVotes", 0, "voteId"])
 	return paths
 
 
 func _dictionaries() -> Array[Array]:
-	return [["map"], ["map", "terrain"], ["units"], OTHER_TRAVEL]
+	return [["map"], ["map", "terrain"], ["map", "places"], ["units"], OTHER_TRAVEL]
 
 
 func _arrays() -> Array[Array]:
@@ -89,6 +94,9 @@ func _arrays() -> Array[Array]:
 		["messages"],
 		["map", "spaces"],
 		["map", "edges"],
+		["map", "places", "capital"],
+		["map", "places", "holds"],
+		["map", "places", "towns"],
 		["units", "bearers"],
 		["units", "others"],
 		["units", "own"],
@@ -197,7 +205,7 @@ func test_rejects_a_bad_entry_in_any_list() -> void:
 	var lists: Array[Array] = _arrays()
 	for path: Array in lists:
 		var entry_values: Array = [null, 5, true, "x", []]
-		if path == ["map", "spaces"] or path == ["vision"]:
+		if path in [["map", "spaces"], ["vision"], ["map", "places", "capital"]]:
 			entry_values = [null, 5, true, [], { }]
 		else:
 			entry_values.append({ })
@@ -287,6 +295,12 @@ func test_copies_each_checked_field() -> void:
 			{ "from": "s1", "to": "s2", "road": { "condition": 35 } },
 			{ "from": "s2", "to": "s1", "road": null },
 		],
+		"places": {
+			"market": "s2",
+			"capital": ["s2", "s1"],
+			"holds": [{ "seat": 0, "space": "s1" }, { "seat": 3, "space": "s2" }],
+			"towns": [{ "seat": 3, "space": "s1" }],
+		},
 	}
 	body["vision"] = ["s2"]
 	body["intel"] = [
@@ -322,6 +336,10 @@ func test_copies_each_checked_field() -> void:
 		return
 	assert_eq([view.server_time, view.revision, view.seat], [11, 12, 2])
 	assert_eq(view.spaces, ["s1", "s2"] as Array[String])
+	assert_eq(view.market, "s2")
+	assert_eq(view.capital, ["s2", "s1"] as Array[String])
+	assert_eq(view.holds, { 0: "s1", 3: "s2" } as Dictionary[int, String])
+	assert_eq(view.towns, { "s1": 3 } as Dictionary[String, int])
 	assert_eq([view.edges[0].from_space, view.edges[0].to_space], ["s1", "s2"])
 	var travels: Array[GameView.Travel] = [view.own_bearers[1].travel, view.others[0].travel]
 	var expected: Array[Array] = [["f1", "t1", "d1", 21, 22], ["f2", "t2", "d2", 31, 32]]

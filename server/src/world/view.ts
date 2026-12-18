@@ -58,7 +58,7 @@ import type { FreezeReason, SeatActor } from "./seat-access.ts";
 import { FULL_INTEL, intelChangesAt, intelGround, intelLevelAt } from "./intel.ts";
 import type { IntelState } from "./intel.ts";
 import { loadMap } from "./game-map.ts";
-import type { Edge, SpaceId, Terrain, WorldMap } from "./game-map.ts";
+import type { Edge, MapPlaces, SpaceId, Terrain, WorldMap } from "./game-map.ts";
 import { currentEdges } from "./movement.ts";
 import type { RoadCondition } from "./movement.ts";
 import type { Ruleset } from "./ruleset.ts";
@@ -207,7 +207,13 @@ export interface SeatView {
   /** How often the client should refresh, in milliseconds; null when the client uses its own default. */
   refreshIntervalMs: number | null;
   seat: number;
-  map: { spaces: readonly SpaceId[]; terrain: Readonly<Record<SpaceId, Terrain>>; edges: readonly Edge[] };
+  map: {
+    spaces: readonly SpaceId[];
+    terrain: Readonly<Record<SpaceId, Terrain>>;
+    edges: readonly Edge[];
+    /** The market, the capital and every seat's holds and towns: public like terrain and roads (2026-12-16). */
+    places: MapPlaces;
+  };
   units: {
     own: OwnUnitView[];
     allies: AllyUnitView[];
@@ -312,7 +318,12 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
     refreshIntervalMs: snapshot.refreshIntervalMs,
     seat,
     // The whole map is public. Only edges with a road are listed: which spaces are neighbours follows from their hexes.
-    map: { spaces: snapshot.map.spaces, terrain: snapshot.map.terrain, edges: currentEdges(snapshot.map, snapshot.roads) },
+    map: {
+      spaces: snapshot.map.spaces,
+      terrain: snapshot.map.terrain,
+      edges: currentEdges(snapshot.map, snapshot.roads),
+      places: snapshot.map.places,
+    },
     units: {
       own: snapshot.units.filter((unit) => unit.seat === seat).map(ownUnitView),
       allies: snapshot.units

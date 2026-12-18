@@ -204,3 +204,32 @@ export function storedMapOf(
 export function worldOf(...parts: Parameters<typeof storedMapOf>): WorldMap {
   return new WorldMap(storedMapOf(...parts));
 }
+
+/**
+ * The fixture with every space named by its hex, as a generated map names them ("-3,0"), and with two towns for the
+ * first seat, so the golden view the client tests read has the ids and places the client expects (#335).
+ */
+function hexIdMap(): StoredMap {
+  const id = (space: string): string => {
+    const hex = HEXES[space as SpaceId];
+    return `${String(hex.q)},${String(hex.r)}`;
+  };
+  return {
+    generatorVersion: FIXTURE_MAP.generatorVersion,
+    players: FIXTURE_MAP.players,
+    radius: FIXTURE_MAP.radius,
+    market: id(FIXTURE_MAP.market),
+    capital: FIXTURE_MAP.capital.map(id),
+    spaces: FIXTURE_MAP.spaces.map(id),
+    terrain: Object.fromEntries(FIXTURE_MAP.spaces.map((space) => [id(space), FIXTURE_MAP.terrain[space] as MapTerrain])),
+    roads: FIXTURE_MAP.roads.map((road) => ({ ...road, from: id(road.from), to: id(road.to) })),
+    domains: FIXTURE_MAP.domains.map((domain) => ({
+      ...domain,
+      hold: id(domain.hold),
+      towns: domain.seat === 0 ? [id("a1"), id("a2")] : [],
+    })),
+  };
+}
+
+/** The same, as the rules use it, for the golden contract files. */
+export const HEX_ID_WORLD = new WorldMap(hexIdMap());
