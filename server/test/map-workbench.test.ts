@@ -1,0 +1,256 @@
+/** Covers the map workbench command (`scripts/map-workbench.ts`, #344): reading the command line (also as PowerShell splits comma lists), comparing variants with the real generator, refused settings not stopping the other maps, saving and re-using named sets, and the files a run writes. Nothing here depends on how a generated map looks. Drawing is replaced by a fake; `tests/unit/test_map_sheet.gd` covers the pages. */
+import assert from "node:assert/strict";
+import type { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+  UsageError,
+  godotBinary,
+  localStamp,
+  parseArgs,
+  parseVariant,
+  renderWithGodot,
+  run,
+} from "../scripts/map-workbench.ts";
+import type { Sheet } from "../scripts/map-workbench.ts";
+import { generateMap } from "../src/world/mapgen.ts";
+import { DEFAULT_RULESET, resolveRuleset } from "../src/world/ruleset.ts";
+
+let root: string;
+let lines: string[];
+let drawn: { sheet: Sheet; outDir: string }[];
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "map-workbench-"));
+  lines = [];
+  drawn = [];
+});
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+function command(argv: string[], succeeds = true): number {
+  return run(argv, {
+    root,
+    log: (line) => lines.push(line),
+    render: (_root, sheetPath, outDir) => {
+      drawn.push({ sheet: JSON.parse(readFileSync(sheetPath, "utf8")) as Sheet, outDir });
+      return succeeds;
+    },
+    now: new Date(2026, 0, 31, 14, 5, 9),
+  });
+}
+
+function sheetOf(argv: string[]): Sheet {
+  assert.equal(command(argv), 0, lines.join("\n"));
+  const last = drawn.at(-1);
+  assert.ok(last);
+  return last.sheet;
+}
+
+describe("map workbench", () => {
+  /** With no options it draws seeds 1 to 3 for 4, 8 and 12 players with the default settings, using the generator. */
+  it("draws the default page set with the real generator", () => {
+    const sheet = sheetOf([]);
+    assert.equal(sheet.cells.length, 9);
+    assert.equal(sheet.columns, 3);
+    const last = sheet.cells.at(-1);
+    assert.deepEqual([last?.players, last?.seed, last?.changes, last?.error], [12, 3, [], null]);
+    assert.deepEqual(last?.map, JSON.parse(JSON.stringify(generateMap(3, 12, DEFAULT_RULESET))));
+  });
+
+  /** Variants sit side by side over the same seeds, each labelled with only the settings that differ. */
+  it("compares variants on the same seeds", () => {
+    const sheet = sheetOf(["--players", "4", "--seeds", "7-8", "--variant", "default", "--variant", "map_town_distance_hexes=4,map_towns_per_domain=2"]);
+    assert.equal(sheet.columns, 2);
+    assert.deepEqual(sheet.cells.map((cell) => cell.seed), [7, 7, 8, 8]);
+    assert.deepEqual(sheet.cells[1]?.changes, ["map_town_distance_hexes = 4 (default 3)"]);
+    const expected = generateMap(7, 4, resolveRuleset({ map_town_distance_hexes: 4 }));
+    assert.deepEqual(sheet.cells[1].map, JSON.parse(JSON.stringify(expected)));
+  });
+
+  /** PowerShell hands `4,8` or `a=1,b=2` over as separate arguments, which mean the same as the joined text. */
+  it("reads comma lists split into separate arguments", () => {
+    const options = parseArgs(["--players", "4", "8", "--seeds", "1", "3-4", "--variant", "map_towns_per_domain=1", "map_town_distance_hexes=4"]);
+    assert.deepEqual(options.players, [4, 8]);
+    assert.deepEqual(options.seeds, [1, 3, 4]);
+    assert.deepEqual(options.variants, ["map_towns_per_domain=1,map_town_distance_hexes=4"]);
+  });
+
+  /** A set the generator or the ruleset refuses is reported in the terminal and on the page; the rest are drawn. */
+  it("reports refused settings and draws the others", () => {
+    const sheet = sheetOf([
+      "--players", "4", "--seeds", "1",
+      "--variant", "default",
+      "--variant", "map_hold_spacing_hexes=3",
+      "--variant", "map_rough_percent_at_edge=200",
+      "--variant", "bearers_per_seat=3",
+      "--variant", "map_towns_per_domain=",
+    ]);
+    assert.notEqual(sheet.cells[0]?.map, null);
+    assert.match(sheet.cells[1]?.error ?? "", /holds are too close/);
+    assert.match(sheet.cells[2]?.error ?? "", /map_rough_percent_at_edge must be/);
+    assert.match(sheet.cells[3]?.error ?? "", /not a map setting: bearers_per_seat/);
+    assert.match(sheet.cells[4]?.error ?? "", /map_towns_per_domain must be a whole number/);
+    assert.equal(lines.filter((line) => line.startsWith("Not drawn:")).length, 4);
+  });
+
+  /** A saved set keeps every map setting, can be listed, drawn again and changed further, and is never overwritten. */
+  it("saves a named set and draws it again", () => {
+    command(["--players", "4", "--seeds", "1", "--variant", "map_town_distance_hexes=4", "--save", "far-towns"]);
+    const file = JSON.parse(readFileSync(join(root, "docs", "map-settings", "far-towns.json"), "utf8")) as {
+      settings: Record<string, number>;
+    };
+    assert.equal(file.settings["map_town_distance_hexes"], 4);
+    const mapKeys = Object.keys(DEFAULT_RULESET).filter((key) => key.startsWith("map_"));
+    assert.deepEqual(Object.keys(file.settings).sort(), mapKeys.sort());
+
+    const sheet = sheetOf(["--players", "4", "--seeds", "1", "--variant", "far-towns", "--variant", "far-towns,map_towns_per_domain=1"]);
+    assert.deepEqual(sheet.cells[0]?.changes, ["map_town_distance_hexes = 4 (default 3)"]);
+    assert.equal(sheet.cells[1]?.changes.length, 2);
+    assert.deepEqual(sheet.cells[0].map, drawn[0]?.sheet.cells[0]?.map);
+
+    lines = [];
+    assert.equal(command(["--list"]), 0);
+    assert.match(lines.join("\n"), /far-towns: map_town_distance_hexes = 4/);
+    assert.equal(command(["--variant", "default", "--save", "far-towns"]), 2);
+    assert.match(lines.join("\n"), /already saved/);
+  });
+
+  /** A set that cannot be built, or two sets at once, is not saved. */
+  it("does not save refused settings", () => {
+    assert.equal(command(["--variant", "map_towns_per_domain=99", "--save", "bad"]), 2);
+    assert.equal(command(["--variant", "default", "--variant", "default", "--save", "two"]), 2);
+    assert.equal(existsSync(join(root, "docs", "map-settings")), false);
+  });
+
+  /** A command that fails elsewhere saves nothing, so the corrected command can still use the name. */
+  it("does not save when the rest of the command is wrong", () => {
+    assert.equal(command(["--seeds", "1-100", "--variant", "map_town_distance_hexes=4", "--save", "kept"]), 2);
+    assert.match(lines.join("\n"), /at most 200/);
+    assert.equal(existsSync(join(root, "docs", "map-settings")), false);
+    assert.equal(command(["--players", "4", "--seeds", "1", "--variant", "map_town_distance_hexes=4", "--save", "kept"]), 0);
+  });
+
+  /** A set the ruleset accepts but the generator refuses, even for only some of the maps, is not saved. */
+  it("does not save a set the generator refuses", () => {
+    assert.equal(command(["--variant", "map_hold_spacing_hexes=3", "--save", "close"]), 2);
+    assert.match(lines.join("\n"), /not saved: the holds are too close/);
+    assert.equal(existsSync(join(root, "docs", "map-settings")), false);
+    assert.equal(drawn.length, 0);
+  });
+
+  /** Mistakes in the command itself stop it with a message before anything is drawn. */
+  it("refuses a wrong command", () => {
+    const wrong = [
+      ["--players", "3"],
+      ["--players", "13"],
+      ["--seeds", "5-1"],
+      ["--seeds", "x"],
+      ["--seeds", ","],
+      ["--seeds"],
+      ["--sedes", "1"],
+      ["--list", "x"],
+      ["--save", "Default!"],
+      ["--map-size", "10"],
+      ["--variant", "nothing-saved"],
+      ["--variant", "map_towns_per_domain=1,default"],
+      ["--seeds", "1-100"],
+      ["--variant", "default", "--variant", "default", "--variant", "default", "--variant", "default", "--variant", "default", "--map-size", "4000"],
+    ];
+    for (const argv of wrong) {
+      lines = [];
+      assert.equal(command(argv), 2, argv.join(" "));
+      assert.match(lines[0] ?? "", /^Error: /, argv.join(" "));
+    }
+    assert.equal(drawn.length, 0);
+  });
+
+  /** A saved file that is damaged is reported by name. */
+  it("reports a damaged saved set", () => {
+    command(["--players", "4", "--seeds", "1", "--save", "kept"]);
+    const path = join(root, "docs", "map-settings", "kept.json");
+    writeFileSync(path, "{");
+    assert.throws(() => parseVariant("kept", join(root, "docs", "map-settings")), UsageError);
+    writeFileSync(path, "{}");
+    assert.throws(() => parseVariant("kept", join(root, "docs", "map-settings")), /has no settings/);
+  });
+
+  /** Each run writes into its own folder named after the local time, hidden from Godot's importer. */
+  it("writes each run into its own folder", () => {
+    assert.equal(command(["--players", "4", "--seeds", "1"]), 0);
+    const base = join(root, "build", "map-workbench");
+    assert.deepEqual(readdirSync(base).sort(), [".gdignore", "2026-01-31_14-05-09"]);
+    assert.equal(drawn[0]?.outDir, join(base, "2026-01-31_14-05-09"));
+    assert.equal(localStamp(new Date(2026, 11, 2, 3, 4, 5)), "2026-12-02_03-04-05");
+  });
+
+  /** A failed drawing gives a failing exit code, and help draws nothing. */
+  it("returns the drawing's failure and prints help", () => {
+    assert.equal(command(["--players", "4", "--seeds", "1"], false), 1);
+    assert.equal(command(["--help"]), 0);
+    assert.match(lines.at(-1) ?? "", /--variant/);
+    assert.equal(drawn.length, 1);
+  });
+
+  /** Drawing fails when Godot exits badly, reports a script error (even with exit code 0) or leaves a page unsaved. */
+  it("treats any drawing failure as a failure", () => {
+    const saved = process.env["GODOT_BIN"];
+    process.env["GODOT_BIN"] = process.execPath;
+    const draw = (status: number | null, stderr: string, planned: string[] | null, files: string[]): boolean => {
+      rmSync(join(root, "4-players.png"), { force: true });
+      const spawn = ((_godot: string, args: string[]) => {
+        if (args.includes("--import")) {
+          return { status: 0 };
+        }
+        if (planned !== null) {
+          writeFileSync(join(root, "pages.json"), JSON.stringify(planned));
+        }
+        files.forEach((file) => {
+          writeFileSync(join(root, file), "png");
+        });
+        return { status, stdout: "", stderr };
+      }) as unknown as typeof spawnSync;
+      return renderWithGodot(root, join(root, "sheet.json"), root, spawn, (line) => lines.push(line));
+    };
+    try {
+      assert.equal(draw(0, "", ["4-players"], ["4-players.png"]), true);
+      assert.equal(draw(1, "", ["4-players"], ["4-players.png"]), false);
+      assert.equal(draw(null, "", ["4-players"], ["4-players.png"]), false);
+      assert.equal(draw(0, "SCRIPT ERROR: oh no", ["4-players"], ["4-players.png"]), false);
+      assert.equal(draw(0, "", ["4-players"], []), false);
+      assert.match(lines.at(-1) ?? "", /Not saved: 4-players\.png/);
+      assert.equal(draw(0, "", [], []), false);
+      // A list left by an earlier run does not count.
+      assert.equal(draw(0, "", null, ["4-players.png"]), false);
+    } finally {
+      if (saved === undefined) {
+        delete process.env["GODOT_BIN"];
+      } else {
+        process.env["GODOT_BIN"] = saved;
+      }
+    }
+  });
+
+  /** The pinned Godot build is found for Windows and Linux, unless `GODOT_BIN` names another. */
+  it("finds the pinned Godot", () => {
+    const saved = process.env["GODOT_BIN"];
+    delete process.env["GODOT_BIN"];
+    try {
+      writeFileSync(join(root, ".godot-version"), "1.2.3\n");
+      assert.match(godotBinary(root, "win32"), /Godot_v1\.2\.3_win64_console\.exe$/);
+      assert.match(godotBinary(root, "linux"), /Godot_v1\.2\.3_linux\.x86_64$/);
+      process.env["GODOT_BIN"] = "elsewhere";
+      assert.equal(godotBinary(root), "elsewhere");
+    } finally {
+      if (saved === undefined) {
+        delete process.env["GODOT_BIN"];
+      } else {
+        process.env["GODOT_BIN"] = saved;
+      }
+    }
+  });
+});

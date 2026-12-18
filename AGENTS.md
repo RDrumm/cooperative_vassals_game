@@ -23,6 +23,7 @@ Run these with bash (Git Bash on Windows).
 | Check every server test (`it` / `test` from `node:test`) has a JSDoc comment directly above it (also run in CI; limits are in the script's header) | `cd server && npm run check:test-docs` |
 | Self-test that check (needs `npm ci`) | `bash tools/test/server_doc_check_test.sh` |
 | Lint | `bash tools/lint/run.sh` |
+| Draw pages of generated maps as images into `build/map-workbench/` (no server or database; opens a small window, so it needs a display; options and saved sets in `docs/map-tuning.md`, `--help` lists them) | `node server/scripts/map-workbench.ts [--players 8] [--seeds 1-6] [--variant <settings>]...` |
 | Check a PR body's review section (no `Open` rows, summary matches, security block, no broken table: raw CR, split row, wrong cell count; CI runs it on PR edits and it is red by design while a review is in progress; `bash tools/review/check_pr_body.sh [--security-sensitive] <body file>`) | `gh pr view <N> --json body -q .body > /tmp/body.md && bash tools/review/check_pr_body.sh /tmp/body.md` |
 | Self-test that check (a good body and a failing body per rule) | `bash tools/review/check_pr_body_test.sh` |
 | Check sessions can call `/review-pr` (no `disable-model-invocation`, still forked as `pr-reviewer`; the auto-implement SESSION MODELS table has every role, no blank value, no model id or alias outside it; self-tests too) | `bash tools/review/skill_frontmatter_test.sh` |
@@ -79,6 +80,7 @@ code is shown and claims answer 503. `dev.sh up` makes one.
   example `postgres://postgres:postgres@127.0.0.1:5432/postgres` for a local Docker Postgres.
 - `tests/` - GUT tests. Files are named `test_*.gd`. `tests/contract/` holds golden JSON written by the server test.
 - `tools/` - setup, lint, test and local-run scripts (see Commands). `docker-compose.yml` is the local Postgres.
+  `tools/map/` is the GDScript that draws the map workbench's pages (`server/scripts/map-workbench.ts`).
 - `addons/gut/` - vendored GUT; do not edit, and it is excluded from lint.
 - `addons/godotx_firebase/` - the vendored push plugin's export script; do not edit, and it is excluded from lint.
 - `third_party/` - other vendored files (the push plugin's Android libraries, licence and `SHA256SUMS`, which also
@@ -98,6 +100,12 @@ code is shown and claims answer 503. `dev.sh up` makes one.
 ## Workflow rules
 
 - **Every change gets tests.** Add or update GUT tests in the same PR as the code change.
+- **Map rules are issues; map feel is tuned in rounds.** What must always be true of a map (for example that every
+  town can be reached) is a normal issue with tests. Feel (sizes, amounts, distances, looks) is tuned with the designer
+  directly: one session, on a branch, showing each try with the map workbench. Nothing is final until the designer says
+  "keep this". A whole round is then one issue, one PR and one review. Keep `docs/map-tuning.md` up to date: the aim,
+  the current settings, and what was tried and dropped with the reason. Automated tests check rules, never one
+  particular look.
 - **The main folder stays on an up-to-date `main`,** because every session reads project skills from it (the primary
   checkout), not from its own worktree; `/auto-implement` checks it with `tools/git/main_folder_check.sh`.
 - **Track work in GitHub issues.** Open one issue per task before starting.
