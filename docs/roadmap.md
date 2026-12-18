@@ -317,7 +317,7 @@ Milestone 7 economy. The generator (#333) builds none.
 2. *Must* – M5-T1-M1: deterministic map generator for 4 to 12 players (#333).
 3. *Must* – M5-T2-M1: game creation uses the generator; the fixed map leaves games and `dev.sh` (#334).
 4. *Must* – M5-T3-M1: the client draws generated maps, with pan and zoom (#335).
-5. *Should* – M5-T4-S1: map preview in the QA tool (#336).
+5. *Must* – M5-T5-M1: map workbench and tuning rounds, `docs/map-tuning.md` (#344; replaces the QA map preview, #336).
 6. Moved here at the Milestone 4 close-out: movement display (#233), one-step phone test setup (#231) and a contract
    test for the vote freeze reason (#328). Done already: #293, #247.
 7. *Later* (no issue) – map variety and believable terrain patterns (rivers in lines, clumped forests, ranges of hills

@@ -1,9 +1,10 @@
-/** Covers the golden contract fixtures in `tests/contract/`, which the Godot client tests also load (`tests/unit/test_contract.gd`): the real `buildView` for two seats of one fixed snapshot, and, through `app.inject`, `GET /games`, the `?since=` unchanged reply, an error body, the message-send reply, the QA refresh limits, the display name rules, the push channel id and tap data, the full intel level and the unit kinds, and the registered device platform. The output must deepEqual the committed files; `UPDATE_CONTRACT=1` rewrites them (never automatic). */
+/** Covers the golden contract fixtures in `tests/contract/`, which the Godot client tests also load (`tests/unit/test_contract.gd`): the real `buildView` for two seats of one fixed snapshot, and, through `app.inject`, `GET /games`, the `?since=` unchanged reply, an error body, the message-send reply, the QA refresh limits, the display name rules, the push channel id and tap data, the full intel level and the unit kinds, the registered device platform, and the map workbench's sheet (from a hand-made map, so tuning the generator does not change it; read by `tests/unit/test_map_sheet.gd`). The output must deepEqual the committed files; `UPDATE_CONTRACT=1` rewrites them (never automatic). */
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
+import { buildSheet, parseArgs } from "../scripts/map-workbench.ts";
 import { MAX_NAME_LENGTH, validateDisplayName } from "../src/accounts.ts";
 import { buildApp } from "../src/app.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
@@ -292,5 +293,28 @@ describe("golden contract fixtures", () => {
       checkGolden("message_sent.json", swap(reply));
       checkGolden("messages_seat0.json", swap(view.messages));
     });
+  });
+
+  /** The sheet the map workbench hands to Godot (#344), with one drawn map and one refused one. */
+  it("map_sheet.json", () => {
+    const map = {
+      generatorVersion: 1,
+      players: 4,
+      radius: 1,
+      market: "0,0",
+      capital: ["0,0"],
+      spaces: ["-1,0", "-1,1", "0,-1", "0,0", "0,1", "1,-1", "1,0"],
+      terrain: {
+        "-1,0": "open", "-1,1": "forest", "0,-1": "hills", "0,0": "open", "0,1": "mountains", "1,-1": "river", "1,0": "open",
+      } as const,
+      roads: [{ from: "-1,0", to: "0,0", condition: 100 }],
+      domains: [{ seat: 0, hold: "-1,0", towns: ["1,0"], units: [{ kind: "scout" as const, space: "0,0" }] }],
+    };
+    const options = parseArgs(["--players", "4", "--seeds", "5"]);
+    const variants = [
+      { name: "default", overrides: {} },
+      { name: "map_hold_spacing_hexes=99", overrides: { map_hold_spacing_hexes: 99 } },
+    ];
+    checkGolden("map_sheet.json", buildSheet(options, variants, () => map));
   });
 });

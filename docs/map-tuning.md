@@ -1,0 +1,77 @@
+# Map tuning log
+
+What the maps should feel like, what they are now, and what was tried. Update it in every tuning round.
+
+## Drawing maps
+
+In the project folder, in PowerShell or Git Bash:
+
+```powershell
+node server/scripts/map-workbench.ts
+```
+
+That draws seeds 1 to 3 for 4, 8 and 12 players, one page per player count. A small window opens and closes by itself.
+The pages land in `build/map-workbench/<date>_<time>/`, for example `8-players.png`. They are never committed.
+
+| Wanted | Add to the command |
+| --- | --- |
+| Other player counts or maps | `--players 6 --seeds 1-6` |
+| Compare settings side by side | `--variant default --variant map_town_distance_hexes=4` |
+| Several settings in one variant | `--variant map_town_distance_hexes=4,map_towns_per_domain=4` |
+| Save a variant under a name | `--variant map_town_distance_hexes=4 --save far-towns` |
+| Draw a saved set again | `--variant far-towns` |
+| A saved set with one more change | `--variant far-towns,map_towns_per_domain=3` |
+| See the saved sets | `--list` |
+| Bigger maps, with terrain pictures | `--map-size 1800` |
+
+* The maps come from the real generator and are drawn by the game's own map code, zoomed all the way out, without fog.
+* The green dots are the starting units. No hold is outlined, because the page belongs to no player.
+* Settings the generator cannot build are shown in red on the page, and the other maps are still drawn.
+* Saved sets live in `docs/map-settings/` and are committed. Each holds every `map_*` setting.
+  They do not hold generator code: after a code change, the same set can give a different map.
+
+## What the designer is aiming for
+
+The designer's comments of 2026-12-18, after checking the map on the phone, word for word:
+
+> * Starting hold is too far from the center. In my mind, the starting hold/towns should be just outside the safe area,
+>   and over time the player will expand their control to additional towns located closer to the maps edge/farther into
+>   the rough terrain of the map
+> * I envision there being more than just the 2 starting towns. They should spawn farther out, in the rough outer ring.
+>   Let's say an additional 2 per player for now.
+> * The safe area could be more visually interesting. Functionally I don't want it to change, but I like the idea of it
+>   for instance having a visual wall that wraps the area and makes it look "safe", and for it to be filled with
+>   town-like buildings that make it look very urban
+> * Rough terrain should be generated in ways that more closely mimic what a real map may look like. By that I mean
+>   things like the forests should generate in large connected clumps of just forest, like a large forest might in real
+>   life. Water should form into either rivers or lakes, with rivers running in long lines (of varying widths, say 1-3
+>   tiles? and lakes being like the forest clumps but maybe smaller. Mountains and hills should run in ranges, which I
+>   imagine being somewhere between the forest clumps and rivers. They group together like rivers, but do no run nearly
+>   as long. This will be the hardest to tune I imagine, I understand my instructions aren't entirely clear here.
+
+Planned in #345 (outer towns) and #346 (terrain shapes).
+
+## Current settings
+
+The defaults in `server/src/world/ruleset.ts` (all placeholders but the spacing, towns and starting units).
+
+| Setting | Value |
+| --- | --- |
+| `map_hold_spacing_hexes` | 10 |
+| `map_capital_radius_base_hexes` | 1 |
+| `map_capital_radius_players_per_hex` | 4 |
+| `map_outer_width_base_hexes` | 3 |
+| `map_outer_width_players_per_hex` | 2 |
+| `map_towns_per_domain` | 2 |
+| `map_town_distance_hexes` | 3 |
+| `map_rough_percent_at_holds` | 10 |
+| `map_rough_percent_at_edge` | 50 |
+| `map_impassable_percent_at_holds` | 3 |
+| `map_impassable_percent_at_edge` | 25 |
+| `map_starting_scouts` | 1 |
+| `map_starting_soldiers` | 1 |
+| `map_starting_builders` | 1 |
+
+## Tried and dropped
+
+Nothing yet. One line per attempt: date, what was changed, why it was dropped, and the saved set if there is one.
