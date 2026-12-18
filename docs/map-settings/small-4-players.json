@@ -1,0 +1,19 @@
+{
+  "generatorVersion": 1,
+  "settings": {
+    "map_hold_spacing_hexes": 8,
+    "map_towns_per_domain": 2,
+    "map_starting_scouts": 1,
+    "map_starting_soldiers": 1,
+    "map_starting_builders": 1,
+    "map_capital_radius_base_hexes": 1,
+    "map_capital_radius_players_per_hex": 1000,
+    "map_outer_width_base_hexes": 5,
+    "map_outer_width_players_per_hex": 1000,
+    "map_town_distance_hexes": 3,
+    "map_rough_percent_at_holds": 10,
+    "map_rough_percent_at_edge": 50,
+    "map_impassable_percent_at_holds": 3,
+    "map_impassable_percent_at_edge": 25
+  }
+}

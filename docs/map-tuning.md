@@ -96,9 +96,16 @@ Nothing is kept yet. Aim: holds and starting towns just outside the safe area, a
   accepts 4 to 12 until the round's settings are built.
 * 8 players, shown: holds 6 apart with safe area 4, 8 apart with 7, and 10 apart with 9, all with a gap of 4.
 
+* Designer, 2026-12-18: Small "feels the most correct for both for now". Saved as `small-4-players` (holds 8 apart at
+  5 hexes from the market, safe area 1) and `small-8-players` (holds 6 apart at 8 hexes, safe area 4). Use each only at
+  its own player count. Both built a map for all of 500 seeds.
+* Next, how deep the outer ring is: shown as it is (5 hexes at 4 players, 7 at 8 players) and 3 hexes deeper.
+
 ## Tried and dropped
 
 * 2026-12-18: one shared set of settings for every player count. Dropped: the sizes pull in different directions.
 * 2026-12-18: 12-player maps (safe area 8, 12 or 16). Dropped with the 12-player size, see round 1.
+* 2026-12-18: the medium and large layouts. 4 players: holds 10 apart with safe area 3, 14 apart with 5. 8 players:
+  holds 8 apart with safe area 7, 10 apart with 9. Dropped because Small felt the most correct.
 
 One line per attempt: date, what was changed, why it was dropped, and the saved set if there is one.
