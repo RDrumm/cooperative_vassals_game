@@ -91,6 +91,14 @@ Nothing is kept yet. Aim: holds and starting towns just outside the safe area, a
 * Next, 4 players first. Shown: holds 8 apart with safe area 1, 10 apart with 3, and 14 apart with 5, all with a gap
   of 4.
 
+* Designer, 2026-12-18: 12 players is dropped for now and becomes a stretch goal (SG-05), because it would be
+  exceptionally hard to balance. Games have 4 or 8 players, and each size is tuned on its own. The generator still
+  accepts 4 to 12 until the round's settings are built.
+* 8 players, shown: holds 6 apart with safe area 4, 8 apart with 7, and 10 apart with 9, all with a gap of 4.
+
 ## Tried and dropped
 
-Nothing yet. One line per attempt: date, what was changed, why it was dropped, and the saved set if there is one.
+* 2026-12-18: one shared set of settings for every player count. Dropped: the sizes pull in different directions.
+* 2026-12-18: 12-player maps (safe area 8, 12 or 16). Dropped with the 12-player size, see round 1.
+
+One line per attempt: date, what was changed, why it was dropped, and the saved set if there is one.
