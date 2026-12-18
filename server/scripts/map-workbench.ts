@@ -11,7 +11,7 @@
  * back together.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MAP_GENERATOR_VERSION, MAX_MAP_PLAYERS, MIN_MAP_PLAYERS, generateMap } from "../src/world/mapgen.ts";
@@ -38,9 +38,12 @@ const MAP_KEYS = (Object.keys(DEFAULT_RULESET) as (keyof Ruleset)[]).filter((key
 const MAX_MAPS = 200;
 /** A page wider or taller than this is beyond what a graphics card draws. */
 const MAX_PAGE_PIXELS = 16_000;
+/** `map_sheet.gd` puts fewer rows on a page when tall labels would take it past the limit. */
 const MAX_ROWS_PER_PAGE = 4;
-/** Room above each map for its labels, used only to keep pages within `MAX_PAGE_PIXELS`. */
-const LABEL_ALLOWANCE = 600;
+
+/** Written by `render_sheet.gd` before it draws: the names of the pages it is going to save. */
+const PAGE_LIST = "pages.json";
+const MAX_OUTPUT_LINES = 60;
 
 /** A mistake in the command itself: nothing is drawn. */
 export class UsageError extends Error {}
@@ -246,10 +249,6 @@ export function buildSheet(options: Options, variants: readonly Variant[], gener
   if (columns * options.mapSize > MAX_PAGE_PIXELS) {
     throw new UsageError("the page would be too wide: use fewer variants or a smaller --map-size");
   }
-  const rowsPerPage = Math.min(
-    MAX_ROWS_PER_PAGE,
-    Math.floor(MAX_PAGE_PIXELS / (options.mapSize + LABEL_ALLOWANCE)),
-  );
   const cells: Cell[] = [];
   for (const players of options.players) {
     for (const seed of options.seeds) {
@@ -271,7 +270,7 @@ export function buildSheet(options: Options, variants: readonly Variant[], gener
       }
     }
   }
-  return { mapSize: options.mapSize, columns, rowsPerPage, cells };
+  return { mapSize: options.mapSize, columns, rowsPerPage: MAX_ROWS_PER_PAGE, cells };
 }
 
 /** One line for each distinct refusal. */
@@ -316,15 +315,20 @@ export function run(argv: readonly string[], io: Io): number {
     }
     const specs = options.variants.length === 0 ? ["default"] : options.variants;
     const variants = specs.map((spec) => parseVariant(spec, settingsDir));
+    if (options.save !== null && variants.length !== 1) {
+      throw new UsageError("--save takes one --variant at a time");
+    }
+    const sheet = buildSheet(options, variants);
+    refusals(sheet).forEach(io.log);
+    // Last, so that a command that fails leaves nothing saved.
     if (options.save !== null) {
-      if (variants.length !== 1) {
-        throw new UsageError("--save takes one --variant at a time");
+      const refused = sheet.cells.find((cell) => cell.error !== null);
+      if (refused !== undefined) {
+        throw new UsageError(`not saved: ${refused.error ?? ""}`);
       }
       const path = saveSettings(settingsDir, options.save, variants[0]?.overrides ?? {});
       io.log(`Saved as "${options.save}" in ${path}`);
     }
-    const sheet = buildSheet(options, variants);
-    refusals(sheet).forEach(io.log);
 
     const stamp = localStamp(io.now);
     const base = join(io.root, "build", "map-workbench");
@@ -362,20 +366,63 @@ export function godotBinary(root: string, platform: NodeJS.Platform = process.pl
   return join(root, ".godot-engine", version, `Godot_v${version}_${suffix}`);
 }
 
-/** Imports the project (the class cache must be current), then draws in a small window. */
-function renderWithGodot(root: string, sheetPath: string, outDir: string): boolean {
+/** The page files `render_sheet.gd` planned to save that are missing; all of them when it planned none. */
+function missingPages(outDir: string): string[] {
+  let planned: unknown;
+  try {
+    planned = JSON.parse(readFileSync(join(outDir, PAGE_LIST), "utf8"));
+  } catch {
+    return ["every page"];
+  }
+  if (!Array.isArray(planned) || planned.length === 0) {
+    return ["every page"];
+  }
+  return (planned as string[]).map((name) => `${name}.png`).filter((file) => !existsSync(join(outDir, file)));
+}
+
+/**
+ * Imports the project (the class cache must be current), then draws in a small window. False, with the reason
+ * printed, when Godot fails, reports a script error (it may still exit with 0) or leaves a page unsaved.
+ */
+export function renderWithGodot(
+  root: string,
+  sheetPath: string,
+  outDir: string,
+  spawn: typeof spawnSync = spawnSync,
+  log: (line: string) => void = console.log,
+): boolean {
   const godot = godotBinary(root);
   if (!existsSync(godot)) {
-    console.log(`Godot is not installed (${godot}). In Git Bash run: bash tools/godot/ensure.sh`);
+    log(`Godot is not installed (${godot}). In Git Bash run: bash tools/godot/ensure.sh`);
     return false;
   }
   const importArgs = ["--headless", "--path", root, "--import"];
   // The first import can fail while it registers new class names, so a failure is tried once more.
-  if (spawnSync(godot, importArgs, { stdio: "ignore", timeout: 300_000 }).status !== 0) {
-    spawnSync(godot, importArgs, { stdio: "ignore", timeout: 300_000 });
+  if (spawn(godot, importArgs, { stdio: "ignore", timeout: 300_000 }).status !== 0) {
+    spawn(godot, importArgs, { stdio: "ignore", timeout: 300_000 });
   }
+  rmSync(join(outDir, PAGE_LIST), { force: true });
   const args = ["--path", root, "--resolution", "320x180", "-s", "tools/map/render_sheet.gd", "--", sheetPath, outDir];
-  return spawnSync(godot, args, { stdio: "inherit", timeout: 600_000 }).status === 0;
+  const result = spawn(godot, args, { encoding: "utf8", timeout: 600_000, maxBuffer: 16 * 1024 * 1024 });
+  const output = [result.stdout, result.stderr].join("").trimEnd();
+  if (output !== "") {
+    // A script error can repeat every frame; the first lines say what went wrong.
+    log(output.split("\n").slice(0, MAX_OUTPUT_LINES).join("\n"));
+  }
+  if (result.status !== 0) {
+    log(`Godot stopped with ${result.status === null ? "no exit code (too slow or too much output)" : `exit code ${String(result.status)}`}.`);
+    return false;
+  }
+  if (output.includes("SCRIPT ERROR")) {
+    log("Godot reported a script error.");
+    return false;
+  }
+  const missing = missingPages(outDir);
+  if (missing.length > 0) {
+    log(`Not saved: ${missing.join(", ")}`);
+    return false;
+  }
+  return true;
 }
 
 if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1]) {

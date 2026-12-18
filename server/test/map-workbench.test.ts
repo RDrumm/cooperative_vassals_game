@@ -1,16 +1,17 @@
 /** Covers the map workbench command (`scripts/map-workbench.ts`, #344): reading the command line (also as PowerShell splits comma lists), comparing variants with the real generator, refused settings not stopping the other maps, saving and re-using named sets, and the files a run writes. Nothing here depends on how a generated map looks. Drawing is replaced by a fake; `tests/unit/test_map_sheet.gd` covers the pages. */
 import assert from "node:assert/strict";
+import type { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
   UsageError,
-  buildSheet,
   godotBinary,
   localStamp,
   parseArgs,
   parseVariant,
+  renderWithGodot,
   run,
 } from "../scripts/map-workbench.ts";
 import type { Sheet } from "../scripts/map-workbench.ts";
@@ -126,6 +127,22 @@ describe("map workbench", () => {
     assert.equal(existsSync(join(root, "docs", "map-settings")), false);
   });
 
+  /** A command that fails elsewhere saves nothing, so the corrected command can still use the name. */
+  it("does not save when the rest of the command is wrong", () => {
+    assert.equal(command(["--seeds", "1-100", "--variant", "map_town_distance_hexes=4", "--save", "kept"]), 2);
+    assert.match(lines.join("\n"), /at most 200/);
+    assert.equal(existsSync(join(root, "docs", "map-settings")), false);
+    assert.equal(command(["--players", "4", "--seeds", "1", "--variant", "map_town_distance_hexes=4", "--save", "kept"]), 0);
+  });
+
+  /** A set the ruleset accepts but the generator refuses, even for only some of the maps, is not saved. */
+  it("does not save a set the generator refuses", () => {
+    assert.equal(command(["--variant", "map_hold_spacing_hexes=3", "--save", "close"]), 2);
+    assert.match(lines.join("\n"), /not saved: the holds are too close/);
+    assert.equal(existsSync(join(root, "docs", "map-settings")), false);
+    assert.equal(drawn.length, 0);
+  });
+
   /** Mistakes in the command itself stop it with a message before anything is drawn. */
   it("refuses a wrong command", () => {
     const wrong = [
@@ -179,10 +196,43 @@ describe("map workbench", () => {
     assert.equal(drawn.length, 1);
   });
 
-  /** A page keeps at most four rows, fewer for very large maps, so no image outgrows the graphics card. */
-  it("keeps pages within the size limit", () => {
-    const sheet = buildSheet(parseArgs(["--players", "4", "--seeds", "1", "--map-size", "4000"]), [{ name: "default", overrides: {} }]);
-    assert.equal(sheet.rowsPerPage, 3);
+  /** Drawing fails when Godot exits badly, reports a script error (even with exit code 0) or leaves a page unsaved. */
+  it("treats any drawing failure as a failure", () => {
+    const saved = process.env["GODOT_BIN"];
+    process.env["GODOT_BIN"] = process.execPath;
+    const draw = (status: number | null, stderr: string, planned: string[] | null, files: string[]): boolean => {
+      rmSync(join(root, "4-players.png"), { force: true });
+      const spawn = ((_godot: string, args: string[]) => {
+        if (args.includes("--import")) {
+          return { status: 0 };
+        }
+        if (planned !== null) {
+          writeFileSync(join(root, "pages.json"), JSON.stringify(planned));
+        }
+        files.forEach((file) => {
+          writeFileSync(join(root, file), "png");
+        });
+        return { status, stdout: "", stderr };
+      }) as unknown as typeof spawnSync;
+      return renderWithGodot(root, join(root, "sheet.json"), root, spawn, (line) => lines.push(line));
+    };
+    try {
+      assert.equal(draw(0, "", ["4-players"], ["4-players.png"]), true);
+      assert.equal(draw(1, "", ["4-players"], ["4-players.png"]), false);
+      assert.equal(draw(null, "", ["4-players"], ["4-players.png"]), false);
+      assert.equal(draw(0, "SCRIPT ERROR: oh no", ["4-players"], ["4-players.png"]), false);
+      assert.equal(draw(0, "", ["4-players"], []), false);
+      assert.match(lines.at(-1) ?? "", /Not saved: 4-players\.png/);
+      assert.equal(draw(0, "", [], []), false);
+      // A list left by an earlier run does not count.
+      assert.equal(draw(0, "", null, ["4-players.png"]), false);
+    } finally {
+      if (saved === undefined) {
+        delete process.env["GODOT_BIN"];
+      } else {
+        process.env["GODOT_BIN"] = saved;
+      }
+    }
   });
 
   /** The pinned Godot build is found for Windows and Linux, unless `GODOT_BIN` names another. */

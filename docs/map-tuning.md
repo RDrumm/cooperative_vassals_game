@@ -27,6 +27,7 @@ The pages land in `build/map-workbench/<date>_<time>/`, for example `8-players.p
 * The maps come from the real generator and are drawn by the game's own map code, zoomed all the way out, without fog.
 * The green dots are the starting units. No hold is outlined, because the page belongs to no player.
 * Settings the generator cannot build are shown in red on the page, and the other maps are still drawn.
+* `--save` saves only when the whole command is right and every map asked for can be drawn.
 * Saved sets live in `docs/map-settings/` and are committed. Each holds every `map_*` setting.
   They do not hold generator code: after a code change, the same set can give a different map.
 

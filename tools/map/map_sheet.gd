@@ -12,6 +12,8 @@ const HEIGHT_SHARE := 0.88
 ## The label font is the map size over this, and never below `MIN_FONT_SIZE`.
 const FONT_DIVISOR := 38
 const MIN_FONT_SIZE := 14
+## A page is split before its height passes this many pixels, which graphics cards can draw.
+const MAX_PAGE_PIXELS := 16000
 ## Room for the space a label puts between its lines, per line.
 const LINE_GAP := 6.0
 
@@ -84,10 +86,13 @@ static func pages(sheet: Dictionary) -> Array[Dictionary]:
 			by_players[players] = []
 		by_players[players].append(cell)
 	var columns: int = int(sheet["columns"])
-	var per_page: int = columns * int(sheet["rowsPerPage"])
+	var map_size: int = int(sheet["mapSize"])
 	var result: Array[Dictionary] = []
 	for players: int in by_players:
 		var cells: Array = by_players[players]
+		var row_height := _label_height(cells, map_size) + map_size * HEIGHT_SHARE + GAP
+		var fitting := maxi(1, floori((MAX_PAGE_PIXELS - GAP) / row_height))
+		var per_page: int = columns * mini(int(sheet["rowsPerPage"]), fitting)
 		for part in ceili(cells.size() / float(per_page)):
 			var page_name := "%d-players" % players
 			if part > 0:
@@ -99,10 +104,8 @@ static func pages(sheet: Dictionary) -> Array[Dictionary]:
 
 ## One page as a control of the page's size: the cells row by row, `columns` across.
 static func page_control(cells: Array, columns: int, map_size: int) -> Control:
-	var font_size := maxi(map_size / FONT_DIVISOR, MIN_FONT_SIZE)
-	var label_height := 0.0
-	for cell: Dictionary in cells:
-		label_height = maxf(label_height, _text_height(label_text(cell), map_size, font_size))
+	var font_size := _font_size(map_size)
+	var label_height := _label_height(cells, map_size)
 	var map_height := map_size * HEIGHT_SHARE
 	var step := Vector2(map_size + GAP, label_height + map_height + GAP)
 	var rows := ceili(cells.size() / float(columns))
@@ -127,6 +130,19 @@ static func page_control(cells: Array, columns: int, map_size: int) -> Control:
 			var area := Vector2(map_size, map_height)
 			page.add_child(_label(text, map_at, area, font_size, ERROR_COLOR))
 	return page
+
+
+static func _font_size(map_size: int) -> int:
+	return maxi(map_size / FONT_DIVISOR, MIN_FONT_SIZE)
+
+
+## The room the tallest of the cells' labels needs.
+static func _label_height(cells: Array, map_size: int) -> float:
+	var tallest := 0.0
+	for cell: Dictionary in cells:
+		var needed := _text_height(label_text(cell), map_size, _font_size(map_size))
+		tallest = maxf(tallest, needed)
+	return tallest
 
 
 ## The height a label of `width` pixels needs for `text`, wrapped lines included.

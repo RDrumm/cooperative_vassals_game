@@ -34,6 +34,14 @@ func _page(changes: Array) -> Control:
 	return page
 
 
+func _maps(page: Control) -> Array[MapView]:
+	var found: Array[MapView] = []
+	for child in page.get_children():
+		if child is MapView:
+			found.append(child as MapView)
+	return found
+
+
 ## The view of a generated map carries its terrain, roads, market, capital, holds, towns and units,
 ## sees every space (no fog) and belongs to no seat.
 func test_view_of_a_map() -> void:
@@ -53,19 +61,13 @@ func test_view_of_a_map() -> void:
 	assert_eq(view.hold_of(view.seat), "", "no hold is outlined as the viewer's own")
 
 
-## A drawn cell is the game's `MapView`, zoomed out so that the whole map is on screen, also after
-## it has entered the tree.
-func test_the_whole_map_is_drawn() -> void:
+## A drawn cell is the game's `MapView`, without the progress marker; a refused cell has none.
+func test_a_drawn_cell_is_a_map_view() -> void:
 	var page := _page([])
 	await wait_process_frames(2)
-	var maps := page.find_children("*", "Control", false, false).filter(
-		func(child: Node) -> bool: return child is MapView
-	)
+	var maps := _maps(page)
 	assert_eq(maps.size(), 1)
-	var map := maps[0] as MapView
-	assert_almost_eq(map.camera.hex_size, map.camera.fit_size(), 0.001)
-	assert_true(map.camera.visible_unit_rect().grow(0.001).encloses(map.camera.bounds))
-	assert_false(map.show_progress)
+	assert_false(maps[0].show_progress)
 
 
 ## Each cell is labelled with its player count, seed and changed settings, and a refused one says
@@ -99,10 +101,84 @@ func test_labels_are_not_cut_off() -> void:
 			assert_eq(label.get_visible_line_count(), label.get_line_count(), label.text)
 
 
+## A map far larger than the opening view, so that a map left zoomed in would not show all of it.
+func _big_map(radius: int) -> Dictionary:
+	var spaces: Array = []
+	var terrain := { }
+	for q in range(-radius, radius + 1):
+		for r in range(maxi(-radius, -radius - q), mini(radius, radius - q) + 1):
+			var space := "%d,%d" % [q, r]
+			spaces.append(space)
+			terrain[space] = "open"
+	return {
+		"spaces": spaces,
+		"terrain": terrain,
+		"market": "0,0",
+		"capital": ["0,0"],
+		"roads": [],
+		"domains": [],
+	}
+
+
+func _big_cells(count: int) -> Array:
+	var cells := _cells(4, count)
+	for cell: Dictionary in cells:
+		cell["map"] = _big_map(12)
+	return cells
+
+
+## A large map is zoomed out until all of it is on screen.
+func test_a_large_map_is_zoomed_out() -> void:
+	var page := MapSheet.page_control(_big_cells(1), 1, SIDE)
+	add_child_autofree(page)
+	await wait_process_frames(2)
+	var map := _maps(page)[0]
+	assert_almost_eq(map.camera.hex_size, map.camera.fit_size(), 0.001)
+	assert_true(map.camera.visible_unit_rect().grow(0.001).encloses(map.camera.bounds))
+
+
+## Labels and maps sit beside and below each other on the page: none overlaps another or leaves it.
+func test_nothing_on_a_page_overlaps() -> void:
+	var page := MapSheet.page_control(_big_cells(4), 2, SIDE)
+	add_child_autofree(page)
+	var rects: Array[Rect2] = []
+	for child: Control in page.get_children():
+		if not child is ColorRect:
+			rects.append(child.get_rect())
+	assert_eq(rects.size(), 8)
+	var whole := Rect2(Vector2.ZERO, page.size)
+	for index in rects.size():
+		assert_true(whole.encloses(rects[index]), "%s is on the page" % rects[index])
+		for other in range(index + 1, rects.size()):
+			assert_false(rects[index].intersects(rects[other]), "%d and %d overlap" % [index, other])
+
+
+## Very large maps with tall labels get fewer rows to a page, so no page outgrows the graphics card.
+func test_a_tall_page_is_split() -> void:
+	var cells := _cells(4, 9)
+	var changes: Array = []
+	for index in 14:
+		changes.append("map_setting_number_%d = 100000 (default 1)" % index)
+	for cell: Dictionary in cells:
+		cell["changes"] = changes
+		cell["error"] = "refused"
+	var sheet := { "cells": cells, "columns": 3, "rowsPerPage": 4, "mapSize": 4000 }
+	var pages := MapSheet.pages(sheet)
+	assert_gt(pages.size(), 1)
+	var shown := 0
+	for part: Dictionary in pages:
+		var page := MapSheet.page_control(part["cells"] as Array, 3, 4000)
+		add_child_autofree(page)
+		assert_lte(page.size.y, float(MapSheet.MAX_PAGE_PIXELS))
+		shown += (part["cells"] as Array).size()
+	assert_eq(shown, 9)
+
+
 ## Each player count has its own page, continued on a further one past its rows.
 func test_pages() -> void:
 	var cells := _cells(4, 5) + _cells(8, 2)
-	var pages := MapSheet.pages({ "cells": cells, "columns": 2, "rowsPerPage": 2 })
+	var sheet := { "cells": cells, "columns": 2, "rowsPerPage": 2, "mapSize": SIDE }
+	var pages := MapSheet.pages(sheet)
 	var names: Array[String] = []
 	var sizes: Array[int] = []
 	for page: Dictionary in pages:
