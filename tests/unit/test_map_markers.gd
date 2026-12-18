@@ -36,9 +36,9 @@ func test_no_units_no_markers() -> void:
 ## the seat number on an ally and "Enemy" for an enemy.
 func test_one_marker_per_view_entry() -> void:
 	var view := GameView.new()
-	view.own_units = [_unit("o1", "soldier", "hub")]
-	view.ally_units = [_unit("a1", "builder", "b2", 2)]
-	view.enemies = [_enemy("e1", "b1")]
+	view.own_units = [_unit("o1", "soldier", "0,0")]
+	view.ally_units = [_unit("-2,0", "builder", "1,-1", 2)]
+	view.enemies = [_enemy("e1", "2,-2")]
 	var got: Array = []
 	for marker in MapMarkers.for_view(view):
 		var id := marker.unit.id if marker.unit != null else ""
@@ -46,9 +46,9 @@ func test_one_marker_per_view_entry() -> void:
 	assert_eq(
 		got,
 		[
-			[MapMarkers.Faction.OWN, "hub", "Sld", "o1"],
-			[MapMarkers.Faction.ALLY, "b2", "Bld 2", "a1"],
-			[MapMarkers.Faction.ENEMY, "b1", "Enemy", ""],
+			[MapMarkers.Faction.OWN, "0,0", "Sld", "o1"],
+			[MapMarkers.Faction.ALLY, "1,-1", "Bld 2", "-2,0"],
+			[MapMarkers.Faction.ENEMY, "2,-2", "Enemy", ""],
 		],
 	)
 
@@ -65,7 +65,7 @@ func test_discs_in_one_hex_do_not_overlap() -> void:
 	for count in range(1, MapMarkers.MAX_DISCS + 1):
 		var view := GameView.new()
 		for index in count:
-			view.own_units.append(_unit("u%d" % index, "scout", "hub"))
+			view.own_units.append(_unit("u%d" % index, "scout", "0,0"))
 		var markers := MapMarkers.for_view(view)
 		assert_eq(markers.size(), count)
 		for first in markers.size():
@@ -79,12 +79,12 @@ func test_discs_in_one_hex_do_not_overlap() -> void:
 func test_overflow_says_how_many_are_hidden() -> void:
 	var view := GameView.new()
 	for index in 9:
-		view.own_units.append(_unit("u%d" % index, "scout", "hub"))
-	view.enemies = [_enemy("e1", "b1")]
+		view.own_units.append(_unit("u%d" % index, "scout", "0,0"))
+	view.enemies = [_enemy("e1", "2,-2")]
 	var here: Array[String] = []
 	var elsewhere := 0
 	for marker in MapMarkers.for_view(view):
-		if marker.space == "hub":
+		if marker.space == "0,0":
 			here.append(marker.label)
 		else:
 			elsewhere += 1
@@ -131,9 +131,10 @@ func test_intel_line_stays_inside_the_hex() -> void:
 		Rect2(0, 0, 2000, 2000),
 	]
 	for area in areas:
-		var radius := MapLayout.hex_size(area)
-		var corners := MapLayout.corners("hub", area)
-		var center := MapLayout.center_of("hub", area)
+		var camera := _camera(area)
+		var radius := camera.hex_size
+		var corners := MapLayout.corners("0,0", camera)
+		var center := MapLayout.center_of("0,0", camera)
 		for text: String in ["0%", "45%", "99%", "100%"]:
 			var layout := MapView.intel_layout(radius, text)
 			var bounds: Rect2 = layout["bounds"]
@@ -156,6 +157,14 @@ func test_discs_dots_and_intel_do_not_overlap() -> void:
 	var dots_end := MapView.IDLE_BEARER_Y + MapView.IDLE_BEARER_RADIUS
 	assert_lte(discs_end, dots_start)
 	for area: Rect2 in [Rect2(0, 0, 360, 360), Rect2(0, 0, 900, 900)]:
-		var radius := MapLayout.hex_size(area)
+		var radius := _camera(area).hex_size
 		var bounds: Rect2 = MapView.intel_layout(radius, "100%")["bounds"]
 		assert_lte(dots_end, bounds.position.y / radius, "hex size %.1f" % radius)
+
+
+## A camera showing one hex, "0,0", fitted into `area`.
+func _camera(area: Rect2) -> MapCamera:
+	var spaces: Array[String] = ["0,0"]
+	var camera := MapCamera.new()
+	camera.setup(MapLayout.unit_bounds(spaces), area)
+	return camera

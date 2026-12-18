@@ -21,8 +21,9 @@ bash tools/local/dev.sh logs            # follow the server log
 bash tools/local/dev.sh down            # close the windows, stop the server and the database
 ```
 
-The game has 4 seats on a generated map (seat 3, and any other seat without a window, stays empty). Until #335 the
-windows draw nothing of a generated map: use `qa view` and `qa reveal` to see it.
+The game has 4 seats on a generated map (seat 3, and any other seat without a window, stays empty). The windows
+draw the generated map: drag to pan, mouse wheel to zoom, and a tap on a hex still orders. `qa view` and `qa reveal`
+show it as text.
 
 `up` always starts from nothing and can be run again at any time to start over. In order it:
 

@@ -7,85 +7,115 @@
   "seat": 1,
   "map": {
     "spaces": [
-      "A_hold",
-      "a1",
-      "a2",
-      "hub",
-      "b2",
-      "b1",
-      "B_hold",
-      "c1",
-      "C_hold"
+      "-3,0",
+      "-2,0",
+      "-1,0",
+      "0,0",
+      "1,-1",
+      "2,-2",
+      "3,-3",
+      "0,1",
+      "0,2"
     ],
     "terrain": {
-      "A_hold": "open",
-      "a1": "open",
-      "a2": "forest",
-      "hub": "open",
-      "b2": "open",
-      "b1": "open",
-      "B_hold": "open",
-      "c1": "forest",
-      "C_hold": "open"
+      "-3,0": "open",
+      "-2,0": "open",
+      "-1,0": "forest",
+      "0,0": "open",
+      "1,-1": "open",
+      "2,-2": "open",
+      "3,-3": "open",
+      "0,1": "forest",
+      "0,2": "open"
     },
     "edges": [
       {
-        "from": "A_hold",
-        "to": "a1",
+        "from": "-3,0",
+        "to": "-2,0",
         "road": {
           "condition": 100
         }
       },
       {
-        "from": "a1",
-        "to": "a2",
+        "from": "-2,0",
+        "to": "-1,0",
         "road": {
           "condition": 40
         }
       },
       {
-        "from": "a2",
-        "to": "hub",
+        "from": "-1,0",
+        "to": "0,0",
         "road": {
           "condition": 100
         }
       },
       {
-        "from": "hub",
-        "to": "b2",
+        "from": "0,0",
+        "to": "1,-1",
         "road": {
           "condition": 100
         }
       },
       {
-        "from": "b2",
-        "to": "b1",
+        "from": "1,-1",
+        "to": "2,-2",
         "road": {
           "condition": 100
         }
       },
       {
-        "from": "b1",
-        "to": "B_hold",
+        "from": "2,-2",
+        "to": "3,-3",
         "road": {
           "condition": 100
         }
       },
       {
-        "from": "hub",
-        "to": "c1",
+        "from": "0,0",
+        "to": "0,1",
         "road": {
           "condition": 50
         }
       }
-    ]
+    ],
+    "places": {
+      "market": "0,0",
+      "capital": [
+        "0,0"
+      ],
+      "holds": [
+        {
+          "seat": 0,
+          "space": "-3,0"
+        },
+        {
+          "seat": 1,
+          "space": "3,-3"
+        },
+        {
+          "seat": 2,
+          "space": "0,2"
+        }
+      ],
+      "towns": [
+        {
+          "seat": 0,
+          "space": "-2,0"
+        },
+        {
+          "seat": 0,
+          "space": "-1,0"
+        }
+      ]
+    }
   },
   "units": {
     "own": [
       {
         "id": "30000000-0000-4000-8000-000000000003",
         "kind": "builder",
-        "space": "A_hold",
+        "space": "-3,0",
         "travel": null
       }
     ],
@@ -94,7 +124,7 @@
         "seat": 0,
         "id": "30000000-0000-4000-8000-000000000001",
         "kind": "scout",
-        "space": "B_hold",
+        "space": "3,-3",
         "travel": null
       }
     ],
@@ -111,35 +141,35 @@
       {
         "seat": 0,
         "travel": {
-          "from": "A_hold",
-          "to": "a1",
+          "from": "-3,0",
+          "to": "-2,0",
           "departedAt": 1000,
           "arrivesAt": 3000,
-          "destination": "B_hold"
+          "destination": "3,-3"
         }
       },
       {
         "seat": 2,
         "travel": {
-          "from": "b2",
-          "to": "b1",
+          "from": "1,-1",
+          "to": "2,-2",
           "departedAt": 3000,
           "arrivesAt": 6000,
-          "destination": "B_hold"
+          "destination": "3,-3"
         }
       }
     ]
   },
   "vision": [
-    "A_hold",
-    "a1",
-    "b2",
-    "b1",
-    "B_hold"
+    "-3,0",
+    "-2,0",
+    "1,-1",
+    "2,-2",
+    "3,-3"
   ],
   "intel": [
     {
-      "space": "C_hold",
+      "space": "0,2",
       "level": 999500,
       "rising": false,
       "changesAt": 7201393

@@ -137,8 +137,8 @@ func test_unauthorized_message_send_returns_to_first_run() -> void:
 func test_unauthorized_order_send_returns_to_first_run() -> void:
 	var main := _signed_in_main()
 	var screen := _open_loaded_game(main)
-	screen._on_space_tapped("B_hold")
-	screen._on_space_tapped("b1")
+	screen._on_space_tapped("3,-3")
+	screen._on_space_tapped("2,-2")
 	_queue_unauthorized()
 	screen.send_order()
 	_assert_signed_out(main, HTTPClient.METHOD_POST, "/games/%s/orders" % GAME_ID)

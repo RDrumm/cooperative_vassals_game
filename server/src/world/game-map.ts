@@ -50,6 +50,14 @@ const DIRECTIONS: readonly (readonly [number, number])[] = [
   [0, 1],
 ];
 
+/** Where the market, the capital, the holds and the towns are. */
+export interface MapPlaces {
+  market: SpaceId;
+  capital: SpaceId[];
+  holds: { seat: number; space: SpaceId }[];
+  towns: { seat: number; space: SpaceId }[];
+}
+
 export class WorldMap {
   /** Every space, in the map's order, which settles ties and orders lists. */
   readonly spaces: readonly SpaceId[];
@@ -57,6 +65,8 @@ export class WorldMap {
   /** The edges with a road, each in the order the map lists it, which `road_conditions` rows follow. */
   readonly roads: readonly Edge[];
   private readonly holds: readonly SpaceId[];
+  /** The market, the capital and every seat's hold and towns, which every seated player sees (design.md, 2026-12-16). */
+  readonly places: MapPlaces;
   private readonly order: ReadonlyMap<SpaceId, number>;
   private readonly adjacent: ReadonlyMap<SpaceId, readonly Neighbour[]>;
   private readonly roaded: ReadonlySet<SpaceId>;
@@ -66,6 +76,12 @@ export class WorldMap {
     this.spaces = stored.spaces;
     this.terrain = Object.fromEntries(stored.spaces.map((space) => [space, stored.terrain[space] as Terrain]));
     this.holds = stored.domains.map((domain) => domain.hold);
+    this.places = {
+      market: stored.market,
+      capital: [...stored.capital],
+      holds: stored.domains.map((domain) => ({ seat: domain.seat, space: domain.hold })),
+      towns: stored.domains.flatMap((domain) => domain.towns.map((space) => ({ seat: domain.seat, space }))),
+    };
     this.order = new Map(stored.spaces.map((space, index) => [space, index]));
     this.roads = stored.roads.map(({ from, to, condition }) => ({ from, to, road: { condition } }));
     this.roaded = new Set(this.roads.flatMap((edge) => [edge.from, edge.to]));
