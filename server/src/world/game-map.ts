@@ -140,13 +140,13 @@ export class WorldMap {
 
   /**
    * Whether a unit or bearer may cross an edge, either way: along a road, or between two passable spaces. So a step
-   * into or out of Mountains or River always needs a road (designer, 2026-12-15).
+   * into or out of Mountains, River or Lake always needs a road (designer, 2026-12-15).
    */
   crossable(edge: Edge): boolean {
     return edge.road !== null || (this.passable(edge.from) && this.passable(edge.to));
   }
 
-  /** Whether a unit may be put in a space: passable ground, or Mountains or River with a road. */
+  /** Whether a unit may be put in a space: passable ground, or Mountains, River or Lake with a road. */
   canStand(space: SpaceId): boolean {
     return this.passable(space) || this.roaded.has(space);
   }
@@ -187,7 +187,7 @@ export class WorldMap {
   }
 
   /**
-   * How slowly a space is scouted, or null when it cannot be: Mountains or River without a road. With one, they are
+   * How slowly a space is scouted, or null when it cannot be: Mountains, River or Lake without a road. With one, they are
    * scouted like rough ground (designer, 2026-12-15).
    */
   scoutGround(space: SpaceId): Ground | null {

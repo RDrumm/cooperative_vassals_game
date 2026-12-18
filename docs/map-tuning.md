@@ -51,18 +51,34 @@ The designer's comments of 2026-12-18, after checking the map on the phone, word
 >   imagine being somewhere between the forest clumps and rivers. They group together like rivers, but do no run nearly
 >   as long. This will be the hardest to tune I imagine, I understand my instructions aren't entirely clear here.
 
-Planned in #345 (outer towns) and #346 (terrain shapes).
+Terrain shapes were built in #346; outer towns are planned in #345.
+
+Further decisions of 2026-12-18 (#346), word for word:
+
+> * I don't want to tie hills to mountains. I think it's perfectly normal for hills to exist independently. I will say
+>   having Hills be more likely to appear adjacent to mountains is perfectly acceptable.
+> * Water pile-up is acceptable, I'm interested to see what that might look like
+> * Shares being uneven is perfectly acceptable, players are not expected to have perfectly symmetrical slices of the map
+>   available and may even have access to different resources based on terrain at later points so as to deliberately
+>   increase the asymmetrical nature.
 
 ## Current settings
 
-The defaults in `server/src/world/ruleset.ts`, kept by the designer on 2026-12-18 (round 1, #350). Each size of game has
-its own layout, saved as `small-4-players` and `small-8-players`.
+The defaults in `server/src/world/ruleset.ts`, Each size of game has its own layout,
+kept by the designer on 2026-12-18 (round 1, #350). The terrain settings (#346) are a first version that no tuning round
+has looked at yet. Saved as `small-4-players` and `small-8-players`.
 
 | Setting | 4 players | 8 players |
 | --- | --- | --- |
 | `map_hold_spacing_hexes` | 8 | 6 |
 | `map_capital_radius_hexes` | 1 | 4 |
 | `map_outer_width_hexes` | 8 | 10 |
+| `map_forest_count` | 6 | 11 |
+| `map_range_count` | 4 | 7 |
+| `map_hill_count` | 4 | 7 |
+| `map_lake_count` | 3 | 6 |
+| `map_river_count` | 2 | 3 |
+| `map_river_length` | 20 | 28 |
 
 The same for both sizes (placeholders, but for the towns and starting units):
 
@@ -70,10 +86,12 @@ The same for both sizes (placeholders, but for the towns and starting units):
 | --- | --- |
 | `map_towns_per_domain` | 2 |
 | `map_town_distance_hexes` | 3 |
-| `map_rough_percent_at_holds` | 10 |
-| `map_rough_percent_at_edge` | 50 |
-| `map_impassable_percent_at_holds` | 3 |
-| `map_impassable_percent_at_edge` | 25 |
+| `map_forest_hexes` | 20 |
+| `map_range_length` | 7 |
+| `map_range_hill_percent` | 55 |
+| `map_hill_hexes` | 8 |
+| `map_lake_hexes` | 8 |
+| `map_river_width` | 3 |
 | `map_starting_scouts` | 1 |
 | `map_starting_soldiers` | 1 |
 | `map_starting_builders` | 1 |
@@ -106,6 +124,12 @@ hexes around it.
 
 ## Tried and dropped
 
+* 2026-12-18: rough and impassable terrain rolled hex by hex, with odds rising outward (`map_rough_percent_*`,
+  `map_impassable_percent_*`). Dropped for the terrain features (#346): it looked like confetti. The saved sets
+  `small-4-players` and `small-8-players` were rewritten with the new settings, so they no longer give the maps of round 1;
+  their ring settings are unchanged.
+* 2026-12-18: hills only beside mountains, and lakes stored as River, in the first prototype of #346. Dropped by the
+  designer's words above.
 * 2026-12-18: one shared set of settings for every player count. Dropped: the sizes pull in different directions.
 * 2026-12-18: 12-player maps (safe area 8, 12 or 16). Dropped with the 12-player size, see round 1.
 * 2026-12-18: the medium and large layouts. 4 players: holds 10 apart with safe area 3, 14 apart with 5. 8 players:

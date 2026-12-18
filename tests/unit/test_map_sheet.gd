@@ -90,7 +90,7 @@ func test_labels_are_not_cut_off() -> void:
 		[
 			"map_outer_width_hexes = 5 (default 8)",
 			"map_town_distance_hexes = 4 (default 3)",
-			"map_rough_percent_at_holds = 100000 (default 10) and a long tail to wrap",
+			"map_forest_count = 100000 (default 6) and a long tail to wrap",
 		],
 	)
 	await wait_process_frames(2)

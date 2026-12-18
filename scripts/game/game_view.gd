@@ -129,7 +129,7 @@ var seat: int = 0
 var refresh_interval_ms: int = -1
 var spaces: Array[String] = []
 var edges: Array[Edge] = []
-## Terrain ("open", "forest", "hills", "mountains" or "river") of every space in `spaces`.
+## Terrain ("open", "forest", "hills", "mountains", "river" or "lake") of every space in `spaces`.
 var terrain: Dictionary[String, String] = { }
 ## The market's space ("" when the server names none).
 var market: String = ""

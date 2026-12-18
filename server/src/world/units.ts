@@ -35,7 +35,7 @@ export function requireSpace(map: WorldMap, space: string): void {
   }
 }
 
-/** Refuses (400) a destination there is no way to from where the unit is: Mountains or River without a road. */
+/** Refuses (400) a destination there is no way to from where the unit is: Mountains or water without a road. */
 export function requireWay(map: WorldMap, from: SpaceId, destination: SpaceId): void {
   if (!map.reachable(from, destination)) {
     throw new AppError(400, "unreachable_space", "There is no way to that space.");
@@ -153,7 +153,7 @@ export async function createUnit(client: pg.PoolClient, moment: Moment, unit: Ne
   }
   requireSpace(moment.map, unit.space);
   if (!moment.map.canStand(unit.space)) {
-    throw new AppError(400, "impassable_space", "A unit cannot be on Mountains or River without a road.");
+    throw new AppError(400, "impassable_space", "A unit cannot be on Mountains, a River or a Lake without a road.");
   }
   await requireSeat(client, moment.gameId, unit.seat);
   // No bearer can get to a pocket the seat's hold has no way to, so no unit is put in one.

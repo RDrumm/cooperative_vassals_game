@@ -282,7 +282,7 @@ func test_magnify_gesture_zooms_within_limits() -> void:
 ## as open; the capital is tinted and fog darkens.
 func test_ground_colours() -> void:
 	var seen: Array[Color] = []
-	for terrain: String in ["open", "forest", "hills", "mountains", "river"]:
+	for terrain: String in ["open", "forest", "hills", "mountains", "river", "lake"]:
 		var color := MapView.ground_color(terrain, false, false)
 		assert_false(seen.has(color), terrain)
 		seen.append(color)
@@ -303,7 +303,8 @@ func test_a_large_map_builds() -> void:
 		for r in range(maxi(-radius, -q - radius), mini(radius, -q + radius) + 1):
 			var id := "%d,%d" % [q, r]
 			view.spaces.append(id)
-			view.terrain[id] = ["open", "forest", "hills", "mountains", "river"][(q * 7 + r * 3 + 100) % 5]
+			var kinds := ["open", "forest", "hills", "mountains", "river", "lake"]
+			view.terrain[id] = kinds[(q * 7 + r * 3 + 100) % 6]
 	view.holds = { 0: "-20,0" }
 	map.view = view
 	assert_eq(view.spaces.size(), 3 * radius * (radius + 1) + 1)

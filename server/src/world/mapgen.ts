@@ -14,7 +14,10 @@ import { PLAYER_COUNTS_TEXT, isPlayerCount } from "./ruleset.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { UnitKind } from "./units.ts";
 
-export const MAP_GENERATOR_VERSION = 1;
+export const MAP_GENERATOR_VERSION = 2;
+
+/** How many places are tried for each feature's start; more spreads features more evenly. */
+const SPREAD_TRIES = 3;
 
 /** A hex in axial coordinates. */
 export interface Hex {
@@ -22,12 +25,15 @@ export interface Hex {
   r: number;
 }
 
-/** Forest and Hills are rough; Mountains and River are impassable. The two of a kind differ only in look. */
-export type MapTerrain = "open" | "forest" | "hills" | "mountains" | "river";
+/**
+ * Forest and Hills are rough; Mountains, River and Lake are impassable. The kinds of a group share their rules. Lake is
+ * its own kind so that it can get rules of its own later (designer, 2026-12-18).
+ */
+export type MapTerrain = "open" | "forest" | "hills" | "mountains" | "river" | "lake";
 
 /** Whether units can enter a hex of this terrain without a road. */
 export function isPassable(terrain: MapTerrain): boolean {
-  return terrain !== "mountains" && terrain !== "river";
+  return terrain !== "mountains" && terrain !== "river" && terrain !== "lake";
 }
 
 export function isRough(terrain: MapTerrain): boolean {
@@ -160,17 +166,6 @@ function holdRing(players: number, spacing: number): HoldRing {
   return best as HoldRing;
 }
 
-/** Terrain odds, in percent, `distance` steps from the centre: none in the capital, then straight lines up. */
-function oddsAt(distance: number, capital: number, holds: number, edge: number, atHolds: number, atEdge: number): number {
-  if (distance <= capital) {
-    return 0;
-  }
-  if (distance <= holds) {
-    return Math.floor((atHolds * (distance - capital)) / (holds - capital));
-  }
-  return atHolds + Math.floor(((atEdge - atHolds) * (distance - holds)) / (edge - holds));
-}
-
 function pick<T>(rng: Rng, items: readonly T[]): T {
   return items[rng.nextInt(items.length)] as T;
 }
@@ -187,6 +182,182 @@ function path(rng: Rng, from: Hex, to: Hex): Hex[] {
     hexes.push(at);
   }
   return hexes;
+}
+
+/** What the terrain features are painted on: the map's size and the capital, which stays open. */
+interface Ground {
+  hexes: readonly Hex[];
+  radius: number;
+  capital: number;
+}
+
+function onGround(ground: Ground, hex: Hex): boolean {
+  const distance = hexDistance(CENTRE, hex);
+  return distance > ground.capital && distance <= ground.radius;
+}
+
+/**
+ * Where a feature starts: a hex picked with odds that rise with the square of its distance beyond the capital, so
+ * that rough and impassable ground is more common farther out. Of `SPREAD_TRIES` picks, the one farthest from the
+ * earlier features' starts is taken, so that features spread out.
+ */
+function featureStart(rng: Rng, ground: Ground, earlier: readonly Hex[]): Hex {
+  const weight = (hex: Hex): number => Math.max(0, hexDistance(CENTRE, hex) - ground.capital) ** 2;
+  const total = ground.hexes.reduce((sum, hex) => sum + weight(hex), 0);
+  const draw = (): Hex => {
+    let left = rng.nextInt(total);
+    return ground.hexes.find((hex) => (left -= weight(hex)) < 0) as Hex;
+  };
+  const room = (hex: Hex): number => Math.min(ground.radius * 2, ...earlier.map((other) => hexDistance(other, hex)));
+  let best = draw();
+  for (let attempt = 1; attempt < SPREAD_TRIES; attempt += 1) {
+    const next = draw();
+    if (room(next) > room(best)) {
+      best = next;
+    }
+  }
+  return best;
+}
+
+/** A size within a quarter of `size`, either way. */
+function around(rng: Rng, size: number): number {
+  const spread = Math.floor(size / 4);
+  return size - spread + rng.nextInt(2 * spread + 1);
+}
+
+/** A clump of up to `size` joined hexes grown from `start`, favouring hexes with more neighbours already in it. */
+function clump(rng: Rng, ground: Ground, start: Hex, size: number): Hex[] {
+  const members = new Map([[spaceId(start), start]]);
+  const touching = new Map<string, { hex: Hex; weight: number }>();
+  let added = start;
+  while (members.size < size) {
+    for (const next of neighbours(added)) {
+      const id = spaceId(next);
+      if (!members.has(id) && onGround(ground, next)) {
+        const count = neighbours(next).filter((each) => members.has(spaceId(each))).length;
+        touching.set(id, { hex: next, weight: count * count });
+      }
+    }
+    const total = [...touching.values()].reduce((sum, each) => sum + each.weight, 0);
+    if (total === 0) {
+      break;
+    }
+    let left = rng.nextInt(total);
+    const [id, chosen] = [...touching].find(([, each]) => (left -= each.weight) < 0) as [string, { hex: Hex }];
+    touching.delete(id);
+    members.set(id, chosen.hex);
+    added = chosen.hex;
+  }
+  return [...members.values()];
+}
+
+function turned(direction: number, by: number): number {
+  return (direction + by + 6) % 6;
+}
+
+function stepFrom(hex: Hex, direction: number): Hex {
+  const [q, r] = DIRECTIONS[direction] as readonly [number, number];
+  return { q: hex.q + q, r: hex.r + r };
+}
+
+/**
+ * A winding line of up to `length` hexes. Each step goes in `heading` or a sixth of a turn to either side, so the line
+ * never doubles back. It ends early at the map edge or the capital.
+ */
+function line(rng: Rng, ground: Ground, start: Hex, heading: number, length: number): { hex: Hex; heading: number }[] {
+  const steps = [{ hex: start, heading }];
+  for (let at = start; steps.length < length; ) {
+    const direction = turned(heading, pick(rng, [-1, 0, 0, 1]));
+    at = stepFrom(at, direction);
+    if (!onGround(ground, at)) {
+      break;
+    }
+    steps.push({ hex: at, heading: direction });
+  }
+  return steps;
+}
+
+/**
+ * The terrain, painted in this order, each over what came before: forest clumps, mountain ranges with hills scattered
+ * beside them, hill groups of their own (which leave mountains as they are), lakes, rivers. Everything else, and all of
+ * the capital, is open. Water may pile up, and no seat is owed an even share (designer, 2026-12-18).
+ */
+function paintTerrain(
+  rng: Rng,
+  hexes: readonly Hex[],
+  radius: number,
+  capital: number,
+  config: Ruleset,
+): Record<string, MapTerrain> {
+  const ground: Ground = { hexes, radius, capital };
+  const terrain: Record<string, MapTerrain> = {};
+  for (const hex of hexes) {
+    terrain[spaceId(hex)] = "open";
+  }
+  const paint = (hex: Hex, kind: MapTerrain): void => {
+    if (onGround(ground, hex)) {
+      terrain[spaceId(hex)] = kind;
+    }
+  };
+  const starts: Hex[] = [];
+  const nextStart = (): Hex => {
+    const start = featureStart(rng, ground, starts);
+    starts.push(start);
+    return start;
+  };
+
+  for (let count = 0; count < config.map_forest_count; count += 1) {
+    clump(rng, ground, nextStart(), around(rng, config.map_forest_hexes)).forEach((hex) => {
+      paint(hex, "forest");
+    });
+  }
+  for (let count = 0; count < config.map_range_count; count += 1) {
+    const spine = line(rng, ground, nextStart(), rng.nextInt(6), around(rng, config.map_range_length));
+    for (const { hex } of spine) {
+      for (const next of neighbours(hex)) {
+        if (rng.nextInt(100) < config.map_range_hill_percent && terrain[spaceId(next)] !== "mountains") {
+          paint(next, "hills");
+        }
+      }
+      paint(hex, "mountains");
+    }
+  }
+  for (let count = 0; count < config.map_hill_count; count += 1) {
+    for (const hex of clump(rng, ground, nextStart(), around(rng, config.map_hill_hexes))) {
+      if (terrain[spaceId(hex)] !== "mountains") {
+        paint(hex, "hills");
+      }
+    }
+  }
+  for (let count = 0; count < config.map_lake_count; count += 1) {
+    clump(rng, ground, nextStart(), around(rng, config.map_lake_hexes)).forEach((hex) => {
+      paint(hex, "lake");
+    });
+  }
+
+  // Rivers come in from the map edge, spread round it, at a slant that carries them past the middle.
+  const edge = ring(radius);
+  const first = rng.nextInt(edge.length);
+  for (let count = 0; count < config.map_river_count; count += 1) {
+    const share = Math.floor(edge.length / config.map_river_count);
+    const source = edge[(first + count * share + rng.nextInt(Math.floor(share / 2) + 1)) % edge.length] as Hex;
+    const inward = [0, 1, 2, 3, 4, 5].filter((direction) => hexDistance(CENTRE, stepFrom(source, direction)) < radius);
+    const course = line(rng, ground, source, pick(rng, inward), around(rng, config.map_river_length));
+    let width = 1 + rng.nextInt(config.map_river_width);
+    for (const { hex, heading } of course) {
+      if (rng.nextInt(4) === 0) {
+        width = Math.min(config.map_river_width, Math.max(1, width + pick(rng, [-1, 1])));
+      }
+      paint(hex, "river");
+      if (width > 1) {
+        paint(stepFrom(hex, turned(heading, 2)), "river");
+      }
+      if (width > 2) {
+        paint(stepFrom(hex, turned(heading, -2)), "river");
+      }
+    }
+  }
+  return terrain;
 }
 
 /**
@@ -219,22 +390,7 @@ export function generateMap(seed: number, players: number, config: Ruleset): Gam
       hexes.push({ q, r });
     }
   }
-  const terrain: Record<string, MapTerrain> = {};
-  for (const hex of hexes) {
-    const distance = hexDistance(CENTRE, hex);
-    const odds = (atHolds: number, atEdge: number): number =>
-      oddsAt(distance, capitalRadius, holds.radius, radius, atHolds, atEdge);
-    const impassable = odds(config.map_impassable_percent_at_holds, config.map_impassable_percent_at_edge);
-    const rough = odds(config.map_rough_percent_at_holds, config.map_rough_percent_at_edge);
-    const roll = rng.nextInt(100);
-    let kind: MapTerrain = "open";
-    if (roll < impassable) {
-      kind = pick(rng, ["mountains", "river"] as const);
-    } else if (roll < impassable + rough) {
-      kind = pick(rng, ["forest", "hills"] as const);
-    }
-    terrain[spaceId(hex)] = kind;
-  }
+  const terrain = paintTerrain(rng, hexes, radius, capitalRadius, config);
 
   const roads = new Map<string, MapRoad>();
   const addRoad = (route: readonly Hex[]): void => {

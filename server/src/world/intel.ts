@@ -1,7 +1,7 @@
 /**
  * Scout intel (design MH-03): how well each seat knows each space. A Scout standing still raises its seat's intel on
  * its own space and the adjacent ones; two Scouts raise it no faster than one, and rough terrain slows the space being
- * scouted, and Mountains or River without a road are never scouted. Without such a Scout the level drains in a straight line, and the row is deleted once it reaches 0.
+ * scouted, and Mountains, River or Lake without a road are never scouted. Without such a Scout the level drains in a straight line, and the row is deleted once it reaches 0.
  *
  * A level is stored with the time it was true and whether it is rising, and computed for any later time, so the result
  * does not depend on when the game is settled. It is rewritten only when Scout coverage changes (`refreshIntel`).

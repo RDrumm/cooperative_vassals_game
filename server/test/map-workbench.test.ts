@@ -86,13 +86,13 @@ describe("map workbench", () => {
       "--players", "4", "--seeds", "1",
       "--variant", "default",
       "--variant", "map_hold_spacing_hexes=3",
-      "--variant", "map_rough_percent_at_edge=200",
+      "--variant", "map_river_width=9",
       "--variant", "bearers_per_seat=3",
       "--variant", "map_towns_per_domain=",
     ]);
     assert.notEqual(sheet.cells[0]?.map, null);
     assert.match(sheet.cells[1]?.error ?? "", /holds are too close/);
-    assert.match(sheet.cells[2]?.error ?? "", /map_rough_percent_at_edge must be/);
+    assert.match(sheet.cells[2]?.error ?? "", /map_river_width must be/);
     assert.match(sheet.cells[3]?.error ?? "", /not a map setting: bearers_per_seat/);
     assert.match(sheet.cells[4]?.error ?? "", /map_towns_per_domain must be a whole number/);
     assert.equal(lines.filter((line) => line.startsWith("Not drawn:")).length, 4);

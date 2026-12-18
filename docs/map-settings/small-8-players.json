@@ -1,5 +1,5 @@
 {
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "players": 8,
   "settings": {
     "map_hold_spacing_hexes": 6,
@@ -10,9 +10,17 @@
     "map_capital_radius_hexes": 4,
     "map_outer_width_hexes": 10,
     "map_town_distance_hexes": 3,
-    "map_rough_percent_at_holds": 10,
-    "map_rough_percent_at_edge": 50,
-    "map_impassable_percent_at_holds": 3,
-    "map_impassable_percent_at_edge": 25
+    "map_forest_count": 11,
+    "map_forest_hexes": 20,
+    "map_range_count": 7,
+    "map_range_length": 7,
+    "map_range_hill_percent": 55,
+    "map_hill_count": 7,
+    "map_hill_hexes": 8,
+    "map_lake_count": 6,
+    "map_lake_hexes": 8,
+    "map_river_count": 3,
+    "map_river_length": 28,
+    "map_river_width": 3
   }
 }

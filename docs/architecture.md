@@ -94,7 +94,7 @@ the path with the least total travel time (`movement.ts`), and each `unit_arrive
 time is `unit_seconds_per_hop`, scaled by `rough_terrain_time_percent` when the space entered is rough and by the road:
 from 100% at condition 0 or no road, in a straight line to `road_time_percent` at condition 100 (added in ruleset
 version 2, placeholders; the rough percentage is at least 100 and the road one at most 100). Version 6 came with
-#300, 7 adds the map settings (#333) and 8 sets them per game size (#350); games from before version 7 are not supported.
+#300, 7 adds the map settings (#333), 8 sets them per game size (#350) and 9 replaces the terrain odds with the terrain features (#346); only the current version can be loaded.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
 drops it and starts again. Unit ids are random, so they reveal no counts. Before #334 one fixed map (decided 2026-12-14
@@ -116,26 +116,29 @@ market at `0,0`, with space ids of axial coordinates (`q,r`). The capital is eve
 Holds sit on one hex ring, so all are equally far from the centre, and the ring is the one whose evenly spread holds
 come closest to `map_hold_spacing_hexes` (within 1 hex at the defaults). Seats go round it in order. Each hold gets
 random shortest-path roads to the market, straight out to the map edge and to its towns. Its starting units stand on
-road hexes beside it. Holds, towns and unit spaces are open. Elsewhere rough (`forest`, `hills`) and impassable
-(`mountains`, `river`) odds rise in straight lines from none at the capital's rim, through the values at the holds, to
-the values at the map edge. A game's map is stored once in its own `game_maps` table with the generator version,
+road hexes beside it. Holds, towns and unit spaces are open. Outside the capital, terrain is painted in features
+(#346), each over what came before: forest clumps, mountain ranges with hills beside them, hill groups (which leave
+mountains), lake clumps, then rivers. A clump grows from its start hex, favouring hexes with more neighbours already in
+it; a range or river is a walk that keeps within a sixth of a turn of its heading. Clumps and ranges start at random
+hexes weighted by the square of their distance beyond the capital (the farthest of 3 picks from the earlier starts),
+and rivers start spread round the map edge. A game's map is stored once in its own `game_maps` table with the generator version,
 so a later generator change leaves running games alone. `isPassable` and `isRough` classify the terrain;
 `game_maps` and the movement rules are built: see below.
 
 **As built (#350, two sizes of game).** A game has exactly 4 or 8 players (`PLAYER_COUNTS` in `ruleset.ts`). Each size has
 its own hold spacing, capital radius and outer ring width (`MAP_LAYOUTS`), resolved by `defaultRuleset(players)` and stored
-on the game as plain numbers; no formula depends on the player count. This is ruleset version 8. A stored version 7 ruleset
-is brought up to date when its game is loaded (`parseStoredRuleset`), so older games keep running on their stored maps.
+on the game as plain numbers; no formula depends on the player count. A stored ruleset of another version is refused
+when its game is loaded (`parseStoredRuleset`): there were no games to keep (designer, 2026-12-18, #346).
 
 **As built (#334, generated maps in games).** `createGame` runs `generateMap` with the game seed and the seat count (4 or 8,
 default 4) and stores the result in `game_maps` (game id, the map as JSON, generator version; a trigger refuses updates).
 Settings the generator cannot build are refused with 400 `invalid_map_settings` before anything is stored. Every settle,
 command and view loads the map once (`game-map.ts`, `WorldMap`) and caches nothing across them. Seats hold their domain's
 hold, and every domain's units are created with the game. An edge is crossed along a road or between two passable spaces;
-Mountains and River with a road are entered and scouted as rough ground, and without one are never scouted. Routes use a
+Mountains, River and Lake with a road are entered and scouted as rough ground, and without one are never scouted. Routes use a
 binary-heap search that settles ties by the map's space order. An order to a space with no way to it is refused (400
-`unreachable_space`), as is spawning a unit on roadless Mountains or River (400 `impassable_space`). The view sends every
-space with its terrain (`open`, `forest`, `hills`, `mountains`, `river`) and only the edges with a road; neighbours follow
+`unreachable_space`), as is spawning a unit on roadless Mountains, River or Lake (400 `impassable_space`). The view sends every
+space with its terrain (`open`, `forest`, `hills`, `mountains`, `river`, `lake`) and only the edges with a road; neighbours follow
 from the `q,r` ids. Tests may pass `createGame` a small hand-made map (`server/test/fixtures/map.ts`); no route can.
 
 ### A3. GameClock (one-way)
@@ -158,7 +161,8 @@ seconds, never take any back. A sleeping host or a lost database under a live se
 Because numbers are tunable config, changing a number must not alter games already running. At creation, a
 game stores its full resolved config (a ruleset version plus values). Tuning produces a new version; old
 games keep theirs. Cheap now, painful to retrofit. One limit as built: a game whose snapshot lacks a newer setting
-cannot be loaded, so version 1 games are not supported. The one exception is version 7, which is upgraded on load (#350) (decided 2026-11-29, #197; there were none to keep).
+cannot be loaded, and since #346 neither can a game of another ruleset version (decided 2026-11-29, #197, and 2026-12-18; there
+were none to keep).
 
 ## 4. Persistence
 

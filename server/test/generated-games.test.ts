@@ -1,6 +1,6 @@
 /**
  * Games on generated maps (#334): creation with 4 or 8 seats and what it stores, settings the generator refuses, and
- * what Mountains and River do to movement, orders, spawning and scouting.
+ * what Mountains, River and Lake do to movement, orders, spawning and scouting.
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -15,7 +15,8 @@ import type { Edge, WorldMap } from "../src/world/game-map.ts";
 import { createGame, loadGame } from "../src/world/game.ts";
 import type { CreateGameOptions } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
-import { generateMap, hexDistance, parseSpaceId } from "../src/world/mapgen.ts";
+import { MAP_GENERATOR_VERSION, generateMap, hexDistance, parseSpaceId } from "../src/world/mapgen.ts";
+import type { MapTerrain } from "../src/world/mapgen.ts";
 import { fastestRoute, hopTimeMs, nextHop, unitPace } from "../src/world/movement.ts";
 import { sendOrder } from "../src/world/orders.ts";
 import { qaOrder, qaSpawnUnit } from "../src/world/qa.ts";
@@ -39,21 +40,28 @@ const refusedWith =
     error instanceof AppError && error.statusCode === status && error.code === code;
 
 /**
- * A row of spaces: a (seat 0's hold), a river r with a road on both sides, b (seat 1's hold), then mountains m without
- * a road, and x, open ground that only m leads to.
+ * A row of spaces: a (seat 0's hold), water r with a road on both sides, b (seat 1's hold), then a wall m without a
+ * road, and x, open ground that only m leads to.
  */
-const RIVER = storedMapOf(
-  {
-    a: { q: 0, r: 0 },
-    r: { q: 1, r: 0 },
-    b: { q: 2, r: 0 },
-    m: { q: 3, r: 0 },
-    x: { q: 4, r: 0 },
-  },
-  { r: "river", m: "mountains" },
-  [["a", "r", 100], ["r", "b", 100]],
-  ["a", "b"],
-);
+const rowMap = (water: MapTerrain, wall: MapTerrain): ReturnType<typeof storedMapOf> =>
+  storedMapOf(
+    {
+      a: { q: 0, r: 0 },
+      r: { q: 1, r: 0 },
+      b: { q: 2, r: 0 },
+      m: { q: 3, r: 0 },
+      x: { q: 4, r: 0 },
+    },
+    { r: water, m: wall },
+    [["a", "r", 100], ["r", "b", 100]],
+    ["a", "b"],
+  );
+const RIVER = rowMap("river", "mountains");
+/** River and Lake share their rules, so each rule about water is checked with both. */
+const WATERS = [
+  { water: "river", wall: "mountains" },
+  { water: "lake", wall: "lake" },
+] as const;
 
 describe("games on generated maps", () => {
   let db: TestDatabase;
@@ -88,7 +96,7 @@ describe("games on generated maps", () => {
         "SELECT map, generator_version FROM game_maps WHERE game_id = $1",
         [id],
       );
-      assert.deepEqual(stored.rows[0], { map: expected, generator_version: 1 });
+      assert.deepEqual(stored.rows[0], { map: expected, generator_version: MAP_GENERATOR_VERSION });
       assert.deepEqual((await loadGame(db.pool, id))?.config, defaultRuleset(seats));
       const holds = await db.pool.query<{ hold_space: string }>(
         "SELECT hold_space FROM seats WHERE game_id = $1 ORDER BY index",
@@ -108,32 +116,13 @@ describe("games on generated maps", () => {
     }
   });
 
-  /** Guards that a game stored before #350, with a version 7 ruleset, still loads and settles, with its map untouched. */
-  it("loads and settles a game stored with ruleset version 7", async () => {
+  /** Guards that a game stored with another ruleset version is refused as a whole, by version, and left untouched. */
+  it("refuses a game stored with an older ruleset version", async () => {
     const id = await create();
-    await db.pool.query(
-      `UPDATE games SET config = (config - 'map_capital_radius_hexes' - 'map_outer_width_hexes') || $2::jsonb WHERE id = $1`,
-      [
-        id,
-        JSON.stringify({
-          version: 7,
-          message_max_length: 99,
-          map_capital_radius_base_hexes: 1,
-          map_capital_radius_players_per_hex: 4,
-          map_outer_width_base_hexes: 3,
-          map_outer_width_players_per_hex: 2,
-        }),
-      ],
-    );
-    const stored = async (): Promise<unknown> =>
-      (await db.pool.query("SELECT map FROM game_maps WHERE game_id = $1", [id])).rows;
-    const before = await stored();
+    await db.pool.query("UPDATE games SET config = config || '{\"version\": 8}'::jsonb WHERE id = $1", [id]);
+    await assert.rejects(loadGame(db.pool, id), /ruleset version 8 is not supported/);
     wall.advance(60_000);
-    await settle(world, id);
-    const config = (await loadGame(db.pool, id))?.config;
-    assert.deepEqual([config?.version, config?.message_max_length], [8, 99]);
-    assert.notEqual(await loadView(world, id, 0, NO_PLAYER), null);
-    assert.deepEqual(await stored(), before);
+    await assert.rejects(settle(world, id), /ruleset version 8 is not supported/);
   });
 
   /** Guards that a game made with no seat count has four seats, and that its Scouts are scouting from the start. */
@@ -230,37 +219,39 @@ describe("games on generated maps", () => {
     }
   });
 
-  /** Guards the designer's road rules (2026-12-14, 2026-12-15): a road crosses a river as fast as rough ground, a destroyed road is slower but never blocks, and no step off a road into or out of Mountains or River exists. */
-  it("crosses a river only along a road", async () => {
-    const id = await create({ map: RIVER, sandbox: true });
-    const unit = await spawnUnit(world, { gameId: id, seat: 0, kind: "scout", space: "a" });
-    await setUnitDestination(world, { gameId: id, unitId: unit, destination: "b" });
-    const first = await db.pool.query<{ next_space: string; arrives_at: string }>(
-      "SELECT next_space, arrives_at FROM units WHERE id = $1",
-      [unit],
-    );
-    assert.deepEqual(first.rows[0], { next_space: "r", arrives_at: String(ROUGH_ROAD_MS) });
-    await setRoadCondition(world, { gameId: id, between: ["a", "r"], condition: 0 });
-    const map = await loadMap(db.pool, id);
-    const damaged = [{ from: "a", to: "r", condition: 0 }];
-    assert.equal(nextHop(unitPace(DEFAULT_RULESET), map, damaged, "a", "b")?.durationMs, ROUGH_MS);
-    wall.advance(2 * ROUGH_MS);
-    await settle(world, id);
-    const at = await db.pool.query<{ space: string }>("SELECT space FROM units WHERE id = $1", [unit]);
-    assert.equal(at.rows[0]?.space, "b");
+  for (const { water, wall: barrier } of WATERS) {
+    /** Guards the designer's road rules (2026-12-14, 2026-12-15): a road crosses water as fast as rough ground, a destroyed road is slower but never blocks, and no step off a road into or out of Mountains or water exists. */
+    it(`crosses a ${water} only along a road`, async () => {
+      const id = await create({ map: rowMap(water, barrier), sandbox: true });
+      const unit = await spawnUnit(world, { gameId: id, seat: 0, kind: "scout", space: "a" });
+      await setUnitDestination(world, { gameId: id, unitId: unit, destination: "b" });
+      const first = await db.pool.query<{ next_space: string; arrives_at: string }>(
+        "SELECT next_space, arrives_at FROM units WHERE id = $1",
+        [unit],
+      );
+      assert.deepEqual(first.rows[0], { next_space: "r", arrives_at: String(ROUGH_ROAD_MS) });
+      await setRoadCondition(world, { gameId: id, between: ["a", "r"], condition: 0 });
+      const map = await loadMap(db.pool, id);
+      const damaged = [{ from: "a", to: "r", condition: 0 }];
+      assert.equal(nextHop(unitPace(DEFAULT_RULESET), map, damaged, "a", "b")?.durationMs, ROUGH_MS);
+      wall.advance(2 * ROUGH_MS);
+      await settle(world, id);
+      const at = await db.pool.query<{ space: string }>("SELECT space FROM units WHERE id = $1", [unit]);
+      assert.equal(at.rows[0]?.space, "b");
 
-    const offRoad = worldOf(
-      { from: { q: 0, r: 0 }, river: { q: 1, r: 0 }, beside: { q: 0, r: 1 } },
-      { river: "river" },
-      [["from", "river", 100]],
-    );
-    assert.equal(offRoad.reachable("river", "beside"), true);
-    assert.deepEqual(fastestRoute(unitPace(DEFAULT_RULESET), offRoad, [], "river", "beside")?.path, [
-      "river",
-      "from",
-      "beside",
-    ]);
-  });
+      const offRoad = worldOf(
+        { from: { q: 0, r: 0 }, river: { q: 1, r: 0 }, beside: { q: 0, r: 1 } },
+        { river: water },
+        [["from", "river", 100]],
+      );
+      assert.equal(offRoad.reachable("river", "beside"), true);
+      assert.deepEqual(fastestRoute(unitPace(DEFAULT_RULESET), offRoad, [], "river", "beside")?.path, [
+        "river",
+        "from",
+        "beside",
+      ]);
+    });
+  }
 
   /** Guards that a unit cannot be sent, by any order, to a space with no way to it, and that nothing changes: no bearer leaves and no order is stored. */
   it("refuses an order across mountains with no road", async () => {
@@ -292,16 +283,18 @@ describe("games on generated maps", () => {
     assert.equal(idle.rows[0]?.destination, null);
   });
 
-  /** Guards that no unit is put on Mountains or River without a road. */
-  it("refuses to spawn a unit on roadless mountains", async () => {
-    const id = await create({ map: RIVER, sandbox: true });
-    await assert.rejects(
-      spawnUnit(world, { gameId: id, seat: 0, kind: "scout", space: "m" }),
-      refusedWith(400, "impassable_space"),
-    );
-    assert.equal(await count("units"), 0);
-    await spawnUnit(world, { gameId: id, seat: 0, kind: "scout", space: "r" });
-  });
+  for (const { water, wall: barrier } of WATERS) {
+    /** Guards that no unit is put on Mountains or water without a road. */
+    it(`refuses to spawn a unit beside a ${water} on roadless ${barrier}`, async () => {
+      const id = await create({ map: rowMap(water, barrier), sandbox: true });
+      await assert.rejects(
+        spawnUnit(world, { gameId: id, seat: 0, kind: "scout", space: "m" }),
+        refusedWith(400, "impassable_space"),
+      );
+      assert.equal(await count("units"), 0);
+      await spawnUnit(world, { gameId: id, seat: 0, kind: "scout", space: "r" });
+    });
+  }
 
   /** Guards that no unit is put in a pocket the seat's hold has no way to, where an order could not reach it: a 400, never a server error later. */
   it("refuses to spawn a unit in a pocket no hold reaches", async () => {
@@ -314,29 +307,31 @@ describe("games on generated maps", () => {
     assert.equal(await count("units"), 0);
   });
 
-  /** Guards the scouting rule (designer, 2026-12-15): a river with a road rises at the rough rate, mountains without one never rise. */
-  it("scouts Mountains and River only where there is a road", async () => {
-    const id = await create({ map: RIVER, sandbox: true });
-    await spawnUnit(world, { gameId: id, seat: 0, kind: "scout", space: "r" });
-    await spawnUnit(world, { gameId: id, seat: 1, kind: "scout", space: "b" });
-    const intel = await db.pool.query<{ seat: number; space: string }>(
-      "SELECT seat, space FROM intel WHERE game_id = $1 ORDER BY seat, space",
-      [id],
-    );
-    assert.deepEqual(intel.rows, [
-      { seat: 0, space: "a" },
-      { seat: 0, space: "b" },
-      { seat: 0, space: "r" },
-      { seat: 1, space: "b" },
-      { seat: 1, space: "r" },
-    ]);
-    const due = await db.pool.query<{ due_at: string }>(
-      "SELECT due_at FROM events WHERE game_id = $1 AND kind = 'intel_full' AND payload->>'space' = 'r' LIMIT 1",
-      [id],
-    );
-    const game = await loadGame(db.pool, id);
-    assert.equal(Number(due.rows[0]?.due_at), (game?.config.intel_rise_seconds ?? 0) * 2000);
-  });
+  for (const { water, wall: barrier } of WATERS) {
+    /** Guards the scouting rule (designer, 2026-12-15): water with a road rises at the rough rate, Mountains or water without one never rise. */
+    it(`scouts a ${water} and ${barrier} only where there is a road`, async () => {
+      const id = await create({ map: rowMap(water, barrier), sandbox: true });
+      await spawnUnit(world, { gameId: id, seat: 0, kind: "scout", space: "r" });
+      await spawnUnit(world, { gameId: id, seat: 1, kind: "scout", space: "b" });
+      const intel = await db.pool.query<{ seat: number; space: string }>(
+        "SELECT seat, space FROM intel WHERE game_id = $1 ORDER BY seat, space",
+        [id],
+      );
+      assert.deepEqual(intel.rows, [
+        { seat: 0, space: "a" },
+        { seat: 0, space: "b" },
+        { seat: 0, space: "r" },
+        { seat: 1, space: "b" },
+        { seat: 1, space: "r" },
+      ]);
+      const due = await db.pool.query<{ due_at: string }>(
+        "SELECT due_at FROM events WHERE game_id = $1 AND kind = 'intel_full' AND payload->>'space' = 'r' LIMIT 1",
+        [id],
+      );
+      const game = await loadGame(db.pool, id);
+      assert.equal(Number(due.rows[0]?.due_at), (game?.config.intel_rise_seconds ?? 0) * 2000);
+    });
+  }
 
   /** Guards that a bearer's message takes the road across the river. */
   it("carries a message across a river", async () => {

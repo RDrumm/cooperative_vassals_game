@@ -302,7 +302,7 @@ player domains with holds, towns and roads to the capital and edge, and rougher 
 **Design questions (answered 2026-12-14; see `docs/design.md`).** The King's land is a safe zone only for now
 (OQ-01, partly answered): nothing hostile spawns there and its roads are never damaged; no NPC units yet. Each domain
 has 2 towns (config), map locations only until the economy. Terrain is open, rough (Forest or Hills) or impassable
-(Mountains or River; units cannot enter); the subtypes of a type differ only in look. Each hold has roads to the
+(Mountains, River or Lake; units cannot enter); the subtypes of a type differ only in look. Each hold has roads to the
 capital, the map edge and each of its towns, and a road makes any hex passable. Each seat starts with a Scout, a
 Soldier and a Builder near its hold (config). The hold spacing, the capital's size and the
 outer ring's width are set for each game size, 4 or 8 players (config, tuned in #350). The fixed 9-space map leaves every
@@ -321,15 +321,15 @@ Milestone 7 economy. The generator (#333) builds none.
 6. *Must* – M5-T8-M1: map tuning round 1, separate layouts for 4 and 8 players (#350).
 7. Moved here at the Milestone 4 close-out: movement display (#233), one-step phone test setup (#231) and a contract
    test for the vote freeze reason (#328). Done already: #293, #247.
-8. *Later* (no issue) – map variety and believable terrain patterns (rivers in lines, clumped forests, ranges of hills
-   and mountains); terrain limiting buildings (farms on open ground, ore in mountains). Not decided.
+8. *Must* – M5-T7-M1: forest clumps, rivers, lakes and mountain ranges (#346).
+9. *Later* (no issue) – map variety; terrain limiting buildings (farms on open ground, ore in mountains). Not decided.
 
 **You click through.** Create sandbox games for 4 and 8 players. Confirm every domain has roads to the capital,
 the edge and its own towns, the outer ring is rougher, each seat starts with a Scout, a Soldier and a Builder, and the
 map pans and zooms smoothly on the phone.
 
 **Out of scope.** Raiders and NPC patrols (Milestone 6), the economy and what towns do (Milestone 7), lobbies and
-host-created games (Milestone 10), believable terrain patterns (Later).
+host-created games (Milestone 10), terrain limiting buildings (Later).
 
 ---
 
