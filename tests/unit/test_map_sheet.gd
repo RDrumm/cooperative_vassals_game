@@ -80,7 +80,7 @@ func test_labels_and_refusals() -> void:
 			texts.append((child as Label).text)
 	assert_eq(texts.size(), 3)
 	assert_eq(texts[0], "4 players - seed 5\ndefault settings")
-	assert_string_contains(texts[1], "map_hold_spacing_hexes = 99 (default 10)")
+	assert_string_contains(texts[1], "map_hold_spacing_hexes = 99 (default 8)")
 	assert_string_starts_with(texts[2], "Not drawn: ")
 
 
@@ -88,9 +88,9 @@ func test_labels_and_refusals() -> void:
 func test_labels_are_not_cut_off() -> void:
 	var page := _page(
 		[
-			"map_outer_width_players_per_hex = 5 (default 2)",
+			"map_outer_width_hexes = 5 (default 8)",
 			"map_town_distance_hexes = 4 (default 3)",
-			"map_capital_radius_players_per_hex = 100000 (default 4) and a long tail to wrap",
+			"map_rough_percent_at_holds = 100000 (default 10) and a long tail to wrap",
 		],
 	)
 	await wait_process_frames(2)

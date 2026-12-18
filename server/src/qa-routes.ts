@@ -34,7 +34,7 @@ import {
   qaViewAs,
 } from "./world/qa.ts";
 import type { QaSpawn } from "./world/qa.ts";
-import { MAX_MAP_PLAYERS, MIN_MAP_PLAYERS } from "./world/mapgen.ts";
+import { PLAYER_COUNTS_TEXT, isPlayerCount } from "./world/ruleset.ts";
 import { loadRevealView } from "./world/qa-reveal.ts";
 import type { WorldDeps } from "./world/settle.ts";
 import { UNIT_KINDS } from "./world/units.ts";
@@ -169,10 +169,10 @@ export function registerQaRoutes(app: FastifyInstance, config: Config, world: Wo
 
     scope.post("/qa/games", async (request, reply) => {
       const body = bodyObject(request);
-      const seats =
-        body["seats"] === undefined
-          ? QA_DEFAULT_SEATS
-          : wholeNumber(body["seats"], "seats", MIN_MAP_PLAYERS, MAX_MAP_PLAYERS);
+      const seats = body["seats"] === undefined ? QA_DEFAULT_SEATS : body["seats"];
+      if (!isPlayerCount(seats)) {
+        throw badRequest(`seats must be ${PLAYER_COUNTS_TEXT}.`);
+      }
       const accountIds: unknown = body["accountIds"];
       if (
         !Array.isArray(accountIds) ||

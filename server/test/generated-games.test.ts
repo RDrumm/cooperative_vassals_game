@@ -1,5 +1,5 @@
 /**
- * Games on generated maps (#334): creation with 4 to 12 seats and what it stores, settings the generator refuses, and
+ * Games on generated maps (#334): creation with 4 or 8 seats and what it stores, settings the generator refuses, and
  * what Mountains and River do to movement, orders, spawning and scouting.
  */
 import assert from "node:assert/strict";
@@ -19,7 +19,7 @@ import { generateMap, hexDistance, parseSpaceId } from "../src/world/mapgen.ts";
 import { fastestRoute, hopTimeMs, nextHop, unitPace } from "../src/world/movement.ts";
 import { sendOrder } from "../src/world/orders.ts";
 import { qaOrder, qaSpawnUnit } from "../src/world/qa.ts";
-import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
+import { DEFAULT_RULESET, defaultRuleset } from "../src/world/ruleset.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { settle } from "../src/world/settle.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
@@ -77,18 +77,19 @@ describe("games on generated maps", () => {
     return (await db.pool.query(`SELECT 1 FROM ${table}`)).rowCount ?? 0;
   }
 
-  /** Guards creation at 4, 8 and 12 seats: the stored map is the generator's for the seed, seats hold their domain's hold, and every seat, empty ones too, starts with its domain's units. */
-  it("creates a game with 4, 8 and 12 seats", async () => {
+  /** Guards creation at 4 and 8 seats: the stored map is the generator's for the seed and that size's settings, seats hold their domain's hold, and every seat, empty ones too, starts with its domain's units. */
+  it("creates a game with 4 and 8 seats", async () => {
     const account = await createAccount(db.pool, "Ann", 100);
     assert.ok(account !== null);
-    for (const seats of [4, 8, 12]) {
+    for (const seats of [4, 8] as const) {
       const id = await create({ seats, accountIds: [account.accountId] });
-      const expected = generateMap(11, seats, DEFAULT_RULESET);
+      const expected = generateMap(11, seats, defaultRuleset(seats));
       const stored = await db.pool.query<{ map: unknown; generator_version: number }>(
         "SELECT map, generator_version FROM game_maps WHERE game_id = $1",
         [id],
       );
       assert.deepEqual(stored.rows[0], { map: expected, generator_version: 1 });
+      assert.deepEqual((await loadGame(db.pool, id))?.config, defaultRuleset(seats));
       const holds = await db.pool.query<{ hold_space: string }>(
         "SELECT hold_space FROM seats WHERE game_id = $1 ORDER BY index",
         [id],
@@ -107,6 +108,34 @@ describe("games on generated maps", () => {
     }
   });
 
+  /** Guards that a game stored before #350, with a version 7 ruleset, still loads and settles, with its map untouched. */
+  it("loads and settles a game stored with ruleset version 7", async () => {
+    const id = await create();
+    await db.pool.query(
+      `UPDATE games SET config = (config - 'map_capital_radius_hexes' - 'map_outer_width_hexes') || $2::jsonb WHERE id = $1`,
+      [
+        id,
+        JSON.stringify({
+          version: 7,
+          message_max_length: 99,
+          map_capital_radius_base_hexes: 1,
+          map_capital_radius_players_per_hex: 4,
+          map_outer_width_base_hexes: 3,
+          map_outer_width_players_per_hex: 2,
+        }),
+      ],
+    );
+    const stored = async (): Promise<unknown> =>
+      (await db.pool.query("SELECT map FROM game_maps WHERE game_id = $1", [id])).rows;
+    const before = await stored();
+    wall.advance(60_000);
+    await settle(world, id);
+    const config = (await loadGame(db.pool, id))?.config;
+    assert.deepEqual([config?.version, config?.message_max_length], [8, 99]);
+    assert.notEqual(await loadView(world, id, 0, NO_PLAYER), null);
+    assert.deepEqual(await stored(), before);
+  });
+
   /** Guards that a game made with no seat count has four seats, and that its Scouts are scouting from the start. */
   it("defaults to four seats and starts intel at creation", async () => {
     const id = await create();
@@ -115,9 +144,9 @@ describe("games on generated maps", () => {
     assert.ok((rising.rowCount ?? 0) > 0);
   });
 
-  /** Guards the seat count range on a generated map. */
+  /** Guards that a game on a generated map has exactly 4 or 8 seats. */
   it("refuses a seat count the generator has no map for", async () => {
-    for (const seats of [0, 1, 3, 13, 4.5]) {
+    for (const seats of [0, 1, 3, 5, 6, 7, 9, 12, 4.5]) {
       await assert.rejects(create({ seats }), RangeError, String(seats));
     }
     assert.equal(await count("games"), 0);
@@ -127,7 +156,7 @@ describe("games on generated maps", () => {
   it("refuses map settings the generator cannot build", async () => {
     for (const ruleset of [
       { map_hold_spacing_hexes: 2 },
-      { map_capital_radius_base_hexes: 20 },
+      { map_capital_radius_hexes: 20 },
       { map_towns_per_domain: 6, map_town_distance_hexes: 2 },
     ]) {
       await assert.rejects(create({ ruleset }), refusedWith(400, "invalid_map_settings"), JSON.stringify(ruleset));

@@ -14,7 +14,7 @@ import { kickSeat, recordAllOpened, setLastOpened } from "./inactivity.ts";
 import { NO_PLAYER } from "./seat-access.ts";
 import { FULL_INTEL, setIntel } from "./intel.ts";
 import type { StoredMap } from "./game-map.ts";
-import { MIN_MAP_PLAYERS } from "./mapgen.ts";
+import { DEFAULT_PLAYER_COUNT } from "./ruleset.ts";
 import { orderAtOnce } from "./orders.ts";
 import { logAction, runCommand, runQaAction, settle } from "./settle.ts";
 import type { EventContext, EventHandlers, SettleResult, WorldDeps } from "./settle.ts";
@@ -24,7 +24,7 @@ import { loadFrozenSeats, loadView } from "./view.ts";
 import type { FrozenSeat, SeatView } from "./view.ts";
 
 /** The seats a QA game gets when the request names none. */
-export const QA_DEFAULT_SEATS = MIN_MAP_PLAYERS;
+export const QA_DEFAULT_SEATS = DEFAULT_PLAYER_COUNT;
 /** The longest single `advance`, so one call cannot hold a game's lock for long. */
 export const MAX_ADVANCE_MS = 30 * 24 * 60 * 60 * 1000;
 /** Most games `list` returns. */
