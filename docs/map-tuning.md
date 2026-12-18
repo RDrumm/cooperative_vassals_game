@@ -73,6 +73,18 @@ The defaults in `server/src/world/ruleset.ts` (all placeholders but the spacing,
 | `map_starting_soldiers` | 1 |
 | `map_starting_builders` | 1 |
 
+## Round 1 (in progress, started 2026-12-18)
+
+Nothing is kept yet. Aim: holds and starting towns just outside the safe area, at every player count.
+
+* The hold ring grows much faster with the player count than the safe area. Today the holds are 5, 10 and 16 hexes
+  outside the safe area at 4, 8 and 12 players.
+* Three sets shown at 12 players (safe area 16, 8 and 12; holds 10, 6 and 8 apart) cannot be built with those same
+  settings at 4, 6, 8 or 10 players: the safe area swallows the holds.
+* Idea being shown: a fixed gap of 4 hexes between the safe area and the holds, so the safe area's size follows from
+  the hold ring. It is drawn with a different `map_capital_radius_base_hexes` per player count; the generator has no
+  such setting yet. 4 is the smallest gap that fits starting towns 3 hexes from their hold.
+
 ## Tried and dropped
 
 Nothing yet. One line per attempt: date, what was changed, why it was dropped, and the saved set if there is one.
