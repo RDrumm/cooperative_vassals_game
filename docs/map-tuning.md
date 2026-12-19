@@ -172,6 +172,20 @@ joining rivers in both cases, and are not decided yet. River hexes 1, 2 and 3 wi
 | Old widths | 33%, 49%, 18% | 32%, 49%, 19% |
 | New widths | 46%, 50%, 4% | 45%, 50%, 5% |
 
+Try 3, shown 2026-12-19, not decided yet. The designer, on the width pictures: "the 2-3 thickness rivers look great on the
+8 player map but less on the 4 player map, whereas the 1-2 widths look much more reasonable on the smaller 4 player map".
+Drawn from prototypes, so the generator has none of these yet (rivers join in all of them; 300 seeds):
+
+| | River hexes per map | Share of the map | Maps with a spot 4 or more wide |
+| --- | --- | --- | --- |
+| 4 players, try 2 | 46 | 8.5% | 1% |
+| 4 players, only 1 or 2 wide | 43 | 7.9% | 0% |
+| 8 players, try 2 | 87 | 8.5% | 4% |
+| 8 players, A: 1, 2 and 3 mixed (the old widths) | 100 | 9.7% | 16% |
+| 8 players, B: always 2 or 3 | 117 | 11.4% | 22% |
+
+Trips between holds do not change by more than a point or half a minute.
+
 ## Tried and dropped
 
 * 2026-12-18: rough and impassable terrain rolled hex by hex, with odds rising outward (`map_rough_percent_*`,
