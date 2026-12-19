@@ -13,9 +13,11 @@ import {
   parseVariant,
   renderWithGodot,
   run,
+  terrainAmounts,
 } from "../scripts/map-workbench.ts";
 import type { Sheet } from "../scripts/map-workbench.ts";
-import { generateMap } from "../src/world/mapgen.ts";
+import { generateMap, hexDistance, parseSpaceId } from "../src/world/mapgen.ts";
+import type { MapTerrain } from "../src/world/mapgen.ts";
 import { DEFAULT_RULESET, defaultRuleset, resolveRuleset } from "../src/world/ruleset.ts";
 
 let root: string;
@@ -52,6 +54,40 @@ function sheetOf(argv: string[]): Sheet {
 }
 
 describe("map workbench", () => {
+  /**
+   * Each map's label says how much open, rough and impassable ground it has, in all and for each ring, counted outside
+   * the capital on the finished map (designer, 2026-12-19). A refused map has none.
+   */
+  it("shows the terrain totals of each map", () => {
+    const map = generateMap(1, 4, DEFAULT_RULESET);
+    // One hold two steps out: 12 hexes in the middle ring and 18 in the outer one.
+    const spaces = map.spaces.filter((id) => hexDistance({ q: 0, r: 0 }, parseSpaceId(id)) <= 3);
+    const at = (steps: number): string[] =>
+      spaces.filter((id) => hexDistance({ q: 0, r: 0 }, parseSpaceId(id)) === steps);
+    const terrain: Record<string, MapTerrain> = Object.fromEntries(spaces.map((id) => [id, "open"]));
+    for (const [id, kind] of [
+      [at(2)[0], "forest"],
+      [at(2)[1], "hills"],
+      [at(2)[2], "hills"],
+      [at(3)[0], "mountains"],
+      [at(3)[1], "river"],
+      [at(3)[2], "lake"],
+      [at(3)[3], "forest"],
+    ] as const) {
+      terrain[id as string] = kind;
+    }
+    const domain = { seat: 0, hold: at(2)[5] as string, towns: [], units: [] };
+    const capital = [...at(0), ...at(1)];
+    assert.deepEqual(terrainAmounts({ ...map, radius: 3, spaces, capital, terrain, domains: [domain] }), [
+      "all: open 77%, rough 13%, impassable 10%",
+      "middle ring: open 75%, rough 25%, impassable 0%",
+      "outer ring: open 78%, rough 6%, impassable 17%",
+      "forest 7%, hills 7%, mountains 3%, river 3%, lake 3%",
+    ]);
+    const sheet = sheetOf(["--players", "4", "--seeds", "1", "--variant", "default", "--variant", "map_hold_spacing_hexes=3"]);
+    assert.deepEqual(sheet.cells.map((cell) => cell.amounts), [terrainAmounts(map), []]);
+  });
+
   /** With no options it draws seeds 1 to 3 for 4 and 8 players, each with its own default settings, using the generator. */
   it("draws the default page set with the real generator", () => {
     const sheet = sheetOf([]);

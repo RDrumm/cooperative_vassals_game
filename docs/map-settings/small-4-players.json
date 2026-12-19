@@ -1,5 +1,5 @@
 {
-  "generatorVersion": 3,
+  "generatorVersion": 4,
   "players": 4,
   "settings": {
     "map_hold_spacing_hexes": 8,
@@ -10,17 +10,25 @@
     "map_capital_radius_hexes": 1,
     "map_outer_width_hexes": 8,
     "map_town_distance_hexes": 3,
-    "map_forest_count": 6,
-    "map_forest_hexes": 20,
-    "map_range_count": 4,
-    "map_range_length": 7,
+    "map_outward_pull": 2,
+    "map_forest_percent": 23,
+    "map_forest_min_hexes": 15,
+    "map_forest_max_hexes": 25,
+    "map_mountain_percent": 5,
+    "map_range_min_length": 6,
+    "map_range_max_length": 8,
     "map_range_hill_percent": 55,
-    "map_hill_count": 4,
-    "map_hill_hexes": 8,
-    "map_lake_count": 3,
-    "map_lake_hexes": 8,
-    "map_river_count": 2,
-    "map_river_length": 20,
-    "map_river_width": 2
+    "map_hill_group_percent": 6,
+    "map_hill_group_min_hexes": 6,
+    "map_hill_group_max_hexes": 10,
+    "map_lake_percent": 5,
+    "map_lake_min_hexes": 6,
+    "map_lake_max_hexes": 10,
+    "map_rivers_per_1000_edge_hexes": 26,
+    "map_river_min_length_percent": 56,
+    "map_river_max_length_percent": 94,
+    "map_river_width": 2,
+    "map_bridge_max_hexes": 3,
+    "map_bridge_detour_hexes": 2
   }
 }

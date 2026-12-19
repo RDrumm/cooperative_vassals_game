@@ -38,7 +38,8 @@ func test_fog_dims_roads_and_places() -> void:
 	map.size = SIZE
 	map.view = view
 	# The second road leaves the vision, so it is two parts, split where it crosses into "-1,0".
-	assert_eq(map._road_fogged, [false, false, true, true] as Array[bool])
+	# The stretches out to the map edge come after these (`test_map_view.gd` covers them).
+	assert_eq(map._road_fogged.slice(0, 4), [false, false, true, true] as Array[bool])
 	# Holds of seats 0, 1 and 2 are "-3,0" (seen), "3,-3" and "0,2" (fogged); the market is fogged.
 	assert_eq(map._place_kinds, PackedInt32Array([0, 1, 1, 1]))
 	assert_eq(map._place_fogged, [true, false, true, true] as Array[bool])
@@ -50,7 +51,7 @@ func test_fog_dims_roads_and_places() -> void:
 	view.vision.assign(["0,0", "1,-1"])
 	map.view = view
 	var after: Array[bool] = [true, true, false]
-	assert_eq(map._road_fogged, after, "follows the vision of the next view")
+	assert_eq(map._road_fogged.slice(0, 3), after, "follows the vision of the next view")
 
 
 ## A road from a seen hex into a fogged one is bright only up to the hex border: no part of it
@@ -62,6 +63,8 @@ func test_a_road_across_the_edge_of_vision_is_split_at_the_border() -> void:
 	for reversed: bool in [false, true]:
 		var view := _view(0)
 		view.vision.assign(["-2,0"])
+		# Holds at both ends, so that the road is not carried on to the map edge.
+		view.holds = { 0: "-2,0", 1: "-1,0" }
 		var road := GameView.Edge.new()
 		road.from_space = "-1,0" if reversed else "-2,0"
 		road.to_space = "-2,0" if reversed else "-1,0"

@@ -8,6 +8,12 @@
       "seed": 5,
       "variant": "default",
       "changes": [],
+      "amounts": [
+        "all: open 29%, rough 29%, impassable 43%",
+        "middle ring: open 33%, rough 33%, impassable 33%",
+        "outer ring: open 0%, rough 0%, impassable 100%",
+        "forest 14%, hills 14%, mountains 14%, river 14%, lake 14%"
+      ],
       "error": null,
       "map": {
         "generatorVersion": 1,
@@ -68,6 +74,7 @@
       "changes": [
         "map_hold_spacing_hexes = 99 (default 8)"
       ],
+      "amounts": [],
       "error": "Invalid ruleset: map_hold_spacing_hexes must be a whole number from 2 to 30",
       "map": null
     }

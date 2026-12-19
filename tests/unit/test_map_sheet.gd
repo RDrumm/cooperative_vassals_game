@@ -22,7 +22,10 @@ func _sheet() -> Dictionary:
 func _cells(players: int, count: int) -> Array:
 	var cells: Array = []
 	for seed_number in count:
-		cells.append({ "players": players, "seed": seed_number, "changes": [], "error": null })
+		var cell := { "players": players, "seed": seed_number, "error": null }
+		cell["changes"] = []
+		cell["amounts"] = []
+		cells.append(cell)
 	return cells
 
 
@@ -74,8 +77,8 @@ func test_a_drawn_cell_is_a_map_view() -> void:
 	assert_false(maps[0].show_progress)
 
 
-## Each cell is labelled with its player count, seed and changed settings, and a refused one says
-## why instead of showing a map.
+## Each cell is labelled with its player count, seed, changed settings and terrain totals, and a
+## refused one says why instead of showing a map.
 func test_labels_and_refusals() -> void:
 	var page := _page([])
 	var texts: Array[String] = []
@@ -83,7 +86,8 @@ func test_labels_and_refusals() -> void:
 		if child is Label:
 			texts.append((child as Label).text)
 	assert_eq(texts.size(), 3)
-	assert_eq(texts[0], "4 players - seed 5\ndefault settings")
+	assert_string_starts_with(texts[0], "4 players - seed 5\ndefault settings\nall: open ")
+	assert_string_contains(texts[0], "\nmiddle ring: open ")
 	assert_string_contains(texts[1], "map_hold_spacing_hexes = 99 (default 8)")
 	assert_string_starts_with(texts[2], "Not drawn: ")
 
@@ -94,7 +98,7 @@ func test_labels_are_not_cut_off() -> void:
 		[
 			"map_outer_width_hexes = 5 (default 8)",
 			"map_town_distance_hexes = 4 (default 3)",
-			"map_forest_count = 100000 (default 6) and a long tail to wrap",
+			"map_forest_percent = 100000 (default 23) and a long tail to wrap",
 		],
 	)
 	await wait_process_frames(2)
