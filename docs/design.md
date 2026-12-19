@@ -1,6 +1,6 @@
 # Co-op Siege Game (working title) – Design Document
 
-Last updated: 2026-12-18 | Status: draft, nothing final
+Last updated: 2026-12-19 | Status: draft, nothing final
 
 > **How to read this doc (for Claude):** Items are grouped as Must haves (MH-), Would likes (WL-) and Stretch goals (SG-). Tiers are a first-pass proposal sorted from the 2026-10-24 brainstorm and are open to change. Section 7 lists undecided questions: do not treat those as settled, and ask the designer instead of guessing. Refer to features by ID (e.g. MH-03). Terminology: a space is "scouted" when it is at full intel (see MH-03).
 

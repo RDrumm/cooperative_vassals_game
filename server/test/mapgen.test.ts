@@ -581,6 +581,38 @@ describe("map generator", () => {
   });
 
   /**
+   * Guards that a river which ends where it meets another is joined to it, with no gap. These rivers are long enough to
+   * cross the map, so each ends at the map edge, the capital or another river. A line that reaches `depth` hexes in from
+   * the edge and comes back ends at least `depth` hexes from its source, so joined water that deep which neither reaches
+   * the capital nor has two edge hexes that far apart belongs to a river that stopped short.
+   */
+  it("joins a river to the one it ends at", () => {
+    for (const players of PLAYER_COUNTS) {
+      const config = resolveRuleset({ ...NO_FEATURES, ...BARE, map_river_count: 3, map_river_width: 3, map_river_length: 80 }, players);
+      for (let seed = 0; seed < 300; seed += 1) {
+        const map = generateMap(seed, players, config);
+        // A hold clears the river under it, which is no gap.
+        const terrain = { ...map.terrain };
+        for (const domain of map.domains) {
+          terrain[domain.hold] = "river";
+        }
+        for (const water of groups({ ...map, terrain }, "river")) {
+          const fromEdge = water.map((id) => map.radius - fromCentre(id));
+          const banks = water.filter((id) => fromCentre(id) === map.radius);
+          const atCapital = water.some((id) => fromCentre(id) === config.map_capital_radius_hexes + 1);
+          // The side hexes of a wide river can lie one hex deeper than its line.
+          const depth = Math.max(...fromEdge) - 1;
+          const isHoldAlone = banks.length === 0 && water.every((id) => map.terrain[id] !== "river");
+          assert.ok(
+            isHoldAlone || atCapital || (banks.length > 0 && extent(banks) >= depth),
+            `${String(players)} players, seed ${String(seed)}: a river stops short near ${water.at(-1) ?? ""}`,
+          );
+        }
+      }
+    }
+  });
+
+  /**
    * Guards that features spread out. Of 8 lakes on a 4-player map, over 100 seeds, few touch: they make about 7.3
    * separate waters on average, against under 6 when each start is a single pick.
    */
