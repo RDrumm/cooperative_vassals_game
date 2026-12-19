@@ -635,8 +635,8 @@ func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 	var route := selected_route_points(on, radius)
 	if route.size() >= 2:
 		# Outlined, so it reads on water as well as on land.
-		draw_polyline(route, BORDER_COLOR, ROUTE_WIDTH + 2.0)
-		draw_polyline(route, OWN_COLOR, ROUTE_WIDTH)
+		_paint_line(route, BORDER_COLOR, ROUTE_WIDTH + 2.0)
+		_paint_line(route, OWN_COLOR, ROUTE_WIDTH)
 	for marker in markers:
 		if marker.unit == null or marker.unit.travel == null or not show_progress:
 			continue
@@ -658,6 +658,11 @@ func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 			draw_arc(at, radius * DISC_RADIUS + 2.0, 0.0, TAU, 32, DESTINATION_COLOR, 3.0)
 		if radius >= DETAIL_MIN_SIZE:
 			_draw_text(at + Vector2(0, 0.08) * radius, marker.label, radius * 0.75, Color.WHITE)
+
+
+## `draw_polyline` as a script method, so that a test can see the route line being drawn.
+func _paint_line(points: PackedVector2Array, color: Color, width: float) -> void:
+	draw_polyline(points, color, width)
 
 
 ## Whether a travelling bearer is drawn: only when both ends of its edge are hex ids.
