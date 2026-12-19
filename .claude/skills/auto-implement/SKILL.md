@@ -18,17 +18,18 @@ model, edit its row and nothing else; the steps below only point here and never 
 | Role | Model |
 |------|-------|
 | implementer | `claude-sonnet-5-5` |
-| code review | `inherit` |
+| code review | `claude-sonnet-5-5` |
 | security review | `inherit` |
 
 - A model id or alias: pass it as `model` on `start_session` for that role.
 - `inherit`: pass no `model`, so the session runs on this chat's model.
 - A pin cannot go above this chat's own model: a pin stronger than the master chat's is ignored and the session
   inherits.
-- `/review-pr` runs its forked `pr-reviewer` on the review session's model, unless `.claude/agents/pr-reviewer.md`
-  sets one. So the code review row sets the review session's model, not necessarily the reviewer's.
-- Current choice (designer decision, 2026-11-18): implementers on Sonnet to cut token usage; reviewers and this
-  chat stay on this chat's model (`inherit`).
+- `/review-pr` runs its forked `pr-reviewer` on the model set in `.claude/agents/pr-reviewer.md`, not on the review
+  session's. So the code review row sets only the review session's model; to change the reviewer's, edit that file.
+- Current choice (designer decision, 2026-12-19): the code review session moves to Sonnet to cut token usage, while
+  the forked reviewer stays on Opus (pinned in that file). Implementers stay on Sonnet (2026-11-18); the security
+  review and this chat stay on this chat's model (`inherit`).
 
 PROGRESS NOTES. This chat may be compacted or closed, so keep the process resumable: at each stage below, post one
 short comment on issue #$issue with `gh issue comment` (stage reached, the session ids and names, the PR link).
