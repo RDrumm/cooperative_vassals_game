@@ -14,9 +14,8 @@ export function isPlayerCount(value: unknown): value is PlayerCount {
 
 export interface Ruleset {
   /**
-   * Bumped whenever the default numbers or the settings change. A game keeps the values it was created with, but one
-   * that lacks a newer setting cannot be loaded (designer, 2026-11-29, #197 and #199). The one exception is version 7,
-   * which `parseStoredRuleset` upgrades.
+   * Bumped whenever the default numbers or the settings change. A game keeps the values it was created with, and one
+   * of another version cannot be loaded (designer, 2026-11-29 and 2026-12-18; `parseStoredRuleset`).
    */
   version: number;
   /** Game seconds a bearer needs to hop into an open space without a road; terrain and roads then scale it. */
@@ -53,14 +52,23 @@ export interface Ruleset {
   map_towns_per_domain: number;
   /** Hex steps from a hold to each of its towns. */
   map_town_distance_hexes: number;
-  /** Chance of rough terrain at the holds' distance; the capital has no rough or impassable terrain. */
-  map_rough_percent_at_holds: number;
-  /** Chance of rough terrain at the map edge; at least the chance at the holds. */
-  map_rough_percent_at_edge: number;
-  /** Chance of impassable terrain at the holds' distance. */
-  map_impassable_percent_at_holds: number;
-  /** Chance of impassable terrain at the map edge; at least the chance at the holds. */
-  map_impassable_percent_at_edge: number;
+  /** Forests, and the hexes in each, give or take a quarter. */
+  map_forest_count: number;
+  map_forest_hexes: number;
+  /** Mountain ranges, the length of each in hexes (give or take a quarter), and the chance of hills beside them. */
+  map_range_count: number;
+  map_range_length: number;
+  map_range_hill_percent: number;
+  /** Groups of hills away from the ranges, and the hexes in each, give or take a quarter. */
+  map_hill_count: number;
+  map_hill_hexes: number;
+  /** Lakes, and the hexes in each, give or take a quarter. */
+  map_lake_count: number;
+  map_lake_hexes: number;
+  /** Rivers, the longest each runs (give or take a quarter), and the widest it gets. */
+  map_river_count: number;
+  map_river_length: number;
+  map_river_width: number;
   /** Units each seat starts with, next to its hold. */
   map_starting_scouts: number;
   map_starting_soldiers: number;
@@ -69,18 +77,18 @@ export interface Ruleset {
 
 /** The map settings that differ between the game sizes, tuned by the designer (2026-12-18, `docs/map-tuning.md`). */
 const MAP_LAYOUTS = {
-  4: { map_hold_spacing_hexes: 8, map_capital_radius_hexes: 1, map_outer_width_hexes: 8 },
-  8: { map_hold_spacing_hexes: 6, map_capital_radius_hexes: 4, map_outer_width_hexes: 10 },
+  4: { map_hold_spacing_hexes: 8, map_capital_radius_hexes: 1, map_outer_width_hexes: 8, map_forest_count: 6, map_range_count: 4, map_hill_count: 4, map_lake_count: 3, map_river_count: 2, map_river_length: 20 },
+  8: { map_hold_spacing_hexes: 6, map_capital_radius_hexes: 4, map_outer_width_hexes: 10, map_forest_count: 11, map_range_count: 7, map_hill_count: 7, map_lake_count: 6, map_river_count: 3, map_river_length: 28 },
 } as const satisfies Record<PlayerCount, Partial<Ruleset>>;
 
 /**
  * The defaults of a game of `DEFAULT_PLAYER_COUNT` players; `defaultRuleset` gives those of any size.
  * Placeholder numbers until the designer tunes them.
  * Remove when: set at playtest (OQ-12, OQ-19; vision ranges and intel rates, MH-03 and OQ-06; unit and bearer
- * speed, rough-terrain and road numbers; the terrain odds and town distance of the map).
+ * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 8,
+  version: 9,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   message_max_length: 280,
@@ -103,10 +111,12 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   map_starting_soldiers: 1,
   map_starting_builders: 1,
   map_town_distance_hexes: 3,
-  map_rough_percent_at_holds: 10,
-  map_rough_percent_at_edge: 50,
-  map_impassable_percent_at_holds: 3,
-  map_impassable_percent_at_edge: 25,
+  map_forest_hexes: 20,
+  map_range_length: 7,
+  map_range_hill_percent: 55,
+  map_hill_hexes: 8,
+  map_lake_hexes: 8,
+  map_river_width: 3,
 };
 
 /** The defaults of a game of `players` players. */
@@ -123,10 +133,18 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
   map_outer_width_hexes: [1, 30],
   map_towns_per_domain: [0, 6],
   map_town_distance_hexes: [2, 10],
-  map_rough_percent_at_holds: [0, 100],
-  map_rough_percent_at_edge: [0, 100],
-  map_impassable_percent_at_holds: [0, 100],
-  map_impassable_percent_at_edge: [0, 100],
+  map_forest_count: [0, 40],
+  map_forest_hexes: [1, 100],
+  map_range_count: [0, 40],
+  map_range_length: [1, 40],
+  map_range_hill_percent: [0, 100],
+  map_hill_count: [0, 40],
+  map_hill_hexes: [1, 100],
+  map_lake_count: [0, 40],
+  map_lake_hexes: [1, 100],
+  map_river_count: [0, 12],
+  map_river_length: [2, 80],
+  map_river_width: [1, 3],
   map_starting_scouts: [0, 10],
   map_starting_soldiers: [0, 10],
   map_starting_builders: [0, 10],
@@ -142,24 +160,7 @@ export class RulesetError extends Error {
   }
 }
 
-/** The rules between the terrain odds; a value that is not a number at all is already reported by its own range. */
-function terrainOddsProblems(record: Record<string, unknown>): string[] {
-  const problems: string[] = [];
-  const odds = (key: keyof Ruleset): number => (typeof record[key] === "number" ? record[key] : 0);
-  for (const kind of ["rough", "impassable"] as const) {
-    if (odds(`map_${kind}_percent_at_edge`) < odds(`map_${kind}_percent_at_holds`)) {
-      problems.push(`map_${kind}_percent_at_edge must be at least map_${kind}_percent_at_holds`);
-    }
-  }
-  for (const where of ["holds", "edge"] as const) {
-    if (odds(`map_rough_percent_at_${where}`) + odds(`map_impassable_percent_at_${where}`) > 100) {
-      problems.push(`map_rough_percent_at_${where} and map_impassable_percent_at_${where} must total at most 100`);
-    }
-  }
-  return problems;
-}
-
-/** Validates an untrusted value (a creation override or an upgraded stored value) and returns a Ruleset. Reports every problem. */
+/** Validates an untrusted value (a creation override or a stored value) and returns a Ruleset. Reports every problem. */
 export function parseRuleset(raw: unknown): Ruleset {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     throw new RulesetError(["ruleset must be an object"]);
@@ -192,37 +193,24 @@ export function parseRuleset(raw: unknown): Ruleset {
       "rough_intel_time_percent must be at least 100: rough ground is never scouted faster than open ground",
     );
   }
-  problems.push(...terrainOddsProblems(record));
   if (problems.length > 0) {
     throw new RulesetError(problems);
   }
   return record as unknown as Ruleset;
 }
 
-/** Settings of version 7 that version 8 replaced, and what took their place. */
-const RETIRED_IN_8 = {
-  map_capital_radius_base_hexes: "map_capital_radius_hexes",
-  map_outer_width_base_hexes: "map_outer_width_hexes",
-} as const;
-
 /**
- * Validates the ruleset stored on a game. One of version 7 is brought up to version 8 first, so that games made before
- * #350 still load. Their map is stored and never made again, so the replaced map settings are only carried over, not
- * worked out for the game's size.
- * Remove when: no game of ruleset version 7 is left.
+ * Validates the ruleset stored on a game. One of another version is refused as a whole, naming the two versions,
+ * instead of by the settings it lacks or has too many of.
  */
 export function parseStoredRuleset(raw: unknown): Ruleset {
-  if (typeof raw !== "object" || raw === null || (raw as Record<string, unknown>)["version"] !== 7) {
-    return parseRuleset(raw);
+  const version = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>)["version"] : undefined;
+  if (typeof version === "number" && version !== DEFAULT_RULESET.version) {
+    throw new RulesetError([
+      `ruleset version ${String(version)} is not supported: this server reads version ${String(DEFAULT_RULESET.version)}`,
+    ]);
   }
-  const record: Record<string, unknown> = { ...raw, version: 8 };
-  for (const [retired, current] of Object.entries(RETIRED_IN_8)) {
-    record[current] = record[retired];
-    Reflect.deleteProperty(record, retired);
-  }
-  Reflect.deleteProperty(record, "map_capital_radius_players_per_hex");
-  Reflect.deleteProperty(record, "map_outer_width_players_per_hex");
-  return parseRuleset(record);
+  return parseRuleset(raw);
 }
 
 /** The defaults of a game of `players` players with `overrides` applied, validated. */

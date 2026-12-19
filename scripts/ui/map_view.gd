@@ -3,11 +3,11 @@ extends Control
 ## Draws the map as hexes and lets the player pan, zoom and tap it. Ground is one mesh (a colour
 ## per hex vertex, rebuilt only when the view changes), so a 12-player map of about two thousand
 ## hexes is a few draw calls; details (terrain pictures, names, intel) are drawn only for the
-## hexes on screen and only when they are big enough to read. Terrain: Forest, Hills, Mountains
-## and River each have their own colour and picture. The capital is tinted gold; the market, every
-## hold and every town are marked, and the viewer's own hold is outlined. Roads are dashed when
-## damaged, a dark overlay (baked into the mesh) covers every space outside the view's vision, the
-## seat's intel is on each space, one disc is drawn per unit the view contains with a line to a
+## hexes on screen and only when they are big enough to read. Terrain: Forest, Hills, Mountains,
+## River and Lake each have their own colour and picture. The capital is tinted gold; the market,
+## every hold and every town are marked, and the viewer's own hold is outlined. Roads are dashed
+## when damaged, a dark overlay (baked into the mesh) covers every space outside the view's vision,
+## the seat's intel is on each space, one disc is drawn per unit the view contains with a line to a
 ## moving unit's destination, idle bearers are dots in the own hold, and travelling bearers are in
 ## the space they are in. A lighter progress marker moves along the edge from the server clock;
 ## it is a testing aid that can be switched off with `show_progress`.
@@ -48,6 +48,7 @@ const TERRAIN_COLORS: Dictionary[String, Color] = {
 	"hills": Color(0.68, 0.56, 0.34),
 	"mountains": Color(0.5, 0.5, 0.54),
 	"river": Color(0.3, 0.56, 0.82),
+	"lake": Color(0.17, 0.34, 0.62),
 }
 const CAPITAL_TINT := Color(0.97, 0.85, 0.4)
 const CAPITAL_TINT_AMOUNT := 0.4
@@ -497,7 +498,8 @@ func _draw_details(visible: PackedInt32Array, radius: float, server_ms: int) -> 
 		_draw_intel(MapLayout.center_of(entry.space, camera), radius, text, entry.rising, color)
 
 
-## A small picture of a terrain kind in a hex: trees, humps, peaks or waves. Open ground has none.
+## A small picture of a terrain kind in a hex: trees, humps, peaks, waves or ripples. Open ground
+## has none.
 func _draw_terrain_picture(terrain: String, center: Vector2, radius: float) -> void:
 	match terrain:
 		"forest":
@@ -525,6 +527,11 @@ func _draw_terrain_picture(terrain: String, center: Vector2, radius: float) -> v
 					var x := -0.45 + step * 0.15
 					points.append(center + Vector2(x, y + (0.06 if step % 2 == 0 else -0.06)) * radius)
 				draw_polyline(points, wave, maxf(1.5, radius * 0.05))
+		"lake":
+			# Rings, so that a lake is told from a river by shape as well as by its darker blue.
+			var ripple := Color(0.7, 0.83, 1.0)
+			for ring: float in [0.16, 0.34]:
+				draw_arc(center, radius * ring, 0.0, TAU, 20, ripple, maxf(1.5, radius * 0.05))
 
 
 ## A triangle whose apex is `top` above `at` and whose base is `bottom` below it, `half_width`

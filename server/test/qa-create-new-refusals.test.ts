@@ -1,6 +1,6 @@
 /**
  * What games with generated maps refuse that the fixed map did not (#334): seat counts under four, map settings the
- * generator cannot build, and units on or ordered to roadless Mountains or River. It uses only HTTP routes and
+ * generator cannot build, and units on or ordered to roadless Mountains or water. It uses only HTTP routes and
  * `createGame` options that existed before #334, so it can be run against that code, where every case fails.
  */
 import assert from "node:assert/strict";
@@ -64,7 +64,7 @@ describe("new refusals of #334", () => {
     assert.equal((await db.pool.query("SELECT 1 FROM games")).rowCount, 0);
   });
 
-  /** Guards that a unit can be neither spawned on nor ordered to Mountains or River without a road. */
+  /** Guards that a unit can be neither spawned on nor ordered to Mountains or water without a road. */
   it("refuses roadless mountains and rivers", async () => {
     const created = await post("/qa/games", { accountIds: [accountId], seed: 1 });
     assert.equal(created.statusCode, 201, created.body);
@@ -73,7 +73,7 @@ describe("new refusals of #334", () => {
     const { map, units } = revealed.json<Reveal>();
     const roaded = new Set(map.edges.flatMap((edge) => [edge.from, edge.to]));
     const wall = map.spaces.find(
-      (space) => ["mountains", "river"].includes(map.terrain[space] ?? "") && !roaded.has(space),
+      (space) => ["mountains", "river", "lake"].includes(map.terrain[space] ?? "") && !roaded.has(space),
     );
     assert.ok(wall !== undefined, "the map has roadless mountains or river");
     const spawn = await post(`/qa/games/${id}/units`, { kind: "scout", seat: 0, space: wall });

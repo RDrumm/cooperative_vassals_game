@@ -303,9 +303,10 @@ describe("golden contract fixtures", () => {
       radius: 1,
       market: "0,0",
       capital: ["0,0"],
-      spaces: ["-1,0", "-1,1", "0,-1", "0,0", "0,1", "1,-1", "1,0"],
+      spaces: ["-1,0", "-1,1", "0,-1", "0,0", "0,1", "1,-1", "1,0", "2,-1"],
       terrain: {
         "-1,0": "open", "-1,1": "forest", "0,-1": "hills", "0,0": "open", "0,1": "mountains", "1,-1": "river", "1,0": "open",
+        "2,-1": "lake",
       } as const,
       roads: [{ from: "-1,0", to: "0,0", condition: 100 }],
       domains: [{ seat: 0, hold: "-1,0", towns: ["1,0"], units: [{ kind: "scout" as const, space: "0,0" }] }],
