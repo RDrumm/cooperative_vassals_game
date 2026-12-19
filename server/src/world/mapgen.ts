@@ -14,10 +14,13 @@ import { PLAYER_COUNTS_TEXT, isPlayerCount } from "./ruleset.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { UnitKind } from "./units.ts";
 
-export const MAP_GENERATOR_VERSION = 2;
+export const MAP_GENERATOR_VERSION = 3;
 
 /** How many places are tried for each feature's start; more spreads features more evenly. */
 const SPREAD_TRIES = 3;
+
+/** How many steps in a row a river stays three wide before it narrows (designer, 2026-12-19). */
+const WIDE_RIVER_STEPS = 2;
 
 /** A hex in axial coordinates. */
 export interface Hex {
@@ -337,7 +340,7 @@ function paintTerrain(
   }
 
   // Rivers come in from the map edge, spread round it, at a slant towards the middle. They may run in as far as the
-  // capital's edge.
+  // capital's edge. They start one or two wide, and a stretch of three wide is short.
   const edge = ring(radius);
   const first = rng.nextInt(edge.length);
   for (let count = 0; count < config.map_river_count; count += 1) {
@@ -345,11 +348,16 @@ function paintTerrain(
     const source = edge[(first + count * share + rng.nextInt(Math.floor(share / 2) + 1)) % edge.length] as Hex;
     const inward = [0, 1, 2, 3, 4, 5].filter((direction) => hexDistance(CENTRE, stepFrom(source, direction)) < radius);
     const course = line(rng, ground, source, pick(rng, inward), around(rng, config.map_river_length));
-    let width = 1 + rng.nextInt(config.map_river_width);
+    let width = 1 + rng.nextInt(Math.min(2, config.map_river_width));
+    let wideSteps = 0;
     for (const { hex, heading } of course) {
       if (rng.nextInt(4) === 0) {
         width = Math.min(config.map_river_width, Math.max(1, width + pick(rng, [-1, 1])));
       }
+      if (wideSteps === WIDE_RIVER_STEPS) {
+        width = Math.min(width, 2);
+      }
+      wideSteps = width > 2 ? wideSteps + 1 : 0;
       paint(hex, "river");
       if (width > 1) {
         paint(stepFrom(hex, turned(heading, 2)), "river");
@@ -404,6 +412,10 @@ export function generateMap(seed: number, players: number, config: Ruleset): Gam
       }
     }
   };
+  // The ring road follows the outermost hexes of the capital, so every hold's road to the market crosses it.
+  const rim = ring(capitalRadius);
+  addRoad([...rim, ...rim.slice(0, 1)]);
+
   const edgeRingHexes = ring(radius);
   const domains: Domain[] = holdHexes.map((hold, seat) => {
     const candidates = hexes.filter(

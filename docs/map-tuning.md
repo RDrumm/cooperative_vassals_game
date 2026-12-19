@@ -129,6 +129,33 @@ Aim: holds and starting towns just outside the safe area.
 For a later round: the walled, urban look of the safe area. At 4 players the safe area is only the market and the six
 hexes around it.
 
+## Round 2 (in progress, started 2026-12-19)
+
+Aim, in the designer's words of 2026-12-19:
+
+> * I'd also like a road to run the outer spaces of the safe zone now.
+> * I feel like the rivers may be a little chunky. They often are 3 wide, which I did say was acceptable, but I think they
+>   look better when they're 1 or 2 wide mostly.
+> * Mostly 1 or 2 is preferable, 3 doesn't look terrible it's just when the whole river stays wide it take up a lot of space
+
+Road speed stays as it is (`road_time_percent` 50), to see first what the ring road does for routes.
+
+Try 1, shown 2026-12-19, not decided yet:
+
+* A ring road along the outermost hexes of the safe area: 6 hexes with 4 players, 24 with 8.
+* A river starts 1 or 2 wide and is 3 wide for at most 2 steps in a row. Three steps were tried first and differed
+  little, so the shorter one was shown. Courses, towns and other roads of a seed are unchanged.
+
+Fastest trips between neighbouring holds (seeds 1 to 25), and river hexes (seeds 1 to 300):
+
+| | 4 players, before | after | 8 players, before | after |
+| --- | --- | --- | --- | --- |
+| Trips entirely by road | 39% | 70% | 2% | 16% |
+| Steps on a road | 88% | 95% | 50% | 63% |
+| Average trip, minutes | 51.5 | 49.4 | 54.1 | 52.4 |
+| River hexes per map | 54 | 48 | 107 | 93 |
+| River hexes in a stretch 3 or more wide (rivers alone on the map) | 19% | 5% | 21% | 7% |
+
 ## Tried and dropped
 
 * 2026-12-18: rough and impassable terrain rolled hex by hex, with odds rising outward (`map_rough_percent_*`,
