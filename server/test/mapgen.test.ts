@@ -135,6 +135,27 @@ function straightOut(map: GameMap, hold: string): string[] {
   return gaps.filter((each) => each.gap < nearest + 1e-6).map((each) => each.id);
 }
 
+/** How many of a map's river hexes lie in a spot of each width: the shortest of the three straight lines through it. */
+function riverWidths(map: GameMap): Map<number, number> {
+  const river = new Set(spacesOf(map, "river"));
+  const run = (id: string, q: number, r: number): number => {
+    const hex = parseSpaceId(id);
+    let steps = 0;
+    while (river.has(spaceId({ q: hex.q + q * (steps + 1), r: hex.r + r * (steps + 1) }))) {
+      steps += 1;
+    }
+    return steps;
+  };
+  const widths = new Map<number, number>();
+  for (const id of river) {
+    const width = Math.min(
+      ...([[1, 0], [0, 1], [1, -1]] as const).map(([q, r]) => 1 + run(id, q, r) + run(id, -q, -r)),
+    );
+    widths.set(width, (widths.get(width) ?? 0) + 1);
+  }
+  return widths;
+}
+
 const isWater = (map: GameMap, id: string): boolean => ["river", "lake"].includes(map.terrain[id] as string);
 
 /**
@@ -342,6 +363,24 @@ describe("map generator", () => {
   });
 
   /**
+   * Guards that the road to a town keeps out of the capital even where a bend through it would save water: on maps with
+   * many rivers, and with roads that go far out of their way.
+   */
+  it("keeps town roads out of the capital", () => {
+    const tempting = { map_rivers_per_1000_edge_hexes: 60, map_bridge_detour_hexes: 10 };
+    for (const players of PLAYER_COUNTS) {
+      for (let seed = 0; seed < 100; seed += 1) {
+        const map = generateMap(seed, players, resolveRuleset(tempting, players));
+        const capital = new Set(map.capital);
+        for (const domain of map.domains) {
+          const outside = byRoad(map, domain.hold, (id) => capital.has(id));
+          assert.ok(domain.towns.every((town) => outside.has(town)), `${String(players)} players, seed ${String(seed)}`);
+        }
+      }
+    }
+  });
+
+  /**
    * Guards that roads go out of their way for a shorter bridge (designer, 2026-12-20): over 100 seeds, bridges are much
    * shorter in all than when a road takes no detour, and no road ends in water.
    */
@@ -488,7 +527,9 @@ describe("map generator", () => {
       const inside = hexes.filter((id) => map.capital.includes(id));
       // More than clipping a corner of it.
       through += inside.length > map.capital.length ** 0.5 ? 1 : 0;
-      const widest = spacesOf(only(seed, { ...BARE, ...ONE_RIVER, ...LONG_BRIDGES, map_river_width: 3 }), "river");
+      const wide = only(seed, { ...BARE, ...ONE_RIVER, ...LONG_BRIDGES, map_river_width: 3 });
+      const widest = spacesOf(wide, "river");
+      assert.equal(wide.terrain[wide.market], "open");
       assert.ok(widest.length <= 3 * hexes.length + 3, `seed ${String(seed)}: wider than three`);
       long += extent(hexes) >= shortest / 2 ? 1 : 0;
     }
@@ -695,19 +736,23 @@ describe("map generator", () => {
   });
 
   /**
-   * Guards river widths up to 3. A seed gives the same course at every width, so the hexes of a river can be counted
-   * against its course: a 2-wide one never passes twice as many, and some 3-wide ones do.
+   * Guards river widths: 1 or 2, and with a width of 3 also short stretches of 3 (designer, 2026-12-20). A seed gives the
+   * same course at every width, so a 2-wide river never has more than twice the hexes of its course. Over 100 seeds about
+   * 4% of river hexes are in a spot 3 wide, against about 17% when a river may stay that wide.
    */
-  it("widens rivers to three hexes", () => {
-    let widest = 0;
+  it("widens rivers to three hexes for short stretches", () => {
+    const total = new Map<number, number>();
     for (let seed = 0; seed < 100; seed += 1) {
       const hexes = (width: number): number =>
         spacesOf(only(seed, { ...BARE, ...ONE_RIVER, ...LONG_BRIDGES, map_river_width: width }), "river").length;
       const course = hexes(1);
       assert.ok(hexes(2) <= 2 * course, `seed ${String(seed)}: wider than two`);
-      widest = Math.max(widest, hexes(3) / course);
+      for (const [width, count] of riverWidths(only(seed, { ...BARE, ...ONE_RIVER, ...LONG_BRIDGES }))) {
+        total.set(width, (total.get(width) ?? 0) + count);
+      }
     }
-    assert.ok(widest > 2.2, `no river reaches three wide: ${String(widest)}`);
+    const share = (total.get(3) ?? 0) / [...total.values()].reduce((sum, count) => sum + count, 0);
+    assert.ok(share > 0.01 && share < 0.1, `${String(share)} of the river hexes are three wide`);
   });
 
   /** Guards that river width is set for each size of game (designer, 2026-12-19): at most 2 with 4 players and 3 with 8. */
@@ -724,18 +769,8 @@ describe("map generator", () => {
     let wide = 0;
     for (let seed = 0; seed < 300; seed += 1) {
       const map = only(seed, { ...BARE, map_rivers_per_1000_edge_hexes: defaultRuleset(8).map_rivers_per_1000_edge_hexes });
-      const river = new Set(spacesOf(map, "river"));
-      const run = (id: string, q: number, r: number): number => {
-        const hex = parseSpaceId(id);
-        let steps = 0;
-        while (river.has(spaceId({ q: hex.q + q * (steps + 1), r: hex.r + r * (steps + 1) }))) {
-          steps += 1;
-        }
-        return steps;
-      };
-      for (const id of river) {
-        const widths = ([[1, 0], [0, 1], [1, -1]] as const).map(([q, r]) => 1 + run(id, q, r) + run(id, -q, -r));
-        wide += Math.min(...widths) > 3 ? 1 : 0;
+      for (const [width, count] of riverWidths(map)) {
+        wide += width > 3 ? count : 0;
       }
     }
     assert.ok(wide < 200, `${String(wide)} river hexes in a spot more than 3 wide`);

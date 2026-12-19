@@ -19,6 +19,10 @@ export const MAP_GENERATOR_VERSION = 4;
 /** How many places are tried for each feature's start; more spreads features more evenly. */
 const SPREAD_TRIES = 3;
 
+/** A river starts at most this wide, and is wider for at most `WIDE_STEPS` steps in a row (designer, 2026-12-20). */
+const USUAL_RIVER_WIDTH = 2;
+const WIDE_STEPS = 2;
+
 /** The most features of one kind on a map; a bound on how long a map takes to make. */
 const MAX_FEATURES = 200;
 
@@ -493,12 +497,18 @@ function paintTerrain(
     const heading = pick(rng, inward);
     const length = between(rng, minLength, maxLength);
     const course = line(rng, (hex) => onRiverGround(ground, hex), source, heading, length);
-    let width = 1 + rng.nextInt(config.map_river_width);
+    let width = 1 + rng.nextInt(Math.min(USUAL_RIVER_WIDTH, config.map_river_width));
+    let wideSteps = 0;
     let joined = false;
     const own: Hex[] = [];
     for (const { hex, heading } of course) {
       if (rng.nextInt(4) === 0) {
         width = Math.min(config.map_river_width, Math.max(1, width + pick(rng, [-1, 1])));
+      }
+      wideSteps = width > USUAL_RIVER_WIDTH ? wideSteps + 1 : 0;
+      if (wideSteps > WIDE_STEPS) {
+        width = USUAL_RIVER_WIDTH;
+        wideSteps = 0;
       }
       // Widths are drawn to the end of the course, so where rivers meet changes nothing else on the map.
       if (joined) {
