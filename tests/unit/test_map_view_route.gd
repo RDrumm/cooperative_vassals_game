@@ -1,6 +1,6 @@
 extends GutTest
 ## Covers what MapView draws for things on the move, without drawing (#233): the selected unit's
-## route line, cut at the edge of vision, and travelling bearers' labels and dot size.
+## route line to its destination, and travelling bearers' labels and dot size.
 
 const SIZE := Vector2(360, 300)
 const SPACES: Array[String] = ["-3,0", "-2,0", "-1,0", "0,0"]
@@ -44,16 +44,14 @@ func test_selected_unit_shows_its_route() -> void:
 	assert_lt(points[0].distance_to(MapLayout.center_of("-3,0", map.camera)), map.camera.hex_size)
 
 
-## The line stops at the border of the first hex outside the vision, and does not come back for a
-## later hex that is inside it.
-func test_route_is_cut_at_the_edge_of_vision() -> void:
-	var map := _moving_map(["-3,0", "-2,0", "0,0"])
+## The line goes on through hexes outside the vision to the destination (designer, 2026-12-19: a
+## unit sees so little that a cut line said nothing).
+func test_route_continues_outside_the_vision() -> void:
+	var map := _moving_map(["-3,0"])
 	map.order.choose("u1")
 	var points := _route(map)
-	assert_eq(points.size(), 3)
-	var seen := MapLayout.center_of("-2,0", map.camera)
-	var hidden := MapLayout.center_of("-1,0", map.camera)
-	assert_eq(points[2], (seen + hidden) / 2.0)
+	assert_eq(points.size(), 4)
+	assert_eq(points[3], MapLayout.center_of("0,0", map.camera))
 
 
 ## No line without a selection, and none for a selected unit that stands still.

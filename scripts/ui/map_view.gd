@@ -8,7 +8,7 @@ extends Control
 ## every hold and every town are marked, and the viewer's own hold is outlined. Roads are dashed
 ## when damaged, a dark overlay (baked into the mesh) covers every space outside the view's vision,
 ## the seat's intel is on each space, one disc is drawn per unit the view contains, the selected
-## moving unit has a line along the hexes it will cross, up to the edge of vision (`RouteFinder`),
+## moving unit has a line along every hex it will cross, inside and outside vision (`RouteFinder`),
 ## idle bearers are dots in the own hold, and travelling bearers are in the space they are in,
 ## labelled with where they are going. A lighter progress marker moves along the edge from the
 ## server clock; it is a testing aid that can be switched off with `show_progress`.
@@ -605,7 +605,7 @@ func _draw_idle_bearers(on: MapCamera, radius: float) -> void:
 
 
 ## The pixel points of the selected unit's route: from its disc through the centre of each hex it
-## will cross, ending at the border of the first hex outside the vision. Empty when no unit is
+## will cross to its destination, whether the hex is in vision or not. Empty when no unit is
 ## selected or the selected one is not moving. Needs `view`.
 func selected_route_points(on: MapCamera, radius: float) -> PackedVector2Array:
 	var points := PackedVector2Array()
@@ -620,19 +620,12 @@ func selected_route_points(on: MapCamera, radius: float) -> PackedVector2Array:
 	for marker in MapMarkers.for_view(view):
 		if marker.unit == unit:
 			offset = marker.offset * radius
-	var previous := Vector2.ZERO
 	for index in _route.size():
 		var space := _route[index]
 		if not MapLayout.has_space(space):
 			break
 		var center := MapLayout.center_of(space, on)
-		if not view.vision.has(space):
-			# Neighbouring hexes' border crosses the middle of the line between their centres.
-			if index > 0:
-				points.append((previous + center) / 2.0)
-			break
 		points.append(center + offset if index == 0 else center)
-		previous = center
 	return points
 
 

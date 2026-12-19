@@ -592,12 +592,15 @@ screen.
 
 **As built (#233, unit routes).** No view carries a route. The selected moving unit's line is worked out on the client
 (`scripts/game/route_finder.gd`): the server's current hop, then the same least-time search as `movement.ts` from the
-space that hop ends in, with ties settled by the order of the view's spaces. The line is cut at the first hex outside
-the vision. The client copies `unit_seconds_per_hop`, `rough_terrain_time_percent` and `road_time_percent`; the server
+space that hop ends in, with ties settled by the order of the view's spaces. The line runs to the destination, inside
+and outside vision (changed 2026-12-19 from "cut at the edge of vision": a unit sees one hex around itself, so away
+from the hold the cut line was about one and a half hexes long; terrain, roads and road conditions are public and the
+player chose the destination, so the full line reveals nothing new). The client copies `unit_seconds_per_hop`, `rough_terrain_time_percent` and `road_time_percent`; the server
 contract test writes them and a table of path cases to `tests/contract/` (`travel_numbers.json`, `path_cases.json`),
 which the client tests run. A game's own ruleset cannot differ in these three: no route creates a game with overrides,
 and only the current ruleset version loads. Revisit if a game may set them, or if routes come to depend on things the
-client cannot see (Milestones 6 and 8): then the server would send the route.
+client cannot see (Milestones 6 and 8): then the server would send the route. Likewise, if road damage outside vision
+is ever hidden from players (undecided), the route must use only what the player knows.
 
 ## 9. Server stack
 
