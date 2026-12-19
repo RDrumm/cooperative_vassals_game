@@ -1,9 +1,9 @@
 class_name OrderDraft
 extends RefCounted
 ## The order being put together on the map: first a unit of the viewer's own, then a destination,
-## then a confirm. Tapping a hex with an own unit selects it; the next tapped hex is the
-## destination, and tapping again changes it. The unit's own space means "stop". Nothing is sent
-## from here.
+## then a confirm. Tapping a hex with an own unit selects the first one there, or the one whose disc
+## a mouse clicked; the next tapped hex is the destination, and tapping again changes it. The unit's
+## own space means "stop". Nothing is sent from here.
 
 var unit_id: String = ""
 var destination: String = ""
@@ -47,16 +47,21 @@ func selected(view: GameView) -> GameView.Unit:
 	return null
 
 
-## A tap on a space of the map.
-func tap(view: GameView, space: String) -> void:
+## A tap on a space of the map. `clicked_unit` is the own unit a mouse clicked there, or "". It
+## only matters while nothing is selected: a destination is always the space.
+func tap(view: GameView, space: String, clicked_unit: String = "") -> void:
 	if sending or view == null or space.is_empty():
 		return
 	if is_selecting():
 		destination = space
 		return
 	var here := own_units_in(view, space)
-	if not here.is_empty():
-		unit_id = here[0].id
+	if here.is_empty():
+		return
+	unit_id = here[0].id
+	for unit in here:
+		if unit.id == clicked_unit:
+			unit_id = clicked_unit
 
 
 ## Selects another unit and forgets the destination.
