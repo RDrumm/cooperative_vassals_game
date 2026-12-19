@@ -1,0 +1,5 @@
+{
+  "seconds_per_hop": 600,
+  "rough_terrain_time_percent": 200,
+  "road_time_percent": 50
+}

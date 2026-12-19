@@ -1,0 +1,1680 @@
+{
+  "hopTimes": [
+    {
+      "rough": false,
+      "condition": null,
+      "ms": 600000
+    },
+    {
+      "rough": false,
+      "condition": 0,
+      "ms": 600000
+    },
+    {
+      "rough": false,
+      "condition": 1,
+      "ms": 597000
+    },
+    {
+      "rough": false,
+      "condition": 33,
+      "ms": 501000
+    },
+    {
+      "rough": false,
+      "condition": 37,
+      "ms": 489000
+    },
+    {
+      "rough": false,
+      "condition": 50,
+      "ms": 450000
+    },
+    {
+      "rough": false,
+      "condition": 99,
+      "ms": 303000
+    },
+    {
+      "rough": false,
+      "condition": 100,
+      "ms": 300000
+    },
+    {
+      "rough": true,
+      "condition": null,
+      "ms": 1200000
+    },
+    {
+      "rough": true,
+      "condition": 0,
+      "ms": 1200000
+    },
+    {
+      "rough": true,
+      "condition": 1,
+      "ms": 1194000
+    },
+    {
+      "rough": true,
+      "condition": 33,
+      "ms": 1002000
+    },
+    {
+      "rough": true,
+      "condition": 37,
+      "ms": 978000
+    },
+    {
+      "rough": true,
+      "condition": 50,
+      "ms": 900000
+    },
+    {
+      "rough": true,
+      "condition": 99,
+      "ms": 606000
+    },
+    {
+      "rough": true,
+      "condition": 100,
+      "ms": 600000
+    }
+  ],
+  "maps": {
+    "tie": {
+      "spaces": [
+        "0,0",
+        "1,0",
+        "0,1",
+        "1,1"
+      ],
+      "terrain": {
+        "0,0": "open",
+        "1,0": "open",
+        "0,1": "open",
+        "1,1": "open"
+      },
+      "roads": []
+    },
+    "tieReordered": {
+      "spaces": [
+        "0,0",
+        "0,1",
+        "1,0",
+        "1,1"
+      ],
+      "terrain": {
+        "0,0": "open",
+        "0,1": "open",
+        "1,0": "open",
+        "1,1": "open"
+      },
+      "roads": []
+    },
+    "roughMiddle": {
+      "spaces": [
+        "0,0",
+        "1,0",
+        "0,1",
+        "1,1"
+      ],
+      "terrain": {
+        "0,0": "open",
+        "1,0": "forest",
+        "0,1": "open",
+        "1,1": "open"
+      },
+      "roads": []
+    },
+    "road": {
+      "spaces": [
+        "0,0",
+        "1,0",
+        "0,1",
+        "1,1"
+      ],
+      "terrain": {
+        "0,0": "open",
+        "1,0": "open",
+        "0,1": "open",
+        "1,1": "open"
+      },
+      "roads": [
+        {
+          "from": "0,0",
+          "to": "0,1",
+          "condition": 100
+        },
+        {
+          "from": "0,1",
+          "to": "1,1",
+          "condition": 100
+        }
+      ]
+    },
+    "brokenRoad": {
+      "spaces": [
+        "0,0",
+        "1,0",
+        "0,1",
+        "1,1"
+      ],
+      "terrain": {
+        "0,0": "open",
+        "1,0": "open",
+        "0,1": "open",
+        "1,1": "open"
+      },
+      "roads": [
+        {
+          "from": "0,0",
+          "to": "0,1",
+          "condition": 0
+        },
+        {
+          "from": "0,1",
+          "to": "1,1",
+          "condition": 0
+        }
+      ]
+    },
+    "lake": {
+      "spaces": [
+        "0,0",
+        "1,0",
+        "2,0"
+      ],
+      "terrain": {
+        "0,0": "open",
+        "1,0": "lake",
+        "2,0": "open"
+      },
+      "roads": []
+    },
+    "mountainsWithoutRoad": {
+      "spaces": [
+        "0,0",
+        "1,0",
+        "2,0",
+        "1,-1",
+        "2,-1"
+      ],
+      "terrain": {
+        "0,0": "open",
+        "1,0": "mountains",
+        "2,0": "open",
+        "1,-1": "forest",
+        "2,-1": "hills"
+      },
+      "roads": []
+    },
+    "mountainRoad": {
+      "spaces": [
+        "0,0",
+        "1,0",
+        "2,0"
+      ],
+      "terrain": {
+        "0,0": "open",
+        "1,0": "mountains",
+        "2,0": "open"
+      },
+      "roads": [
+        {
+          "from": "0,0",
+          "to": "1,0",
+          "condition": 100
+        },
+        {
+          "from": "1,0",
+          "to": "2,0",
+          "condition": 100
+        }
+      ]
+    },
+    "riverHalfRoad": {
+      "spaces": [
+        "0,0",
+        "1,0",
+        "2,0"
+      ],
+      "terrain": {
+        "0,0": "open",
+        "1,0": "river",
+        "2,0": "open"
+      },
+      "roads": [
+        {
+          "from": "0,0",
+          "to": "1,0",
+          "condition": 40
+        }
+      ]
+    },
+    "island": {
+      "spaces": [
+        "0,0",
+        "1,0",
+        "3,0"
+      ],
+      "terrain": {
+        "0,0": "open",
+        "1,0": "open",
+        "3,0": "open"
+      },
+      "roads": []
+    },
+    "mixedA": {
+      "spaces": [
+        "2,2",
+        "0,1",
+        "0,-3",
+        "-3,4",
+        "0,-4",
+        "-1,1",
+        "3,-1",
+        "2,-1",
+        "0,2",
+        "-1,-3",
+        "-2,2",
+        "1,-4",
+        "-3,1",
+        "-3,2",
+        "-3,0",
+        "-4,2",
+        "-2,-1",
+        "1,2",
+        "4,0",
+        "2,-3",
+        "-1,2",
+        "-4,3",
+        "-1,-2",
+        "3,-4",
+        "-4,0",
+        "0,4",
+        "-3,3",
+        "0,3",
+        "1,3",
+        "2,-4",
+        "-1,4",
+        "1,0",
+        "1,-3",
+        "1,-2",
+        "4,-2",
+        "3,0",
+        "3,-3",
+        "-4,1",
+        "0,0",
+        "2,-2",
+        "3,-2",
+        "4,-1",
+        "0,-2",
+        "-1,0",
+        "3,1",
+        "0,-1",
+        "-1,3",
+        "2,1",
+        "-2,4",
+        "-2,0",
+        "4,-4",
+        "-2,-2",
+        "-3,-1",
+        "1,-1",
+        "4,-3",
+        "2,0",
+        "1,1",
+        "-4,4",
+        "-1,-1",
+        "-2,3",
+        "-2,1"
+      ],
+      "terrain": {
+        "2,2": "open",
+        "0,1": "lake",
+        "0,-3": "open",
+        "-3,4": "open",
+        "0,-4": "open",
+        "-1,1": "forest",
+        "3,-1": "open",
+        "2,-1": "open",
+        "0,2": "mountains",
+        "-1,-3": "forest",
+        "-2,2": "open",
+        "1,-4": "forest",
+        "-3,1": "open",
+        "-3,2": "hills",
+        "-3,0": "open",
+        "-4,2": "open",
+        "-2,-1": "open",
+        "1,2": "mountains",
+        "4,0": "lake",
+        "2,-3": "open",
+        "-1,2": "open",
+        "-4,3": "open",
+        "-1,-2": "river",
+        "3,-4": "open",
+        "-4,0": "open",
+        "0,4": "lake",
+        "-3,3": "forest",
+        "0,3": "mountains",
+        "1,3": "river",
+        "2,-4": "open",
+        "-1,4": "hills",
+        "1,0": "open",
+        "1,-3": "open",
+        "1,-2": "open",
+        "4,-2": "lake",
+        "3,0": "forest",
+        "3,-3": "lake",
+        "-4,1": "hills",
+        "0,0": "lake",
+        "2,-2": "open",
+        "3,-2": "hills",
+        "4,-1": "forest",
+        "0,-2": "open",
+        "-1,0": "mountains",
+        "3,1": "open",
+        "0,-1": "open",
+        "-1,3": "forest",
+        "2,1": "hills",
+        "-2,4": "forest",
+        "-2,0": "hills",
+        "4,-4": "lake",
+        "-2,-2": "hills",
+        "-3,-1": "forest",
+        "1,-1": "open",
+        "4,-3": "mountains",
+        "2,0": "mountains",
+        "1,1": "mountains",
+        "-4,4": "open",
+        "-1,-1": "open",
+        "-2,3": "open",
+        "-2,1": "open"
+      },
+      "roads": [
+        {
+          "from": "2,2",
+          "to": "1,2",
+          "condition": 100
+        },
+        {
+          "from": "2,2",
+          "to": "1,3",
+          "condition": 37
+        },
+        {
+          "from": "0,-3",
+          "to": "0,-4",
+          "condition": 37
+        },
+        {
+          "from": "0,-3",
+          "to": "-1,-2",
+          "condition": 100
+        },
+        {
+          "from": "3,-1",
+          "to": "4,-2",
+          "condition": 37
+        },
+        {
+          "from": "2,-1",
+          "to": "1,0",
+          "condition": 0
+        },
+        {
+          "from": "2,-1",
+          "to": "2,-2",
+          "condition": 37
+        },
+        {
+          "from": "2,-1",
+          "to": "2,0",
+          "condition": 0
+        },
+        {
+          "from": "-1,-3",
+          "to": "-1,-2",
+          "condition": 37
+        },
+        {
+          "from": "-1,-3",
+          "to": "-2,-2",
+          "condition": 37
+        },
+        {
+          "from": "-2,2",
+          "to": "-3,3",
+          "condition": 0
+        },
+        {
+          "from": "-2,2",
+          "to": "-2,3",
+          "condition": 100
+        },
+        {
+          "from": "1,-4",
+          "to": "1,-3",
+          "condition": 100
+        },
+        {
+          "from": "-3,1",
+          "to": "-3,2",
+          "condition": 100
+        },
+        {
+          "from": "-3,1",
+          "to": "-4,2",
+          "condition": 100
+        },
+        {
+          "from": "-3,1",
+          "to": "-2,1",
+          "condition": 37
+        },
+        {
+          "from": "-3,2",
+          "to": "-3,3",
+          "condition": 100
+        },
+        {
+          "from": "-4,2",
+          "to": "-4,3",
+          "condition": 100
+        },
+        {
+          "from": "-4,2",
+          "to": "-4,1",
+          "condition": 37
+        },
+        {
+          "from": "4,0",
+          "to": "4,-1",
+          "condition": 37
+        },
+        {
+          "from": "2,-3",
+          "to": "3,-4",
+          "condition": 100
+        },
+        {
+          "from": "2,-3",
+          "to": "2,-2",
+          "condition": 37
+        },
+        {
+          "from": "0,3",
+          "to": "-1,4",
+          "condition": 37
+        },
+        {
+          "from": "-1,4",
+          "to": "-2,4",
+          "condition": 0
+        },
+        {
+          "from": "1,0",
+          "to": "2,0",
+          "condition": 100
+        },
+        {
+          "from": "4,-2",
+          "to": "4,-1",
+          "condition": 100
+        },
+        {
+          "from": "0,0",
+          "to": "0,-1",
+          "condition": 37
+        },
+        {
+          "from": "0,-2",
+          "to": "-1,-1",
+          "condition": 0
+        },
+        {
+          "from": "-1,0",
+          "to": "-2,1",
+          "condition": 0
+        },
+        {
+          "from": "-2,0",
+          "to": "-1,-1",
+          "condition": 100
+        },
+        {
+          "from": "-2,0",
+          "to": "-2,1",
+          "condition": 100
+        }
+      ]
+    },
+    "mixedB": {
+      "spaces": [
+        "0,1",
+        "2,-3",
+        "-4,4",
+        "-3,-1",
+        "-1,-3",
+        "0,-2",
+        "-2,3",
+        "-1,3",
+        "-4,3",
+        "-1,1",
+        "-3,1",
+        "-2,1",
+        "4,-2",
+        "0,-3",
+        "-1,-1",
+        "1,-4",
+        "-1,4",
+        "-1,-2",
+        "2,-4",
+        "-1,0",
+        "-3,3",
+        "3,1",
+        "4,-4",
+        "-4,0",
+        "1,-1",
+        "-3,4",
+        "3,-2",
+        "0,-4",
+        "-3,2",
+        "1,-3",
+        "3,-1",
+        "4,-3",
+        "0,0",
+        "3,-4",
+        "1,-2",
+        "-4,2",
+        "1,2",
+        "3,-3",
+        "0,2",
+        "0,4",
+        "2,0",
+        "4,0",
+        "2,-2",
+        "0,3",
+        "-3,0",
+        "-4,1",
+        "2,2",
+        "-1,2",
+        "4,-1",
+        "0,-1",
+        "2,1",
+        "-2,-1",
+        "-2,0",
+        "-2,-2",
+        "2,-1",
+        "-2,4",
+        "1,1",
+        "1,3",
+        "1,0",
+        "3,0",
+        "-2,2"
+      ],
+      "terrain": {
+        "0,1": "lake",
+        "2,-3": "open",
+        "-4,4": "open",
+        "-3,-1": "lake",
+        "-1,-3": "river",
+        "0,-2": "open",
+        "-2,3": "open",
+        "-1,3": "forest",
+        "-4,3": "hills",
+        "-1,1": "hills",
+        "-3,1": "open",
+        "-2,1": "river",
+        "4,-2": "forest",
+        "0,-3": "hills",
+        "-1,-1": "open",
+        "1,-4": "open",
+        "-1,4": "open",
+        "-1,-2": "open",
+        "2,-4": "open",
+        "-1,0": "lake",
+        "-3,3": "lake",
+        "3,1": "river",
+        "4,-4": "open",
+        "-4,0": "hills",
+        "1,-1": "open",
+        "-3,4": "lake",
+        "3,-2": "open",
+        "0,-4": "lake",
+        "-3,2": "mountains",
+        "1,-3": "open",
+        "3,-1": "lake",
+        "4,-3": "open",
+        "0,0": "forest",
+        "3,-4": "mountains",
+        "1,-2": "river",
+        "-4,2": "forest",
+        "1,2": "open",
+        "3,-3": "open",
+        "0,2": "open",
+        "0,4": "mountains",
+        "2,0": "open",
+        "4,0": "mountains",
+        "2,-2": "forest",
+        "0,3": "river",
+        "-3,0": "lake",
+        "-4,1": "open",
+        "2,2": "open",
+        "-1,2": "open",
+        "4,-1": "forest",
+        "0,-1": "forest",
+        "2,1": "hills",
+        "-2,-1": "open",
+        "-2,0": "forest",
+        "-2,-2": "mountains",
+        "2,-1": "forest",
+        "-2,4": "open",
+        "1,1": "open",
+        "1,3": "open",
+        "1,0": "open",
+        "3,0": "hills",
+        "-2,2": "open"
+      },
+      "roads": [
+        {
+          "from": "0,1",
+          "to": "-1,1",
+          "condition": 37
+        },
+        {
+          "from": "0,1",
+          "to": "1,0",
+          "condition": 100
+        },
+        {
+          "from": "-1,-3",
+          "to": "0,-4",
+          "condition": 37
+        },
+        {
+          "from": "0,-2",
+          "to": "0,-3",
+          "condition": 0
+        },
+        {
+          "from": "-2,3",
+          "to": "-1,3",
+          "condition": 37
+        },
+        {
+          "from": "-2,3",
+          "to": "-2,4",
+          "condition": 37
+        },
+        {
+          "from": "-3,1",
+          "to": "-2,1",
+          "condition": 37
+        },
+        {
+          "from": "-3,1",
+          "to": "-4,1",
+          "condition": 37
+        },
+        {
+          "from": "-2,1",
+          "to": "-1,0",
+          "condition": 100
+        },
+        {
+          "from": "-2,1",
+          "to": "-3,2",
+          "condition": 100
+        },
+        {
+          "from": "-2,1",
+          "to": "-2,2",
+          "condition": 0
+        },
+        {
+          "from": "4,-2",
+          "to": "3,-2",
+          "condition": 37
+        },
+        {
+          "from": "0,-3",
+          "to": "-1,-2",
+          "condition": 0
+        },
+        {
+          "from": "-1,-1",
+          "to": "-1,-2",
+          "condition": 100
+        },
+        {
+          "from": "-1,-2",
+          "to": "-2,-2",
+          "condition": 100
+        },
+        {
+          "from": "-1,0",
+          "to": "0,0",
+          "condition": 0
+        },
+        {
+          "from": "3,1",
+          "to": "4,0",
+          "condition": 0
+        },
+        {
+          "from": "3,1",
+          "to": "3,0",
+          "condition": 100
+        },
+        {
+          "from": "1,-1",
+          "to": "2,-2",
+          "condition": 37
+        },
+        {
+          "from": "3,-2",
+          "to": "4,-3",
+          "condition": 100
+        },
+        {
+          "from": "3,-2",
+          "to": "2,-2",
+          "condition": 0
+        },
+        {
+          "from": "3,-1",
+          "to": "2,0",
+          "condition": 100
+        },
+        {
+          "from": "3,-1",
+          "to": "4,-1",
+          "condition": 0
+        },
+        {
+          "from": "1,2",
+          "to": "0,3",
+          "condition": 100
+        },
+        {
+          "from": "1,2",
+          "to": "2,2",
+          "condition": 0
+        },
+        {
+          "from": "2,0",
+          "to": "1,1",
+          "condition": 100
+        },
+        {
+          "from": "4,0",
+          "to": "4,-1",
+          "condition": 100
+        },
+        {
+          "from": "-3,0",
+          "to": "-4,1",
+          "condition": 100
+        },
+        {
+          "from": "2,1",
+          "to": "3,0",
+          "condition": 0
+        },
+        {
+          "from": "-2,-1",
+          "to": "-2,0",
+          "condition": 100
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "a tie goes to the space listed first",
+      "map": "tie",
+      "from": "0,0",
+      "destination": "1,1",
+      "path": [
+        "0,0",
+        "1,0",
+        "1,1"
+      ]
+    },
+    {
+      "name": "the same tie with the order swapped",
+      "map": "tieReordered",
+      "from": "0,0",
+      "destination": "1,1",
+      "path": [
+        "0,0",
+        "0,1",
+        "1,1"
+      ]
+    },
+    {
+      "name": "rough ground is avoided",
+      "map": "roughMiddle",
+      "from": "0,0",
+      "destination": "1,1",
+      "path": [
+        "0,0",
+        "0,1",
+        "1,1"
+      ]
+    },
+    {
+      "name": "a road is preferred",
+      "map": "road",
+      "from": "0,0",
+      "destination": "1,1",
+      "path": [
+        "0,0",
+        "0,1",
+        "1,1"
+      ]
+    },
+    {
+      "name": "a road at condition 0 gives nothing",
+      "map": "brokenRoad",
+      "from": "0,0",
+      "destination": "1,1",
+      "path": [
+        "0,0",
+        "1,0",
+        "1,1"
+      ]
+    },
+    {
+      "name": "no way across a lake",
+      "map": "lake",
+      "from": "0,0",
+      "destination": "2,0",
+      "path": []
+    },
+    {
+      "name": "mountains are gone around",
+      "map": "mountainsWithoutRoad",
+      "from": "0,0",
+      "destination": "2,0",
+      "path": [
+        "0,0",
+        "1,-1",
+        "2,-1",
+        "2,0"
+      ]
+    },
+    {
+      "name": "mountains are crossed by road",
+      "map": "mountainRoad",
+      "from": "0,0",
+      "destination": "2,0",
+      "path": [
+        "0,0",
+        "1,0",
+        "2,0"
+      ]
+    },
+    {
+      "name": "a road into a river does not lead out of it",
+      "map": "riverHalfRoad",
+      "from": "0,0",
+      "destination": "2,0",
+      "path": []
+    },
+    {
+      "name": "a road into a river can end there",
+      "map": "riverHalfRoad",
+      "from": "0,0",
+      "destination": "1,0",
+      "path": [
+        "0,0",
+        "1,0"
+      ]
+    },
+    {
+      "name": "an unreachable destination",
+      "map": "island",
+      "from": "0,0",
+      "destination": "3,0",
+      "path": []
+    },
+    {
+      "name": "the unit's own space",
+      "map": "tie",
+      "from": "0,0",
+      "destination": "0,0",
+      "path": []
+    },
+    {
+      "name": "mixedA 0",
+      "map": "mixedA",
+      "from": "-3,0",
+      "destination": "1,-2",
+      "path": [
+        "-3,0",
+        "-2,-1",
+        "-1,-1",
+        "0,-2",
+        "1,-2"
+      ]
+    },
+    {
+      "name": "mixedA 1",
+      "map": "mixedA",
+      "from": "1,-1",
+      "destination": "2,1",
+      "path": [
+        "1,-1",
+        "2,-1",
+        "3,-1",
+        "3,0",
+        "2,1"
+      ]
+    },
+    {
+      "name": "mixedA 2",
+      "map": "mixedA",
+      "from": "3,-4",
+      "destination": "-3,-1",
+      "path": [
+        "3,-4",
+        "2,-3",
+        "1,-3",
+        "0,-2",
+        "-1,-1",
+        "-2,-1",
+        "-3,-1"
+      ]
+    },
+    {
+      "name": "mixedA 3",
+      "map": "mixedA",
+      "from": "0,0",
+      "destination": "3,-4",
+      "path": [
+        "0,0",
+        "0,-1",
+        "1,-2",
+        "2,-3",
+        "3,-4"
+      ]
+    },
+    {
+      "name": "mixedA 4",
+      "map": "mixedA",
+      "from": "0,-3",
+      "destination": "-1,3",
+      "path": [
+        "0,-3",
+        "0,-2",
+        "-1,-1",
+        "-2,0",
+        "-2,1",
+        "-2,2",
+        "-2,3",
+        "-1,3"
+      ]
+    },
+    {
+      "name": "mixedA 5",
+      "map": "mixedA",
+      "from": "-1,-3",
+      "destination": "-2,4",
+      "path": [
+        "-1,-3",
+        "0,-3",
+        "0,-2",
+        "-1,-1",
+        "-2,0",
+        "-2,1",
+        "-2,2",
+        "-2,3",
+        "-2,4"
+      ]
+    },
+    {
+      "name": "mixedA 6",
+      "map": "mixedA",
+      "from": "1,-2",
+      "destination": "0,-1",
+      "path": [
+        "1,-2",
+        "0,-1"
+      ]
+    },
+    {
+      "name": "mixedA 7",
+      "map": "mixedA",
+      "from": "0,-2",
+      "destination": "2,0",
+      "path": [
+        "0,-2",
+        "1,-2",
+        "1,-1",
+        "1,0",
+        "2,0"
+      ]
+    },
+    {
+      "name": "mixedA 8",
+      "map": "mixedA",
+      "from": "-2,2",
+      "destination": "-4,3",
+      "path": [
+        "-2,2",
+        "-2,1",
+        "-3,1",
+        "-4,2",
+        "-4,3"
+      ]
+    },
+    {
+      "name": "mixedA 9",
+      "map": "mixedA",
+      "from": "1,2",
+      "destination": "4,0",
+      "path": [
+        "1,2",
+        "2,2",
+        "3,1",
+        "3,0",
+        "4,-1",
+        "4,0"
+      ]
+    },
+    {
+      "name": "mixedA 10",
+      "map": "mixedA",
+      "from": "3,-3",
+      "destination": "-3,0",
+      "path": []
+    },
+    {
+      "name": "mixedA 11",
+      "map": "mixedA",
+      "from": "0,4",
+      "destination": "1,3",
+      "path": []
+    },
+    {
+      "name": "mixedA 12",
+      "map": "mixedA",
+      "from": "-1,-2",
+      "destination": "3,-3",
+      "path": []
+    },
+    {
+      "name": "mixedA 13",
+      "map": "mixedA",
+      "from": "2,1",
+      "destination": "2,0",
+      "path": [
+        "2,1",
+        "3,0",
+        "3,-1",
+        "2,-1",
+        "2,0"
+      ]
+    },
+    {
+      "name": "mixedA 14",
+      "map": "mixedA",
+      "from": "1,-1",
+      "destination": "-2,1",
+      "path": [
+        "1,-1",
+        "0,-1",
+        "-1,-1",
+        "-2,0",
+        "-2,1"
+      ]
+    },
+    {
+      "name": "mixedA 15",
+      "map": "mixedA",
+      "from": "3,-1",
+      "destination": "2,-4",
+      "path": [
+        "3,-1",
+        "2,-1",
+        "2,-2",
+        "2,-3",
+        "2,-4"
+      ]
+    },
+    {
+      "name": "mixedA 16",
+      "map": "mixedA",
+      "from": "-4,2",
+      "destination": "1,-4",
+      "path": [
+        "-4,2",
+        "-3,1",
+        "-2,1",
+        "-2,0",
+        "-1,-1",
+        "0,-2",
+        "1,-3",
+        "1,-4"
+      ]
+    },
+    {
+      "name": "mixedA 17",
+      "map": "mixedA",
+      "from": "1,-4",
+      "destination": "-4,0",
+      "path": [
+        "1,-4",
+        "1,-3",
+        "0,-2",
+        "-1,-1",
+        "-2,-1",
+        "-3,0",
+        "-4,0"
+      ]
+    },
+    {
+      "name": "mixedA 18",
+      "map": "mixedA",
+      "from": "-2,2",
+      "destination": "0,0",
+      "path": [
+        "-2,2",
+        "-2,1",
+        "-2,0",
+        "-1,-1",
+        "0,-1",
+        "0,0"
+      ]
+    },
+    {
+      "name": "mixedA 19",
+      "map": "mixedA",
+      "from": "3,-2",
+      "destination": "2,2",
+      "path": [
+        "3,-2",
+        "3,-1",
+        "3,0",
+        "3,1",
+        "2,2"
+      ]
+    },
+    {
+      "name": "mixedA 20",
+      "map": "mixedA",
+      "from": "0,4",
+      "destination": "-1,3",
+      "path": []
+    },
+    {
+      "name": "mixedA 21",
+      "map": "mixedA",
+      "from": "-2,-1",
+      "destination": "2,-4",
+      "path": [
+        "-2,-1",
+        "-1,-1",
+        "0,-2",
+        "1,-3",
+        "2,-4"
+      ]
+    },
+    {
+      "name": "mixedA 22",
+      "map": "mixedA",
+      "from": "4,-3",
+      "destination": "-1,-3",
+      "path": []
+    },
+    {
+      "name": "mixedA 23",
+      "map": "mixedA",
+      "from": "1,2",
+      "destination": "3,-2",
+      "path": [
+        "1,2",
+        "2,2",
+        "3,1",
+        "3,0",
+        "3,-1",
+        "3,-2"
+      ]
+    },
+    {
+      "name": "mixedA 24",
+      "map": "mixedA",
+      "from": "1,-4",
+      "destination": "3,0",
+      "path": [
+        "1,-4",
+        "1,-3",
+        "2,-3",
+        "2,-2",
+        "2,-1",
+        "3,-1",
+        "3,0"
+      ]
+    },
+    {
+      "name": "mixedA 25",
+      "map": "mixedA",
+      "from": "-1,0",
+      "destination": "0,-1",
+      "path": [
+        "-1,0",
+        "-2,1",
+        "-2,0",
+        "-1,-1",
+        "0,-1"
+      ]
+    },
+    {
+      "name": "mixedA 26",
+      "map": "mixedA",
+      "from": "-3,4",
+      "destination": "-2,4",
+      "path": [
+        "-3,4",
+        "-2,4"
+      ]
+    },
+    {
+      "name": "mixedA 27",
+      "map": "mixedA",
+      "from": "0,4",
+      "destination": "-2,-2",
+      "path": []
+    },
+    {
+      "name": "mixedA 28",
+      "map": "mixedA",
+      "from": "2,-3",
+      "destination": "-2,2",
+      "path": [
+        "2,-3",
+        "1,-3",
+        "0,-2",
+        "-1,-1",
+        "-2,0",
+        "-2,1",
+        "-2,2"
+      ]
+    },
+    {
+      "name": "mixedA 29",
+      "map": "mixedA",
+      "from": "-1,-1",
+      "destination": "0,4",
+      "path": []
+    },
+    {
+      "name": "mixedB 0",
+      "map": "mixedB",
+      "from": "-1,-1",
+      "destination": "-2,4",
+      "path": [
+        "-1,-1",
+        "-2,0",
+        "-3,1",
+        "-2,1",
+        "-2,2",
+        "-2,3",
+        "-2,4"
+      ]
+    },
+    {
+      "name": "mixedB 1",
+      "map": "mixedB",
+      "from": "3,-3",
+      "destination": "1,1",
+      "path": [
+        "3,-3",
+        "3,-2",
+        "2,-1",
+        "2,0",
+        "1,1"
+      ]
+    },
+    {
+      "name": "mixedB 2",
+      "map": "mixedB",
+      "from": "-3,-1",
+      "destination": "-2,0",
+      "path": []
+    },
+    {
+      "name": "mixedB 3",
+      "map": "mixedB",
+      "from": "4,-4",
+      "destination": "-3,-1",
+      "path": []
+    },
+    {
+      "name": "mixedB 4",
+      "map": "mixedB",
+      "from": "-1,-3",
+      "destination": "-2,2",
+      "path": []
+    },
+    {
+      "name": "mixedB 5",
+      "map": "mixedB",
+      "from": "3,0",
+      "destination": "0,0",
+      "path": [
+        "3,0",
+        "2,0",
+        "1,0",
+        "0,0"
+      ]
+    },
+    {
+      "name": "mixedB 6",
+      "map": "mixedB",
+      "from": "0,-4",
+      "destination": "3,-4",
+      "path": []
+    },
+    {
+      "name": "mixedB 7",
+      "map": "mixedB",
+      "from": "1,2",
+      "destination": "-1,2",
+      "path": [
+        "1,2",
+        "0,2",
+        "-1,2"
+      ]
+    },
+    {
+      "name": "mixedB 8",
+      "map": "mixedB",
+      "from": "-1,2",
+      "destination": "-3,4",
+      "path": []
+    },
+    {
+      "name": "mixedB 9",
+      "map": "mixedB",
+      "from": "-3,2",
+      "destination": "-2,-1",
+      "path": [
+        "-3,2",
+        "-2,1",
+        "-3,1",
+        "-2,0",
+        "-2,-1"
+      ]
+    },
+    {
+      "name": "mixedB 10",
+      "map": "mixedB",
+      "from": "4,-4",
+      "destination": "1,-3",
+      "path": [
+        "4,-4",
+        "3,-3",
+        "2,-3",
+        "1,-3"
+      ]
+    },
+    {
+      "name": "mixedB 11",
+      "map": "mixedB",
+      "from": "0,-2",
+      "destination": "-4,1",
+      "path": [
+        "0,-2",
+        "-1,-1",
+        "-2,0",
+        "-3,1",
+        "-4,1"
+      ]
+    },
+    {
+      "name": "mixedB 12",
+      "map": "mixedB",
+      "from": "2,1",
+      "destination": "3,1",
+      "path": [
+        "2,1",
+        "3,0",
+        "3,1"
+      ]
+    },
+    {
+      "name": "mixedB 13",
+      "map": "mixedB",
+      "from": "-3,1",
+      "destination": "3,0",
+      "path": [
+        "-3,1",
+        "-2,1",
+        "-2,2",
+        "-1,2",
+        "0,2",
+        "1,1",
+        "2,0",
+        "3,0"
+      ]
+    },
+    {
+      "name": "mixedB 14",
+      "map": "mixedB",
+      "from": "-1,3",
+      "destination": "0,-4",
+      "path": []
+    },
+    {
+      "name": "mixedB 15",
+      "map": "mixedB",
+      "from": "0,-4",
+      "destination": "-2,3",
+      "path": []
+    },
+    {
+      "name": "mixedB 16",
+      "map": "mixedB",
+      "from": "-2,3",
+      "destination": "3,-3",
+      "path": [
+        "-2,3",
+        "-1,2",
+        "0,2",
+        "1,1",
+        "2,0",
+        "2,-1",
+        "3,-2",
+        "3,-3"
+      ]
+    },
+    {
+      "name": "mixedB 17",
+      "map": "mixedB",
+      "from": "-1,2",
+      "destination": "0,-2",
+      "path": [
+        "-1,2",
+        "0,2",
+        "1,1",
+        "1,0",
+        "1,-1",
+        "0,-1",
+        "0,-2"
+      ]
+    },
+    {
+      "name": "mixedB 18",
+      "map": "mixedB",
+      "from": "1,2",
+      "destination": "1,1",
+      "path": [
+        "1,2",
+        "1,1"
+      ]
+    },
+    {
+      "name": "mixedB 19",
+      "map": "mixedB",
+      "from": "-1,4",
+      "destination": "1,2",
+      "path": [
+        "-1,4",
+        "-1,3",
+        "0,2",
+        "1,2"
+      ]
+    },
+    {
+      "name": "mixedB 20",
+      "map": "mixedB",
+      "from": "3,1",
+      "destination": "-1,0",
+      "path": [
+        "3,1",
+        "3,0",
+        "2,0",
+        "1,0",
+        "0,0",
+        "-1,0"
+      ]
+    },
+    {
+      "name": "mixedB 21",
+      "map": "mixedB",
+      "from": "4,-3",
+      "destination": "0,3",
+      "path": [
+        "4,-3",
+        "3,-2",
+        "2,-1",
+        "2,0",
+        "1,1",
+        "1,2",
+        "0,3"
+      ]
+    },
+    {
+      "name": "mixedB 22",
+      "map": "mixedB",
+      "from": "2,-4",
+      "destination": "-1,1",
+      "path": [
+        "2,-4",
+        "2,-3",
+        "2,-2",
+        "1,-1",
+        "1,0",
+        "0,1",
+        "-1,1"
+      ]
+    },
+    {
+      "name": "mixedB 23",
+      "map": "mixedB",
+      "from": "-2,-2",
+      "destination": "0,2",
+      "path": [
+        "-2,-2",
+        "-1,-2",
+        "-1,-1",
+        "0,-1",
+        "1,-1",
+        "1,0",
+        "1,1",
+        "0,2"
+      ]
+    },
+    {
+      "name": "mixedB 24",
+      "map": "mixedB",
+      "from": "-4,0",
+      "destination": "-2,2",
+      "path": [
+        "-4,0",
+        "-4,1",
+        "-3,1",
+        "-2,1",
+        "-2,2"
+      ]
+    },
+    {
+      "name": "mixedB 25",
+      "map": "mixedB",
+      "from": "1,-3",
+      "destination": "-3,1",
+      "path": [
+        "1,-3",
+        "0,-2",
+        "-1,-1",
+        "-2,0",
+        "-3,1"
+      ]
+    },
+    {
+      "name": "mixedB 26",
+      "map": "mixedB",
+      "from": "1,-4",
+      "destination": "1,1",
+      "path": [
+        "1,-4",
+        "2,-4",
+        "2,-3",
+        "2,-2",
+        "1,-1",
+        "1,0",
+        "1,1"
+      ]
+    },
+    {
+      "name": "mixedB 27",
+      "map": "mixedB",
+      "from": "-4,2",
+      "destination": "3,-1",
+      "path": [
+        "-4,2",
+        "-3,1",
+        "-2,1",
+        "-2,2",
+        "-1,2",
+        "0,2",
+        "1,1",
+        "2,0",
+        "3,-1"
+      ]
+    },
+    {
+      "name": "mixedB 28",
+      "map": "mixedB",
+      "from": "-3,1",
+      "destination": "3,-2",
+      "path": [
+        "-3,1",
+        "-2,0",
+        "-1,-1",
+        "0,-2",
+        "1,-3",
+        "2,-3",
+        "3,-3",
+        "3,-2"
+      ]
+    },
+    {
+      "name": "mixedB 29",
+      "map": "mixedB",
+      "from": "-3,1",
+      "destination": "0,1",
+      "path": [
+        "-3,1",
+        "-2,1",
+        "-2,2",
+        "-1,1",
+        "0,1"
+      ]
+    }
+  ]
+}
