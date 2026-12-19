@@ -125,9 +125,11 @@ check_pin() {
 	local val
 	val="$(frontmatter "$1" | grep '^model:')"
 	[[ -n "$val" ]] || { echo "  no model pin"; return 1; }
-	val="$(sed 's/^model: *//; s/ *$//' <<< "$val")"
-	[[ -n "$val" ]] || { echo "  model pin is blank"; return 1; }
-	[[ "$val" =~ ^(opus|claude-opus-[0-9]+(-[0-9]+)?)$ ]] || { echo "  model pin is not an Opus model: '$val'"; return 1; }
+	[[ ! "$val" =~ ^model:\ *$ ]] || { echo "  model pin is blank"; return 1; }
+	# The space after the colon is required: without it the frontmatter does not parse and the agent does not load.
+	# A second `model:` line also fails here, as the match covers every `model:` line at once.
+	[[ "$val" =~ ^model:\ +(opus|claude-opus-[0-9]+(-[0-9]+)?)\ *$ ]] ||
+		{ echo "  model pin is not one 'model: <Opus model>' line: '$val'"; return 1; }
 	return 0
 }
 
@@ -143,11 +145,17 @@ expect_pin "model pin removed" fail "$tmp/nopin.md"
 sed 's/^model:.*$/model:/' "$agent" > "$tmp/blankpin.md"
 tr -d '\r' < "$tmp/blankpin.md" | grep -qx 'model:' || { echo "FAIL: fixture blankpin.md"; fail=1; }
 expect_pin "blank model pin" fail "$tmp/blankpin.md"
-for val in claude-sonnet-5-5 sonnet inherit; do
+for val in claude-sonnet-5-5 sonnet inherit claude-opus-5-5x; do
 	sed "s/^model:.*$/model: $val/" "$agent" > "$tmp/otherpin.md"
 	grep -q "^model: $val" "$tmp/otherpin.md" || { echo "FAIL: fixture otherpin.md"; fail=1; }
 	expect_pin "model pin $val" fail "$tmp/otherpin.md"
 done
+sed 's/^model: */model:/' "$agent" > "$tmp/nospace.md"
+grep -q '^model:claude-opus' "$tmp/nospace.md" || { echo "FAIL: fixture nospace.md"; fail=1; }
+expect_pin "no space after model:" fail "$tmp/nospace.md"
+sed '/^model:/a model: claude-sonnet-5-5' "$agent" > "$tmp/twopins.md"
+[[ "$(grep -c '^model:' "$tmp/twopins.md")" == 2 ]] || { echo "FAIL: fixture twopins.md"; fail=1; }
+expect_pin "a second, Sonnet model line" fail "$tmp/twopins.md"
 # A pin below the frontmatter is prompt text, not a setting.
 printf '%s\nmodel: claude-opus-5-5\n' "$(cat "$tmp/nopin.md")" > "$tmp/bodypin.md"
 expect_pin "model pin in the prompt body only" fail "$tmp/bodypin.md"
