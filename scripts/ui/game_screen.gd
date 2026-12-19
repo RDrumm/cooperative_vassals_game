@@ -288,12 +288,12 @@ func _on_view_changed(view: GameView) -> void:
 	_rebuild_list(_sent_box, "Sent", Inbox.sent(view), true)
 
 
-func _on_space_tapped(space: String) -> void:
+func _on_space_tapped(space: String, unit_id: String = "") -> void:
 	var keyboard_px: int = read_keyboard_height.call()
 	if keyboard_px > 0 or _removed:
 		return
 	var was_selecting := _orders.is_selecting()
-	_orders.tap(_poller.view, space)
+	_orders.tap(_poller.view, space, unit_id)
 	if not was_selecting and _orders.is_selecting() and _status_label.text == ORDER_SENT_TEXT:
 		_status_label.text = ""
 	_update_order_bar()

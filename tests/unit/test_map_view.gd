@@ -171,7 +171,7 @@ func test_tap_works_while_zoomed_and_panned() -> void:
 			continue
 		_button(map, MOUSE_BUTTON_LEFT, at, true)
 		_button(map, MOUSE_BUTTON_LEFT, at, false)
-		assert_eq(get_signal_parameters(map, "space_tapped"), [space], space)
+		assert_eq(get_signal_parameters(map, "space_tapped"), [space, ""], space)
 
 
 ## A press that moves past the threshold pans the map and is not a tap; a small wobble still is.
@@ -317,7 +317,7 @@ func test_a_large_map_builds() -> void:
 		assert_true(map.map_area().has_point(edge), "%s is on screen" % corner)
 		_button(map, MOUSE_BUTTON_LEFT, edge, true)
 		_button(map, MOUSE_BUTTON_LEFT, edge, false)
-		assert_eq(get_signal_parameters(map, "space_tapped"), [corner], corner)
+		assert_eq(get_signal_parameters(map, "space_tapped"), [corner, ""], corner)
 
 
 ## A refresh that changes nothing the meshes are built from keeps them (no rebuild per poll); a

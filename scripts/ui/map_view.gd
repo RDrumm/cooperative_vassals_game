@@ -14,11 +14,13 @@ extends Control
 ## server clock; it is a testing aid that can be switched off with `show_progress`.
 ##
 ## Input: a drag pans, the mouse wheel and a two-finger pinch zoom (a touchpad pinch too), and a tap
-## (a press and release that did not drag) on a hex emits `space_tapped`, at any zoom. The map first
+## (a press and release that did not drag) on a hex emits `space_tapped`, at any zoom. A mouse
+## click (not a touch) on one of the viewer's own units' discs also names that unit. The map first
 ## opens centred on the seat's own hold. All the geometry comes from `MapCamera`, `MapLayout` and
 ## `MapMarkers`.
 
-signal space_tapped(space: String)
+## `unit_id` is the own unit whose disc a mouse clicked, or "" (always "" for a touch).
+signal space_tapped(space: String, unit_id: String)
 
 const MARGIN := 4.0
 ## How many hexes show across the shorter side when a game opens.
@@ -116,6 +118,8 @@ var _visible_key: Array = []
 var _framed_for := ""
 var _pressed := false
 var _press_at := Vector2.ZERO
+## The press was Godot's emulation of a touch, so it is not precise enough to pick a disc.
+var _press_emulated := false
 var _dragging := false
 var _touches: Dictionary[int, Vector2] = { }
 ## A second finger came down since the last press: the lift of the fingers is not a tap, whichever
@@ -195,6 +199,7 @@ func _on_button(press: InputEventMouseButton) -> void:
 		_pressed = true
 		_dragging = false
 		_press_at = press.position
+		_press_emulated = press.device == InputEvent.DEVICE_ID_EMULATION
 		return
 	if not _pressed:
 		return
@@ -205,7 +210,26 @@ func _on_button(press: InputEventMouseButton) -> void:
 	var space := MapLayout.space_at(_press_at, camera)
 	if view != null and view.spaces.has(space):
 		accept_event()
-		space_tapped.emit(space)
+		var unit_id := "" if _press_emulated else own_unit_at(_press_at)
+		space_tapped.emit(space, unit_id)
+
+
+## The id of the own unit whose disc covers the pixel `point`, or "": an ally's, an enemy's and the
+## "+N" disc name none, and neither does a moving unit's progress marker. Needs `view`.
+func own_unit_at(point: Vector2) -> String:
+	for marker in MapMarkers.for_view(view):
+		if marker.faction != MapMarkers.Faction.OWN or marker.unit == null:
+			continue
+		if not MapLayout.has_space(marker.space):
+			continue
+		if point.distance_to(disc_center(marker, camera)) <= camera.hex_size * DISC_RADIUS:
+			return marker.unit.id
+	return ""
+
+
+## The pixel centre of a marker's disc.
+static func disc_center(marker: MapMarkers.Marker, on: MapCamera) -> Vector2:
+	return MapLayout.center_of(marker.space, on) + marker.offset * on.hex_size
 
 
 ## A drag with the left button (or one finger, which arrives as the same) pans once it has moved
@@ -652,7 +676,7 @@ func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 	for marker in markers:
 		if not MapLayout.has_space(marker.space):
 			continue
-		var at := MapLayout.center_of(marker.space, on) + marker.offset * radius
+		var at := disc_center(marker, on)
 		draw_circle(at, radius * DISC_RADIUS, _faction_color(marker.faction))
 		if order != null and marker.unit != null and marker.unit.id == order.unit_id:
 			draw_arc(at, radius * DISC_RADIUS + 2.0, 0.0, TAU, 32, DESTINATION_COLOR, 3.0)

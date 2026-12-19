@@ -121,7 +121,7 @@ func test_map_reports_only_taps_on_spaces() -> void:
 	assert_signal_not_emitted(map, "space_tapped")
 	_press(map, hub)
 	_press(map, hub, MOUSE_BUTTON_LEFT, false)
-	assert_signal_emitted_with_parameters(map, "space_tapped", ["0,0"])
+	assert_signal_emitted_with_parameters(map, "space_tapped", ["0,0", ""])
 
 
 ## The row is hidden until an own unit is tapped, offers Send only once a destination is tapped,
@@ -366,3 +366,26 @@ func test_map_draws_the_golden_view() -> void:
 	await wait_process_frames(3)
 	assert_not_null(_map(screen).view)
 	assert_eq(get_errors().size(), 0)
+
+
+## A mouse click on the second unit's disc selects it, all the way from the map to the order row.
+func test_click_on_a_disc_selects_that_unit() -> void:
+	var api := FakeApiClient.new()
+	var result := _view_result(1)
+	var units: Dictionary = result.body["units"]
+	var own: Array = units["own"]
+	own.append({ "id": "second", "kind": "builder", "space": "3,-3", "travel": null })
+	api.queue(result)
+	var screen := _screen(api)
+	await wait_process_frames(3)
+	var map := _map(screen)
+	map.size = Vector2(400, 400)
+	var discs := MapMarkers.for_view(map.view).filter(
+		func(marker: MapMarkers.Marker) -> bool:
+			return marker.unit != null and marker.unit.id == "second"
+	)
+	var disc: MapMarkers.Marker = discs[0]
+	var at := MapView.disc_center(disc, map.camera)
+	_press(map, at)
+	_press(map, at, MOUSE_BUTTON_LEFT, false)
+	assert_eq(_bar(screen).prompt_text(), "Bld at 3,-3: tap a destination")
