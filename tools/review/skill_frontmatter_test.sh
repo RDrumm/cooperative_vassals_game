@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Checks that review sessions can call /review-pr with the Skill tool (#167): the skill's frontmatter must not set
 # disable-model-invocation, and must keep the fork into the read-only pr-reviewer agent. Also checks that the
-# auto-implement skill keeps its SESSION MODELS table complete and names no model id outside it (#179). Also checks
-# the checks themselves by feeding them broken copies, which must fail.
+# auto-implement skill keeps its SESSION MODELS table complete and names no model id outside it (#179), and that the
+# pr-reviewer agent stays pinned to an Opus model (#360). Also checks the checks themselves by feeding them broken
+# copies, which must fail.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 skill="$here/../../.claude/skills/review-pr/SKILL.md"
@@ -114,5 +115,49 @@ sed 's/^| code review | .*$/| code review | `TBD` |/' "$auto" > "$tmp/tbd.md"
 expect_models "model value TBD" fail "$tmp/tbd.md"
 sed 's/^| security review | .*$/| security review | `inheirt` |/' "$auto" > "$tmp/typo.md"
 expect_models "misspelled inherit" fail "$tmp/typo.md"
+
+# --- pr-reviewer model pin (#360) ---
+agent="$here/../../.claude/agents/pr-reviewer.md"
+
+# Returns 0 when the agent's frontmatter has exactly one `model:` line naming an Opus model. Without it the forked
+# reviewer would run on the review session's model.
+check_pin() {
+	local val
+	val="$(frontmatter "$1" | grep '^model:')"
+	[[ -n "$val" ]] || { echo "  no model pin"; return 1; }
+	[[ ! "$val" =~ ^model:\ *$ ]] || { echo "  model pin is blank"; return 1; }
+	# The space after the colon is required: without it the frontmatter does not parse and the agent does not load.
+	# A second `model:` line also fails here, as the match covers every `model:` line at once.
+	[[ "$val" =~ ^model:\ +(opus|claude-opus-[0-9]+(-[0-9]+)?)\ *$ ]] ||
+		{ echo "  model pin is not one 'model: <Opus model>' line: '$val'"; return 1; }
+	return 0
+}
+
+expect_pin() { # expect_pin <description> <pass|fail> <file>
+	local out
+	if out="$(check_pin "$3")"; then got=pass; else got=fail; fi
+	if [[ "$got" == "$2" ]]; then echo "ok: $1"; else echo "FAIL: $1 (expected $2, got $got)$out"; fail=1; fi
+}
+
+expect_pin "the real pr-reviewer agent" pass "$agent"
+sed '/^model:/d' "$agent" > "$tmp/nopin.md"
+expect_pin "model pin removed" fail "$tmp/nopin.md"
+sed 's/^model:.*$/model:/' "$agent" > "$tmp/blankpin.md"
+tr -d '\r' < "$tmp/blankpin.md" | grep -qx 'model:' || { echo "FAIL: fixture blankpin.md"; fail=1; }
+expect_pin "blank model pin" fail "$tmp/blankpin.md"
+for val in claude-sonnet-5-5 sonnet inherit claude-opus-5-5x; do
+	sed "s/^model:.*$/model: $val/" "$agent" > "$tmp/otherpin.md"
+	grep -q "^model: $val" "$tmp/otherpin.md" || { echo "FAIL: fixture otherpin.md"; fail=1; }
+	expect_pin "model pin $val" fail "$tmp/otherpin.md"
+done
+sed 's/^model: */model:/' "$agent" > "$tmp/nospace.md"
+grep -q '^model:claude-opus' "$tmp/nospace.md" || { echo "FAIL: fixture nospace.md"; fail=1; }
+expect_pin "no space after model:" fail "$tmp/nospace.md"
+sed '/^model:/a model: claude-sonnet-5-5' "$agent" > "$tmp/twopins.md"
+[[ "$(grep -c '^model:' "$tmp/twopins.md")" == 2 ]] || { echo "FAIL: fixture twopins.md"; fail=1; }
+expect_pin "a second, Sonnet model line" fail "$tmp/twopins.md"
+# A pin below the frontmatter is prompt text, not a setting.
+printf '%s\nmodel: claude-opus-5-5\n' "$(cat "$tmp/nopin.md")" > "$tmp/bodypin.md"
+expect_pin "model pin in the prompt body only" fail "$tmp/bodypin.md"
 
 exit $fail
