@@ -140,7 +140,7 @@ Aim, in the designer's words of 2026-12-19:
 
 Road speed stays as it is (`road_time_percent` 50), to see first what the ring road does for routes.
 
-Try 1, shown 2026-12-19, not decided yet:
+Try 1, shown 2026-12-19:
 
 * A ring road along the outermost hexes of the safe area: 6 hexes with 4 players, 24 with 8.
 * A river starts 1 or 2 wide and is 3 wide for at most 2 steps in a row. Three steps were tried first and differed
@@ -155,6 +155,14 @@ Fastest trips between neighbouring holds (seeds 1 to 25), and river hexes (seeds
 | Average trip, minutes | 51.5 | 49.4 | 54.1 | 52.4 |
 | River hexes per map | 54 | 48 | 107 | 93 |
 | River hexes in a stretch 3 or more wide (rivers alone on the map) | 19% | 5% | 21% | 7% |
+
+Try 2, shown 2026-12-19, not decided yet. The designer on try 1: some rivers are wider than 3, "I suspect it's because
+it's actually two different rivers running into each other". They were right: a single river almost never is.
+
+* A river that reaches another one flows into it and ends there, instead of running on beside it or across it.
+* Maps with a river spot more than 3 wide (300 seeds, rivers alone on the map; before this round, try 1, try 2):
+  13%, 6%, 1% with 4 players and 34%, 20%, 4% with 8. What is left is a few hexes where two rivers meet.
+* River hexes per map: 46 with 4 players, 87 with 8. Trips between holds are as in try 1.
 
 ## Tried and dropped
 

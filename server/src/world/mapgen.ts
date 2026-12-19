@@ -341,7 +341,9 @@ function paintTerrain(
 
   // Rivers come in from the map edge, spread round it, at a slant towards the middle. They may run in as far as the
   // capital's edge. They start one or two wide, and a stretch of three wide is short.
+  // One that reaches an earlier river flows into it and ends there, so two never run side by side as one wide river.
   const edge = ring(radius);
+  const earlier = new Set<string>();
   const first = rng.nextInt(edge.length);
   for (let count = 0; count < config.map_river_count; count += 1) {
     const share = Math.floor(edge.length / config.map_river_count);
@@ -350,6 +352,8 @@ function paintTerrain(
     const course = line(rng, ground, source, pick(rng, inward), around(rng, config.map_river_length));
     let width = 1 + rng.nextInt(Math.min(2, config.map_river_width));
     let wideSteps = 0;
+    let joined = false;
+    const own: Hex[] = [];
     for (const { hex, heading } of course) {
       if (rng.nextInt(4) === 0) {
         width = Math.min(config.map_river_width, Math.max(1, width + pick(rng, [-1, 1])));
@@ -358,13 +362,22 @@ function paintTerrain(
         width = Math.min(width, 2);
       }
       wideSteps = width > 2 ? wideSteps + 1 : 0;
-      paint(hex, "river");
+      if (joined) {
+        continue;
+      }
+      const across = [hex];
       if (width > 1) {
-        paint(stepFrom(hex, turned(heading, 2)), "river");
+        across.push(stepFrom(hex, turned(heading, 2)));
       }
       if (width > 2) {
-        paint(stepFrom(hex, turned(heading, -2)), "river");
+        across.push(stepFrom(hex, turned(heading, -2)));
       }
+      joined = across.some((each) => [each, ...neighbours(each)].some((next) => earlier.has(spaceId(next))));
+      own.push(...(joined ? [hex] : across));
+    }
+    for (const hex of own) {
+      paint(hex, "river");
+      earlier.add(spaceId(hex));
     }
   }
   return terrain;
