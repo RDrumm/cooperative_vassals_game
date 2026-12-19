@@ -69,11 +69,13 @@ func test_click_on_a_disc_names_that_unit() -> void:
 				assert_eq(_click(map, _disc(map, index) + rim), expected, where + " rim")
 
 
-## A touch arrives as an emulated mouse event, which names no unit even on a disc.
+## A touch arrives as an emulated mouse event, which names no unit even on a disc, and a mouse
+## click on the same disc afterwards names it again.
 func test_touch_names_no_unit() -> void:
 	var map := _map(_view(3))
 	var params := _click(map, _disc(map, 2), InputEvent.DEVICE_ID_EMULATION)
 	assert_eq(params, ["0,0", ""])
+	assert_eq(_click(map, _disc(map, 2)), ["0,0", "u3"], "a mouse click after the touch")
 
 
 ## The engine marks the mouse event it makes from a touch with the device the map looks for, so a
@@ -98,11 +100,13 @@ func test_engine_touch_emulation_names_no_unit() -> void:
 	assert_eq(get_signal_parameters(map, "space_tapped"), ["0,0", ""])
 
 
-## A click in the hex that misses every disc names no unit.
+## A click in the hex that misses every disc, far from them or just outside a rim, names no unit.
 func test_miss_names_no_unit() -> void:
 	var map := _map(_view(2))
 	var at := MapLayout.center_of("0,0", map.camera) + Vector2(0, 0.6 * map.camera.hex_size)
 	assert_eq(_click(map, at), ["0,0", ""])
+	var above := Vector2(0, -1.1 * MapView.DISC_RADIUS * map.camera.hex_size)
+	assert_eq(_click(map, _disc(map, 0) + above), ["0,0", ""], "just outside the rim")
 
 
 ## The "+N" disc names no unit, and the units it stands for have no disc to click.

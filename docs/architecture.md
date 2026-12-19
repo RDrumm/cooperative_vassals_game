@@ -592,8 +592,9 @@ screen.
 
 **As built (#353, clicking a unit).** `MapView.space_tapped` carries the hex and, for a mouse click on an own unit's
 disc, that unit's id (`MapView.own_unit_at`). A touch is told apart by the emulated mouse event's device,
-`InputEvent.DEVICE_ID_EMULATION`, and names no unit. `OrderDraft.tap` uses the id only while nothing is selected;
-otherwise it falls back to the first own unit in the hex. Allied, enemy and "+N" discs and progress markers name none.
+`InputEvent.DEVICE_ID_EMULATION`, and names no unit. With nothing selected, `OrderDraft.tap` selects the unit named,
+or the first own unit in the hex for an empty id. With a unit selected, a click is always the destination hex. Allied,
+enemy and "+N" discs and progress markers name none.
 
 **As built (#233, unit routes).** No view carries a route. The selected moving unit's line is worked out on the client
 (`scripts/game/route_finder.gd`): the server's current hop, then the same least-time search as `movement.ts` from the
