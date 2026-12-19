@@ -52,6 +52,13 @@ func _moving_view() -> GameView:
 	return view
 
 
+## The view of `_view` with two more hexes beside the row, a way around "-1,0".
+func _view_with_second_row() -> GameView:
+	var view := _view()
+	view.spaces.append_array(["-1,-1", "0,-1"])
+	return view
+
+
 ## A map of `view` with the soldier selected and no destination yet.
 func _map(view: GameView) -> MapView:
 	var map: MapView = autofree(MapView.new())
@@ -66,13 +73,13 @@ func _preview(map: MapView) -> PackedVector2Array:
 	return map.preview_route_points(map.camera, map.camera.hex_size)
 
 
-## Asserts that the preview goes from the unit's disc in "-3,0" through the centres of `spaces`.
-func _assert_preview(map: MapView, spaces: Array[String]) -> void:
+## Asserts that the preview goes from the unit's disc in `start` through the centres of `spaces`.
+func _assert_preview(map: MapView, spaces: Array[String], start: String = "-3,0") -> void:
 	var points := _preview(map)
 	assert_eq(points.size(), spaces.size() + 1)
 	if points.size() != spaces.size() + 1:
 		return
-	var from_disc := points[0].distance_to(MapLayout.center_of("-3,0", map.camera))
+	var from_disc := points[0].distance_to(MapLayout.center_of(start, map.camera))
 	assert_lt(from_disc, map.camera.hex_size)
 	for index in spaces.size():
 		assert_eq(points[index + 1], MapLayout.center_of(spaces[index], map.camera), spaces[index])
@@ -96,19 +103,24 @@ func test_another_destination_changes_the_preview() -> void:
 	_assert_preview(map, ["-4,0"])
 
 
-## A new view from the server plans the preview again: from the unit's new hex, and around terrain
-## that now blocks the way.
+## A new view from the server plans the preview again: from the unit's new hex, around terrain that
+## now blocks the way, and with no line when the destination is cut off.
 func test_a_new_view_changes_the_preview() -> void:
-	var map := _map(_view())
+	var map := _map(_view_with_second_row())
 	map.order.tap(map.view, "0,0")
 	_assert_preview(map, ["-2,0", "-1,0", "0,0"])
-	var moved := _view()
+	var moved := _view_with_second_row()
 	moved.own_units[0].space = "-2,0"
 	map.view = moved
-	assert_eq(_preview(map).size(), 3)
-	var blocked := _view()
+	_assert_preview(map, ["-1,0", "0,0"], "-2,0")
+	var blocked := _view_with_second_row()
 	blocked.terrain["-1,0"] = "lake"
 	map.view = blocked
+	_assert_preview(map, ["-2,0", "-1,-1", "0,-1", "0,0"])
+	var cut_off := _view_with_second_row()
+	cut_off.terrain["-1,0"] = "lake"
+	cut_off.terrain["-1,-1"] = "lake"
+	map.view = cut_off
 	assert_eq(_preview(map).size(), 0)
 
 
