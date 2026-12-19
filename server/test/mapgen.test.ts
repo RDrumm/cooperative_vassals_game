@@ -1,4 +1,4 @@
-/** Covers the map generator (#333, #346, #356): determinism, the three rings, holds, terrain shapes, roads, the ring road, towns, starting units and the `map_*` settings. */
+/** Covers the map generator (#333, #346, #356, #358): determinism, the three rings, holds, terrain shapes and amounts, roads, bridges, the ring road, towns, starting units and the `map_*` settings. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
@@ -338,7 +338,7 @@ describe("map generator", () => {
   });
 
   /**
-   * Guards that no bridge is longer than set (designer, 2026-12-20), on every map: river and lake count together, and so
+   * Guards that no bridge is longer than set (designer, 2026-12-19), on every map: river and lake count together, and so
    * do roads that meet on the water. Also on a map full of lakes, where roads find no way around, and at other limits.
    */
   it("never builds a bridge longer than set", () => {
@@ -381,7 +381,7 @@ describe("map generator", () => {
   });
 
   /**
-   * Guards that roads go out of their way for a shorter bridge (designer, 2026-12-20): over 100 seeds, bridges are much
+   * Guards that roads go out of their way for a shorter bridge (designer, 2026-12-19): over 100 seeds, bridges are much
    * shorter in all than when a road takes no detour, and no road ends in water.
    */
   it("bends roads to shorter crossings", () => {
@@ -736,7 +736,7 @@ describe("map generator", () => {
   });
 
   /**
-   * Guards river widths: 1 or 2, and with a width of 3 also short stretches of 3 (designer, 2026-12-20). A seed gives the
+   * Guards river widths: 1 or 2, and with a width of 3 also short stretches of 3 (designer, 2026-12-19). A seed gives the
    * same course at every width, so a 2-wide river never has more than twice the hexes of its course. Over 100 seeds about
    * 4% of river hexes are in a spot 3 wide, against about 17% when a river may stay that wide.
    */

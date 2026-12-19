@@ -65,7 +65,7 @@ Further decisions of 2026-12-18 (#346), word for word:
 ## Current settings
 
 The defaults are in `server/src/world/ruleset.ts`. Each size of game has its own layout,
-kept by the designer on 2026-12-18 (round 1, #350). Round 2 (#356) set the river width. Round 3, in progress, made
+kept by the designer on 2026-12-18 (round 1, #350). Round 2 (#356) set the river width. Round 3 (#358) made
 the terrain settings scale with the map. Saved as `small-4-players` and `small-8-players`.
 
 | Setting | 4 players | 8 players |
@@ -98,9 +98,9 @@ What that gives, averaged over 20 maps (travel by road, with today's unit speed)
 
 | | 4 players | 8 players |
 | --- | --- | --- |
-| Hold to market | 5 hexes, 25 minutes | 8 hexes, 40 minutes |
-| Hold to the next hold | 9 hexes, 49 minutes | 7 hexes, 53 minutes |
-| Hold to the map edge | 8 hexes, 58 minutes | 10 hexes, 73 minutes |
+| Hold to market | 5 hexes, 26 minutes | 8 hexes, 43 minutes |
+| Hold to the next hold | 9 hexes, 49 minutes | 8 hexes, 53 minutes |
+| Hold to the map edge | 8 hexes, 56 minutes | 10 hexes, 71 minutes |
 | Hexes beyond the holds, per player | 114 | 101 |
 
 ## Terrain shapes, first version (#346)
@@ -188,7 +188,7 @@ Kept: the ring road, joining rivers, only 1 or 2 wide with 4 players, and "A: 1-
 would never narrow. While building it, a river was made to reach the one it joins (it could stop a hex short), which
 changes a few hexes on about 1 map in 10 with 8 players and 1 in 75 with 4.
 
-## Round 3 (in progress, started 2026-12-19)
+## Round 3 (kept 2026-12-19, #358)
 
 Aim: terrain that scales with the size of the map, so that a larger map needs no new numbers; rivers through the capital;
 short bridges.
@@ -209,7 +209,7 @@ Terrain settings (agreed before building; placing is as in round 2, and gave the
 An 8-player map twice as wide (`map_hold_spacing_hexes=12,map_capital_radius_hexes=8,map_outer_width_hexes=20`) keeps the
 amounts: 56% open, 27% rough and 18% impassable, against 56%, 26% and 18%.
 
-Rivers and roads, shown 2026-12-20:
+Rivers and roads, shown 2026-12-19:
 
 * Rivers run through the capital and bend around the market, the one hex they must keep clear of.
 * Bridges over rivers and lakes "should never be longer than 3 spaces long", and "long bridges should exist only when no

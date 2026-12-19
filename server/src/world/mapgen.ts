@@ -19,7 +19,7 @@ export const MAP_GENERATOR_VERSION = 4;
 /** How many places are tried for each feature's start; more spreads features more evenly. */
 const SPREAD_TRIES = 3;
 
-/** A river starts at most this wide, and is wider for at most `WIDE_STEPS` steps in a row (designer, 2026-12-20). */
+/** A river starts at most this wide, and is wider for at most `WIDE_STEPS` steps in a row (designer, 2026-12-19). */
 const USUAL_RIVER_WIDTH = 2;
 const WIDE_STEPS = 2;
 
@@ -197,7 +197,7 @@ interface RoadRules {
 /**
  * A road from `from` to `to`, both ends included and neither in water: the shortest one when there is no water about.
  * It goes out of its way for a shorter bridge, up to `detour` hexes for each hex of water saved, and takes a bridge
- * longer than `maxBridge` only when there is no other way at all (designer, 2026-12-20). Ties are broken at random.
+ * longer than `maxBridge` only when there is no other way at all (designer, 2026-12-19). Ties are broken at random.
  */
 function roadPath(rng: Rng, from: Hex, to: Hex, rules: RoadRules): Hex[] {
   // A place on the road is a hex and the hexes of water in a row up to it. A step costs 2, so that a detour of exactly

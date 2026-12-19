@@ -369,7 +369,7 @@ func test_roads_and_places_follow_the_view() -> void:
 
 
 ## A road that ends in a hex at the edge of the map is carried on, straight ahead, to the middle of
-## that hex's outer side (designer, 2026-12-20). One that ends inside the map, at a hold or a town,
+## that hex's outer side (designer, 2026-12-19). One that ends inside the map, at a hold or a town,
 ## or in a hex where roads meet is not.
 func test_roads_run_out_to_the_map_edge() -> void:
 	var view := GameView.new()
