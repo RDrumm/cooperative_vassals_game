@@ -590,6 +590,15 @@ row confirms, and `GameService.send_order` reuses the idempotency key on a retry
 destination for that unit gets a new key, as does an order given up by Cancel or by leaving the
 screen.
 
+**As built (#233, unit routes).** No view carries a route. The selected moving unit's line is worked out on the client
+(`scripts/game/route_finder.gd`): the server's current hop, then the same least-time search as `movement.ts` from the
+space that hop ends in, with ties settled by the order of the view's spaces. The line is cut at the first hex outside
+the vision. The client copies `unit_seconds_per_hop`, `rough_terrain_time_percent` and `road_time_percent`; the server
+contract test writes them and a table of path cases to `tests/contract/` (`travel_numbers.json`, `path_cases.json`),
+which the client tests run. A game's own ruleset cannot differ in these three: no route creates a game with overrides,
+and only the current ruleset version loads. Revisit if a game may set them, or if routes come to depend on things the
+client cannot see (Milestones 6 and 8): then the server would send the route.
+
 ## 9. Server stack
 
 ### G1. TypeScript on Node (two-way)

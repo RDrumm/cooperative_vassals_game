@@ -1,4 +1,4 @@
-/** Covers the golden contract fixtures in `tests/contract/`, which the Godot client tests also load (`tests/unit/test_contract.gd`): the real `buildView` for two seats of one fixed snapshot, and, through `app.inject`, `GET /games`, the `?since=` unchanged reply, an error body, the message-send reply, the QA refresh limits, the display name rules, the push channel id and tap data, the full intel level and the unit kinds, the registered device platform, and the map workbench's sheet (from a hand-made map, so tuning the generator does not change it; read by `tests/unit/test_map_sheet.gd`). The output must deepEqual the committed files; `UPDATE_CONTRACT=1` rewrites them (never automatic). */
+/** Covers the golden contract fixtures in `tests/contract/`, which the Godot client tests also load (`tests/unit/test_contract.gd`): the real `buildView` for two seats of one fixed snapshot, and, through `app.inject`, `GET /games`, the `?since=` unchanged reply, an error body, the message-send reply, the QA refresh limits, the display name rules, the push channel id and tap data, the full intel level and the unit kinds, the registered device platform, and the map workbench's sheet (from a hand-made map, so tuning the generator does not change it; read by `tests/unit/test_map_sheet.gd`), and the real `fastestRoute` and `hopTimeMs` on small maps with the travel-time numbers of `DEFAULT_RULESET`, which the client's copy and its pathfinding are checked against (#233, `tests/unit/test_route_finder.gd`). The output must deepEqual the committed files; `UPDATE_CONTRACT=1` rewrites them (never automatic). */
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -11,9 +11,14 @@ import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { messageReceivedPush } from "../src/push/notification.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
+import { WorldMap, sharesSide } from "../src/world/game-map.ts";
+import type { StoredMap } from "../src/world/game-map.ts";
 import { FULL_INTEL } from "../src/world/intel.ts";
+import { parseSpaceId } from "../src/world/mapgen.ts";
+import type { MapTerrain } from "../src/world/mapgen.ts";
+import { fastestRoute, hopTimeMs, unitPace } from "../src/world/movement.ts";
 import { MAX_REFRESH_SEC, MIN_REFRESH_SEC } from "../src/world/qa.ts";
-import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
+import { DEFAULT_RULESET, PLAYER_COUNTS, defaultRuleset } from "../src/world/ruleset.ts";
 import { UNIT_KINDS } from "../src/world/units.ts";
 import { buildView } from "../src/world/view.ts";
 import type { BearerState, UnitState, WorldSnapshot } from "../src/world/view.ts";
@@ -162,7 +167,148 @@ function codeRanges(test: (char: string) => boolean): [number, number][] {
   return ranges;
 }
 
+/** A map for the path cases: its spaces in the order that settles ties, their terrain and its roads. */
+interface PathMap {
+  spaces: string[];
+  terrain: Record<string, MapTerrain>;
+  roads: { from: string; to: string; condition: number }[];
+}
+
+/** A map from `q,r terrain` pairs, in the order given, with roads as `[from, to, condition]`. */
+function pathMap(spaces: [string, MapTerrain][], roads: [string, string, number][] = []): PathMap {
+  return {
+    spaces: spaces.map(([space]) => space),
+    terrain: Object.fromEntries(spaces),
+    roads: roads.map(([from, to, condition]) => ({ from, to, condition })),
+  };
+}
+
+/** Numbers from 0 to below `bound`, the same every run. */
+function sequence(seed: number): (bound: number) => number {
+  let state = seed;
+  return (bound) => {
+    state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
+    return Math.floor((state / 2 ** 32) * bound);
+  };
+}
+
+/** A hexagon of mixed terrain and roads, with its spaces shuffled so ties are not settled by position. */
+function mixedMap(seed: number, radius: number): PathMap {
+  const next = sequence(seed);
+  const ids: string[] = [];
+  for (let q = -radius; q <= radius; q += 1) {
+    for (let r = Math.max(-radius, -q - radius); r <= Math.min(radius, -q + radius); r += 1) {
+      ids.push(`${String(q)},${String(r)}`);
+    }
+  }
+  for (let index = ids.length - 1; index > 0; index -= 1) {
+    const other = next(index + 1);
+    [ids[index], ids[other]] = [ids[other] as string, ids[index] as string];
+  }
+  const kinds: MapTerrain[] = ["open", "open", "open", "open", "forest", "hills", "mountains", "river", "lake"];
+  const spaces = ids.map((id): [string, MapTerrain] => [id, kinds[next(kinds.length)] as MapTerrain]);
+  const roads: [string, string, number][] = [];
+  for (const [index, from] of ids.entries()) {
+    for (const to of ids.slice(index + 1)) {
+      if (sharesSide(parseSpaceId(from), parseSpaceId(to)) && next(5) === 0) {
+        roads.push([from, to, [100, 100, 37, 0][next(4)] as number]);
+      }
+    }
+  }
+  return pathMap(spaces, roads);
+}
+
+function worldMapOf(map: PathMap): WorldMap {
+  const stored: StoredMap = {
+    generatorVersion: 1,
+    players: 4,
+    radius: 1,
+    market: map.spaces[0] as string,
+    capital: [],
+    spaces: map.spaces,
+    terrain: map.terrain,
+    roads: map.roads,
+    domains: [],
+  };
+  return new WorldMap(stored);
+}
+
+/** Every case's map, ends and the path the server takes (empty when there is no hop to make). */
+function pathCases(): unknown {
+  const open = (...ids: string[]): [string, MapTerrain][] => ids.map((id) => [id, "open"]);
+  const row = (terrain: MapTerrain): [string, MapTerrain][] => [["0,0", "open"], ["1,0", terrain], ["2,0", "open"]];
+  // Two equally fast ways from "0,0" to "1,1", through "1,0" or through "0,1".
+  const maps: Record<string, PathMap> = {
+    tie: pathMap(open("0,0", "1,0", "0,1", "1,1")),
+    tieReordered: pathMap(open("0,0", "0,1", "1,0", "1,1")),
+    roughMiddle: pathMap([["0,0", "open"], ["1,0", "forest"], ["0,1", "open"], ["1,1", "open"]]),
+    road: pathMap(open("0,0", "1,0", "0,1", "1,1"), [["0,0", "0,1", 100], ["0,1", "1,1", 100]]),
+    brokenRoad: pathMap(open("0,0", "1,0", "0,1", "1,1"), [["0,0", "0,1", 0], ["0,1", "1,1", 0]]),
+    lake: pathMap(row("lake")),
+    mountainsWithoutRoad: pathMap([...row("mountains"), ["1,-1", "forest"], ["2,-1", "hills"]]),
+    mountainRoad: pathMap(row("mountains"), [["0,0", "1,0", 100], ["1,0", "2,0", 100]]),
+    riverHalfRoad: pathMap(row("river"), [["0,0", "1,0", 40]]),
+    island: pathMap(open("0,0", "1,0", "3,0")),
+    mixedA: mixedMap(11, 4),
+    mixedB: mixedMap(29, 4),
+  };
+  const cases: [string, string, string, string][] = [
+    ["a tie goes to the space listed first", "tie", "0,0", "1,1"],
+    ["the same tie with the order swapped", "tieReordered", "0,0", "1,1"],
+    ["rough ground is avoided", "roughMiddle", "0,0", "1,1"],
+    ["a road is preferred", "road", "0,0", "1,1"],
+    ["a road at condition 0 gives nothing", "brokenRoad", "0,0", "1,1"],
+    ["no way across a lake", "lake", "0,0", "2,0"],
+    ["mountains are gone around", "mountainsWithoutRoad", "0,0", "2,0"],
+    ["mountains are crossed by road", "mountainRoad", "0,0", "2,0"],
+    ["a road into a river does not lead out of it", "riverHalfRoad", "0,0", "2,0"],
+    ["a road into a river can end there", "riverHalfRoad", "0,0", "1,0"],
+    ["an unreachable destination", "island", "0,0", "3,0"],
+    ["the unit's own space", "tie", "0,0", "0,0"],
+  ];
+  for (const [name, seed] of [["mixedA", 3], ["mixedB", 7]] as const) {
+    const next = sequence(seed);
+    const { spaces } = maps[name] as PathMap;
+    for (let index = 0; index < 30; index += 1) {
+      const from = spaces[next(spaces.length)] as string;
+      const to = spaces[next(spaces.length)] as string;
+      cases.push([`${name} ${String(index)}`, name, from, to]);
+    }
+  }
+  const pace = unitPace(DEFAULT_RULESET);
+  return {
+    hopTimes: [false, true].flatMap((rough) =>
+      [null, 0, 1, 33, 37, 50, 99, 100].map((condition) => ({
+        rough,
+        condition,
+        ms: hopTimeMs(pace, rough ? "rough" : "open", condition === null ? null : { condition }),
+      })),
+    ),
+    maps,
+    cases: cases.map(([name, map, from, destination]) => ({
+      name,
+      map,
+      from,
+      destination,
+      path: fastestRoute(pace, worldMapOf(maps[map] as PathMap), [], from, destination)?.path ?? [],
+    })),
+  };
+}
+
 describe("golden contract fixtures", () => {
+  /** Guards the travel-time numbers the client copies to plan a unit's route: the same in every size of game. */
+  it("matches the golden travel numbers", () => {
+    for (const players of PLAYER_COUNTS) {
+      assert.deepEqual(unitPace(defaultRuleset(players)), unitPace(DEFAULT_RULESET));
+    }
+    checkGolden("travel_numbers.json", unitPace(DEFAULT_RULESET));
+  });
+
+  /** Guards the client's pathfinding: hop times and whole paths, ties and impassable ground included, as the server has them. */
+  it("matches the golden path cases", () => {
+    checkGolden("path_cases.json", pathCases());
+  });
+
   /** Guards the per-seat view: seat 0 (refreshIntervalMs null) as the real `buildView` produces it. */
   it("matches the golden view for seat 0", () => {
     checkGolden("view_seat0.json", buildView(fixedSnapshot(null), 0));

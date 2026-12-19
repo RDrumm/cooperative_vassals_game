@@ -7,10 +7,11 @@ extends Control
 ## River and Lake each have their own colour and picture. The capital is tinted gold; the market,
 ## every hold and every town are marked, and the viewer's own hold is outlined. Roads are dashed
 ## when damaged, a dark overlay (baked into the mesh) covers every space outside the view's vision,
-## the seat's intel is on each space, one disc is drawn per unit the view contains with a line to a
-## moving unit's destination, idle bearers are dots in the own hold, and travelling bearers are in
-## the space they are in. A lighter progress marker moves along the edge from the server clock;
-## it is a testing aid that can be switched off with `show_progress`.
+## the seat's intel is on each space, one disc is drawn per unit the view contains, the selected
+## moving unit has a line along the hexes it will cross, up to the edge of vision (`RouteFinder`),
+## idle bearers are dots in the own hold, and travelling bearers are in the space they are in,
+## labelled with where they are going. A lighter progress marker moves along the edge from the
+## server clock; it is a testing aid that can be switched off with `show_progress`.
 ##
 ## Input: a drag pans, the mouse wheel and a two-finger pinch zoom (a touchpad pinch too), and a tap
 ## (a press and release that did not drag) on a hex emits `space_tapped`, at any zoom. The map first
@@ -33,6 +34,11 @@ const DISC_RADIUS := 0.22
 const PROGRESS_ALPHA := 0.4
 ## Where a travelling bearer and an idle one are drawn, in hex sizes from the hex's centre.
 const BEARER_OFFSET := Vector2(0.55, -0.42)
+## A travelling bearer's dot, in hex sizes, and the smallest it gets in pixels, so it can be seen on
+## a phone when zoomed out.
+const BEARER_RADIUS := 0.16
+const BEARER_MIN_RADIUS := 5.0
+const ROUTE_WIDTH := 3.0
 const IDLE_BEARER_Y := 0.48
 const IDLE_BEARER_RADIUS := 0.055
 const IDLE_BEARER_STEP := 0.16
@@ -80,6 +86,9 @@ var clock: ServerClock = null
 ## The order being put together, for the selection highlights; may be null.
 var order: OrderDraft = null
 var camera := MapCamera.new()
+## The route of the selected unit, and the view and unit it was worked out for.
+var _route: Array[String] = []
+var _route_key: Array = []
 
 var _ground: ArrayMesh = null
 ## What the meshes were built from, so a refresh that changed none of it builds nothing.
@@ -595,25 +604,58 @@ func _draw_idle_bearers(on: MapCamera, radius: float) -> void:
 		draw_circle(at, radius * IDLE_BEARER_RADIUS, OWN_BEARER_COLOR)
 
 
-## Destination lines first, so no line covers a disc.
+## The pixel points of the selected unit's route: from its disc through the centre of each hex it
+## will cross, ending at the border of the first hex outside the vision. Empty when no unit is
+## selected or the selected one is not moving. Needs `view`.
+func selected_route_points(on: MapCamera, radius: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var unit := order.selected(view) if order != null else null
+	if unit == null:
+		return points
+	var key: Array = [view.get_instance_id(), unit.id]
+	if key != _route_key:
+		_route_key = key
+		_route = RouteFinder.unit_route(view, unit)
+	var offset := Vector2.ZERO
+	for marker in MapMarkers.for_view(view):
+		if marker.unit == unit:
+			offset = marker.offset * radius
+	var previous := Vector2.ZERO
+	for index in _route.size():
+		var space := _route[index]
+		if not MapLayout.has_space(space):
+			break
+		var center := MapLayout.center_of(space, on)
+		if not view.vision.has(space):
+			# Neighbouring hexes' border crosses the middle of the line between their centres.
+			if index > 0:
+				points.append((previous + center) / 2.0)
+			break
+		points.append(center + offset if index == 0 else center)
+		previous = center
+	return points
+
+
+## The route line first, so it never covers a disc.
 func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 	var markers := MapMarkers.for_view(view)
+	var route := selected_route_points(on, radius)
+	if route.size() >= 2:
+		# Outlined, so it reads on water as well as on land.
+		draw_polyline(route, BORDER_COLOR, ROUTE_WIDTH + 2.0)
+		draw_polyline(route, OWN_COLOR, ROUTE_WIDTH)
 	for marker in markers:
-		if marker.unit == null or marker.unit.travel == null:
+		if marker.unit == null or marker.unit.travel == null or not show_progress:
 			continue
 		var travel := marker.unit.travel
-		if not (MapLayout.has_space(marker.space) and MapLayout.has_space(travel.destination)):
+		if not MapLayout.has_space(marker.space):
 			continue
-		var color := _faction_color(marker.faction)
-		var start := MapLayout.center_of(marker.space, on) + marker.offset * radius
-		draw_line(start, MapLayout.center_of(travel.destination, on), color, 2.0)
-		if show_progress:
-			var along := MapLayout.progress_position(travel, server_ms, on)
-			draw_circle(
-				along + marker.offset * radius,
-				radius * DISC_RADIUS * 0.7,
-				Color(color, PROGRESS_ALPHA),
-			)
+		var along := MapLayout.progress_position(travel, server_ms, on)
+		draw_circle(
+			along + marker.offset * radius,
+			radius * DISC_RADIUS * 0.7,
+			Color(_faction_color(marker.faction), PROGRESS_ALPHA),
+		)
 	for marker in markers:
 		if not MapLayout.has_space(marker.space):
 			continue
@@ -630,15 +672,22 @@ static func draws_bearer(travel: GameView.Travel) -> bool:
 	return MapLayout.has_space(travel.from_space) and MapLayout.has_space(travel.to_space)
 
 
+## The label of a travelling bearer: where it is going.
+static func bearer_label(travel: GameView.Travel) -> String:
+	return "to %s" % travel.destination
+
+
+static func bearer_radius(hex_size: float) -> float:
+	return maxf(hex_size * BEARER_RADIUS, BEARER_MIN_RADIUS)
+
+
 func _draw_bearers(on: MapCamera, radius: float, server_ms: int) -> void:
 	for bearer in view.own_bearers:
 		if bearer.travel != null and draws_bearer(bearer.travel):
-			_draw_bearer(bearer.travel, server_ms, on, radius, OWN_BEARER_COLOR, "")
+			_draw_bearer(bearer.travel, server_ms, on, radius, OWN_BEARER_COLOR)
 	for other in view.others:
-		if not draws_bearer(other.travel):
-			continue
-		var label := "to %s" % other.travel.destination
-		_draw_bearer(other.travel, server_ms, on, radius, ALLY_BEARER_COLOR, label)
+		if draws_bearer(other.travel):
+			_draw_bearer(other.travel, server_ms, on, radius, ALLY_BEARER_COLOR)
 
 
 func _draw_bearer(
@@ -647,16 +696,17 @@ func _draw_bearer(
 		on: MapCamera,
 		radius: float,
 		color: Color,
-		label: String,
 ) -> void:
 	var offset := BEARER_OFFSET * radius
 	var point := MapLayout.bearer_space_position(travel, server_ms, on) + offset
+	var dot := bearer_radius(radius)
 	if show_progress:
 		var along := MapLayout.progress_position(travel, server_ms, on) + offset
-		draw_circle(along, radius * 0.1, Color(color, PROGRESS_ALPHA))
-	draw_circle(point, radius * 0.1, color)
-	if not label.is_empty():
-		_draw_text(point + Vector2(0, -0.16) * radius, label, radius * 0.8, color)
+		draw_circle(along, dot, Color(color, PROGRESS_ALPHA))
+	draw_circle(point, dot + 1.5, BORDER_COLOR)
+	draw_circle(point, dot, color)
+	var above := point + Vector2(0, -dot - 3.0)
+	_draw_text(above, bearer_label(travel), radius * 0.8, color)
 
 
 func _faction_color(faction: MapMarkers.Faction) -> Color:
