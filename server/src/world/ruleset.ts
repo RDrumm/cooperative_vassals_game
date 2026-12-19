@@ -53,29 +53,33 @@ export interface Ruleset {
   /** Hex steps from a hold to each of its towns. */
   map_town_distance_hexes: number;
   /**
-   * How much of the middle ring (from the capital to the holds) and of the outer ring (from there to the map edge)
-   * each terrain covers on the finished map, in percent, and how many features it comes in for every 4 players. The
-   * size of a feature follows from the two.
+   * How strongly terrain is pulled towards the map edge: the odds that a feature starts on a hex rise with its distance
+   * beyond the capital to this power. 0 spreads features evenly.
    */
-  map_forest_middle_percent: number;
-  map_forest_outer_percent: number;
-  map_forests_per_4_players: number;
-  map_mountain_middle_percent: number;
-  map_mountain_outer_percent: number;
-  map_ranges_per_4_players: number;
-  /** All hills: those beside mountains (each such hex with the chance `map_range_hill_percent`) and groups of hills. */
-  map_hill_middle_percent: number;
-  map_hill_outer_percent: number;
-  map_hill_groups_per_4_players: number;
+  map_outward_pull: number;
+  /**
+   * The land each kind of feature covers, in percent of the hexes outside the capital and before features overlap, and
+   * the smallest and largest size of one, every size in between being as likely. The number of features follows.
+   */
+  map_forest_percent: number;
+  map_forest_min_hexes: number;
+  map_forest_max_hexes: number;
+  map_mountain_percent: number;
+  map_range_min_length: number;
+  map_range_max_length: number;
+  /** The chance of hills on each hex beside a mountain. They come on top of `map_hill_group_percent`. */
   map_range_hill_percent: number;
-  map_lake_middle_percent: number;
-  map_lake_outer_percent: number;
-  map_lakes_per_4_players: number;
-  /** How far a map's amount of each terrain may lie from its percentages, either way, as a percentage of them. */
-  map_variety_percent: number;
-  /** Rivers, the longest each runs (give or take a quarter), and the widest it gets. */
-  map_river_count: number;
-  map_river_length: number;
+  /** Groups of hills away from the ranges. */
+  map_hill_group_percent: number;
+  map_hill_group_min_hexes: number;
+  map_hill_group_max_hexes: number;
+  map_lake_percent: number;
+  map_lake_min_hexes: number;
+  map_lake_max_hexes: number;
+  /** Rivers for every 1000 hexes of map edge, the shortest and longest in percent of the map's width, and the widest. */
+  map_rivers_per_1000_edge_hexes: number;
+  map_river_min_length_percent: number;
+  map_river_max_length_percent: number;
   map_river_width: number;
   /** Units each seat starts with, next to its hold. */
   map_starting_scouts: number;
@@ -85,8 +89,8 @@ export interface Ruleset {
 
 /** The map settings that differ between the game sizes, tuned by the designer (2026-12-18 and 2026-12-19, `docs/map-tuning.md`). */
 const MAP_LAYOUTS = {
-  4: { map_hold_spacing_hexes: 8, map_capital_radius_hexes: 1, map_outer_width_hexes: 8, map_river_count: 2, map_river_length: 20, map_river_width: 2 },
-  8: { map_hold_spacing_hexes: 6, map_capital_radius_hexes: 4, map_outer_width_hexes: 10, map_river_count: 3, map_river_length: 28, map_river_width: 3 },
+  4: { map_hold_spacing_hexes: 8, map_capital_radius_hexes: 1, map_outer_width_hexes: 8, map_river_width: 2 },
+  8: { map_hold_spacing_hexes: 6, map_capital_radius_hexes: 4, map_outer_width_hexes: 10, map_river_width: 3 },
 } as const satisfies Record<PlayerCount, Partial<Ruleset>>;
 
 /**
@@ -119,20 +123,23 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   map_starting_soldiers: 1,
   map_starting_builders: 1,
   map_town_distance_hexes: 3,
-  map_forest_middle_percent: 3,
-  map_forest_outer_percent: 19,
-  map_forests_per_4_players: 6,
-  map_mountain_middle_percent: 1,
-  map_mountain_outer_percent: 4,
-  map_ranges_per_4_players: 4,
-  map_hill_middle_percent: 3,
-  map_hill_outer_percent: 11,
-  map_hill_groups_per_4_players: 4,
+  map_outward_pull: 2,
+  map_forest_percent: 23,
+  map_forest_min_hexes: 15,
+  map_forest_max_hexes: 25,
+  map_mountain_percent: 5,
+  map_range_min_length: 6,
+  map_range_max_length: 8,
   map_range_hill_percent: 55,
-  map_lake_middle_percent: 1,
-  map_lake_outer_percent: 5,
-  map_lakes_per_4_players: 3,
-  map_variety_percent: 25,
+  map_hill_group_percent: 6,
+  map_hill_group_min_hexes: 6,
+  map_hill_group_max_hexes: 10,
+  map_lake_percent: 5,
+  map_lake_min_hexes: 6,
+  map_lake_max_hexes: 10,
+  map_rivers_per_1000_edge_hexes: 26,
+  map_river_min_length_percent: 56,
+  map_river_max_length_percent: 94,
 };
 
 /** The defaults of a game of `players` players. */
@@ -149,27 +156,37 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
   map_outer_width_hexes: [1, 30],
   map_towns_per_domain: [0, 6],
   map_town_distance_hexes: [2, 10],
-  map_forest_middle_percent: [0, 80],
-  map_forest_outer_percent: [0, 80],
-  map_forests_per_4_players: [0, 40],
-  map_mountain_middle_percent: [0, 80],
-  map_mountain_outer_percent: [0, 80],
-  map_ranges_per_4_players: [0, 40],
-  map_hill_middle_percent: [0, 80],
-  map_hill_outer_percent: [0, 80],
-  map_hill_groups_per_4_players: [0, 40],
+  map_outward_pull: [0, 3],
+  map_forest_percent: [0, 100],
+  map_forest_min_hexes: [1, 200],
+  map_forest_max_hexes: [1, 200],
+  map_mountain_percent: [0, 100],
+  map_range_min_length: [1, 80],
+  map_range_max_length: [1, 80],
   map_range_hill_percent: [0, 100],
-  map_lake_middle_percent: [0, 80],
-  map_lake_outer_percent: [0, 80],
-  map_lakes_per_4_players: [0, 40],
-  map_variety_percent: [0, 100],
-  map_river_count: [0, 12],
-  map_river_length: [2, 80],
+  map_hill_group_percent: [0, 100],
+  map_hill_group_min_hexes: [1, 200],
+  map_hill_group_max_hexes: [1, 200],
+  map_lake_percent: [0, 100],
+  map_lake_min_hexes: [1, 200],
+  map_lake_max_hexes: [1, 200],
+  map_rivers_per_1000_edge_hexes: [0, 100],
+  map_river_min_length_percent: [1, 200],
+  map_river_max_length_percent: [1, 200],
   map_river_width: [1, 3],
   map_starting_scouts: [0, 10],
   map_starting_soldiers: [0, 10],
   map_starting_builders: [0, 10],
 };
+
+/** The smallest and largest of a size: the first may not be above the second. */
+const SIZES: readonly (readonly [keyof Ruleset, keyof Ruleset])[] = [
+  ["map_forest_min_hexes", "map_forest_max_hexes"],
+  ["map_range_min_length", "map_range_max_length"],
+  ["map_hill_group_min_hexes", "map_hill_group_max_hexes"],
+  ["map_lake_min_hexes", "map_lake_max_hexes"],
+  ["map_river_min_length_percent", "map_river_max_length_percent"],
+];
 
 export class RulesetError extends Error {
   readonly problems: readonly string[];
@@ -198,6 +215,12 @@ export function parseRuleset(raw: unknown): Ruleset {
     const [min, max] = RANGES[key] ?? [1, 1_000_000];
     if (typeof value !== "number" || !Number.isSafeInteger(value) || value < min || value > max) {
       problems.push(`${key} must be a whole number from ${String(min)} to ${String(max)}`);
+    }
+  }
+  for (const [smallest, largest] of SIZES) {
+    const [min, max] = [record[smallest], record[largest]];
+    if (typeof min === "number" && typeof max === "number" && min > max) {
+      problems.push(`${smallest} must be at most ${largest}`);
     }
   }
   const road = record["road_time_percent"];

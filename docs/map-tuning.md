@@ -233,6 +233,36 @@ The designer on try 1: "My initial reaction is that the old method is better."
 * Forests: "I can't put words to why but the original seems better."
 * Rivers and the separate hill groups are fine in both.
 
+Dropped with it: a percentage for each ring, a number of features per player, a variety setting and one percentage for all
+hills.
+
+Try 2, built 2026-12-19 (agreed with the designer before building): the placing of round 2, with settings that scale.
+
+* `map_forest_percent` 23, `map_mountain_percent` 5, `map_hill_group_percent` 6, `map_lake_percent` 5: the share of the
+  land outside the capital, before features overlap. The number of features follows from it and the size. Hills beside
+  mountains come on top ("Option A is good").
+* A smallest and largest size for each, every size in between as likely: forests 15 to 25 hexes, ranges 6 to 8 long, hill
+  groups and lakes 6 to 10. A standard deviation was talked through and refused.
+* Rivers: 26 for every 1000 hexes of map edge, 56% to 94% of the map's width long. On double-width maps 6 rivers of about
+  55 hexes were shown beside 3 of 28: "I like rivers scaled much more, keep that."
+* `map_outward_pull` 2: how strongly terrain is pulled towards the map edge. "Strength of pull at today's is acceptable."
+* All of these are the same for both sizes. They give the very same maps as round 2 (2,000 seeds at each size).
+* The workbench shows open, rough and impassable ground on every map, in all and for each ring. The designer: how much is
+  any type of rough or impassable "matters to me much more than the specific types".
+
+Shown with it, not decided: whether sizes grow with the map. A double-width map of 8 players (capital 8, spacing 12, outer
+width 20) with A the same sizes, B sizes twice as large (with the map's width), C about four times (a share of the land).
+Averages over 100 seeds, against today's 8-player map at 56% open, 26% rough, 18% impassable:
+
+| | Open | Rough | Impassable | Open, middle ring | Open, outer ring |
+| --- | --- | --- | --- | --- | --- |
+| A | 56% | 27% | 18% | 85% | 50% |
+| B | 55% | 27% | 17% | 84% | 50% |
+| C | 57% | 26% | 17% | 83% | 53% |
+
+Ideas for later: maps with a theme, "swampy" with much water or dry with many mountains; mostly small features with a few
+huge ones; Gentler (a pull of 1) if the map gets bigger.
+
 ## Tried and dropped
 
 * 2026-12-19: one river width for both sizes, starting 1 or 2 wide and 3 wide for at most 2 steps in a row (round 2, tries 1

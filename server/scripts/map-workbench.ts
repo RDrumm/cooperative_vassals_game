@@ -14,8 +14,15 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MAP_GENERATOR_VERSION, generateMap } from "../src/world/mapgen.ts";
-import type { GameMap } from "../src/world/mapgen.ts";
+import {
+  MAP_GENERATOR_VERSION,
+  generateMap,
+  hexDistance,
+  isPassable,
+  isRough,
+  parseSpaceId,
+} from "../src/world/mapgen.ts";
+import type { GameMap, MapTerrain } from "../src/world/mapgen.ts";
 import {
   DEFAULT_RULESET,
   PLAYER_COUNTS,
@@ -81,6 +88,8 @@ export interface Cell {
   variant: string;
   /** The `map_*` settings that differ from the defaults for this many players, one line each. */
   changes: string[];
+  /** How much of the finished map each kind of terrain covers (`terrainAmounts`); empty when there is no map. */
+  amounts: string[];
   /** Why the map could not be made, or null. */
   error: string | null;
   map: GameMap | null;
@@ -276,6 +285,31 @@ function sizeWarnings(players: readonly PlayerCount[], variants: readonly Varian
   );
 }
 
+/**
+ * How much open, rough and impassable ground a finished map has outside the capital: in all, in the middle ring (up to
+ * and with the holds' own ring) and in the outer ring, then each type of terrain. A road changes nothing here.
+ */
+export function terrainAmounts(map: GameMap): string[] {
+  const fromMarket = (id: string): number => hexDistance(parseSpaceId(map.market), parseSpaceId(id));
+  const capital = new Set(map.capital);
+  const land = map.spaces.filter((id) => !capital.has(id));
+  const holds = Math.max(...map.domains.map((domain) => fromMarket(domain.hold)));
+  const percent = (ids: readonly string[], matches: (terrain: MapTerrain) => boolean): string => {
+    const found = ids.filter((id) => matches(map.terrain[id] as MapTerrain)).length;
+    return `${String(Math.round((100 * found) / Math.max(1, ids.length)))}%`;
+  };
+  const totals = (ids: readonly string[]): string =>
+    `open ${percent(ids, (kind) => kind === "open")}, rough ${percent(ids, isRough)}, ` +
+    `impassable ${percent(ids, (kind) => !isPassable(kind))}`;
+  const kinds: MapTerrain[] = ["forest", "hills", "mountains", "river", "lake"];
+  return [
+    `all: ${totals(land)}`,
+    `middle ring: ${totals(land.filter((id) => fromMarket(id) <= holds))}`,
+    `outer ring: ${totals(land.filter((id) => fromMarket(id) > holds))}`,
+    kinds.map((kind) => `${kind} ${percent(land, (each) => each === kind)}`).join(", "),
+  ];
+}
+
 /** Every map the options ask for. A set the generator refuses gives cells with an `error`, not a failure. */
 export function buildSheet(options: Options, variants: readonly Variant[], generate = generateMap): Sheet {
   const count = options.players.length * options.seeds.length * variants.length;
@@ -295,11 +329,13 @@ export function buildSheet(options: Options, variants: readonly Variant[], gener
           seed,
           variant: variant.name,
           changes: changesFrom(variant.overrides, players),
+          amounts: [],
           error: null,
           map: null,
         };
         try {
           cell.map = generate(seed, players, rulesetFor(variant.overrides, players));
+          cell.amounts = terrainAmounts(cell.map);
         } catch (error) {
           cell.error = (error as Error).message;
         }

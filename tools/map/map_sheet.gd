@@ -73,6 +73,8 @@ static func label_text(cell: Dictionary) -> String:
 		lines.append("default settings")
 	for change: String in changes:
 		lines.append(change)
+	for amount: String in cell["amounts"] as Array:
+		lines.append(amount)
 	return "\n".join(lines)
 
 
