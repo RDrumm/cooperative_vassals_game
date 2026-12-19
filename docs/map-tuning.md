@@ -222,6 +222,16 @@ Try 1, shown 2026-12-19: percentages only, set to today's amounts. Averages over
 | Trip to the next hold | 49.4, 49.0 minutes | 52.1, 52.3 minutes |
 
 * Within the outer ring terrain is now spread evenly, so it starts right behind the holds.
+* Shown again with the same rivers, holds, towns and roads in both, because each method had drawn its own rivers. The river
+  rules are the same: over 2,000 seeds the amount, width and number of pieces hardly differ.
+
+The designer on try 1: "My initial reaction is that the old method is better."
+
+* Design intent, not an accident: "having more clear terrain in the middle ring and more rough terrain in the outer ring
+  is an intentional design choice, so in that sense the original is closer to my intent".
+* Mountains: the longer ranges of round 2 look better.
+* Forests: "I can't put words to why but the original seems better."
+* Rivers and the separate hill groups are fine in both.
 
 ## Tried and dropped
 
