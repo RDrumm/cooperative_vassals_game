@@ -1,5 +1,5 @@
 {
-  "generatorVersion": 2,
+  "generatorVersion": 3,
   "players": 4,
   "settings": {
     "map_hold_spacing_hexes": 8,
@@ -21,6 +21,6 @@
     "map_lake_hexes": 8,
     "map_river_count": 2,
     "map_river_length": 20,
-    "map_river_width": 3
+    "map_river_width": 2
   }
 }

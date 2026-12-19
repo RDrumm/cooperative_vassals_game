@@ -319,10 +319,11 @@ Milestone 7 economy. The generator (#333) builds none.
 4. *Must* – M5-T3-M1: the client draws generated maps, with pan and zoom (#335).
 5. *Must* – M5-T5-M1: map workbench and tuning rounds, `docs/map-tuning.md` (#344; replaces the QA map preview, #336).
 6. *Must* – M5-T8-M1: map tuning round 1, separate layouts for 4 and 8 players (#350).
-7. Moved here at the Milestone 4 close-out: movement display (#233), one-step phone test setup (#231) and a contract
+7. *Must* – M5-T8-M2: map tuning round 2, ring road and river widths (#356).
+8. Moved here at the Milestone 4 close-out: movement display (#233), one-step phone test setup (#231) and a contract
    test for the vote freeze reason (#328). Done already: #293, #247.
-8. *Must* – M5-T7-M1: forest clumps, rivers, lakes and mountain ranges (#346).
-9. *Later* (no issue) – map variety; terrain limiting buildings (farms on open ground, ore in mountains). Not decided.
+9. *Must* – M5-T7-M1: forest clumps, rivers, lakes and mountain ranges (#346).
+10. *Later* (no issue) – map variety; terrain limiting buildings (farms on open ground, ore in mountains). Not decided.
 
 **You click through.** Create sandbox games for 4 and 8 players. Confirm every domain has roads to the capital,
 the edge and its own towns, the outer ring is rougher, each seat starts with a Scout, a Soldier and a Builder, and the

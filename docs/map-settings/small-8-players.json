@@ -1,5 +1,5 @@
 {
-  "generatorVersion": 2,
+  "generatorVersion": 3,
   "players": 8,
   "settings": {
     "map_hold_spacing_hexes": 6,

@@ -19,9 +19,6 @@ export const MAP_GENERATOR_VERSION = 3;
 /** How many places are tried for each feature's start; more spreads features more evenly. */
 const SPREAD_TRIES = 3;
 
-/** How many steps in a row a river stays three wide before it narrows (designer, 2026-12-19). */
-const WIDE_RIVER_STEPS = 2;
-
 /** A hex in axial coordinates. */
 export interface Hex {
   q: number;
@@ -340,8 +337,8 @@ function paintTerrain(
   }
 
   // Rivers come in from the map edge, spread round it, at a slant towards the middle. They may run in as far as the
-  // capital's edge. They start one or two wide, and a stretch of three wide is short.
-  // One that reaches an earlier river flows into it and ends there, so two never run side by side as one wide river.
+  // capital's edge. One that reaches an earlier river flows into it and ends there, so that two never run side by side
+  // as one wide river (designer, 2026-12-19).
   const edge = ring(radius);
   const earlier = new Set<string>();
   const first = rng.nextInt(edge.length);
@@ -350,18 +347,14 @@ function paintTerrain(
     const source = edge[(first + count * share + rng.nextInt(Math.floor(share / 2) + 1)) % edge.length] as Hex;
     const inward = [0, 1, 2, 3, 4, 5].filter((direction) => hexDistance(CENTRE, stepFrom(source, direction)) < radius);
     const course = line(rng, ground, source, pick(rng, inward), around(rng, config.map_river_length));
-    let width = 1 + rng.nextInt(Math.min(2, config.map_river_width));
-    let wideSteps = 0;
+    let width = 1 + rng.nextInt(config.map_river_width);
     let joined = false;
     const own: Hex[] = [];
     for (const { hex, heading } of course) {
       if (rng.nextInt(4) === 0) {
         width = Math.min(config.map_river_width, Math.max(1, width + pick(rng, [-1, 1])));
       }
-      if (wideSteps === WIDE_RIVER_STEPS) {
-        width = Math.min(width, 2);
-      }
-      wideSteps = width > 2 ? wideSteps + 1 : 0;
+      // Widths are drawn to the end of the course, so where rivers meet changes nothing else on the map.
       if (joined) {
         continue;
       }
@@ -372,10 +365,13 @@ function paintTerrain(
       if (width > 2) {
         across.push(stepFrom(hex, turned(heading, -2)));
       }
-      joined = across.some((each) => [each, ...neighbours(each)].some((next) => earlier.has(spaceId(next))));
-      own.push(...(joined ? [hex] : across));
+      const meeting = across.find(
+        (each) => onGround(ground, each) && [each, ...neighbours(each)].some((next) => earlier.has(spaceId(next))),
+      );
+      joined = meeting !== undefined;
+      own.push(...(meeting === undefined ? across : [hex, meeting]));
     }
-    for (const hex of own) {
+    for (const hex of own.filter((each) => onGround(ground, each))) {
       paint(hex, "river");
       earlier.add(spaceId(hex));
     }
