@@ -216,15 +216,19 @@ Rivers and roads, shown 2026-12-20:
   shorter crossings are nearby": a road goes up to 2 hexes out of its way for each hex of water it saves. Where the ring
   road, which cannot bend, runs along a river for more than 3 hexes, some of that water becomes land.
 
+* Rivers are 1 or 2 wide, and with 8 players also 3 wide for at most 2 steps in a row ("B looks best of those, the 1-2 w/ 3
+  stretches"), after "those are some VERY fat rivers in the 8 player maps". Replaces "1-3 mixed" of round 2; only 1 or 2
+  wide was shown too. River hexes in a spot 3 wide: 4%, against 17%.
+
 Averages over 1,000 seeds, before and after:
 
 | | 4 players | 8 players |
 | --- | --- | --- |
 | Maps with a bridge longer than 3 | 15%, 0% | 49%, 0% |
-| Bridges 1 hex long | 58%, 84% | 52%, 70% |
-| Maps with a river in the capital | 0%, 29% | 0%, 65% |
-| Hold to market | 26.3, 26.8 minutes | 41.2, 42.5 minutes |
-| Hold to the next hold | 49.6, 49.9 minutes | 52.1, 52.5 minutes |
+| Bridges 1 hex long | 58%, 84% | 52%, 80% |
+| Maps with a river in the capital | 0%, 30% | 0%, 63% |
+| Hold to market | 26.3, 26.7 minutes | 41.2, 42.5 minutes |
+| Hold to the next hold | 49.6, 49.5 minutes | 52.1, 52.5 minutes |
 
 Ideas for later: maps with a theme, "swampy" with much water or dry with many mountains; mostly small features with a few
 huge ones; rougher ground nearer the holds (a pull of 1, "Gentler") if the map gets bigger.
@@ -235,7 +239,8 @@ huge ones; rougher ground nearer the holds (a pull of 1, "Gentler") if the map g
   spread evenly within the outer ring instead of getting rougher towards the map edge, ranges were shorter and forests
   looked worse. "The old method is better."
 * 2026-12-19: one river width for both sizes, starting 1 or 2 wide and 3 wide for at most 2 steps in a row (round 2, tries 1
-  and 2). Dropped: the large map looks better with wider rivers, the small one with narrower ones.
+  and 2). Dropped: the large map looks better with wider rivers, the small one with narrower ones. Round 3 brought it
+  back for 8 players; 4 players keep 1 or 2 wide.
 * 2026-12-19: rivers always 2 or 3 wide with 8 players (round 2, try 3). Not chosen over 1 to 3 mixed.
 * 2026-12-18: rough and impassable terrain rolled hex by hex, with odds rising outward (`map_rough_percent_*`,
   `map_impassable_percent_*`). Dropped for the terrain features (#346): it looked like confetti. The saved sets

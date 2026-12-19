@@ -763,7 +763,7 @@ describe("map generator", () => {
 
   /**
    * Guards that a river ends where it meets another (designer, 2026-12-19), instead of running on beside it as one wider
-   * river. Over 300 seeds about 70 river hexes are in a spot more than 3 wide, against about 480 when rivers run on.
+   * river. Over 300 seeds about 20 river hexes are in a spot more than 3 wide, against about 140 when rivers run on.
    */
   it("ends a river where it meets another", () => {
     let wide = 0;
@@ -773,7 +773,7 @@ describe("map generator", () => {
         wide += width > 3 ? count : 0;
       }
     }
-    assert.ok(wide < 200, `${String(wide)} river hexes in a spot more than 3 wide`);
+    assert.ok(wide < 60, `${String(wide)} river hexes in a spot more than 3 wide`);
   });
 
   /**
