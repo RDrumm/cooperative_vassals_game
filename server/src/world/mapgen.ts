@@ -26,8 +26,14 @@ const WIDE_STEPS = 2;
 /** The most features of one kind on a map; a bound on how long a map takes to make. */
 const MAX_FEATURES = 200;
 
-/** What each hex of a bridge past the longest allowed costs a road, against 2 for a step: more than any way around. */
-const TOO_LONG_BRIDGE_COST = 1000;
+/**
+ * What a step costs a road. A hex of water costs as much as the detour it is worth plus 1, so that a detour of exactly
+ * that length wins the tie. All those ones together stay below a step: no road crosses so many hexes of water.
+ */
+const ROAD_STEP_COST = 50;
+
+/** What each hex of a bridge past the longest allowed costs a road: more than any way around. */
+const TOO_LONG_BRIDGE_COST = 500 * ROAD_STEP_COST;
 
 /** A hex in axial coordinates. */
 export interface Hex {
@@ -197,11 +203,11 @@ interface RoadRules {
 /**
  * A road from `from` to `to`, both ends included and neither in water: the shortest one when there is no water about.
  * It goes out of its way for a shorter bridge, up to `detour` hexes for each hex of water saved, and takes a bridge
- * longer than `maxBridge` only when there is no other way at all (designer, 2026-12-19). Ties are broken at random.
+ * longer than `maxBridge` only when there is no other way at all (designer, 2026-12-19). Ties are broken at random. It
+ * never visits a hex twice.
  */
 function roadPath(rng: Rng, from: Hex, to: Hex, rules: RoadRules): Hex[] {
-  // A place on the road is a hex and the hexes of water in a row up to it. A step costs 2, so that a detour of exactly
-  // `detour` hexes is still worth one hex of water.
+  // A place on the road is a hex and the hexes of water in a row up to it.
   interface Place {
     hex: Hex;
     bridge: number;
@@ -225,7 +231,8 @@ function roadPath(rng: Rng, from: Hex, to: Hex, rules: RoadRules): Hex[] {
         const water = rules.isWater(hex);
         const bridge = water ? Math.min(place.bridge + 1, rules.maxBridge) : 0;
         const tooLong = water && place.bridge === rules.maxBridge;
-        const next = cost + 2 + (water ? 2 * rules.detour + 1 : 0) + (tooLong ? TOO_LONG_BRIDGE_COST : 0);
+        const waterCost = water ? rules.detour * ROAD_STEP_COST + 1 : 0;
+        const next = cost + ROAD_STEP_COST + waterCost + (tooLong ? TOO_LONG_BRIDGE_COST : 0);
         const key = `${spaceId(hex)} ${String(bridge)}`;
         const known = places.get(key);
         if (known === undefined || next < known.cost) {
@@ -248,7 +255,14 @@ function roadPath(rng: Rng, from: Hex, to: Hex, rules: RoadRules): Hex[] {
     at = pick(rng, at.before);
     route.unshift(at.hex);
   }
-  return route;
+  // Stepping ashore and back starts a bridge afresh, so on a very wet map the cheapest way can double back over a hex.
+  // That loop is cut out, and `shortenBridges` deals with the longer bridge it leaves.
+  const direct: Hex[] = [];
+  for (const hex of route) {
+    const visited = direct.findIndex((each) => hexDistance(each, hex) === 0);
+    direct.splice(visited === -1 ? direct.length : visited, Infinity, hex);
+  }
+  return direct;
 }
 
 /**

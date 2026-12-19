@@ -402,18 +402,25 @@ describe("map generator", () => {
   });
 
   /**
-   * Guards how far roads bend (designer, 2026-12-19): a road goes 2 hexes out of its way to save one hex of water, but
-   * not 3. So with a step counted as 2 and a hex of water as 5 more, the road from each hold to the market is as cheap as
-   * the cheapest way over the whole map. Without towns, units and short bridges no ground changes after a road is laid.
+   * Guards how far roads bend (designer, 2026-12-19): a road goes 2 hexes out of its way for each hex of water it saves,
+   * and not one more, also when it saves several: not 5 hexes for 2 of water. So with a step counted as 100 and a hex of
+   * water as 201 more (the 1 settles a tie for less water), no way over the whole map is cheaper than the road from each
+   * hold to the market. Towns and starting units count as water there: they may have been when the road was laid. The
+   * default maps of seeds 425 and 1498 once had a road that went 5 hexes out of its way, through another hold.
    */
   it("bends roads two hexes for each hex of water saved, and no more", () => {
-    const cheapest = (map: GameMap, from: string, to: string, nextTo: (id: string) => readonly string[]): number => {
+    const cheapest = (
+      from: string,
+      to: string,
+      nextTo: (id: string) => readonly string[],
+      isWet: (id: string) => boolean,
+    ): number => {
       const costs = new Map([[from, 0]]);
       const byCost: string[][] = [[from]];
       for (let cost = 0; cost < byCost.length; cost += 1) {
         for (const id of (byCost[cost] ?? []).filter((each) => costs.get(each) === cost)) {
           for (const next of nextTo(id)) {
-            const total = cost + 2 + (isWater(map, next) ? 5 : 0);
+            const total = cost + 100 + (isWet(next) ? 201 : 0);
             if (total < (costs.get(next) ?? Infinity)) {
               costs.set(next, total);
               (byCost[total] ??= []).push(next);
@@ -423,22 +430,43 @@ describe("map generator", () => {
       }
       return costs.get(to) ?? Infinity;
     };
-    for (const players of PLAYER_COUNTS) {
-      const config = resolveRuleset({ ...BARE, ...LONG_BRIDGES }, players);
-      for (let seed = 0; seed < 100; seed += 1) {
-        const map = generateMap(seed, players, config);
+    const seeds = Array.from({ length: 100 }, (_, seed) => seed);
+    const bare = { ...BARE, ...LONG_BRIDGES };
+    for (const [players, overrides, tried] of [[4, bare, seeds], [8, bare, seeds], [8, {}, [425, 1498]]] as const) {
+      for (const seed of tried) {
+        const map = generateMap(seed, players, resolveRuleset(overrides, players));
         const joined = new Map(map.spaces.map((id): [string, string[]] => [id, []]));
         for (const { from, to } of map.roads) {
           joined.get(from)?.push(to);
           joined.get(to)?.push(from);
         }
+        const dried = new Set(map.domains.flatMap(({ towns, units }) => [...towns, ...units.map((unit) => unit.space)]));
         for (const { hold } of map.domains) {
-          assert.equal(
-            cheapest(map, hold, map.market, (id) => joined.get(id) ?? []),
-            cheapest(map, hold, map.market, (id) => neighbourIds(map, id)),
-            `${String(players)} players, seed ${String(seed)}: the road from ${hold}`,
-          );
+          const road = cheapest(hold, map.market, (id) => joined.get(id) ?? [], (id) => isWater(map, id));
+          const best = cheapest(hold, map.market, (id) => neighbourIds(map, id), (id) => isWater(map, id) || dried.has(id));
+          assert.ok(road <= best, `${String(players)} players, seed ${String(seed)}: the road from ${hold}`);
         }
+      }
+    }
+  });
+
+  /**
+   * Guards that a road never doubles back, which would leave a dead-end stub: a road ends only at a hold, a town or the
+   * map edge. On these flooded maps a road once stepped onto an island and back, to start its bridge afresh.
+   */
+  it("leaves no dead-end stubs of road", () => {
+    const flooded = { map_lake_percent: 100, map_rivers_per_1000_edge_hexes: 100 };
+    for (const [players, seeds] of [[4, [767]], [8, [42, 230]]] as const) {
+      for (const seed of seeds) {
+        const map = generateMap(seed, players, resolveRuleset(flooded, players));
+        const ends = map.roads.flatMap((road) => [road.from, road.to]);
+        const places = new Set(map.domains.flatMap((domain) => [domain.hold, ...domain.towns]));
+        const stubs = ends.filter((id) => ends.indexOf(id) === ends.lastIndexOf(id) && !places.has(id));
+        assert.deepEqual(
+          stubs.filter((id) => fromCentre(id) < map.radius),
+          [],
+          `${String(players)} players, seed ${String(seed)}`,
+        );
       }
     }
   });

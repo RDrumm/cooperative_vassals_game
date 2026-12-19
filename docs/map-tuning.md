@@ -216,6 +216,11 @@ Rivers and roads, shown 2026-12-19:
   shorter crossings are nearby": a road goes up to 2 hexes out of its way for each hex of water it saves. Where the ring
   road, which cannot bend, runs along a river for more than 3 hexes, some of that water becomes land.
 
+* That last resort cuts a river on 3% of maps with 4 players and 16% with 8, all but one time in 450 on the ring road.
+* Found in the review and fixed: a hex of water was worth a detour of 2.5 hexes instead of 2, so a road could go 5 hexes
+  out of its way to save 2. On 2 of 2,000 maps with 8 players that led a market road through another player's hold. The fix
+  changes 5 of 2,000 maps with 4 players and 25 with 8. On very wet maps a road could also step onto an island and back;
+  a road now never visits a hex twice.
 * The road from a hold to the map edge is drawn right up to the edge, instead of ending in the middle of the last hex.
 * Rivers are 1 or 2 wide, and with 8 players also 3 wide for at most 2 steps in a row ("B looks best of those, the 1-2 w/ 3
   stretches"), after "those are some VERY fat rivers in the 8 player maps". Replaces "1-3 mixed" of round 2; only 1 or 2

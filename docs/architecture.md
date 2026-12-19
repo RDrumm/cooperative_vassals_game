@@ -119,8 +119,8 @@ Holds sit on one hex ring, so all are equally far from the centre, and the ring 
 come closest to `map_hold_spacing_hexes` (within 1 hex at the defaults). Seats go round it in order. Each hold gets
 roads to the market (crossing the ring road along the capital's rim, #356), straight out to the nearest dry hex of the map
 edge and to its towns, the last two outside the capital. A road is the shortest way, but each hex of water costs as much as
-a detour of `map_bridge_detour_hexes` (ties are broken at random), and a bridge longer than `map_bridge_max_hexes` is taken
-only when there is no other way. `shortenBridges` then turns water under roads into land until no bridge is longer (#358).
+a detour of `map_bridge_detour_hexes` (an even trade goes to the shorter bridge, other ties are broken at random), and a
+bridge longer than `map_bridge_max_hexes` is taken only when there is no other way. No road visits a hex twice. `shortenBridges` then turns water under roads into land until no bridge is longer (#358).
 Its starting units stand on road hexes beside it. Holds, towns and unit spaces are open. Outside the capital, terrain is painted in features
 (#346), each over what came before: forest clumps, mountain ranges with hills beside them, hill groups (which leave
 mountains), lake clumps, then rivers. How many of each follows from its percentage of the land and its average size, at
