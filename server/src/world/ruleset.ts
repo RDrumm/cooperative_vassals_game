@@ -81,6 +81,10 @@ export interface Ruleset {
   map_river_min_length_percent: number;
   map_river_max_length_percent: number;
   map_river_width: number;
+  /** The longest bridge, in hexes of river or lake that a road crosses in a row. */
+  map_bridge_max_hexes: number;
+  /** How many hexes a road goes out of its way to make a bridge one hex shorter. */
+  map_bridge_detour_hexes: number;
   /** Units each seat starts with, next to its hold. */
   map_starting_scouts: number;
   map_starting_soldiers: number;
@@ -140,6 +144,8 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   map_rivers_per_1000_edge_hexes: 26,
   map_river_min_length_percent: 56,
   map_river_max_length_percent: 94,
+  map_bridge_max_hexes: 3,
+  map_bridge_detour_hexes: 2,
 };
 
 /** The defaults of a game of `players` players. */
@@ -174,6 +180,8 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
   map_river_min_length_percent: [1, 200],
   map_river_max_length_percent: [1, 200],
   map_river_width: [1, 3],
+  map_bridge_max_hexes: [1, 10],
+  map_bridge_detour_hexes: [0, 10],
   map_starting_scouts: [0, 10],
   map_starting_soldiers: [0, 10],
   map_starting_builders: [0, 10],

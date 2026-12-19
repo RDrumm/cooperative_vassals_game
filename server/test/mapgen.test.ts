@@ -28,7 +28,7 @@ const CENTRE = { q: 0, r: 0 };
 const SEEDS = [0, 1, 2, 3, 42, 1234, 99_999, 4_294_967_295];
 /** Ring settings for the pinned map, whatever the defaults are now. */
 const KNOWN_SETTINGS = { map_hold_spacing_hexes: 10, map_capital_radius_hexes: 2, map_outer_width_hexes: 5 };
-const KNOWN_DIGEST = "96cc832eb88a3c0a50dc0f4c87a5724be366d7f7db4a96dddbba6800a3f58520";
+const KNOWN_DIGEST = "e56bb6bf5431e55260437b65c4376fa0c2d88be84e4dd0884ba6ff19f63e0ade";
 
 const fromCentre = (id: string): number => hexDistance(CENTRE, parseSpaceId(id));
 
@@ -51,6 +51,8 @@ const ONE_RANGE = { map_mountain_percent: 1 };
 const ONE_HILL_GROUP = { map_hill_group_percent: 1 };
 const ONE_LAKE = { map_lake_percent: 1 };
 const ONE_RIVER = { map_rivers_per_1000_edge_hexes: 10 };
+/** Bridges long enough that no river is cut short under a road. */
+const LONG_BRIDGES = { map_bridge_max_hexes: 10 };
 
 /** The shortest and longest river of a default game of `players`, in hexes. */
 function riverLengths(players: 4 | 8): [number, number] {
@@ -133,10 +135,35 @@ function straightOut(map: GameMap, hold: string): string[] {
   return gaps.filter((each) => each.gap < nearest + 1e-6).map((each) => each.id);
 }
 
-/** Whether a road leads from `from` to `to` with every step one hex closer to `to`, as the generator builds its roads. */
-function directRoad(map: GameMap, from: string, to: string): boolean {
-  const left = (id: string): number => hexDistance(parseSpaceId(id), parseSpaceId(to));
-  return byRoad(map, from, (next, at) => left(next) >= left(at)).has(to);
+const isWater = (map: GameMap, id: string): boolean => ["river", "lake"].includes(map.terrain[id] as string);
+
+/**
+ * The lengths of a map's bridges: for each stretch of water that roads lead across without touching land, the hexes of
+ * water from one end to the other end farthest from it.
+ */
+function bridges(map: GameMap): number[] {
+  const wet = new Set(map.roads.flatMap((road) => [road.from, road.to]).filter((id) => isWater(map, id)));
+  const joined = new Map([...wet].map((id): [string, string[]] => [id, []]));
+  for (const { from, to } of map.roads.filter((road) => wet.has(road.from) && wet.has(road.to))) {
+    joined.get(from)?.push(to);
+    joined.get(to)?.push(from);
+  }
+  const stepsFrom = (from: string): Map<string, number> => {
+    const steps = new Map([[from, 1]]);
+    for (const [id, count] of steps) {
+      for (const next of (joined.get(id) ?? []).filter((each) => !steps.has(each))) {
+        steps.set(next, count + 1);
+      }
+    }
+    return steps;
+  };
+  const lengths: number[] = [];
+  for (const start of wet) {
+    const stretch = [...stepsFrom(start).keys()];
+    stretch.forEach((id) => wet.delete(id));
+    lengths.push(Math.max(...stretch.flatMap((id) => [...stepsFrom(id).values()])));
+  }
+  return lengths;
 }
 
 /** The share of the spaces at more than `from` and at most `to` steps from the centre whose terrain matches. */
@@ -166,10 +193,10 @@ describe("map generator", () => {
     }
   });
 
-  /** Guards generator version 3's whole output: a change to it needs a new MAP_GENERATOR_VERSION and a new digest. */
+  /** Guards generator version 4's whole output: a change to it needs a new MAP_GENERATOR_VERSION and a new digest. */
   it("keeps the map of a known seed", () => {
     const map = generateMap(1, 4, resolveRuleset(KNOWN_SETTINGS));
-    assert.equal(map.generatorVersion, 3);
+    assert.equal(map.generatorVersion, 4);
     assert.equal(createHash("sha256").update(JSON.stringify(map)).digest("hex"), KNOWN_DIGEST);
   });
 
@@ -235,8 +262,9 @@ describe("map generator", () => {
   });
 
   /**
-   * Guards the roads: from each hold one reaches the market, one runs directly to the edge straight out from that hold
-   * (so another seat's road cannot stand in for it), and its towns are reached without crossing the capital.
+   * Guards the roads: from each hold one reaches the market, one leads to the map edge straight out from that hold (so
+   * another seat's road cannot stand in for it) or, when that is in water, to the nearest dry hex there, and its towns
+   * are reached without crossing the capital.
    */
   it("connects every hold to the capital, the map edge and its towns by road", () => {
     for (const players of PLAYER_COUNTS) {
@@ -247,8 +275,13 @@ describe("map generator", () => {
         for (const domain of map.domains) {
           assert.ok(byRoad(map, domain.hold).has(map.market), "no road to the capital");
           const outside = byRoad(map, domain.hold, (id) => capital.has(id));
+          const fromExit = (id: string): number =>
+            Math.min(...straightOut(map, domain.hold).map((exit) => hexDistance(parseSpaceId(exit), parseSpaceId(id))));
+          const dry = map.spaces.filter((id) => fromCentre(id) === map.radius && !isWater(map, id));
+          // A hex of slack: a bridge cut short can leave a nearer hex dry after the road was laid.
+          const near = Math.min(...dry.map(fromExit)) + 1;
           assert.ok(
-            straightOut(map, domain.hold).some((exit) => directRoad(map, domain.hold, exit)),
+            dry.some((id) => outside.has(id) && fromExit(id) <= near),
             `${String(players)} players, seed ${String(seed)}, seat ${String(domain.seat)}: no road to the map edge`,
           );
           for (const town of domain.towns) {
@@ -281,6 +314,52 @@ describe("map generator", () => {
       assert.deepEqual(bare.capital, [bare.market]);
       assert.ok(bare.roads.every((road) => road.from !== road.to));
     }
+  });
+
+  /**
+   * Guards that no bridge is longer than set (designer, 2026-12-20), on every map: river and lake count together, and so
+   * do roads that meet on the water. Also on a map full of lakes, where roads find no way around, and at other limits.
+   */
+  it("never builds a bridge longer than set", () => {
+    const flooded = { map_lake_percent: 60, map_rivers_per_1000_edge_hexes: 100 };
+    for (const players of PLAYER_COUNTS) {
+      for (const [overrides, seeds] of [
+        [{}, 300],
+        [{ map_bridge_max_hexes: 1 }, 50],
+        [flooded, 50],
+      ] as const) {
+        const config = resolveRuleset(overrides, players);
+        for (let seed = 0; seed < seeds; seed += 1) {
+          const longest = Math.max(0, ...bridges(generateMap(seed, players, config)));
+          assert.ok(
+            longest <= config.map_bridge_max_hexes,
+            `${String(players)} players, seed ${String(seed)}: a bridge of ${String(longest)}`,
+          );
+        }
+      }
+    }
+    assert.equal(defaultRuleset(4).map_bridge_max_hexes, 3);
+  });
+
+  /**
+   * Guards that roads go out of their way for a shorter bridge (designer, 2026-12-20): over 100 seeds, bridges are much
+   * shorter in all than when a road takes no detour, and no road ends in water.
+   */
+  it("bends roads to shorter crossings", () => {
+    const water = (detour: number): number => {
+      let total = 0;
+      for (let seed = 0; seed < 100; seed += 1) {
+        const map = generateMap(seed, 8, resolveRuleset({ map_bridge_detour_hexes: detour }, 8));
+        total += bridges(map).reduce((sum, length) => sum + length, 0);
+        const ends = map.roads.flatMap((road) => [road.from, road.to]);
+        for (const id of new Set(ends.filter((each) => isWater(map, each)))) {
+          assert.ok(ends.filter((each) => each === id).length > 1, `seed ${String(seed)}: a road ends in water at ${id}`);
+        }
+      }
+      return total;
+    };
+    const [straight, bent] = [water(0), water(2)];
+    assert.ok(bent < 0.85 * straight, `${String(bent)} hexes of bridge against ${String(straight)}`);
   });
 
   /** Guards the towns: two per domain (config), near their own hold, outside the capital and not on one another. */
@@ -346,7 +425,7 @@ describe("map generator", () => {
     }
   });
 
-  /** Guards the terrain gradient: an open capital, then rough and impassable ground rarer at the holds than beyond. */
+  /** Guards the terrain gradient: a capital that only rivers enter, then rough and impassable ground rarer at the holds than beyond. */
   it("makes rough and impassable terrain more common farther out", () => {
     for (const players of PLAYER_COUNTS) {
       const maps = Array.from({ length: 30 }, (_, seed) => generateMap(seed, players, defaultRuleset(players)));
@@ -354,9 +433,9 @@ describe("map generator", () => {
       const capital = Math.max(...map.capital.map(fromCentre));
       const holds = fromCentre((map.domains[0] as GameMap["domains"][number]).hold);
       for (const matches of [isRough, (terrain: MapTerrain): boolean => !isPassable(terrain)]) {
-        assert.equal(share(maps, -1, capital, matches), 0);
         assert.ok(share(maps, capital, holds, matches) < share(maps, holds, map.radius, matches));
       }
+      assert.equal(share(maps, -1, capital, (terrain) => terrain !== "open" && terrain !== "river"), 0);
       const kinds = new Set(maps.flatMap((each) => Object.values(each.terrain)));
       assert.deepEqual([...kinds].sort(), ["forest", "hills", "lake", "mountains", "open", "river"]);
     }
@@ -391,24 +470,30 @@ describe("map generator", () => {
   });
 
   /**
-   * Guards rivers: joined lines from the map edge that stay out of the capital and no wider than set, on every map, and
-   * long on most. A few that soon leave the map or meet the capital are short, which is kept (designer, 2026-12-18).
+   * Guards rivers: joined lines from the map edge, no wider than set, on every map, and long on most. A few that soon
+   * leave the map are short, which is kept (designer, 2026-12-18). They run through the capital on some maps but never
+   * over the market (designer, 2026-12-19).
    */
   it("makes rivers long lines from the map edge, no wider than set", () => {
     const [shortest, longest] = riverLengths(8);
     let long = 0;
+    let through = 0;
     for (let seed = 0; seed < 300; seed += 1) {
-      const map = only(seed, { ...BARE, ...ONE_RIVER, map_river_width: 1 });
+      const map = only(seed, { ...BARE, ...ONE_RIVER, ...LONG_BRIDGES, map_river_width: 1 });
       const hexes = spacesOf(map, "river");
       assert.ok(hexes.some((id) => fromCentre(id) === map.radius), `seed ${String(seed)}: no river at the map edge`);
       assert.ok(hexes.length <= longest);
       assert.ok(isJoinedLine(map, "river"), `seed ${String(seed)}: not one line`);
-      assert.ok(hexes.every((id) => !map.capital.includes(id)));
-      const widest = spacesOf(only(seed, { ...BARE, ...ONE_RIVER, map_river_width: 3 }), "river");
+      assert.equal(map.terrain[map.market], "open");
+      const inside = hexes.filter((id) => map.capital.includes(id));
+      // More than clipping a corner of it.
+      through += inside.length > map.capital.length ** 0.5 ? 1 : 0;
+      const widest = spacesOf(only(seed, { ...BARE, ...ONE_RIVER, ...LONG_BRIDGES, map_river_width: 3 }), "river");
       assert.ok(widest.length <= 3 * hexes.length + 3, `seed ${String(seed)}: wider than three`);
       long += extent(hexes) >= shortest / 2 ? 1 : 0;
     }
     assert.ok(long / 300 > 0.85, `only ${String(long)} of 300 rivers are long`);
+    assert.ok(through > 0, "no river runs through the capital");
   });
 
   /**
@@ -558,6 +643,8 @@ describe("map generator", () => {
       ["map_river_min_length_percent", 1, 200],
       ["map_river_max_length_percent", 1, 200],
       ["map_river_width", 1, 3],
+      ["map_bridge_max_hexes", 1, 10],
+      ["map_bridge_detour_hexes", 0, 10],
       ["map_starting_scouts", 0, 10],
       ["map_starting_soldiers", 0, 10],
       ["map_starting_builders", 0, 10],
@@ -615,7 +702,7 @@ describe("map generator", () => {
     let widest = 0;
     for (let seed = 0; seed < 100; seed += 1) {
       const hexes = (width: number): number =>
-        spacesOf(only(seed, { ...BARE, ...ONE_RIVER, map_river_width: width }), "river").length;
+        spacesOf(only(seed, { ...BARE, ...ONE_RIVER, ...LONG_BRIDGES, map_river_width: width }), "river").length;
       const course = hexes(1);
       assert.ok(hexes(2) <= 2 * course, `seed ${String(seed)}: wider than two`);
       widest = Math.max(widest, hexes(3) / course);
@@ -656,15 +743,16 @@ describe("map generator", () => {
 
   /**
    * Guards that a river which ends where it meets another is joined to it, with no gap. These rivers are long enough to
-   * cross the map, so each ends at the map edge, the capital or another river. A line that reaches `depth` hexes in from
-   * the edge and comes back ends at least `depth` hexes from its source, so joined water that deep which neither reaches
-   * the capital nor has two edge hexes that far apart belongs to a river that stopped short.
+   * cross the map, so each ends at the map edge or another river. A line that reaches `depth` hexes in from the edge and
+   * comes back ends at least `depth` hexes from its source, so joined water that deep which has no two edge hexes that far
+   * apart belongs to a river that stopped short.
    */
   it("joins a river to the one it ends at", () => {
     for (const players of PLAYER_COUNTS) {
       const config = resolveRuleset({
         ...NO_FEATURES,
         ...BARE,
+        ...LONG_BRIDGES,
         map_rivers_per_1000_edge_hexes: 33,
         map_river_width: 3,
         map_river_min_length_percent: 200,
@@ -680,12 +768,11 @@ describe("map generator", () => {
         for (const water of groups({ ...map, terrain }, "river")) {
           const fromEdge = water.map((id) => map.radius - fromCentre(id));
           const banks = water.filter((id) => fromCentre(id) === map.radius);
-          const atCapital = water.some((id) => fromCentre(id) === config.map_capital_radius_hexes + 1);
           // The side hexes of a wide river can lie one hex deeper than its line.
           const depth = Math.max(...fromEdge) - 1;
           const isHoldAlone = banks.length === 0 && water.every((id) => map.terrain[id] !== "river");
           assert.ok(
-            isHoldAlone || atCapital || (banks.length > 0 && extent(banks) >= depth),
+            isHoldAlone || (banks.length > 0 && extent(banks) >= depth),
             `${String(players)} players, seed ${String(seed)}: a river stops short near ${water.at(-1) ?? ""}`,
           );
         }

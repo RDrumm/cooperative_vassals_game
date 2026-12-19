@@ -65,20 +65,14 @@ Further decisions of 2026-12-18 (#346), word for word:
 ## Current settings
 
 The defaults are in `server/src/world/ruleset.ts`. Each size of game has its own layout,
-kept by the designer on 2026-12-18 (round 1, #350). Round 2 (#356) set the river width; the other terrain settings (#346)
-are a first version that no tuning round has looked at yet. Saved as `small-4-players` and `small-8-players`.
+kept by the designer on 2026-12-18 (round 1, #350). Round 2 (#356) set the river width. Round 3, in progress, made
+the terrain settings scale with the map. Saved as `small-4-players` and `small-8-players`.
 
 | Setting | 4 players | 8 players |
 | --- | --- | --- |
 | `map_hold_spacing_hexes` | 8 | 6 |
 | `map_capital_radius_hexes` | 1 | 4 |
 | `map_outer_width_hexes` | 8 | 10 |
-| `map_forest_count` | 6 | 11 |
-| `map_range_count` | 4 | 7 |
-| `map_hill_count` | 4 | 7 |
-| `map_lake_count` | 3 | 6 |
-| `map_river_count` | 2 | 3 |
-| `map_river_length` | 20 | 28 |
 | `map_river_width` | 2 | 3 |
 
 The same for both sizes (placeholders, but for the towns and starting units):
@@ -87,11 +81,15 @@ The same for both sizes (placeholders, but for the towns and starting units):
 | --- | --- |
 | `map_towns_per_domain` | 2 |
 | `map_town_distance_hexes` | 3 |
-| `map_forest_hexes` | 20 |
-| `map_range_length` | 7 |
+| `map_outward_pull` | 2 |
+| `map_forest_percent`, `map_forest_min_hexes`, `map_forest_max_hexes` | 23, 15, 25 |
+| `map_mountain_percent`, `map_range_min_length`, `map_range_max_length` | 5, 6, 8 |
 | `map_range_hill_percent` | 55 |
-| `map_hill_hexes` | 8 |
-| `map_lake_hexes` | 8 |
+| `map_hill_group_percent`, `map_hill_group_min_hexes`, `map_hill_group_max_hexes` | 6, 6, 10 |
+| `map_lake_percent`, `map_lake_min_hexes`, `map_lake_max_hexes` | 5, 6, 10 |
+| `map_rivers_per_1000_edge_hexes` | 26 |
+| `map_river_min_length_percent`, `map_river_max_length_percent` | 56, 94 |
+| `map_bridge_max_hexes`, `map_bridge_detour_hexes` | 3, 2 |
 | `map_starting_scouts` | 1 |
 | `map_starting_soldiers` | 1 |
 | `map_starting_builders` | 1 |
@@ -192,79 +190,50 @@ changes a few hexes on about 1 map in 10 with 8 players and 1 in 75 with 4.
 
 ## Round 3 (in progress, started 2026-12-19)
 
-Aim: terrain amounts as percentages that scale with the size of the map, set apart for the middle ring (capital to the
-holds) and the outer ring, with a number of features per player. Nothing here is kept yet. "Current settings" above still
-describes round 2.
+Aim: terrain that scales with the size of the map, so that a larger map needs no new numbers; rivers through the capital;
+short bridges.
 
-Pictures shown before this round, at 8 players (not kept, no code):
+Terrain settings (agreed before building; placing is as in round 2, and gave the same maps on 2,000 seeds at each size):
 
-* Double-size maps. A (53 hexes across, 2,107 in all, features of today's size): 70 minutes between neighbouring holds,
-  against 52 today. B (73 across, 3,997 in all, features twice as big): 109 minutes. The designer: "B feels emptier
-  around the holds, but I feel that may be because of my mandate to only generate rough terrain in the outer ring."
-* Gentler: feature starts likelier in proportion to the distance from the capital, not to its square. "I like Gentler a
-  lot." An even spread over the whole map was shown beside it. Percentages for each ring replace both.
+* A percentage for forests, mountains, hill groups and lakes: the share of the land outside the capital, before features
+  overlap. The number of features follows from it and the size. Hills beside mountains come on top.
+* A smallest and largest size, every size in between as likely. Sizes stay the same on a larger map "for now"; a
+  double-width map was also shown with sizes that grow with the map's width, and as a share of its land. "Maybe there
+  will be enough overlap that things will 'scale' naturally. If not that can be left to later tuning."
+* Rivers scale in number and length: "I like rivers scaled much more, keep that."
+* The pull towards the map edge is a setting, at round 2's strength. "Having more clear terrain in the middle ring and
+  more rough terrain in the outer ring is an intentional design choice."
+* The workbench shows open, rough and impassable ground on every map, in all and for each ring. How much is any type of
+  rough or impassable "matters to me much more than the specific types".
 
-Decided on 2026-12-19: one shared set of settings that either size may override; a map's amounts vary by about a quarter
-either way, as a setting; all hills count towards one percentage; rivers keep number, length and width, and may cross the
-capital but bend around the market (step 2).
+An 8-player map twice as wide (`map_hold_spacing_hexes=12,map_capital_radius_hexes=8,map_outer_width_hexes=20`) keeps the
+amounts: 56% open, 27% rough and 18% impassable, against 56%, 26% and 18%.
 
-Try 1, shown 2026-12-19: percentages only, set to today's amounts. Averages over 500 seeds, round 2 and try 1:
+Rivers and roads, shown 2026-12-20:
+
+* Rivers run through the capital and bend around the market, the one hex they must keep clear of.
+* Bridges over rivers and lakes "should never be longer than 3 spaces long", and "long bridges should exist only when no
+  shorter crossings are nearby": a road goes up to 2 hexes out of its way for each hex of water it saves. Where the ring
+  road, which cannot bend, runs along a river for more than 3 hexes, some of that water becomes land.
+
+Averages over 1,000 seeds, before and after:
 
 | | 4 players | 8 players |
 | --- | --- | --- |
-| Forest, outer ring | 19.7%, 19.2% | 19.0%, 19.2% |
-| Mountains, outer ring | 3.9%, 4.0% | 3.9%, 4.0% |
-| Hills, outer ring | 11.6%, 11.2% | 11.2%, 11.1% |
-| Lakes, outer ring | 4.6%, 5.1% | 5.0%, 5.1% |
-| Open ground, middle ring | 84%, 86% | 85%, 85% |
-| Open ground, outer ring | 52%, 52% | 50%, 50% |
-| Open ground 1 or 2 hexes beyond the holds | 71%, 55% | 73%, 54% |
-| Trip to the next hold | 49.4, 49.0 minutes | 52.1, 52.3 minutes |
-
-* Within the outer ring terrain is now spread evenly, so it starts right behind the holds.
-* Shown again with the same rivers, holds, towns and roads in both, because each method had drawn its own rivers. The river
-  rules are the same: over 2,000 seeds the amount, width and number of pieces hardly differ.
-
-The designer on try 1: "My initial reaction is that the old method is better."
-
-* Design intent, not an accident: "having more clear terrain in the middle ring and more rough terrain in the outer ring
-  is an intentional design choice, so in that sense the original is closer to my intent".
-* Mountains: the longer ranges of round 2 look better.
-* Forests: "I can't put words to why but the original seems better."
-* Rivers and the separate hill groups are fine in both.
-
-Dropped with it: a percentage for each ring, a number of features per player, a variety setting and one percentage for all
-hills.
-
-Try 2, built 2026-12-19 (agreed with the designer before building): the placing of round 2, with settings that scale.
-
-* `map_forest_percent` 23, `map_mountain_percent` 5, `map_hill_group_percent` 6, `map_lake_percent` 5: the share of the
-  land outside the capital, before features overlap. The number of features follows from it and the size. Hills beside
-  mountains come on top ("Option A is good").
-* A smallest and largest size for each, every size in between as likely: forests 15 to 25 hexes, ranges 6 to 8 long, hill
-  groups and lakes 6 to 10. A standard deviation was talked through and refused.
-* Rivers: 26 for every 1000 hexes of map edge, 56% to 94% of the map's width long. On double-width maps 6 rivers of about
-  55 hexes were shown beside 3 of 28: "I like rivers scaled much more, keep that."
-* `map_outward_pull` 2: how strongly terrain is pulled towards the map edge. "Strength of pull at today's is acceptable."
-* All of these are the same for both sizes. They give the very same maps as round 2 (2,000 seeds at each size).
-* The workbench shows open, rough and impassable ground on every map, in all and for each ring. The designer: how much is
-  any type of rough or impassable "matters to me much more than the specific types".
-
-Shown with it, not decided: whether sizes grow with the map. A double-width map of 8 players (capital 8, spacing 12, outer
-width 20) with A the same sizes, B sizes twice as large (with the map's width), C about four times (a share of the land).
-Averages over 100 seeds, against today's 8-player map at 56% open, 26% rough, 18% impassable:
-
-| | Open | Rough | Impassable | Open, middle ring | Open, outer ring |
-| --- | --- | --- | --- | --- | --- |
-| A | 56% | 27% | 18% | 85% | 50% |
-| B | 55% | 27% | 17% | 84% | 50% |
-| C | 57% | 26% | 17% | 83% | 53% |
+| Maps with a bridge longer than 3 | 15%, 0% | 49%, 0% |
+| Bridges 1 hex long | 58%, 84% | 52%, 70% |
+| Maps with a river in the capital | 0%, 29% | 0%, 65% |
+| Hold to market | 26.3, 26.8 minutes | 41.2, 42.5 minutes |
+| Hold to the next hold | 49.6, 49.9 minutes | 52.1, 52.5 minutes |
 
 Ideas for later: maps with a theme, "swampy" with much water or dry with many mountains; mostly small features with a few
-huge ones; Gentler (a pull of 1) if the map gets bigger.
+huge ones; rougher ground nearer the holds (a pull of 1, "Gentler") if the map gets bigger.
 
 ## Tried and dropped
 
+* 2026-12-19: a percentage of terrain for each ring, with a number of features per player (round 3). Dropped: terrain was
+  spread evenly within the outer ring instead of getting rougher towards the map edge, ranges were shorter and forests
+  looked worse. "The old method is better."
 * 2026-12-19: one river width for both sizes, starting 1 or 2 wide and 3 wide for at most 2 steps in a row (round 2, tries 1
   and 2). Dropped: the large map looks better with wider rivers, the small one with narrower ones.
 * 2026-12-19: rivers always 2 or 3 wide with 8 players (round 2, try 3). Not chosen over 1 to 3 mixed.
