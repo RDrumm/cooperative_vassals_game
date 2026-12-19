@@ -14,7 +14,7 @@ import { PLAYER_COUNTS_TEXT, isPlayerCount } from "./ruleset.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { UnitKind } from "./units.ts";
 
-export const MAP_GENERATOR_VERSION = 2;
+export const MAP_GENERATOR_VERSION = 3;
 
 /** How many places are tried for each feature's start; more spreads features more evenly. */
 const SPREAD_TRIES = 3;
@@ -337,8 +337,10 @@ function paintTerrain(
   }
 
   // Rivers come in from the map edge, spread round it, at a slant towards the middle. They may run in as far as the
-  // capital's edge.
+  // capital's edge. One that reaches an earlier river flows into it and ends there, so that two never run side by side
+  // as one wide river (designer, 2026-12-19).
   const edge = ring(radius);
+  const earlier = new Set<string>();
   const first = rng.nextInt(edge.length);
   for (let count = 0; count < config.map_river_count; count += 1) {
     const share = Math.floor(edge.length / config.map_river_count);
@@ -346,17 +348,32 @@ function paintTerrain(
     const inward = [0, 1, 2, 3, 4, 5].filter((direction) => hexDistance(CENTRE, stepFrom(source, direction)) < radius);
     const course = line(rng, ground, source, pick(rng, inward), around(rng, config.map_river_length));
     let width = 1 + rng.nextInt(config.map_river_width);
+    let joined = false;
+    const own: Hex[] = [];
     for (const { hex, heading } of course) {
       if (rng.nextInt(4) === 0) {
         width = Math.min(config.map_river_width, Math.max(1, width + pick(rng, [-1, 1])));
       }
-      paint(hex, "river");
+      // Widths are drawn to the end of the course, so where rivers meet changes nothing else on the map.
+      if (joined) {
+        continue;
+      }
+      const across = [hex];
       if (width > 1) {
-        paint(stepFrom(hex, turned(heading, 2)), "river");
+        across.push(stepFrom(hex, turned(heading, 2)));
       }
       if (width > 2) {
-        paint(stepFrom(hex, turned(heading, -2)), "river");
+        across.push(stepFrom(hex, turned(heading, -2)));
       }
+      const meeting = across.find(
+        (each) => onGround(ground, each) && [each, ...neighbours(each)].some((next) => earlier.has(spaceId(next))),
+      );
+      joined = meeting !== undefined;
+      own.push(...(meeting === undefined ? across : [hex, meeting]));
+    }
+    for (const hex of own.filter((each) => onGround(ground, each))) {
+      paint(hex, "river");
+      earlier.add(spaceId(hex));
     }
   }
   return terrain;
@@ -404,6 +421,10 @@ export function generateMap(seed: number, players: number, config: Ruleset): Gam
       }
     }
   };
+  // The ring road follows the outermost hexes of the capital, so every hold's road to the market crosses it.
+  const rim = ring(capitalRadius);
+  addRoad([...rim, ...rim.slice(0, 1)]);
+
   const edgeRingHexes = ring(radius);
   const domains: Domain[] = holdHexes.map((hold, seat) => {
     const candidates = hexes.filter(

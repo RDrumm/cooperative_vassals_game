@@ -75,10 +75,10 @@ export interface Ruleset {
   map_starting_builders: number;
 }
 
-/** The map settings that differ between the game sizes, tuned by the designer (2026-12-18, `docs/map-tuning.md`). */
+/** The map settings that differ between the game sizes, tuned by the designer (2026-12-18 and 2026-12-19, `docs/map-tuning.md`). */
 const MAP_LAYOUTS = {
-  4: { map_hold_spacing_hexes: 8, map_capital_radius_hexes: 1, map_outer_width_hexes: 8, map_forest_count: 6, map_range_count: 4, map_hill_count: 4, map_lake_count: 3, map_river_count: 2, map_river_length: 20 },
-  8: { map_hold_spacing_hexes: 6, map_capital_radius_hexes: 4, map_outer_width_hexes: 10, map_forest_count: 11, map_range_count: 7, map_hill_count: 7, map_lake_count: 6, map_river_count: 3, map_river_length: 28 },
+  4: { map_hold_spacing_hexes: 8, map_capital_radius_hexes: 1, map_outer_width_hexes: 8, map_forest_count: 6, map_range_count: 4, map_hill_count: 4, map_lake_count: 3, map_river_count: 2, map_river_length: 20, map_river_width: 2 },
+  8: { map_hold_spacing_hexes: 6, map_capital_radius_hexes: 4, map_outer_width_hexes: 10, map_forest_count: 11, map_range_count: 7, map_hill_count: 7, map_lake_count: 6, map_river_count: 3, map_river_length: 28, map_river_width: 3 },
 } as const satisfies Record<PlayerCount, Partial<Ruleset>>;
 
 /**
@@ -88,7 +88,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 9,
+  version: 10,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   message_max_length: 280,
@@ -116,7 +116,6 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   map_range_hill_percent: 55,
   map_hill_hexes: 8,
   map_lake_hexes: 8,
-  map_river_width: 3,
 };
 
 /** The defaults of a game of `players` players. */

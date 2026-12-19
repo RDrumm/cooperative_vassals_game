@@ -119,10 +119,10 @@ describe("games on generated maps", () => {
   /** Guards that a game stored with another ruleset version is refused as a whole, by version, and left untouched. */
   it("refuses a game stored with an older ruleset version", async () => {
     const id = await create();
-    await db.pool.query("UPDATE games SET config = config || '{\"version\": 8}'::jsonb WHERE id = $1", [id]);
-    await assert.rejects(loadGame(db.pool, id), /ruleset version 8 is not supported/);
+    await db.pool.query("UPDATE games SET config = config || '{\"version\": 9}'::jsonb WHERE id = $1", [id]);
+    await assert.rejects(loadGame(db.pool, id), /ruleset version 9 is not supported/);
     wall.advance(60_000);
-    await assert.rejects(settle(world, id), /ruleset version 8 is not supported/);
+    await assert.rejects(settle(world, id), /ruleset version 9 is not supported/);
   });
 
   /** Guards that a game made with no seat count has four seats, and that its Scouts are scouting from the start. */

@@ -1,6 +1,6 @@
 # Co-op Siege Game (working title) – Design Document
 
-Last updated: 2026-12-18 | Status: draft, nothing final
+Last updated: 2026-12-19 | Status: draft, nothing final
 
 > **How to read this doc (for Claude):** Items are grouped as Must haves (MH-), Would likes (WL-) and Stretch goals (SG-). Tiers are a first-pass proposal sorted from the 2026-10-24 brainstorm and are open to change. Section 7 lists undecided questions: do not treat those as settled, and ask the designer instead of guessing. Refer to features by ID (e.g. MH-03). Terminology: a space is "scouted" when it is at full intel (see MH-03).
 
@@ -39,7 +39,7 @@ Last updated: 2026-12-18 | Status: draft, nothing final
 
 **Map layout (three rings):**
 
-* **Capital (innermost ring):** the King's safe zone in the center. The market is at its dead center (MH-20). Its size is set for each game size: it reaches 1 hex from the market with 4 players and 4 hexes with 8 (config, *decided 2026-12-18*).
+* **Capital (innermost ring):** the King's safe zone in the center. The market is at its dead center (MH-20). Its size is set for each game size: it reaches 1 hex from the market with 4 players and 4 hexes with 8 (config, *decided 2026-12-18*). A ring road runs along its outermost hexes (*decided 2026-12-19*).
 * **Player domains (middle ring):** the ring where holds spawn. A "domain" is just the area around a player's hold and towns, with no border drawn on the map. Every domain has 2 towns (config), and its hold has a road to the capital, a road to the edge of the map and a road to each of its own towns. Holds and their towns sit just outside the capital. With 4 players, holds are 5 hexes from the market and about 8 from each neighbour; with 8 players, 8 hexes from the market and about 6 from each neighbour (config, *decided 2026-12-18*).
 * **Outer ring:** favors rough terrain: map generation is tuned so rough terrain becomes more common farther from the center. Because rough terrain slows how fast Scouts raise intel, intel here is expected to be poor early in the game, ideally getting better as players expand outwards. It reaches 8 hexes past the holds with 4 players and 10 with 8 (config, *decided 2026-12-18*), so players have room to expand past their starting towns.
 
@@ -54,7 +54,7 @@ Last updated: 2026-12-18 | Status: draft, nothing final
 **Terrain shapes (decided 2026-12-18, #346).** Terrain comes in features, like a real map. All of them stay out of the capital and are more likely to start farther from the centre, so rough and impassable ground is more common farther out on average, not on every map (*decided 2026-12-18*). Their number and size are config, for each game size.
 
 * **Forests:** large connected clumps.
-* **Rivers:** long winding lines 1 to 3 hexes wide that come in from the map edge. They may run in as far as the edge of the capital. One that soon meets the map edge or the capital is short.
+* **Rivers:** long winding lines that come in from the map edge, 1 or 2 hexes wide with 4 players and 1 to 3 with 8 (config, *decided 2026-12-19*). A river that reaches another one flows into it and ends there (*decided 2026-12-19*). They may run in as far as the edge of the capital. One that soon meets the map edge or the capital is short.
 * **Lakes:** clumps smaller than the forests.
 * **Mountain ranges:** short lines of mountains, much shorter than rivers, with hills beside them. Some are cut short the same way.
 * **Hills:** also in groups of their own, away from mountains, and more likely beside them.
@@ -390,3 +390,5 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
 |2026-12-18|Terrain comes in features: forest clumps, rivers 1 to 3 wide, smaller lake clumps, short mountain ranges with hills beside them, and hill groups of their own (#346). Lake is its own terrain with the rules of River. Water may pile up, and shares of terrain are uneven on purpose. Replaces hex-by-hex random terrain; hills are not tied to mountains.|The map should look more like a real one. A separate Lake can diverge from River later, for example with an ocean. Terrain may later give different resources, which makes the game more asymmetrical.|
 |2026-12-18|Rough and impassable ground is more common farther out on average, not on every map ("Average is enough"). Rivers may run in as far as the capital's edge. Short rivers and ranges are kept.|About one 4-player map in four has ground around the holds at least as impassable as the outer ring, and that is acceptable. Short features are natural variety.|
 |2026-12-19|Clicking one of your own units' discs with a mouse selects that unit; touch keeps selecting the first own unit in the hex. A miss, a "+N" disc and choosing a destination act on the hex as before (#353).|A PC click is precise enough to pick a disc, a finger on a phone is not, and a destination must accept a hex that holds a unit so units can join.|
+|2026-12-19|A ring road runs along the outermost hexes of the safe area: 6 hexes with 4 players, 24 with 8 (#356).|Makes travel between holds use roads more. Trips between neighbouring holds that stay on roads go from 39% to 70% with 4 players and from 2% to 16% with 8. Road speed stays as it is for now.|
+|2026-12-19|Rivers are 1 or 2 hexes wide with 4 players and 1 to 3 with 8, and a river that reaches another one ends there (#356). Replaces 1 to 3 wide for both sizes (2026-12-18).|Wide rivers look great on the large map but take up too much of the small one. Rivers that ran on into each other made one river wider than 3.|

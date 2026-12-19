@@ -1,4 +1,4 @@
-/** Covers the map generator (#333, #346): determinism, the three rings, holds, terrain shapes, roads, towns, starting units and the `map_*` settings. */
+/** Covers the map generator (#333, #346, #356): determinism, the three rings, holds, terrain shapes, roads, the ring road, towns, starting units and the `map_*` settings. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
@@ -28,7 +28,7 @@ const CENTRE = { q: 0, r: 0 };
 const SEEDS = [0, 1, 2, 3, 42, 1234, 99_999, 4_294_967_295];
 /** Ring settings for the pinned map, whatever the defaults are now. */
 const KNOWN_SETTINGS = { map_hold_spacing_hexes: 10, map_capital_radius_hexes: 2, map_outer_width_hexes: 5 };
-const KNOWN_DIGEST = "cffb3f7da84bde9f92d2dded22b93f4851406b520c0e5fdc7e0906b6f0c1e96d";
+const KNOWN_DIGEST = "bfc1de3a901c951820f66279a759fc53b65407f4a481cb657fda360faadb0bc2";
 
 const fromCentre = (id: string): number => hexDistance(CENTRE, parseSpaceId(id));
 
@@ -150,10 +150,10 @@ describe("map generator", () => {
     }
   });
 
-  /** Guards generator version 2's whole output: a change to it needs a new MAP_GENERATOR_VERSION and a new digest. */
+  /** Guards generator version 3's whole output: a change to it needs a new MAP_GENERATOR_VERSION and a new digest. */
   it("keeps the map of a known seed", () => {
     const map = generateMap(1, 4, resolveRuleset(KNOWN_SETTINGS));
-    assert.equal(map.generatorVersion, 2);
+    assert.equal(map.generatorVersion, 3);
     assert.equal(createHash("sha256").update(JSON.stringify(map)).digest("hex"), KNOWN_DIGEST);
   });
 
@@ -240,6 +240,30 @@ describe("map generator", () => {
           }
         }
       }
+    }
+  });
+
+  /**
+   * Guards the ring road (designer, 2026-12-19): on every map an undamaged road joins each hex of the capital's rim to the
+   * next one round, and a capital of only the market has none.
+   */
+  it("runs a complete ring road along the capital's rim", () => {
+    for (const players of PLAYER_COUNTS) {
+      const config = defaultRuleset(players);
+      const radius = config.map_capital_radius_hexes;
+      for (let seed = 0; seed < 100; seed += 1) {
+        const map = generateMap(seed, players, config);
+        const rim = new Set(map.capital.filter((id) => fromCentre(id) === radius));
+        assert.equal(rim.size, 6 * radius);
+        const along = map.roads.filter((road) => rim.has(road.from) && rim.has(road.to));
+        assert.equal(along.length, rim.size, `${String(players)} players, seed ${String(seed)}: the ring has a gap`);
+        assert.ok(along.every((road) => road.condition === 100));
+        const onRing = byRoad({ ...map, roads: along }, [...rim][0] as string);
+        assert.equal(onRing.size, rim.size);
+      }
+      const bare = generateMap(1, players, resolveRuleset({ map_capital_radius_hexes: 0 }, players));
+      assert.deepEqual(bare.capital, [bare.market]);
+      assert.ok(bare.roads.every((road) => road.from !== road.to));
     }
   });
 
@@ -525,6 +549,69 @@ describe("map generator", () => {
     assert.ok(widest > 2.2, `no river reaches three wide: ${String(widest)}`);
   });
 
+  /** Guards that river width is set for each size of game (designer, 2026-12-19): at most 2 with 4 players and 3 with 8. */
+  it("makes rivers narrower on the smaller map", () => {
+    assert.equal(defaultRuleset(4).map_river_width, 2);
+    assert.equal(defaultRuleset(8).map_river_width, 3);
+  });
+
+  /**
+   * Guards that a river ends where it meets another (designer, 2026-12-19), instead of running on beside it as one wider
+   * river. Over 300 seeds about 70 river hexes are in a spot more than 3 wide, against about 480 when rivers run on.
+   */
+  it("ends a river where it meets another", () => {
+    let wide = 0;
+    for (let seed = 0; seed < 300; seed += 1) {
+      const map = only(seed, { ...BARE, map_river_count: defaultRuleset(8).map_river_count });
+      const river = new Set(spacesOf(map, "river"));
+      const run = (id: string, q: number, r: number): number => {
+        const hex = parseSpaceId(id);
+        let steps = 0;
+        while (river.has(spaceId({ q: hex.q + q * (steps + 1), r: hex.r + r * (steps + 1) }))) {
+          steps += 1;
+        }
+        return steps;
+      };
+      for (const id of river) {
+        const widths = ([[1, 0], [0, 1], [1, -1]] as const).map(([q, r]) => 1 + run(id, q, r) + run(id, -q, -r));
+        wide += Math.min(...widths) > 3 ? 1 : 0;
+      }
+    }
+    assert.ok(wide < 200, `${String(wide)} river hexes in a spot more than 3 wide`);
+  });
+
+  /**
+   * Guards that a river which ends where it meets another is joined to it, with no gap. These rivers are long enough to
+   * cross the map, so each ends at the map edge, the capital or another river. A line that reaches `depth` hexes in from
+   * the edge and comes back ends at least `depth` hexes from its source, so joined water that deep which neither reaches
+   * the capital nor has two edge hexes that far apart belongs to a river that stopped short.
+   */
+  it("joins a river to the one it ends at", () => {
+    for (const players of PLAYER_COUNTS) {
+      const config = resolveRuleset({ ...NO_FEATURES, ...BARE, map_river_count: 3, map_river_width: 3, map_river_length: 80 }, players);
+      for (let seed = 0; seed < 300; seed += 1) {
+        const map = generateMap(seed, players, config);
+        // A hold clears the river under it, which is no gap.
+        const terrain = { ...map.terrain };
+        for (const domain of map.domains) {
+          terrain[domain.hold] = "river";
+        }
+        for (const water of groups({ ...map, terrain }, "river")) {
+          const fromEdge = water.map((id) => map.radius - fromCentre(id));
+          const banks = water.filter((id) => fromCentre(id) === map.radius);
+          const atCapital = water.some((id) => fromCentre(id) === config.map_capital_radius_hexes + 1);
+          // The side hexes of a wide river can lie one hex deeper than its line.
+          const depth = Math.max(...fromEdge) - 1;
+          const isHoldAlone = banks.length === 0 && water.every((id) => map.terrain[id] !== "river");
+          assert.ok(
+            isHoldAlone || atCapital || (banks.length > 0 && extent(banks) >= depth),
+            `${String(players)} players, seed ${String(seed)}: a river stops short near ${water.at(-1) ?? ""}`,
+          );
+        }
+      }
+    }
+  });
+
   /**
    * Guards that features spread out. Of 8 lakes on a 4-player map, over 100 seeds, few touch: they make about 7.3
    * separate waters on average, against under 6 when each start is a single pick.
@@ -556,7 +643,7 @@ describe("map generator", () => {
   /** Guards that a stored ruleset of this version is read as it is, and any other is refused by its version. */
   it("refuses a ruleset stored by another version", () => {
     assert.deepEqual(parseStoredRuleset({ ...DEFAULT_RULESET }), DEFAULT_RULESET);
-    for (const version of [7, 8, DEFAULT_RULESET.version + 1]) {
+    for (const version of [8, 9, DEFAULT_RULESET.version + 1]) {
       assert.throws(() => parseStoredRuleset({ ...DEFAULT_RULESET, version }), new RegExp(`version ${String(version)} is not supported`));
     }
     assert.throws(() => parseStoredRuleset({ ...DEFAULT_RULESET, extra: 1 }), /unknown setting "extra"/);

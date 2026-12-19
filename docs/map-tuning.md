@@ -65,8 +65,8 @@ Further decisions of 2026-12-18 (#346), word for word:
 ## Current settings
 
 The defaults are in `server/src/world/ruleset.ts`. Each size of game has its own layout,
-kept by the designer on 2026-12-18 (round 1, #350). The terrain settings (#346) are a first version that no tuning round
-has looked at yet. Saved as `small-4-players` and `small-8-players`.
+kept by the designer on 2026-12-18 (round 1, #350). Round 2 (#356) set the river width; the other terrain settings (#346)
+are a first version that no tuning round has looked at yet. Saved as `small-4-players` and `small-8-players`.
 
 | Setting | 4 players | 8 players |
 | --- | --- | --- |
@@ -79,6 +79,7 @@ has looked at yet. Saved as `small-4-players` and `small-8-players`.
 | `map_lake_count` | 3 | 6 |
 | `map_river_count` | 2 | 3 |
 | `map_river_length` | 20 | 28 |
+| `map_river_width` | 2 | 3 |
 
 The same for both sizes (placeholders, but for the towns and starting units):
 
@@ -91,7 +92,6 @@ The same for both sizes (placeholders, but for the towns and starting units):
 | `map_range_hill_percent` | 55 |
 | `map_hill_hexes` | 8 |
 | `map_lake_hexes` | 8 |
-| `map_river_width` | 3 |
 | `map_starting_scouts` | 1 |
 | `map_starting_soldiers` | 1 |
 | `map_starting_builders` | 1 |
@@ -101,7 +101,7 @@ What that gives, averaged over 20 maps (travel by road, with today's unit speed)
 | | 4 players | 8 players |
 | --- | --- | --- |
 | Hold to market | 5 hexes, 25 minutes | 8 hexes, 40 minutes |
-| Hold to the next hold | 7 to 8 hexes, 50 minutes | 6 hexes, 52 minutes |
+| Hold to the next hold | 9 hexes, 49 minutes | 7 hexes, 53 minutes |
 | Hold to the map edge | 8 hexes, 58 minutes | 10 hexes, 73 minutes |
 | Hexes beyond the holds, per player | 114 | 101 |
 
@@ -129,12 +129,76 @@ Aim: holds and starting towns just outside the safe area.
 For a later round: the walled, urban look of the safe area. At 4 players the safe area is only the market and the six
 hexes around it.
 
+## Round 2 (kept 2026-12-19, #356)
+
+Aim, in the designer's words of 2026-12-19:
+
+> * I'd also like a road to run the outer spaces of the safe zone now.
+> * I feel like the rivers may be a little chunky. They often are 3 wide, which I did say was acceptable, but I think they
+>   look better when they're 1 or 2 wide mostly.
+> * Mostly 1 or 2 is preferable, 3 doesn't look terrible it's just when the whole river stays wide it take up a lot of space
+
+Road speed stays as it is (`road_time_percent` 50), to see first what the ring road does for routes.
+
+Try 1, shown 2026-12-19:
+
+* A ring road along the outermost hexes of the safe area: 6 hexes with 4 players, 24 with 8.
+* A river starts 1 or 2 wide and is 3 wide for at most 2 steps in a row. Three steps were tried first and differed
+  little, so the shorter one was shown. Courses, towns and other roads of a seed are unchanged.
+
+Fastest trips between neighbouring holds (seeds 1 to 25), and river hexes (seeds 1 to 300):
+
+| | 4 players, before | after | 8 players, before | after |
+| --- | --- | --- | --- | --- |
+| Trips entirely by road | 39% | 70% | 2% | 16% |
+| Steps on a road | 88% | 95% | 50% | 63% |
+| Average trip, minutes | 51.5 | 49.4 | 54.1 | 52.4 |
+| River hexes per map | 54 | 48 | 107 | 93 |
+| River hexes in a stretch 3 or more wide (rivers alone on the map) | 19% | 5% | 21% | 7% |
+
+Try 2, shown 2026-12-19. The designer on try 1: some rivers are wider than 3, "I suspect it's because
+it's actually two different rivers running into each other". They were right: a single river almost never is.
+
+* A river that reaches another one flows into it and ends there, instead of running on beside it or across it.
+* Maps with a river spot more than 3 wide (300 seeds, rivers alone on the map; before this round, try 1, try 2):
+  13%, 6%, 1% with 4 players and 34%, 20%, 4% with 8. What is left is a few hexes where two rivers meet.
+* River hexes per map: 46 with 4 players, 87 with 8. Trips between holds are as in try 1.
+
+The designer on try 2: "The ring road and the river merge fix look good." The widths were then shown again on their own, with
+joining rivers in both cases. River hexes 1, 2 and 3 wide (300 seeds, rivers alone on the map):
+
+| | 4 players | 8 players |
+| --- | --- | --- |
+| Old widths | 33%, 49%, 18% | 32%, 49%, 19% |
+| New widths | 46%, 50%, 4% | 45%, 50%, 5% |
+
+Try 3, shown 2026-12-19. The designer, on the width pictures: "the 2-3 thickness rivers look great on the
+8 player map but less on the 4 player map, whereas the 1-2 widths look much more reasonable on the smaller 4 player map".
+Rivers join in all of these (300 seeds):
+
+| | River hexes per map | Share of the map | Maps with a spot 4 or more wide |
+| --- | --- | --- | --- |
+| 4 players, try 2 | 46 | 8.5% | 1% |
+| 4 players, only 1 or 2 wide | 43 | 7.9% | 0% |
+| 8 players, try 2 | 87 | 8.5% | 4% |
+| 8 players, A: 1, 2 and 3 mixed (the old widths) | 100 | 9.7% | 16% |
+| 8 players, B: always 2 or 3 | 117 | 11.4% | 22% |
+
+Trips between holds do not change by more than a point or half a minute.
+
+Kept: the ring road, joining rivers, only 1 or 2 wide with 4 players, and "A: 1-3 mixed" with 8. B was not chosen: rivers
+would never narrow. While building it, a river was made to reach the one it joins (it could stop a hex short), which
+changes a few hexes on about 1 map in 10 with 8 players and 1 in 75 with 4.
+
 ## Tried and dropped
 
+* 2026-12-19: one river width for both sizes, starting 1 or 2 wide and 3 wide for at most 2 steps in a row (round 2, tries 1
+  and 2). Dropped: the large map looks better with wider rivers, the small one with narrower ones.
+* 2026-12-19: rivers always 2 or 3 wide with 8 players (round 2, try 3). Not chosen over 1 to 3 mixed.
 * 2026-12-18: rough and impassable terrain rolled hex by hex, with odds rising outward (`map_rough_percent_*`,
   `map_impassable_percent_*`). Dropped for the terrain features (#346): it looked like confetti. The saved sets
   `small-4-players` and `small-8-players` were rewritten with the new settings, so they no longer give the maps of round 1;
-  their ring settings are unchanged.
+  their ring settings are unchanged. Round 2 set the river width of the 4-player set to 2.
 * 2026-12-18: hills only beside mountains, and lakes stored as River, in the first prototype of #346. Dropped by the
   designer's words above.
 * 2026-12-18: one shared set of settings for every player count. Dropped: the sizes pull in different directions.
