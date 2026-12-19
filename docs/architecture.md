@@ -96,7 +96,7 @@ from 100% at condition 0 or no road, in a straight line to `road_time_percent` a
 version 2, placeholders; the rough percentage is at least 100 and the road one at most 100). Version 6 came with
 #300, 7 adds the map settings (#333), 8 sets them per game size (#350), 9 replaces the terrain odds with the terrain features (#346), 10 sets the river width per
 game size (#356), 11 sets terrain in percent with a smallest and largest size, scales rivers with the map and adds the
-bridge settings (#358) and 12 changes the lake sizes and adds the lakes rivers end in (#364); only the current version can be loaded.
+bridge settings (#358) and 12 makes the outer ring fuller and turns lakes off (#364); only the current version can be loaded.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
 drops it and starts again. Unit ids are random, so they reveal no counts. Before #334 one fixed map (decided 2026-12-14
@@ -123,8 +123,8 @@ a detour of `map_bridge_detour_hexes` (an even trade goes to the shorter bridge,
 bridge longer than `map_bridge_max_hexes` is taken only when there is no other way. No road visits a hex twice. `shortenBridges` then turns water under roads into land until no bridge is longer (#358).
 Its starting units stand on road hexes beside it. Holds and towns are open; the ground under units and roads is kept (#364). Outside the capital, terrain is painted in features
 (#346), each over what came before: forest clumps, mountain ranges with hills beside them, hill groups (which leave
-mountains), rivers, each with the lake it ends in, then lakes apart from other water. How many of each follows from its percentage of the land and its average size, at
-most 200 (#358). A river may cross the capital but bends around the market, and one that reaches an earlier river or its lake ends there (#356). One whose length runs out inside the map ends in a lake of `map_river_lake_min_hexes` to `map_river_lake_max_hexes` for each hex of its width there; where none fits, it runs on until one does, or it meets other water or the map edge (#364). Other lakes keep 2 hexes from all water, and no lake is beside a hold. A clump grows from its start hex, favouring hexes with more neighbours already in
+mountains), lake clumps (none by default since #364), then rivers. How many of each follows from its percentage of the land and its average size, at
+most 200 (#358). A river may cross the capital but bends around the market, and one that reaches an earlier river ends there (#356). A clump grows from its start hex, favouring hexes with more neighbours already in
 it; a range or river is a walk that keeps within a sixth of a turn of its heading. Clumps and ranges start at random
 hexes weighted by their distance beyond the capital to the power `map_outward_pull` (the farthest of 3 picks from the earlier starts),
 and rivers start spread round the map edge. A game's map is stored once in its own `game_maps` table with the generator version,

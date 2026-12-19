@@ -73,7 +73,6 @@ export interface Ruleset {
   map_hill_group_percent: number;
   map_hill_group_min_hexes: number;
   map_hill_group_max_hexes: number;
-  /** Lakes apart from rivers. Those that rivers end in come on top of `map_lake_percent`. */
   map_lake_percent: number;
   map_lake_min_hexes: number;
   map_lake_max_hexes: number;
@@ -82,12 +81,6 @@ export interface Ruleset {
   map_river_min_length_percent: number;
   map_river_max_length_percent: number;
   map_river_width: number;
-  /**
-   * The smallest and largest lake at the end of a river that stops inside the map, in hexes for each hex of the river's
-   * width there. With a largest of 0 such rivers end without a lake.
-   */
-  map_river_lake_min_hexes: number;
-  map_river_lake_max_hexes: number;
   /** The longest bridge, in hexes of river or lake that a road crosses in a row. */
   map_bridge_max_hexes: number;
   /** How many hexes a road goes out of its way to make a bridge one hex shorter. */
@@ -134,25 +127,23 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   map_starting_soldiers: 1,
   map_starting_builders: 1,
   map_town_distance_hexes: 3,
-  map_outward_pull: 2,
-  map_forest_percent: 23,
+  map_outward_pull: 3,
+  map_forest_percent: 35,
   map_forest_min_hexes: 15,
   map_forest_max_hexes: 25,
-  map_mountain_percent: 5,
+  map_mountain_percent: 7,
   map_range_min_length: 6,
   map_range_max_length: 8,
   map_range_hill_percent: 55,
-  map_hill_group_percent: 6,
+  map_hill_group_percent: 12,
   map_hill_group_min_hexes: 6,
   map_hill_group_max_hexes: 10,
-  map_lake_percent: 5,
-  map_lake_min_hexes: 18,
-  map_lake_max_hexes: 28,
+  map_lake_percent: 0,
+  map_lake_min_hexes: 6,
+  map_lake_max_hexes: 10,
   map_rivers_per_1000_edge_hexes: 26,
   map_river_min_length_percent: 56,
   map_river_max_length_percent: 94,
-  map_river_lake_min_hexes: 5,
-  map_river_lake_max_hexes: 7,
   map_bridge_max_hexes: 3,
   map_bridge_detour_hexes: 2,
 };
@@ -189,8 +180,6 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
   map_river_min_length_percent: [1, 200],
   map_river_max_length_percent: [1, 200],
   map_river_width: [1, 3],
-  map_river_lake_min_hexes: [0, 60],
-  map_river_lake_max_hexes: [0, 60],
   map_bridge_max_hexes: [1, 10],
   map_bridge_detour_hexes: [0, 10],
   map_starting_scouts: [0, 10],
@@ -205,7 +194,6 @@ const SIZES: readonly (readonly [keyof Ruleset, keyof Ruleset])[] = [
   ["map_hill_group_min_hexes", "map_hill_group_max_hexes"],
   ["map_lake_min_hexes", "map_lake_max_hexes"],
   ["map_river_min_length_percent", "map_river_max_length_percent"],
-  ["map_river_lake_min_hexes", "map_river_lake_max_hexes"],
 ];
 
 export class RulesetError extends Error {

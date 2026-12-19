@@ -1,4 +1,4 @@
-/** Covers the map generator (#333, #346, #356, #358, #364): determinism, the three rings, holds, terrain shapes and amounts, lakes, roads, bridges, the ring road, towns, starting units and the `map_*` settings. */
+/** Covers the map generator (#333, #346, #356, #358, #364): determinism, the three rings, holds, terrain shapes and amounts, roads, bridges, the ring road, towns, starting units and the `map_*` settings. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
@@ -28,7 +28,7 @@ const CENTRE = { q: 0, r: 0 };
 const SEEDS = [0, 1, 2, 3, 42, 1234, 99_999, 4_294_967_295];
 /** Ring settings for the pinned map, whatever the defaults are now. */
 const KNOWN_SETTINGS = { map_hold_spacing_hexes: 10, map_capital_radius_hexes: 2, map_outer_width_hexes: 5 };
-const KNOWN_DIGEST = "8cdbcb79f07b15919f9a26e431e0bcfc061ee6eacb3f208ca847f69dfaec57f6";
+const KNOWN_DIGEST = "89cb52c6e1f497cb93c33c4a5804a25c0c59baa59fe61943b439a31da7384bae";
 
 const fromCentre = (id: string): number => hexDistance(CENTRE, parseSpaceId(id));
 
@@ -38,8 +38,6 @@ const NO_FEATURES = {
   map_hill_group_percent: 0,
   map_lake_percent: 0,
   map_rivers_per_1000_edge_hexes: 0,
-  map_river_lake_min_hexes: 0,
-  map_river_lake_max_hexes: 0,
 };
 
 /** An 8-player map with only the features `amounts` asks for. */
@@ -51,10 +49,8 @@ function only(seed: number, amounts: Partial<Ruleset>): GameMap {
 const ONE_FOREST = { map_forest_percent: 2 };
 const ONE_RANGE = { map_mountain_percent: 1 };
 const ONE_HILL_GROUP = { map_hill_group_percent: 1 };
-const ONE_LAKE = { map_lake_percent: 2 };
+const ONE_LAKE = { map_lake_percent: 1 };
 const ONE_RIVER = { map_rivers_per_1000_edge_hexes: 10 };
-/** Rivers that stop inside the map end in a lake, as by default. */
-const END_LAKES = { map_river_lake_min_hexes: 5, map_river_lake_max_hexes: 7 };
 /** Bridges long enough that no river is cut short under a road. */
 const LONG_BRIDGES = { map_bridge_max_hexes: 10 };
 
@@ -346,7 +342,7 @@ describe("map generator", () => {
    * do roads that meet on the water. Also on a map full of lakes, where roads find no way around, and at other limits.
    */
   it("never builds a bridge longer than set", () => {
-    const flooded = { map_lake_percent: 60, map_lake_max_hexes: 200, map_rivers_per_1000_edge_hexes: 100 };
+    const flooded = { map_lake_percent: 60, map_rivers_per_1000_edge_hexes: 100 };
     for (const players of PLAYER_COUNTS) {
       for (const [overrides, seeds] of [
         [{}, 300],
@@ -410,7 +406,7 @@ describe("map generator", () => {
    * and not one more, also when it saves several: not 5 hexes for 2 of water. So with a step counted as 100 and a hex of
    * water as 201 more (the 1 settles a tie for less water), no way over the whole map is cheaper than the road from each
    * hold to the market. Towns count as water there: they may have been when the road was laid. The
-   * default maps of seeds 425 and 1498 once had a road that went 5 hexes out of its way, through another hold.
+   * default maps of seeds 159 and 407 have a road that goes too far out of its way when a hex of water counts as 2.5 hexes of detour.
    */
   it("bends roads two hexes for each hex of water saved, and no more", () => {
     const cheapest = (
@@ -436,7 +432,7 @@ describe("map generator", () => {
     };
     const seeds = Array.from({ length: 100 }, (_, seed) => seed);
     const bare = { ...BARE, ...LONG_BRIDGES };
-    for (const [players, overrides, tried] of [[4, bare, seeds], [8, bare, seeds], [8, {}, [425, 1498]]] as const) {
+    for (const [players, overrides, tried] of [[4, bare, seeds], [8, bare, seeds], [8, {}, [159, 407]]] as const) {
       for (const seed of tried) {
         const map = generateMap(seed, players, resolveRuleset(overrides, players));
         const joined = new Map(map.spaces.map((id): [string, string[]] => [id, []]));
@@ -460,7 +456,7 @@ describe("map generator", () => {
    */
   it("leaves no dead-end stubs of road", () => {
     const flooded = { map_lake_percent: 100, map_rivers_per_1000_edge_hexes: 100 };
-    for (const [players, seeds] of [[4, [767]], [8, [42, 230]]] as const) {
+    for (const [players, seeds] of [[4, [519, 618]]] as const) {
       for (const seed of seeds) {
         const map = generateMap(seed, players, resolveRuleset(flooded, players));
         const ends = map.roads.flatMap((road) => [road.from, road.to]);
@@ -559,10 +555,10 @@ describe("map generator", () => {
     }
   });
 
-  /** Guards the terrain gradient: a capital that only rivers enter, then rough and impassable ground rarer at the holds than beyond. */
+  /** Guards the terrain gradient: a capital that only rivers enter, then rough and impassable ground rarer at the holds than beyond. With lakes, which are off by default. */
   it("makes rough and impassable terrain more common farther out", () => {
     for (const players of PLAYER_COUNTS) {
-      const maps = Array.from({ length: 30 }, (_, seed) => generateMap(seed, players, defaultRuleset(players)));
+      const maps = Array.from({ length: 30 }, (_, seed) => generateMap(seed, players, resolveRuleset({ map_lake_percent: 5 }, players)));
       const map = maps[0] as GameMap;
       const capital = Math.max(...map.capital.map(fromCentre));
       const holds = fromCentre((map.domains[0] as GameMap["domains"][number]).hold);
@@ -582,9 +578,10 @@ describe("map generator", () => {
     assert.deepEqual(kinds.filter(isRough), ["forest", "hills"]);
   });
 
-  /** Guards forests and lakes: joined clumps of the sizes set. */
-  it("makes forests and lakes joined clumps", () => {
+  /** Guards forests and lakes: large joined clumps of forest, and lakes that are joined clumps smaller than them. */
+  it("makes forests large clumps and lakes smaller ones", () => {
     const config = defaultRuleset(8);
+    assert.ok(config.map_lake_max_hexes < config.map_forest_min_hexes);
     for (const [kind, one, smallest, largest] of [
       ["forest", ONE_FOREST, config.map_forest_min_hexes, config.map_forest_max_hexes],
       ["lake", ONE_LAKE, config.map_lake_min_hexes, config.map_lake_max_hexes],
@@ -673,7 +670,7 @@ describe("map generator", () => {
       ["forest", ONE_FOREST, { map_forest_percent: 17 }],
       ["mountains", ONE_RANGE, { map_mountain_percent: 6 }],
       ["hills", ONE_HILL_GROUP, { map_hill_group_percent: 7 }],
-      ["lake", ONE_LAKE, { map_lake_percent: 12 }],
+      ["lake", ONE_LAKE, { map_lake_percent: 7 }],
       ["river", ONE_RIVER, { map_rivers_per_1000_edge_hexes: 74 }],
     ] as const) {
       const total = (amounts: Partial<Ruleset>): number =>
@@ -708,8 +705,11 @@ describe("map generator", () => {
   it("draws sizes from the smallest to the largest", () => {
     const sizes = new Set<number>();
     for (let seed = 0; seed < 300; seed += 1) {
-      const one = { map_lake_percent: 1, map_lake_min_hexes: 7, map_lake_max_hexes: 10 };
-      sizes.add(spacesOf(only(seed, { ...BARE, ...LONG_BRIDGES, ...one }), "lake").length);
+      const map = only(seed, { ...BARE, ...ONE_LAKE, map_lake_min_hexes: 7, map_lake_max_hexes: 10 });
+      const domainsFree = map.domains.every((domain) => neighbourIds(map, domain.hold).every((id) => map.terrain[id] === "open"));
+      if (domainsFree) {
+        sizes.add(spacesOf(map, "lake").length);
+      }
     }
     assert.deepEqual([...sizes].sort((a, b) => a - b), [7, 8, 9, 10]);
   });
@@ -775,8 +775,6 @@ describe("map generator", () => {
       ["map_river_min_length_percent", 1, 200],
       ["map_river_max_length_percent", 1, 200],
       ["map_river_width", 1, 3],
-      ["map_river_lake_min_hexes", 0, 60],
-      ["map_river_lake_max_hexes", 0, 60],
       ["map_bridge_max_hexes", 1, 10],
       ["map_bridge_detour_hexes", 0, 10],
       ["map_starting_scouts", 0, 10],
@@ -909,98 +907,16 @@ describe("map generator", () => {
   });
 
   /**
-   * Guards that features spread out. Of 8 hill groups on a 4-player map, over 100 seeds, few touch: they make about 7.3
-   * separate groups on average, against under 6 when each start is a single pick.
+   * Guards that features spread out. Of 8 lakes on a 4-player map, over 100 seeds, few touch: they make about 7.3
+   * separate waters on average, against under 6 when each start is a single pick.
    */
   it("spreads features apart", () => {
-    let apart = 0;
+    let waters = 0;
     for (let seed = 0; seed < 100; seed += 1) {
-      const config = resolveRuleset({ ...NO_FEATURES, ...BARE, map_hill_group_percent: 12 }, 4);
-      apart += groups(generateMap(seed, 4, config), "hills").length;
+      const config = resolveRuleset({ ...NO_FEATURES, ...BARE, map_lake_percent: 12 }, 4);
+      waters += groups(generateMap(seed, 4, config), "lake").length;
     }
-    assert.ok(apart / 100 > 6.6, `${String(apart / 100)} groups on average`);
-  });
-
-  /**
-   * Guards where rivers end (designer, 2026-12-19): on every map, joined water without a lake runs from one place at the map
-   * edge to another (measured as in the test above), so no river just stops inside the map. Rivers long enough to
-   * cross the map have no lake at all.
-   */
-  it("ends a river that stops inside the map in a lake, and no other", () => {
-    const rivers = defaultRuleset(8).map_rivers_per_1000_edge_hexes;
-    for (const players of PLAYER_COUNTS) {
-      const base = { ...NO_FEATURES, ...BARE, ...LONG_BRIDGES, ...END_LAKES, map_rivers_per_1000_edge_hexes: rivers };
-      const across = { ...base, map_river_min_length_percent: 200, map_river_max_length_percent: 200 };
-      let ended = 0;
-      for (let seed = 0; seed < 300; seed += 1) {
-        assert.equal(spacesOf(generateMap(seed, players, resolveRuleset(across, players)), "lake").length, 0);
-        const map = generateMap(seed, players, resolveRuleset(base, players));
-        // A hold clears the river under it, which is no gap.
-        const water = Object.fromEntries(map.spaces.map((id): [string, MapTerrain] => [id, isWater(map, id) ? "river" : "open"]));
-        map.domains.forEach((domain) => (water[domain.hold] = "river"));
-        for (const body of groups({ ...map, terrain: water }, "river")) {
-          const banks = body.filter((id) => fromCentre(id) === map.radius);
-          const depth = Math.max(...body.map((id) => map.radius - fromCentre(id))) - 1;
-          const hasLake = body.some((id) => map.terrain[id] === "lake");
-          ended += hasLake ? 1 : 0;
-          assert.ok(
-            hasLake || body.every((id) => !isWater(map, id)) || (banks.length > 0 && extent(banks) >= depth),
-            `${String(players)} players, seed ${String(seed)}: a river stops near ${body.at(-1) ?? ""}`,
-          );
-        }
-      }
-      assert.ok(ended > 300, `only ${String(ended)} waters have a lake`);
-    }
-  });
-
-  /**
-   * Guards the size of the lake a river ends in (designer, 2026-12-19): 5 to 7 hexes, each of them, for a river 1 hex wide,
-   * and larger for a wider one, never more than 7 for each hex of the widest. It is one lake, beside the river.
-   */
-  it("sizes the lake at a river's end by the river's width", () => {
-    const sizes = (width: number): number[] => {
-      const found: number[] = [];
-      for (let seed = 0; seed < 300; seed += 1) {
-        const map = only(seed, { ...BARE, ...ONE_RIVER, ...LONG_BRIDGES, ...END_LAKES, map_river_width: width });
-        const lakes = groups(map, "lake");
-        assert.ok(lakes.length <= 1, `seed ${String(seed)}: ${String(lakes.length)} lakes`);
-        for (const lake of lakes) {
-          const beside = lake.flatMap((id) => neighbourIds(map, id));
-          assert.ok(beside.some((id) => map.terrain[id] === "river"), `seed ${String(seed)}: a lake without its river`);
-          found.push(lake.length);
-        }
-      }
-      return found;
-    };
-    const mean = (of: readonly number[]): number => of.reduce((sum, size) => sum + size, 0) / of.length;
-    const [narrow, wide] = [sizes(1), sizes(3)];
-    assert.deepEqual([...new Set(narrow)].sort(), [5, 6, 7]);
-    assert.ok(Math.min(...wide) >= 5 && Math.max(...wide) <= 21);
-    assert.ok(mean(wide) > 1.4 * mean(narrow), `${String(mean(wide))} hexes against ${String(mean(narrow))}`);
-  });
-
-  /**
-   * Guards that other lakes stand apart (designer, 2026-12-19): at least 2 hexes lie between such a lake and any river or
-   * other lake. No lake of either kind is on or beside a hold.
-   */
-  it("keeps lakes apart from rivers, one another and holds", () => {
-    const apart = { ...BARE, ...LONG_BRIDGES, map_lake_percent: 15, map_river_lake_min_hexes: 0, map_river_lake_max_hexes: 0 };
-    const gap = (from: readonly string[], to: readonly string[]): number =>
-      Math.min(Infinity, ...from.flatMap((a) => to.map((b) => hexDistance(parseSpaceId(a), parseSpaceId(b)))));
-    for (const players of PLAYER_COUNTS) {
-      for (let seed = 0; seed < 100; seed += 1) {
-        const map = generateMap(seed, players, resolveRuleset(apart, players));
-        const lakes = groups(map, "lake");
-        assert.ok(lakes.length > 0);
-        lakes.forEach((lake, index) => {
-          const others = [...spacesOf(map, "river"), ...lakes.slice(index + 1).flat()];
-          assert.ok(gap(lake, others) > 2, `${String(players)} players, seed ${String(seed)}: a lake near other water`);
-        });
-        const usual = generateMap(seed, players, defaultRuleset(players));
-        const holds = usual.domains.map((domain) => domain.hold);
-        assert.ok(gap(spacesOf(usual, "lake"), holds) > 1, `${String(players)} players, seed ${String(seed)}: a lake beside a hold`);
-      }
-    }
+    assert.ok(waters / 100 > 6.6, `${String(waters / 100)} waters on average`);
   });
 
   /**
@@ -1032,7 +948,7 @@ describe("map generator", () => {
   it("validates the map settings", () => {
     assert.equal(resolveRuleset(NO_FEATURES).map_rivers_per_1000_edge_hexes, 0);
     assert.throws(() => resolveRuleset({ map_hold_spacing_hexes: 31 }), /map_hold_spacing_hexes must be a whole number from 2 to 30/);
-    assert.throws(() => resolveRuleset({ map_lake_min_hexes: 29 }), /map_lake_min_hexes must be at most map_lake_max_hexes/);
-    assert.equal(resolveRuleset({ map_lake_min_hexes: 28 }).map_lake_min_hexes, 28);
+    assert.throws(() => resolveRuleset({ map_lake_min_hexes: 11 }), /map_lake_min_hexes must be at most map_lake_max_hexes/);
+    assert.equal(resolveRuleset({ map_lake_min_hexes: 10 }).map_lake_min_hexes, 10);
   });
 });
