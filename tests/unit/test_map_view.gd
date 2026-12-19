@@ -368,6 +368,40 @@ func test_roads_and_places_follow_the_view() -> void:
 	assert_true(map._road_solid[0], "repaired road is solid")
 
 
+## A road that ends in a hex at the edge of the map is carried on, straight ahead, to the middle of
+## that hex's outer side (designer, 2026-12-20). One that ends inside the map, at a hold or a town,
+## or in a hex where roads meet is not.
+func test_roads_run_out_to_the_map_edge() -> void:
+	var view := GameView.new()
+	for q in range(-2, 3):
+		for r in range(maxi(-2, -2 - q), mini(2, 2 - q) + 1):
+			view.spaces.append("%d,%d" % [q, r])
+	view.vision.assign(["1,0"])
+	var ways: Array[Array] = [["1,0", "2,0"], ["0,0", "-1,0"], ["0,1", "0,2"], ["0,-1", "0,-2"]]
+	ways.append_array([["0,1", "1,1"], ["1,0", "1,1"]])
+	for way in ways:
+		var road := GameView.Edge.new()
+		road.from_space = way[0]
+		road.to_space = way[1]
+		road.road_condition = 40.0
+		view.edges.append(road)
+	view.holds = { 0: "0,2" }
+	view.towns = { "0,-2": 0 }
+	var map: MapView = autofree(MapView.new())
+	map.size = SIZE
+	map.view = view
+	var with_exit := map._road_starts.size()
+	var center := MapLayout.unit_center(Vector2i(2, 0))
+	var side := (center + MapLayout.unit_center(Vector2i(3, 0))) / 2.0
+	assert_almost_eq(map._road_starts[-1], center, Vector2(0.001, 0.001))
+	assert_almost_eq(map._road_ends[-1], side, Vector2(0.001, 0.001))
+	assert_false(map._road_solid[-1], "as damaged as the road it carries on")
+	assert_true(map._road_fogged[-1], "dimmed like its hex, which is out of vision")
+	view.towns["2,0"] = 0
+	map.view = view
+	assert_eq(map._road_starts.size(), with_exit - 1, "only that road was carried on")
+
+
 ## The visible hexes are worked out again only when the camera moves.
 func test_visible_hexes_follow_the_camera() -> void:
 	var map := _map(0, [])

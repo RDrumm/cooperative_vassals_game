@@ -314,6 +314,7 @@ func _rebuild_overlays() -> void:
 			var border := (start + end) / 2.0
 			_add_road_part(start, border, solid, from_fogged)
 			_add_road_part(border, end, solid, to_fogged)
+	_add_road_exits(seen)
 	var spots: Array[Array] = [[view.market, 0]]
 	for seat: int in view.holds:
 		spots.append([view.holds[seat], 1])
@@ -325,6 +326,38 @@ func _rebuild_overlays() -> void:
 			_place_points.append(MapLayout.unit_center(MapLayout.hex_of(space)))
 			_place_kinds.append(spot[1])
 			_place_fogged.append(not seen.has(space))
+
+
+## Carries each road that ends in a hex at the edge of the map on to the edge itself, through the
+## outer side most nearly straight ahead. A road that ends at a hold or town there stops at it.
+func _add_road_exits(seen: Dictionary[String, bool]) -> void:
+	# The space before each road end; "" where more than one road meets.
+	var before: Dictionary[String, String] = { }
+	var solid: Dictionary[String, bool] = { }
+	for edge in view.edges:
+		if edge.road_condition < 0.0:
+			continue
+		for pair: Array in [[edge.from_space, edge.to_space], [edge.to_space, edge.from_space]]:
+			var space: String = pair[0]
+			before[space] = "" if before.has(space) else str(pair[1])
+			solid[space] = edge.road_condition >= 100.0
+	for space in before:
+		if not (MapLayout.has_space(space) and MapLayout.has_space(before[space])):
+			continue
+		if view.holds.values().has(space) or view.towns.has(space):
+			continue
+		var hex := MapLayout.hex_of(space)
+		var center := MapLayout.unit_center(hex)
+		var ahead := center - MapLayout.unit_center(MapLayout.hex_of(before[space]))
+		var exit := Vector2.ZERO
+		for step in RouteFinder.DIRECTIONS:
+			var outward := MapLayout.unit_center(step)
+			if outward.dot(ahead) <= exit.dot(ahead):
+				continue
+			if not view.spaces.has(MapLayout.space_of_hex(hex + step)):
+				exit = outward
+		if exit != Vector2.ZERO:
+			_add_road_part(center, center + exit / 2.0, solid[space], not seen.has(space))
 
 
 func _add_road_part(start: Vector2, end: Vector2, solid: bool, fogged: bool) -> void:
