@@ -198,8 +198,9 @@ function onGround(ground: Ground, hex: Hex): boolean {
 
 /**
  * Where a feature starts: a hex picked with odds that rise with the square of its distance beyond the capital, so
- * that rough and impassable ground is more common farther out. Of `SPREAD_TRIES` picks, the one farthest from the
- * earlier features' starts is taken, so that features spread out.
+ * that rough and impassable ground is more common farther out on average, though not on every map (designer,
+ * 2026-12-18). Of `SPREAD_TRIES` picks, the one farthest from the earlier features' starts is taken, so that features
+ * spread out.
  */
 function featureStart(rng: Rng, ground: Ground, earlier: readonly Hex[]): Hex {
   const weight = (hex: Hex): number => Math.max(0, hexDistance(CENTRE, hex) - ground.capital) ** 2;
@@ -335,7 +336,8 @@ function paintTerrain(
     });
   }
 
-  // Rivers come in from the map edge, spread round it, at a slant that carries them past the middle.
+  // Rivers come in from the map edge, spread round it, at a slant towards the middle. They may run in as far as the
+  // capital's edge.
   const edge = ring(radius);
   const first = rng.nextInt(edge.length);
   for (let count = 0; count < config.map_river_count; count += 1) {

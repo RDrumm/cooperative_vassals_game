@@ -43,13 +43,17 @@ func _maps(page: Control) -> Array[MapView]:
 
 
 ## The view of a generated map carries its terrain, roads, market, capital, holds, towns and units,
-## sees every space (no fog) and belongs to no seat.
+## sees every space (no fog) and belongs to no seat. Every terrain the server names is one the map
+## draws, lake included.
 func test_view_of_a_map() -> void:
 	var cell: Dictionary = (_sheet()["cells"] as Array)[0]
 	var view := MapSheet.view_of(cell["map"] as Dictionary)
-	assert_eq(view.spaces.size(), 7)
+	assert_eq(view.spaces.size(), 8)
 	assert_eq(view.vision, view.spaces)
 	assert_eq(view.terrain["0,1"], "mountains")
+	assert_eq(view.terrain["2,-1"], "lake")
+	for space in view.spaces:
+		assert_true(MapView.TERRAIN_COLORS.has(view.terrain[space]), view.terrain[space])
 	assert_eq(view.market, "0,0")
 	assert_eq(view.capital, ["0,0"] as Array[String])
 	assert_eq(view.hold_of(0), "-1,0")

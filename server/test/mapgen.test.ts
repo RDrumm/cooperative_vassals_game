@@ -45,6 +45,9 @@ function only(seed: number, counts: Partial<Ruleset>): GameMap {
   return generateMap(seed, 8, resolveRuleset({ ...NO_FEATURES, ...counts }, 8));
 }
 
+/** Nothing is cleared but the holds, so the terrain is the same whatever else a later step draws. */
+const BARE = { map_towns_per_domain: 0, map_starting_scouts: 0, map_starting_soldiers: 0, map_starting_builders: 0 };
+
 const spacesOf = (map: GameMap, kind: MapTerrain): string[] => map.spaces.filter((id) => map.terrain[id] === kind);
 
 /** The joined groups of spaces of one kind of terrain. */
@@ -64,6 +67,20 @@ function groups(map: GameMap, kind: MapTerrain): string[][] {
     found.push(group);
   }
   return found;
+}
+
+/**
+ * Whether the hexes of a kind make one line: joined, once the holds cleared out of it are put back, and stretched out,
+ * since a walk that stays within a sixth of a turn of its heading gains at least one hex of distance every two steps.
+ */
+function isJoinedLine(map: GameMap, kind: MapTerrain): boolean {
+  const hexes = spacesOf(map, kind);
+  const terrain = { ...map.terrain };
+  for (const domain of map.domains) {
+    terrain[domain.hold] = kind;
+  }
+  const holding = groups({ ...map, terrain }, kind).filter((group) => group.some((id) => map.terrain[id] === kind));
+  return holding.length === 1 && extent(hexes) >= Math.floor((hexes.length - 1) / 2);
 }
 
 /** The most hex steps between any two of the spaces. */
@@ -333,40 +350,49 @@ describe("map generator", () => {
     }
   });
 
-  /** Guards rivers: long lines that start at the map edge, stay out of the capital and widen only as far as set. */
+  /**
+   * Guards rivers: joined lines from the map edge that stay out of the capital and no wider than set, on every map, and
+   * long on most. A few that soon leave the map or meet the capital are short, which is kept (designer, 2026-12-18).
+   */
   it("makes rivers long lines from the map edge, no wider than set", () => {
-    let narrow = 0;
-    let wide = 0;
-    for (const seed of SEEDS) {
-      const thin = only(seed, { map_river_count: 1, map_river_width: 1 });
-      const hexes = spacesOf(thin, "river");
-      const length = defaultRuleset(8).map_river_length;
-      assert.ok(hexes.some((id) => fromCentre(id) === thin.radius), "no river at the map edge");
+    const length = defaultRuleset(8).map_river_length;
+    let long = 0;
+    for (let seed = 0; seed < 300; seed += 1) {
+      const map = only(seed, { ...BARE, map_river_count: 1, map_river_width: 1 });
+      const hexes = spacesOf(map, "river");
+      assert.ok(hexes.some((id) => fromCentre(id) === map.radius), `seed ${String(seed)}: no river at the map edge`);
       assert.ok(hexes.length <= length + Math.floor(length / 4));
-      assert.ok(extent(hexes) >= length / 3, `seed ${String(seed)}: the river is not long`);
-      assert.ok(hexes.every((id) => !thin.capital.includes(id)));
-      narrow += hexes.length;
-      wide += spacesOf(only(seed, { map_river_count: 1, map_river_width: 3 }), "river").length;
+      assert.ok(isJoinedLine(map, "river"), `seed ${String(seed)}: not one line`);
+      assert.ok(hexes.every((id) => !map.capital.includes(id)));
+      const widest = spacesOf(only(seed, { ...BARE, map_river_count: 1, map_river_width: 3 }), "river");
+      assert.ok(widest.length <= 3 * hexes.length + 3, `seed ${String(seed)}: wider than three`);
+      long += extent(hexes) >= length / 3 ? 1 : 0;
     }
-    assert.ok(wide > narrow);
+    assert.ok(long / 300 > 0.85, `only ${String(long)} of 300 rivers are long`);
   });
 
-  /** Guards ranges: a short line of mountains, shorter than a river, with hills beside it when the chance is 100. */
+  /**
+   * Guards ranges: a joined line of mountains, shorter than a river, with hills beside it when the chance is 100, on every
+   * map, and stretched out rather than cut short on most (short ones are kept, designer, 2026-12-18).
+   */
   it("makes mountain ranges short lines with hills beside them", () => {
     const config = defaultRuleset(8);
     assert.ok(config.map_range_length < config.map_river_length);
-    for (const seed of SEEDS) {
-      const map = only(seed, { map_range_count: 1, map_range_hill_percent: 100 });
+    let long = 0;
+    for (let seed = 0; seed < 300; seed += 1) {
+      const map = only(seed, { ...BARE, map_range_count: 1, map_range_hill_percent: 100 });
       const mountains = spacesOf(map, "mountains");
       assert.ok(mountains.length <= config.map_range_length + Math.floor(config.map_range_length / 4));
-      assert.ok(mountains.length > 0 && extent(mountains) <= mountains.length);
-      const cleared = new Set(map.domains.flatMap((domain) => [domain.hold, ...domain.towns, ...domain.units.map((unit) => unit.space)]));
+      assert.ok(isJoinedLine(map, "mountains"), `seed ${String(seed)}: not one line`);
+      const holds = new Set(map.domains.map((domain) => domain.hold));
       for (const id of mountains) {
-        for (const next of neighbourIds(map, id).filter((each) => !cleared.has(each) && !map.capital.includes(each))) {
+        for (const next of neighbourIds(map, id).filter((each) => !holds.has(each) && !map.capital.includes(each))) {
           assert.ok(["mountains", "hills"].includes(map.terrain[next] as string), `${next} beside a mountain`);
         }
       }
+      long += extent(mountains) >= config.map_range_length / 3 ? 1 : 0;
     }
+    assert.ok(long / 300 > 0.65, `only ${String(long)} of 300 ranges are stretched out`);
   });
 
   /** Guards hills of their own (designer, 2026-12-18): with no mountains at all there are still groups of hills. */
@@ -471,6 +497,60 @@ describe("map generator", () => {
       assert.deepEqual(shared(defaultRuleset(players)), shared(DEFAULT_RULESET));
       assert.equal(resolveRuleset({ map_outer_width_hexes: 3 }, players).map_outer_width_hexes, 3);
     }
+  });
+
+  /** Guards that hill groups are painted around mountains, never over them: adding groups removes no mountain. */
+  it("leaves mountains as they are under hill groups", () => {
+    for (const seed of SEEDS) {
+      const without = only(seed, { ...BARE, map_range_count: 6 });
+      const crowded = only(seed, { ...BARE, map_range_count: 6, map_hill_count: 40, map_hill_hexes: 20 });
+      assert.ok(spacesOf(crowded, "hills").length > spacesOf(without, "hills").length);
+      assert.deepEqual(spacesOf(crowded, "mountains"), spacesOf(without, "mountains"));
+    }
+  });
+
+  /**
+   * Guards river widths up to 3. A seed gives the same course at every width, so the hexes of a river can be counted
+   * against its course: a 2-wide one never passes twice as many, and some 3-wide ones do.
+   */
+  it("widens rivers to three hexes", () => {
+    let widest = 0;
+    for (let seed = 0; seed < 100; seed += 1) {
+      const hexes = (width: number): number =>
+        spacesOf(only(seed, { ...BARE, map_river_count: 1, map_river_width: width }), "river").length;
+      const course = hexes(1);
+      assert.ok(hexes(2) <= 2 * course, `seed ${String(seed)}: wider than two`);
+      widest = Math.max(widest, hexes(3) / course);
+    }
+    assert.ok(widest > 2.2, `no river reaches three wide: ${String(widest)}`);
+  });
+
+  /**
+   * Guards that features spread out. Of 8 lakes on a 4-player map, over 100 seeds, few touch: they make about 7.3
+   * separate waters on average, against under 6 when each start is a single pick.
+   */
+  it("spreads features apart", () => {
+    let waters = 0;
+    for (let seed = 0; seed < 100; seed += 1) {
+      const config = resolveRuleset({ ...NO_FEATURES, ...BARE, map_lake_count: 8 }, 4);
+      waters += groups(generateMap(seed, 4, config), "lake").length;
+    }
+    assert.ok(waters / 100 > 6.6, `${String(waters / 100)} waters on average`);
+  });
+
+  /**
+   * Guards that clumps grow compact. In a forest of about 40 hexes, over 100 seeds, a hex has about 4.6 forest
+   * neighbours on average, against about 3.7 when a clump grows without favouring filled-in hexes.
+   */
+  it("grows compact clumps", () => {
+    let total = 0;
+    for (let seed = 0; seed < 100; seed += 1) {
+      const map = only(seed, { ...BARE, map_forest_count: 1, map_forest_hexes: 40 });
+      const forest = spacesOf(map, "forest");
+      const beside = forest.flatMap((id) => neighbourIds(map, id).filter((next) => map.terrain[next] === "forest"));
+      total += beside.length / forest.length;
+    }
+    assert.ok(total / 100 > 4.2, `${String(total / 100)} neighbours on average`);
   });
 
   /** Guards that a stored ruleset of this version is read as it is, and any other is refused by its version. */

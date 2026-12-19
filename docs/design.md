@@ -51,12 +51,12 @@ Last updated: 2026-12-18 | Status: draft, nothing final
 
 **Roads:** a road makes any hex passable, including mountains, river and lake (*decided 2026-12-14*). Travel by road across mountains or water is as fast as by road across rough ground; a damaged road there is slower, as elsewhere, but never stops the crossing (*decided 2026-12-14*).
 
-**Terrain shapes (decided 2026-12-18, #346).** Terrain comes in features, like a real map. All of them stay out of the capital and are more likely to start farther from the centre. Their number and size are config, for each game size.
+**Terrain shapes (decided 2026-12-18, #346).** Terrain comes in features, like a real map. All of them stay out of the capital and are more likely to start farther from the centre, so rough and impassable ground is more common farther out on average, not on every map (*decided 2026-12-18*). Their number and size are config, for each game size.
 
 * **Forests:** large connected clumps.
-* **Rivers:** long winding lines 1 to 3 hexes wide that come in from the map edge and pass the middle at a distance.
+* **Rivers:** long winding lines 1 to 3 hexes wide that come in from the map edge. They may run in as far as the edge of the capital. One that soon meets the map edge or the capital is short.
 * **Lakes:** clumps smaller than the forests.
-* **Mountain ranges:** short lines of mountains, much shorter than rivers, with hills beside them.
+* **Mountain ranges:** short lines of mountains, much shorter than rivers, with hills beside them. Some are cut short the same way.
 * **Hills:** also in groups of their own, away from mountains, and more likely beside them.
 
 Water may pile up where rivers and lakes meet. Shares are not evened out: seats are not owed matching slices of the map, and terrain may later give them different resources, on purpose.
@@ -387,3 +387,4 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
 |2026-12-18|A game has exactly 4 or 8 players, with map settings tuned for each size. 12 players moves to the stretch goals (SG-05). Replaces "4 to 12" (2026-10-31).|One set of map settings cannot suit every player count, and 12 players would be exceptionally hard to balance.|
 |2026-12-18|Map layout from tuning round 1 (#350). 4 players: capital 1 hex, holds 5 hexes from the market and about 8 apart, outer ring 8. 8 players: capital 4, holds 8 from the market and about 6 apart, outer ring 10. Replaces the 10-hex spacing and the size formulas (2026-12-14).|Holds and starting towns belong just outside the safe area, with rough ground beyond to expand into. Of three sizes shown, the smallest felt the most correct for both. The neighbour trip is about 50 minutes by road in both sizes.|
 |2026-12-18|Terrain comes in features: forest clumps, rivers 1 to 3 wide, smaller lake clumps, short mountain ranges with hills beside them, and hill groups of their own (#346). Lake is its own terrain with the rules of River. Water may pile up, and shares of terrain are uneven on purpose. Replaces hex-by-hex random terrain; hills are not tied to mountains.|The map should look more like a real one. A separate Lake can diverge from River later, for example with an ocean. Terrain may later give different resources, which makes the game more asymmetrical.|
+|2026-12-18|Rough and impassable ground is more common farther out on average, not on every map ("Average is enough"). Rivers may run in as far as the capital's edge. Short rivers and ranges are kept.|About one 4-player map in four has ground around the holds at least as impassable as the outer ring, and that is acceptable. Short features are natural variety.|

@@ -85,7 +85,7 @@ const MAP_LAYOUTS = {
  * The defaults of a game of `DEFAULT_PLAYER_COUNT` players; `defaultRuleset` gives those of any size.
  * Placeholder numbers until the designer tunes them.
  * Remove when: set at playtest (OQ-12, OQ-19; vision ranges and intel rates, MH-03 and OQ-06; unit and bearer
- * speed, rough-terrain and road numbers; the terrain odds and town distance of the map).
+ * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
   version: 9,
@@ -160,7 +160,7 @@ export class RulesetError extends Error {
   }
 }
 
-/** Validates an untrusted value (a creation override or an upgraded stored value) and returns a Ruleset. Reports every problem. */
+/** Validates an untrusted value (a creation override or a stored value) and returns a Ruleset. Reports every problem. */
 export function parseRuleset(raw: unknown): Ruleset {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     throw new RulesetError(["ruleset must be an object"]);

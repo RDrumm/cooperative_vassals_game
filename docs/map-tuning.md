@@ -64,7 +64,7 @@ Further decisions of 2026-12-18 (#346), word for word:
 
 ## Current settings
 
-The defaults in `server/src/world/ruleset.ts`, Each size of game has its own layout,
+The defaults are in `server/src/world/ruleset.ts`. Each size of game has its own layout,
 kept by the designer on 2026-12-18 (round 1, #350). The terrain settings (#346) are a first version that no tuning round
 has looked at yet. Saved as `small-4-players` and `small-8-players`.
 
@@ -104,6 +104,13 @@ What that gives, averaged over 20 maps (travel by road, with today's unit speed)
 | Hold to the next hold | 7 to 8 hexes, 50 minutes | 6 hexes, 52 minutes |
 | Hold to the map edge | 8 hexes, 58 minutes | 10 hexes, 73 minutes |
 | Hexes beyond the holds, per player | 114 | 101 |
+
+## Terrain shapes, first version (#346)
+
+* Short rivers and ranges happen: a line stops where it first leaves the map or meets the safe area. The designer keeps
+  them as natural variety (2026-12-18).
+* Rough and impassable ground is more common farther out on average only, and rivers may run in as far as the safe
+  area's edge ("Average is enough", 2026-12-18).
 
 ## Round 1 (kept 2026-12-18, #350)
 
