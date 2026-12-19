@@ -190,6 +190,39 @@ Kept: the ring road, joining rivers, only 1 or 2 wide with 4 players, and "A: 1-
 would never narrow. While building it, a river was made to reach the one it joins (it could stop a hex short), which
 changes a few hexes on about 1 map in 10 with 8 players and 1 in 75 with 4.
 
+## Round 3 (in progress, started 2026-12-19)
+
+Aim: terrain amounts as percentages that scale with the size of the map, set apart for the middle ring (capital to the
+holds) and the outer ring, with a number of features per player. Nothing here is kept yet. "Current settings" above still
+describes round 2.
+
+Pictures shown before this round, at 8 players (not kept, no code):
+
+* Double-size maps. A (53 hexes across, 2,107 in all, features of today's size): 70 minutes between neighbouring holds,
+  against 52 today. B (73 across, 3,997 in all, features twice as big): 109 minutes. The designer: "B feels emptier
+  around the holds, but I feel that may be because of my mandate to only generate rough terrain in the outer ring."
+* Gentler: feature starts likelier in proportion to the distance from the capital, not to its square. "I like Gentler a
+  lot." An even spread over the whole map was shown beside it. Percentages for each ring replace both.
+
+Decided on 2026-12-19: one shared set of settings that either size may override; a map's amounts vary by about a quarter
+either way, as a setting; all hills count towards one percentage; rivers keep number, length and width, and may cross the
+capital but bend around the market (step 2).
+
+Try 1, shown 2026-12-19: percentages only, set to today's amounts. Averages over 500 seeds, round 2 and try 1:
+
+| | 4 players | 8 players |
+| --- | --- | --- |
+| Forest, outer ring | 19.7%, 19.2% | 19.0%, 19.2% |
+| Mountains, outer ring | 3.9%, 4.0% | 3.9%, 4.0% |
+| Hills, outer ring | 11.6%, 11.2% | 11.2%, 11.1% |
+| Lakes, outer ring | 4.6%, 5.1% | 5.0%, 5.1% |
+| Open ground, middle ring | 84%, 86% | 85%, 85% |
+| Open ground, outer ring | 52%, 52% | 50%, 50% |
+| Open ground 1 or 2 hexes beyond the holds | 71%, 55% | 73%, 54% |
+| Trip to the next hold | 49.4, 49.0 minutes | 52.1, 52.3 minutes |
+
+* Within the outer ring terrain is now spread evenly, so it starts right behind the holds.
+
 ## Tried and dropped
 
 * 2026-12-19: one river width for both sizes, starting 1 or 2 wide and 3 wide for at most 2 steps in a row (round 2, tries 1

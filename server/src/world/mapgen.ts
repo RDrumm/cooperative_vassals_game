@@ -14,10 +14,10 @@ import { PLAYER_COUNTS_TEXT, isPlayerCount } from "./ruleset.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { UnitKind } from "./units.ts";
 
-export const MAP_GENERATOR_VERSION = 3;
+export const MAP_GENERATOR_VERSION = 4;
 
-/** How many places are tried for each feature's start; more spreads features more evenly. */
-const SPREAD_TRIES = 3;
+/** How many places are tried for each feature; more brings the rings closer to their percentages and spreads features. */
+const PLACE_TRIES = 12;
 
 /** A hex in axial coordinates. */
 export interface Hex {
@@ -184,11 +184,12 @@ function path(rng: Rng, from: Hex, to: Hex): Hex[] {
   return hexes;
 }
 
-/** What the terrain features are painted on: the map's size and the capital, which stays open. */
+/** What the terrain features are painted on: the map's size, the holds' ring and the capital, which stays open. */
 interface Ground {
   hexes: readonly Hex[];
   radius: number;
   capital: number;
+  holds: number;
 }
 
 function onGround(ground: Ground, hex: Hex): boolean {
@@ -196,28 +197,15 @@ function onGround(ground: Ground, hex: Hex): boolean {
   return distance > ground.capital && distance <= ground.radius;
 }
 
-/**
- * Where a feature starts: a hex picked with odds that rise with the square of its distance beyond the capital, so
- * that rough and impassable ground is more common farther out on average, though not on every map (designer,
- * 2026-12-18). Of `SPREAD_TRIES` picks, the one farthest from the earlier features' starts is taken, so that features
- * spread out.
- */
-function featureStart(rng: Rng, ground: Ground, earlier: readonly Hex[]): Hex {
-  const weight = (hex: Hex): number => Math.max(0, hexDistance(CENTRE, hex) - ground.capital) ** 2;
-  const total = ground.hexes.reduce((sum, hex) => sum + weight(hex), 0);
-  const draw = (): Hex => {
-    let left = rng.nextInt(total);
-    return ground.hexes.find((hex) => (left -= weight(hex)) < 0) as Hex;
-  };
-  const room = (hex: Hex): number => Math.min(ground.radius * 2, ...earlier.map((other) => hexDistance(other, hex)));
-  let best = draw();
-  for (let attempt = 1; attempt < SPREAD_TRIES; attempt += 1) {
-    const next = draw();
-    if (room(next) > room(best)) {
-      best = next;
-    }
-  }
-  return best;
+/** Hexes in the middle ring (from the capital to the holds, their own ring included) and in the outer ring. */
+interface RingCount {
+  middle: number;
+  outer: number;
+}
+
+function countRings(ground: Ground, hexes: readonly Hex[]): RingCount {
+  const middle = hexes.filter((hex) => hexDistance(CENTRE, hex) <= ground.holds).length;
+  return { middle, outer: hexes.length - middle };
 }
 
 /** A size within a quarter of `size`, either way. */
@@ -226,15 +214,15 @@ function around(rng: Rng, size: number): number {
   return size - spread + rng.nextInt(2 * spread + 1);
 }
 
-/** A clump of up to `size` joined hexes grown from `start`, favouring hexes with more neighbours already in it. */
-function clump(rng: Rng, ground: Ground, start: Hex, size: number): Hex[] {
+/** A clump of up to `size` joined free hexes grown from `start`, favouring hexes with more neighbours already in it. */
+function clump(rng: Rng, isFree: (hex: Hex) => boolean, start: Hex, size: number): Hex[] {
   const members = new Map([[spaceId(start), start]]);
   const touching = new Map<string, { hex: Hex; weight: number }>();
   let added = start;
   while (members.size < size) {
     for (const next of neighbours(added)) {
       const id = spaceId(next);
-      if (!members.has(id) && onGround(ground, next)) {
+      if (!members.has(id) && isFree(next)) {
         const count = neighbours(next).filter((each) => members.has(spaceId(each))).length;
         touching.set(id, { hex: next, weight: count * count });
       }
@@ -279,62 +267,30 @@ function line(rng: Rng, ground: Ground, start: Hex, heading: number, length: num
 }
 
 /**
- * The terrain, painted in this order, each over what came before: forest clumps, mountain ranges with hills scattered
- * beside them, hill groups of their own (which leave mountains as they are), lakes, rivers. Everything else, and all of
- * the capital, is open. Water may pile up, and no seat is owed an even share (designer, 2026-12-18).
+ * The terrain. Rivers are drawn first, by number and length. Then lakes, mountain ranges with hills beside them, hill
+ * groups of their own and forests each fill ground that is still free, until the terrain covers its percentage of the
+ * middle and of the outer ring. `cleared` (holds, towns, starting units) and all of the capital stay open. Water may
+ * pile up, and no seat is owed an even share (designer, 2026-12-18).
  */
 function paintTerrain(
   rng: Rng,
-  hexes: readonly Hex[],
-  radius: number,
-  capital: number,
+  ground: Ground,
+  cleared: ReadonlySet<string>,
+  players: number,
   config: Ruleset,
 ): Record<string, MapTerrain> {
-  const ground: Ground = { hexes, radius, capital };
+  const { hexes, radius } = ground;
   const terrain: Record<string, MapTerrain> = {};
   for (const hex of hexes) {
     terrain[spaceId(hex)] = "open";
   }
+  const isFree = (hex: Hex): boolean =>
+    onGround(ground, hex) && terrain[spaceId(hex)] === "open" && !cleared.has(spaceId(hex));
   const paint = (hex: Hex, kind: MapTerrain): void => {
-    if (onGround(ground, hex)) {
+    if (isFree(hex)) {
       terrain[spaceId(hex)] = kind;
     }
   };
-  const starts: Hex[] = [];
-  const nextStart = (): Hex => {
-    const start = featureStart(rng, ground, starts);
-    starts.push(start);
-    return start;
-  };
-
-  for (let count = 0; count < config.map_forest_count; count += 1) {
-    clump(rng, ground, nextStart(), around(rng, config.map_forest_hexes)).forEach((hex) => {
-      paint(hex, "forest");
-    });
-  }
-  for (let count = 0; count < config.map_range_count; count += 1) {
-    const spine = line(rng, ground, nextStart(), rng.nextInt(6), around(rng, config.map_range_length));
-    for (const { hex } of spine) {
-      for (const next of neighbours(hex)) {
-        if (rng.nextInt(100) < config.map_range_hill_percent && terrain[spaceId(next)] !== "mountains") {
-          paint(next, "hills");
-        }
-      }
-      paint(hex, "mountains");
-    }
-  }
-  for (let count = 0; count < config.map_hill_count; count += 1) {
-    for (const hex of clump(rng, ground, nextStart(), around(rng, config.map_hill_hexes))) {
-      if (terrain[spaceId(hex)] !== "mountains") {
-        paint(hex, "hills");
-      }
-    }
-  }
-  for (let count = 0; count < config.map_lake_count; count += 1) {
-    clump(rng, ground, nextStart(), around(rng, config.map_lake_hexes)).forEach((hex) => {
-      paint(hex, "lake");
-    });
-  }
 
   // Rivers come in from the map edge, spread round it, at a slant towards the middle. They may run in as far as the
   // capital's edge. One that reaches an earlier river flows into it and ends there, so that two never run side by side
@@ -376,6 +332,98 @@ function paintTerrain(
       earlier.add(spaceId(hex));
     }
   }
+
+  const land = countRings(ground, hexes.filter((hex) => onGround(ground, hex)));
+  /** The hexes a terrain is to cover: its percentages, moved up or down together by this map's luck. */
+  const target = (middlePercent: number, outerPercent: number): RingCount => {
+    const luck = 100 - config.map_variety_percent + rng.nextInt(2 * config.map_variety_percent + 1);
+    return {
+      middle: Math.round((land.middle * middlePercent * luck) / 10_000),
+      outer: Math.round((land.outer * outerPercent * luck) / 10_000),
+    };
+  };
+
+  const starts: Hex[] = [];
+  /**
+   * Paints `count` features that together cover `left`. For each, a few are tried out in different places. Of those
+   * that come closest to what each ring still needs, the one farthest from the earlier features is kept. So features
+   * keep their natural shape and may lie across both rings, and they spread out.
+   */
+  const place = (kind: MapTerrain, left: RingCount, count: number, grow: (start: Hex, size: number) => Hex[]): void => {
+    const wanted = { ...left };
+    for (let remaining = count; remaining > 0; remaining -= 1) {
+      const total = wanted.middle + wanted.outer;
+      const free = hexes.filter(isFree);
+      if (total <= 0 || free.length === 0) {
+        return;
+      }
+      const share = Math.max(1, Math.round(total / remaining));
+      const size = remaining === 1 ? total : Math.min(total, around(rng, share));
+      const middle = Math.round((wanted.middle * size) / total);
+      const tries = Array.from({ length: PLACE_TRIES }, () => {
+        const start = pick(rng, free);
+        const feature = grow(start, size);
+        const rings = countRings(ground, feature);
+        return {
+          start,
+          feature,
+          rings,
+          miss: Math.abs(rings.middle - middle) + Math.abs(rings.outer - (size - middle)),
+          room: Math.min(radius * 2, ...starts.map((other) => hexDistance(other, start))),
+        };
+      });
+      const closest = Math.min(...tries.map((each) => each.miss));
+      const best = tries
+        .filter((each) => each.miss <= closest + 1)
+        .reduce((chosen, each) => (each.room > chosen.room ? each : chosen));
+      best.feature.forEach((hex) => {
+        paint(hex, kind);
+      });
+      starts.push(best.start);
+      wanted.middle -= best.rings.middle;
+      wanted.outer -= best.rings.outer;
+    }
+  };
+  const grown = (start: Hex, size: number): Hex[] => clump(rng, isFree, start, size);
+  const features = (perFourPlayers: number): number => Math.round((perFourPlayers * players) / 4);
+
+  place(
+    "lake",
+    target(config.map_lake_middle_percent, config.map_lake_outer_percent),
+    features(config.map_lakes_per_4_players),
+    grown,
+  );
+
+  // A range runs on past water and other ground that is taken, and counts only the hexes it can have.
+  place(
+    "mountains",
+    target(config.map_mountain_middle_percent, config.map_mountain_outer_percent),
+    features(config.map_ranges_per_4_players),
+    (start, size) =>
+      line(rng, ground, start, rng.nextInt(6), size * 2)
+        .map((step) => step.hex)
+        .filter(isFree)
+        .slice(0, size),
+  );
+
+  const hills = target(config.map_hill_middle_percent, config.map_hill_outer_percent);
+  for (const hex of hexes.filter((each) => terrain[spaceId(each)] === "mountains")) {
+    for (const next of neighbours(hex).filter(isFree)) {
+      const ring = hexDistance(CENTRE, next) <= ground.holds ? "middle" : "outer";
+      if (rng.nextInt(100) < config.map_range_hill_percent && hills[ring] > 0) {
+        paint(next, "hills");
+        hills[ring] -= 1;
+      }
+    }
+  }
+  place("hills", hills, features(config.map_hill_groups_per_4_players), grown);
+
+  place(
+    "forest",
+    target(config.map_forest_middle_percent, config.map_forest_outer_percent),
+    features(config.map_forests_per_4_players),
+    grown,
+  );
   return terrain;
 }
 
@@ -409,8 +457,6 @@ export function generateMap(seed: number, players: number, config: Ruleset): Gam
       hexes.push({ q, r });
     }
   }
-  const terrain = paintTerrain(rng, hexes, radius, capitalRadius, config);
-
   const roads = new Map<string, MapRoad>();
   const addRoad = (route: readonly Hex[]): void => {
     for (let at = 1; at < route.length; at += 1) {
@@ -460,12 +506,14 @@ export function generateMap(seed: number, players: number, config: Ruleset): Gam
     ];
     const units = kinds.map((kind, index) => ({ kind, space: beside[index % beside.length] as string }));
 
-    const domain = { seat, hold: spaceId(hold), towns: towns.map(spaceId), units };
-    for (const space of [domain.hold, ...domain.towns, ...units.map((unit) => unit.space)]) {
-      terrain[space] = "open";
-    }
-    return domain;
+    return { seat, hold: spaceId(hold), towns: towns.map(spaceId), units };
   });
+
+  const cleared = new Set(
+    domains.flatMap((domain) => [domain.hold, ...domain.towns, ...domain.units.map((unit) => unit.space)]),
+  );
+  const ground: Ground = { hexes, radius, capital: capitalRadius, holds: holds.radius };
+  const terrain = paintTerrain(rng, ground, cleared, players, config);
 
   return {
     generatorVersion: MAP_GENERATOR_VERSION,
