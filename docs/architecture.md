@@ -94,7 +94,9 @@ the path with the least total travel time (`movement.ts`), and each `unit_arrive
 time is `unit_seconds_per_hop`, scaled by `rough_terrain_time_percent` when the space entered is rough and by the road:
 from 100% at condition 0 or no road, in a straight line to `road_time_percent` at condition 100 (added in ruleset
 version 2, placeholders; the rough percentage is at least 100 and the road one at most 100). Version 6 came with
-#300, 7 adds the map settings (#333), 8 sets them per game size (#350) and 9 replaces the terrain odds with the terrain features (#346); only the current version can be loaded.
+#300, 7 adds the map settings (#333), 8 sets them per game size (#350), 9 replaces the terrain odds with the terrain features (#346), 10 sets the river width per
+game size (#356) and 11 sets terrain in percent with a smallest and largest size, scales rivers with the map and adds the
+bridge settings (#358); only the current version can be loaded.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
 drops it and starts again. Unit ids are random, so they reveal no counts. Before #334 one fixed map (decided 2026-12-14

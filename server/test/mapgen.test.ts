@@ -401,6 +401,48 @@ describe("map generator", () => {
     assert.ok(bent < 0.85 * straight, `${String(bent)} hexes of bridge against ${String(straight)}`);
   });
 
+  /**
+   * Guards how far roads bend (designer, 2026-12-19): a road goes 2 hexes out of its way to save one hex of water, but
+   * not 3. So with a step counted as 2 and a hex of water as 5 more, the road from each hold to the market is as cheap as
+   * the cheapest way over the whole map. Without towns, units and short bridges no ground changes after a road is laid.
+   */
+  it("bends roads two hexes for each hex of water saved, and no more", () => {
+    const cheapest = (map: GameMap, from: string, to: string, nextTo: (id: string) => readonly string[]): number => {
+      const costs = new Map([[from, 0]]);
+      const byCost: string[][] = [[from]];
+      for (let cost = 0; cost < byCost.length; cost += 1) {
+        for (const id of (byCost[cost] ?? []).filter((each) => costs.get(each) === cost)) {
+          for (const next of nextTo(id)) {
+            const total = cost + 2 + (isWater(map, next) ? 5 : 0);
+            if (total < (costs.get(next) ?? Infinity)) {
+              costs.set(next, total);
+              (byCost[total] ??= []).push(next);
+            }
+          }
+        }
+      }
+      return costs.get(to) ?? Infinity;
+    };
+    for (const players of PLAYER_COUNTS) {
+      const config = resolveRuleset({ ...BARE, ...LONG_BRIDGES }, players);
+      for (let seed = 0; seed < 100; seed += 1) {
+        const map = generateMap(seed, players, config);
+        const joined = new Map(map.spaces.map((id): [string, string[]] => [id, []]));
+        for (const { from, to } of map.roads) {
+          joined.get(from)?.push(to);
+          joined.get(to)?.push(from);
+        }
+        for (const { hold } of map.domains) {
+          assert.equal(
+            cheapest(map, hold, map.market, (id) => joined.get(id) ?? []),
+            cheapest(map, hold, map.market, (id) => neighbourIds(map, id)),
+            `${String(players)} players, seed ${String(seed)}: the road from ${hold}`,
+          );
+        }
+      }
+    }
+  });
+
   /** Guards the towns: two per domain (config), near their own hold, outside the capital and not on one another. */
   it("puts the configured number of towns near each hold", () => {
     for (const count of [2, 3]) {
@@ -737,8 +779,8 @@ describe("map generator", () => {
 
   /**
    * Guards river widths: 1 or 2, and with a width of 3 also short stretches of 3 (designer, 2026-12-19). A seed gives the
-   * same course at every width, so a 2-wide river never has more than twice the hexes of its course. Over 100 seeds about
-   * 4% of river hexes are in a spot 3 wide, against about 17% when a river may stay that wide.
+   * same course at every width, so a 2-wide river never has more than twice the hexes of its course. Over these 100 seeds
+   * 4.3% of river hexes are in a spot 3 wide with stretches of at most 2 steps, against 1.6% with 1 step and 7.2% with 3.
    */
   it("widens rivers to three hexes for short stretches", () => {
     const total = new Map<number, number>();
@@ -752,7 +794,7 @@ describe("map generator", () => {
       }
     }
     const share = (total.get(3) ?? 0) / [...total.values()].reduce((sum, count) => sum + count, 0);
-    assert.ok(share > 0.01 && share < 0.1, `${String(share)} of the river hexes are three wide`);
+    assert.ok(share > 0.03 && share < 0.055, `${String(share)} of the river hexes are three wide`);
   });
 
   /** Guards that river width is set for each size of game (designer, 2026-12-19): at most 2 with 4 players and 3 with 8. */

@@ -385,6 +385,12 @@ func test_roads_run_out_to_the_map_edge() -> void:
 		road.to_space = way[1]
 		road.road_condition = 40.0
 		view.edges.append(road)
+	# A game's view also lists neighbours that no road joins. They are no junction.
+	var roadless := GameView.Edge.new()
+	roadless.from_space = "2,0"
+	roadless.to_space = "1,1"
+	roadless.road_condition = -1.0
+	view.edges.append(roadless)
 	view.holds = { 0: "0,2" }
 	view.towns = { "0,-2": 0 }
 	var map: MapView = autofree(MapView.new())
