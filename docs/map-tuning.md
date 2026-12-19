@@ -66,7 +66,7 @@ Further decisions of 2026-12-18 (#346), word for word:
 
 The defaults are in `server/src/world/ruleset.ts`. Each size of game has its own layout,
 kept by the designer on 2026-12-18 (round 1, #350). Round 2 (#356) set the river width. Round 3 (#358) made
-the terrain settings scale with the map. Saved as `small-4-players` and `small-8-players`.
+the terrain settings scale with the map. Round 4 (#364) changed the lakes. Saved as `small-4-players` and `small-8-players`.
 
 | Setting | 4 players | 8 players |
 | --- | --- | --- |
@@ -86,9 +86,10 @@ The same for both sizes (placeholders, but for the towns and starting units):
 | `map_mountain_percent`, `map_range_min_length`, `map_range_max_length` | 5, 6, 8 |
 | `map_range_hill_percent` | 55 |
 | `map_hill_group_percent`, `map_hill_group_min_hexes`, `map_hill_group_max_hexes` | 6, 6, 10 |
-| `map_lake_percent`, `map_lake_min_hexes`, `map_lake_max_hexes` | 5, 6, 10 |
+| `map_lake_percent`, `map_lake_min_hexes`, `map_lake_max_hexes` (lakes apart from rivers) | 5, 18, 28 |
 | `map_rivers_per_1000_edge_hexes` | 26 |
 | `map_river_min_length_percent`, `map_river_max_length_percent` | 56, 94 |
+| `map_river_lake_min_hexes`, `map_river_lake_max_hexes` (for each hex of the river's width) | 5, 7 |
 | `map_bridge_max_hexes`, `map_bridge_detour_hexes` | 3, 2 |
 | `map_starting_scouts` | 1 |
 | `map_starting_soldiers` | 1 |
@@ -239,8 +240,86 @@ Averages over 1,000 seeds, before and after:
 Ideas for later: maps with a theme, "swampy" with much water or dry with many mountains; mostly small features with a few
 huge ones; rougher ground nearer the holds (a pull of 1, "Gentler") if the map gets bigger.
 
+## Round 4 (kept 2026-12-19, #364)
+
+Aim: starting places no longer cut rivers, and lakes that look natural. The designer, 2026-12-19: holds and starting towns
+"need to be on clear terrain, but NOT the starting roads"; many lakes "seem to just me stitchedo on to the sides of rivers".
+
+Try 1, prototype, shown 2026-12-19. Maps where a river is split (500 seeds per size):
+
+| | 4 players | 8 players |
+| --- | --- | --- |
+| Round 3 | 64% | 81% |
+| Roads keep the terrain under them, also where starting units stand | 42% | 61% |
+| The same, and towns take a dry hex when there is one | 19% | 27% |
+| The same as the second row, and rivers bend around a hold's own hex | 32% | 51% |
+| All three | 3% | 5% |
+
+Lakes today: 39% of lakes touch a river with 4 players and 41% with 8; 70% and 91% of maps have one that does. Shown:
+A, lakes apart from rivers (at least 2 hexes between); B, every lake on a river (at its inland end, or around its course);
+C, one lake per river and the rest apart.
+
+Try 2, prototype, shown 2026-12-19 beside C. The designer: "I like the one lake per river approach, but ONLY for rivers that
+aren't already touching the edge of the map in two separate places"; one that ends within the map "flows into still water at
+the end (the lake)". D: a river that stops inland ends in a lake; one that runs from edge to edge, or flows into another
+river or its lake, gets none. Where no lake fits at the end (in the capital, beside a hold), the river runs on until one
+does. The other lakes stand apart, so the number of lakes stays the same. Over 1,000 seeds per size:
+
+| | 4 players | 8 players |
+| --- | --- | --- |
+| Rivers ending in a lake (made longer for it, of all rivers) | 68% (12%) | 54% (14%) |
+| Rivers from edge to edge | 18% | 17% |
+| Rivers flowing into another river or its lake | 14% | 29% |
+| Lakes touching a river | 45% | 27% |
+| Maps where a river is split | 4% | 7% |
+
+Try 3, prototype, shown 2026-12-19. The designer on D: "something still feels off. Maybe lakes are too small?" D with larger
+lakes. `map_lake_percent` counts lakes only; rivers come from their number and length. Shares of the land outside the
+capital, 600 seeds per size:
+
+| | 4 players: river, lake, lakes per map | 8 players: river, lake, lakes per map |
+| --- | --- | --- |
+| Lakes of 6 to 10 hexes, setting 5% (D) | 7.9%, 4.4%, 3 | 9.3%, 4.9%, 6 |
+| Lakes of 12 to 18 hexes, setting 5% | 7.7%, 5.6%, 2 | 8.9%, 4.6%, 3 |
+| Lakes of 18 to 28 hexes, setting 8% | 7.5%, 8.5%, 2 | 8.8%, 7.1%, 3 |
+
+The designer on try 3: for standalone lakes "the biggest ones"; a lake at the end of a river "should scale in some way to the
+width of the river. It's weird for a 1 width river to explode into an enormous lake".
+
+Try 4, prototype, shown 2026-12-19. Standalone lakes of 18 to 28 hexes, counted on their own (the 5% setting gives 1 with 4
+players, 2 with 8). An end lake gets its size from the river's average width over its last six steps. No lake touches a
+hold. 600 seeds per size, no failures, rivers split on 6% and 7% of maps:
+
+| Hexes per hex of river width | Average end lake, river 1 wide / about 2 wide (4 players; 8 players) | Lakes, share of the land outside the capital |
+| --- | --- | --- |
+| 5 to 7 | 6 / 12; 6 / 13 | 6.5%, 6.5% |
+| 8 to 12 | 11 / 20; 10 / 22 | 7.9%, 7.5% |
+
+Kept: roads and starting units leave the terrain as it is, D, the smaller end lakes (5 to 7) and standalone lakes of 18 to
+28 hexes. The designer dropped both ideas for fewer cut rivers (towns on dry hexes, rivers bending around a hold), so
+rivers are cut more often than in the pictures of tries 2 to 4, which had both.
+
+The final generator against round 3, 3,000 seeds per size:
+
+| | 4 players, before | after | 8 players, before | after |
+| --- | --- | --- | --- | --- |
+| Maps where a river is split | 62% | 40% | 82% | 59% |
+| Lakes touching a river | 40% | 57%, all at a river's end | 42% | 44%, all at a river's end |
+| Lakes per map (of these at a river's end) | 3.1 | 2.3 (1.3) | 6.0 | 3.6 (1.6) |
+| Lakes, share of the land outside the capital | 4.1% | 6.5% | 4.5% | 6.4% |
+| Maps with a starting unit on a bridge | 0% | 40% | 0% | 62% |
+
+Every seed built a map. No starting unit was walled in, no bridge was longer than 3 hexes, and no lake was beside a hold.
+
 ## Tried and dropped
 
+* 2026-12-19: a town takes a dry hex whenever there is one, and a river bends around a hold's own hex (round 4, try 1).
+  Together they left a split river on only 3% and 5% of maps. Dropped by the designer after seeing both.
+* 2026-12-19: all lakes apart from rivers (A), every lake on a river (B), one lake for every river (C) (round 4, try 1).
+  Dropped for D: only a river that stops inside the map needs still water to flow into.
+* 2026-12-19: standalone lakes of 6 to 10 and 12 to 18 hexes (round 4, tries 2 and 3). Dropped: the biggest looked best.
+* 2026-12-19: end lakes as large as the standalone ones, and 8 to 12 hexes per hex of river width (round 4, tries 3 and 4).
+  Dropped: a narrow river should not end in an enormous lake, and the smaller scale was preferred.
 * 2026-12-19: a percentage of terrain for each ring, with a number of features per player (round 3). Dropped: terrain was
   spread evenly within the outer ring instead of getting rougher towards the map edge, ranges were shorter and forests
   looked worse. "The old method is better."

@@ -1,5 +1,5 @@
 {
-  "generatorVersion": 4,
+  "generatorVersion": 5,
   "players": 4,
   "settings": {
     "map_hold_spacing_hexes": 8,
@@ -22,11 +22,13 @@
     "map_hill_group_min_hexes": 6,
     "map_hill_group_max_hexes": 10,
     "map_lake_percent": 5,
-    "map_lake_min_hexes": 6,
-    "map_lake_max_hexes": 10,
+    "map_lake_min_hexes": 18,
+    "map_lake_max_hexes": 28,
     "map_rivers_per_1000_edge_hexes": 26,
     "map_river_min_length_percent": 56,
     "map_river_max_length_percent": 94,
+    "map_river_lake_min_hexes": 5,
+    "map_river_lake_max_hexes": 7,
     "map_river_width": 2,
     "map_bridge_max_hexes": 3,
     "map_bridge_detour_hexes": 2

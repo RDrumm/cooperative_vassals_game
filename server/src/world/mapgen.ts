@@ -14,7 +14,7 @@ import { PLAYER_COUNTS_TEXT, isPlayerCount } from "./ruleset.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { UnitKind } from "./units.ts";
 
-export const MAP_GENERATOR_VERSION = 4;
+export const MAP_GENERATOR_VERSION = 5;
 
 /** How many places are tried for each feature's start; more spreads features more evenly. */
 const SPREAD_TRIES = 3;
@@ -22,6 +22,15 @@ const SPREAD_TRIES = 3;
 /** A river starts at most this wide, and is wider for at most `WIDE_STEPS` steps in a row (designer, 2026-12-19). */
 const USUAL_RIVER_WIDTH = 2;
 const WIDE_STEPS = 2;
+
+/** A river's width where it ends in a lake is its average over this many steps. */
+const MOUTH_STEPS = 6;
+
+/** The fewest hexes between a lake and water that does not flow into it. */
+const LAKE_GAP = 2;
+
+/** How often a place is tried for each lake apart from rivers; a map with no room gets fewer of them. */
+const LAKE_TRIES = 30;
 
 /** The most features of one kind on a map; a bound on how long a map takes to make. */
 const MAX_FEATURES = 200;
@@ -304,11 +313,12 @@ function shortenBridges(terrain: Record<string, MapTerrain>, roads: readonly Map
   }
 }
 
-/** What the terrain features are painted on: the map's size and the capital, which only rivers enter. */
+/** What the terrain features are painted on: the map's size, the capital, which only rivers enter, and the holds. */
 interface Ground {
   hexes: readonly Hex[];
   radius: number;
   capital: number;
+  holds: readonly Hex[];
 }
 
 function onGround(ground: Ground, hex: Hex): boolean {
@@ -320,6 +330,15 @@ function onGround(ground: Ground, hex: Hex): boolean {
 function onRiverGround(ground: Ground, hex: Hex): boolean {
   const distance = hexDistance(CENTRE, hex);
   return distance > 0 && distance <= ground.radius;
+}
+
+/** Where a lake can be: not on or beside a hold, and at least `steps` + 1 steps from `water`. */
+function onLakeGround(ground: Ground, hex: Hex, water: readonly Hex[], steps: number): boolean {
+  return (
+    onGround(ground, hex) &&
+    ground.holds.every((hold) => hexDistance(hold, hex) > 1) &&
+    water.every((each) => hexDistance(each, hex) > steps)
+  );
 }
 
 /**
@@ -366,17 +385,21 @@ function featureCount(kind: string, land: number, percent: number, min: number, 
   return count;
 }
 
-/** A clump of up to `size` joined hexes grown from `start`, favouring hexes with more neighbours already in it. */
-function clump(rng: Rng, ground: Ground, start: Hex, size: number): Hex[] {
+/**
+ * A clump of up to `size` joined hexes of `isGround` grown from `start`, favouring hexes with more neighbours already in
+ * it. A `round` one also favours hexes near its start, so that it grows to every side of it.
+ */
+function clump(rng: Rng, isGround: (hex: Hex) => boolean, start: Hex, size: number, round = false): Hex[] {
   const members = new Map([[spaceId(start), start]]);
   const touching = new Map<string, { hex: Hex; weight: number }>();
   let added = start;
   while (members.size < size) {
     for (const next of neighbours(added)) {
       const id = spaceId(next);
-      if (!members.has(id) && onGround(ground, next)) {
+      if (!members.has(id) && isGround(next)) {
         const count = neighbours(next).filter((each) => members.has(spaceId(each))).length;
-        touching.set(id, { hex: next, weight: count * count });
+        const pull = round ? Math.max(1, 5 - hexDistance(start, next)) : 1;
+        touching.set(id, { hex: next, weight: (count * pull) ** 2 });
       }
     }
     const total = [...touching.values()].reduce((sum, each) => sum + each.weight, 0);
@@ -427,24 +450,119 @@ function line(
 }
 
 /**
- * The terrain, painted in this order, each over what came before: forest clumps, mountain ranges with hills scattered
- * beside them, hill groups of their own (which leave mountains as they are), lakes, rivers. Everything else is open, and
- * only rivers enter the capital. Water may pile up, and no seat is owed an even share (designer, 2026-12-18).
+ * The rivers, and the lakes at the end of some; returns all their hexes. Rivers come in from the map edge, spread round
+ * it, at a slant towards the middle. They may run through the capital, but bend around the market. One that reaches an
+ * earlier river or its lake flows into it and ends there, so that two never run side by side as one wide river (designer,
+ * 2026-12-19).
+ *
+ * One whose length runs out inside the map ends in a lake of its own, sized by the river's width there; where none fits
+ * it runs on until one does, or it leaves the map or meets other water (designer, 2026-12-19).
  */
-function paintTerrain(
-  rng: Rng,
-  hexes: readonly Hex[],
-  radius: number,
-  capital: number,
-  config: Ruleset,
-): Record<string, MapTerrain> {
-  const ground: Ground = { hexes, radius, capital };
+function paintRivers(rng: Rng, ground: Ground, config: Ruleset, terrain: Record<string, MapTerrain>): Hex[] {
+  const edge = ring(ground.radius);
+  const rivers = Math.round((edge.length * config.map_rivers_per_1000_edge_hexes) / 1000);
+  const mapWidth = 2 * ground.radius + 1;
+  const minLength = Math.round((mapWidth * config.map_river_min_length_percent) / 100);
+  const maxLength = Math.round((mapWidth * config.map_river_max_length_percent) / 100);
+  const isGround = (hex: Hex): boolean => onRiverGround(ground, hex);
+  const water: Hex[] = [];
+  const earlier = new Set<string>();
+
+  /** The lake of a river that ends at `hex`, after steps of these `widths`; undefined where it does not fit. */
+  const endLake = (hex: Hex, widths: readonly number[]): Hex[] | undefined => {
+    const distance = hexDistance(CENTRE, hex);
+    if (distance <= ground.capital + 1 || distance === ground.radius || !onLakeGround(ground, hex, water, LAKE_GAP)) {
+      return undefined;
+    }
+    const mouth = widths.slice(-MOUTH_STEPS);
+    const sum = mouth.reduce((total, width) => total + width, 0);
+    const smallest = Math.round((config.map_river_lake_min_hexes * sum) / mouth.length);
+    const largest = Math.round((config.map_river_lake_max_hexes * sum) / mouth.length);
+    const lake = clump(
+      rng,
+      (each) => onLakeGround(ground, each, water, 1),
+      hex,
+      between(rng, smallest, largest),
+      true,
+    );
+    return lake.length >= smallest ? lake : undefined;
+  };
+
+  const first = rng.nextInt(edge.length);
+  for (let count = 0; count < rivers; count += 1) {
+    const share = Math.floor(edge.length / rivers);
+    const source = edge[(first + count * share + rng.nextInt(Math.floor(share / 2) + 1)) % edge.length] as Hex;
+    const inward = [0, 1, 2, 3, 4, 5].filter(
+      (direction) => hexDistance(CENTRE, stepFrom(source, direction)) < ground.radius,
+    );
+    const length = between(rng, minLength, maxLength);
+    const course = line(rng, isGround, source, pick(rng, inward), length);
+    const last = course.at(-1) as { hex: Hex; heading: number };
+    if (config.map_river_lake_max_hexes > 0 && course.length === length) {
+      // Long enough to leave the map from anywhere: a line gains at least one hex of distance every two steps.
+      course.push(...line(rng, isGround, last.hex, last.heading, 2 * mapWidth).slice(1));
+    }
+    let width = 1 + rng.nextInt(Math.min(USUAL_RIVER_WIDTH, config.map_river_width));
+    let wideSteps = 0;
+    const widths: number[] = [];
+    const own: Hex[] = [];
+    let lake: Hex[] | undefined;
+    for (const { hex, heading } of course) {
+      if (rng.nextInt(4) === 0) {
+        width = Math.min(config.map_river_width, Math.max(1, width + pick(rng, [-1, 1])));
+      }
+      wideSteps = width > USUAL_RIVER_WIDTH ? wideSteps + 1 : 0;
+      if (wideSteps > WIDE_STEPS) {
+        width = USUAL_RIVER_WIDTH;
+        wideSteps = 0;
+      }
+      widths.push(width);
+      const across = [hex];
+      if (width > 1) {
+        across.push(stepFrom(hex, turned(heading, 2)));
+      }
+      if (width > 2) {
+        across.push(stepFrom(hex, turned(heading, -2)));
+      }
+      const meeting = across.find(
+        (each) => isGround(each) && [each, ...neighbours(each)].some((next) => earlier.has(spaceId(next))),
+      );
+      own.push(...(meeting === undefined ? across : [hex, meeting]));
+      if (meeting !== undefined) {
+        break;
+      }
+      if (config.map_river_lake_max_hexes > 0 && widths.length >= length) {
+        lake = endLake(hex, widths);
+        if (lake !== undefined) {
+          break;
+        }
+      }
+    }
+    for (const [hexes, kind] of [[own.filter(isGround), "river"], [lake ?? [], "lake"]] as const) {
+      for (const hex of hexes) {
+        terrain[spaceId(hex)] = kind;
+        earlier.add(spaceId(hex));
+        water.push(hex);
+      }
+    }
+  }
+  return water;
+}
+
+/**
+ * The terrain, painted in this order, each over what came before: forest clumps, mountain ranges with hills scattered
+ * beside them, hill groups of their own (which leave mountains as they are), rivers with the lakes they end in, then lakes
+ * apart from all other water (designer, 2026-12-19). Everything else is open, and only rivers enter the capital. No seat is
+ * owed an even share (designer, 2026-12-18).
+ */
+function paintTerrain(rng: Rng, ground: Ground, config: Ruleset): Record<string, MapTerrain> {
   const terrain: Record<string, MapTerrain> = {};
-  for (const hex of hexes) {
+  for (const hex of ground.hexes) {
     terrain[spaceId(hex)] = "open";
   }
+  const isGround = (hex: Hex): boolean => onGround(ground, hex);
   const paint = (hex: Hex, kind: MapTerrain): void => {
-    if (onGround(ground, hex)) {
+    if (isGround(hex)) {
       terrain[spaceId(hex)] = kind;
     }
   };
@@ -455,7 +573,7 @@ function paintTerrain(
     return start;
   };
 
-  const land = hexes.filter((hex) => onGround(ground, hex)).length;
+  const land = ground.hexes.filter(isGround).length;
   const forest = [config.map_forest_min_hexes, config.map_forest_max_hexes] as const;
   const range = [config.map_range_min_length, config.map_range_max_length] as const;
   const hills = [config.map_hill_group_min_hexes, config.map_hill_group_max_hexes] as const;
@@ -466,12 +584,12 @@ function paintTerrain(
   const lakes = featureCount("lakes", land, config.map_lake_percent, ...lake);
 
   for (let count = 0; count < forests; count += 1) {
-    clump(rng, ground, nextStart(), between(rng, ...forest)).forEach((hex) => {
+    clump(rng, isGround, nextStart(), between(rng, ...forest)).forEach((hex) => {
       paint(hex, "forest");
     });
   }
   for (let count = 0; count < ranges; count += 1) {
-    const spine = line(rng, (hex) => onGround(ground, hex), nextStart(), rng.nextInt(6), between(rng, ...range));
+    const spine = line(rng, isGround, nextStart(), rng.nextInt(6), between(rng, ...range));
     for (const { hex } of spine) {
       for (const next of neighbours(hex)) {
         if (rng.nextInt(100) < config.map_range_hill_percent && terrain[spaceId(next)] !== "mountains") {
@@ -482,68 +600,27 @@ function paintTerrain(
     }
   }
   for (let count = 0; count < hillGroups; count += 1) {
-    for (const hex of clump(rng, ground, nextStart(), between(rng, ...hills))) {
+    for (const hex of clump(rng, isGround, nextStart(), between(rng, ...hills))) {
       if (terrain[spaceId(hex)] !== "mountains") {
         paint(hex, "hills");
       }
     }
   }
-  for (let count = 0; count < lakes; count += 1) {
-    clump(rng, ground, nextStart(), between(rng, ...lake)).forEach((hex) => {
-      paint(hex, "lake");
-    });
-  }
 
-  // Rivers come in from the map edge, spread round it, at a slant towards the middle. They may run through the
-  // capital, but bend around the market. One that reaches an earlier river flows into it and ends there, so that two never
-  // run side by side as one wide river (designer, 2026-12-19).
-  const edge = ring(radius);
-  const rivers = Math.round((edge.length * config.map_rivers_per_1000_edge_hexes) / 1000);
-  const mapWidth = 2 * radius + 1;
-  const minLength = Math.round((mapWidth * config.map_river_min_length_percent) / 100);
-  const maxLength = Math.round((mapWidth * config.map_river_max_length_percent) / 100);
-  const earlier = new Set<string>();
-  const first = rng.nextInt(edge.length);
-  for (let count = 0; count < rivers; count += 1) {
-    const share = Math.floor(edge.length / rivers);
-    const source = edge[(first + count * share + rng.nextInt(Math.floor(share / 2) + 1)) % edge.length] as Hex;
-    const inward = [0, 1, 2, 3, 4, 5].filter((direction) => hexDistance(CENTRE, stepFrom(source, direction)) < radius);
-    const heading = pick(rng, inward);
-    const length = between(rng, minLength, maxLength);
-    const course = line(rng, (hex) => onRiverGround(ground, hex), source, heading, length);
-    let width = 1 + rng.nextInt(Math.min(USUAL_RIVER_WIDTH, config.map_river_width));
-    let wideSteps = 0;
-    let joined = false;
-    const own: Hex[] = [];
-    for (const { hex, heading } of course) {
-      if (rng.nextInt(4) === 0) {
-        width = Math.min(config.map_river_width, Math.max(1, width + pick(rng, [-1, 1])));
+  const water = paintRivers(rng, ground, config, terrain);
+  const isDry = (hex: Hex): boolean => onLakeGround(ground, hex, water, LAKE_GAP);
+  for (let count = 0; count < lakes; count += 1) {
+    for (let attempt = 0; attempt < LAKE_TRIES; attempt += 1) {
+      const start = featureStart(rng, ground, config.map_outward_pull, starts);
+      const hexes = isDry(start) ? clump(rng, isDry, start, between(rng, ...lake)) : [];
+      if (hexes.length >= config.map_lake_min_hexes) {
+        hexes.forEach((hex) => {
+          paint(hex, "lake");
+        });
+        water.push(...hexes);
+        starts.push(start);
+        break;
       }
-      wideSteps = width > USUAL_RIVER_WIDTH ? wideSteps + 1 : 0;
-      if (wideSteps > WIDE_STEPS) {
-        width = USUAL_RIVER_WIDTH;
-        wideSteps = 0;
-      }
-      // Widths are drawn to the end of the course, so where rivers meet changes nothing else on the map.
-      if (joined) {
-        continue;
-      }
-      const across = [hex];
-      if (width > 1) {
-        across.push(stepFrom(hex, turned(heading, 2)));
-      }
-      if (width > 2) {
-        across.push(stepFrom(hex, turned(heading, -2)));
-      }
-      const meeting = across.find(
-        (each) => onRiverGround(ground, each) && [each, ...neighbours(each)].some((next) => earlier.has(spaceId(next))),
-      );
-      joined = meeting !== undefined;
-      own.push(...(meeting === undefined ? across : [hex, meeting]));
-    }
-    for (const hex of own.filter((each) => onRiverGround(ground, each))) {
-      terrain[spaceId(hex)] = "river";
-      earlier.add(spaceId(hex));
     }
   }
   return terrain;
@@ -579,7 +656,7 @@ export function generateMap(seed: number, players: number, config: Ruleset): Gam
       hexes.push({ q, r });
     }
   }
-  const terrain = paintTerrain(rng, hexes, radius, capitalRadius, config);
+  const terrain = paintTerrain(rng, { hexes, radius, capital: capitalRadius, holds: holdHexes }, config);
 
   const roads = new Map<string, MapRoad>();
   const addRoad = (route: readonly Hex[]): void => {
@@ -645,7 +722,8 @@ export function generateMap(seed: number, players: number, config: Ruleset): Gam
     ];
     routes.forEach(addRoad);
 
-    // Starting units stand next to the hold, each on a road, so none is ever walled in.
+    // Starting units stand next to the hold, each on a road, so none is ever walled in. The road does not change the
+    // ground there, so a unit may start on a bridge (designer, 2026-12-19).
     const beside = [...new Set(routes.map((route) => spaceId(route[1] as Hex)))];
     const kinds: UnitKind[] = [
       ...Array<UnitKind>(config.map_starting_scouts).fill("scout"),
@@ -654,11 +732,7 @@ export function generateMap(seed: number, players: number, config: Ruleset): Gam
     ];
     const units = kinds.map((kind, index) => ({ kind, space: beside[index % beside.length] as string }));
 
-    const domain = { seat, hold: spaceId(hold), towns: towns.map(spaceId), units };
-    for (const { space } of units) {
-      terrain[space] = "open";
-    }
-    return domain;
+    return { seat, hold: spaceId(hold), towns: towns.map(spaceId), units };
   });
   shortenBridges(terrain, [...roads.values()], config.map_bridge_max_hexes);
 
