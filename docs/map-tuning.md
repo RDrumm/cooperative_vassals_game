@@ -156,13 +156,21 @@ Fastest trips between neighbouring holds (seeds 1 to 25), and river hexes (seeds
 | River hexes per map | 54 | 48 | 107 | 93 |
 | River hexes in a stretch 3 or more wide (rivers alone on the map) | 19% | 5% | 21% | 7% |
 
-Try 2, shown 2026-12-19, not decided yet. The designer on try 1: some rivers are wider than 3, "I suspect it's because
+Try 2, shown 2026-12-19. The designer on try 1: some rivers are wider than 3, "I suspect it's because
 it's actually two different rivers running into each other". They were right: a single river almost never is.
 
 * A river that reaches another one flows into it and ends there, instead of running on beside it or across it.
 * Maps with a river spot more than 3 wide (300 seeds, rivers alone on the map; before this round, try 1, try 2):
   13%, 6%, 1% with 4 players and 34%, 20%, 4% with 8. What is left is a few hexes where two rivers meet.
 * River hexes per map: 46 with 4 players, 87 with 8. Trips between holds are as in try 1.
+
+The designer on try 2: "The ring road and the river merge fix look good." The widths were then shown again on their own, with
+joining rivers in both cases, and are not decided yet. River hexes 1, 2 and 3 wide (300 seeds, rivers alone on the map):
+
+| | 4 players | 8 players |
+| --- | --- | --- |
+| Old widths | 33%, 49%, 18% | 32%, 49%, 19% |
+| New widths | 46%, 50%, 4% | 45%, 50%, 5% |
 
 ## Tried and dropped
 
