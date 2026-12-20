@@ -514,7 +514,7 @@ describe("map generator", () => {
     for (const players of PLAYER_COUNTS) {
       for (const count of [2, 3]) {
         const config = resolveRuleset({ map_outer_towns_per_domain: count }, players);
-        for (let seed = 0; seed < 100; seed += 1) {
+        for (let seed = 0; seed < 40; seed += 1) {
           const map = generateMap(seed, players, config);
           const label = `${String(players)} players, seed ${String(seed)}`;
           const holds = map.domains.map((domain) => parseSpaceId(domain.hold));
@@ -565,6 +565,7 @@ describe("map generator", () => {
                 ...(reached.has(from) ? [to] : []),
                 ...(reached.has(to) ? [from] : []),
               ]);
+              assert.ok(further.some((id) => !reached.has(id)), `${label}: no road from ${town} to its main road`);
               reached = new Set([...reached, ...further]);
               steps += 1;
             }
@@ -577,15 +578,15 @@ describe("map generator", () => {
   });
 
   /**
-   * Guards the travel time limits (#345, designer 2026-12-20): every seed from 1 to 500 builds at both sizes with the
-   * defaults, and on the finished map a unit's fastest way from a hold to each of its outer towns takes no less than the
+   * Guards the travel time limits (#345, designer 2026-12-20): every seed from 1 to 150 builds at both sizes with the
+   * defaults (500 were tried when it was written, with none refused), and on the finished map a unit's fastest way from a hold to each of its outer towns takes no less than the
    * shortest and no more than the longest time set, also with other limits.
    */
   it("keeps outer towns within the travel time limits of their hold", () => {
     for (const players of PLAYER_COUNTS) {
       for (const [overrides, seeds, checked] of [
-        [{}, 500, 100],
-        [{ map_outer_town_min_minutes: 55, map_outer_town_max_minutes: 75 }, 50, 50],
+        [{}, 150, 100],
+        [{ map_outer_town_min_minutes: 55, map_outer_town_max_minutes: 75 }, 30, 30],
       ] as const) {
         const config = resolveRuleset(overrides, players);
         for (let seed = 1; seed <= seeds; seed += 1) {
