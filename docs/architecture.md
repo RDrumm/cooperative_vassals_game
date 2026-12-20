@@ -95,8 +95,8 @@ time is `unit_seconds_per_hop`, scaled by `rough_terrain_time_percent` when the 
 from 100% at condition 0 or no road, in a straight line to `road_time_percent` at condition 100 (added in ruleset
 version 2, placeholders; the rough percentage is at least 100 and the road one at most 100). Version 6 came with
 #300, 7 adds the map settings (#333), 8 sets them per game size (#350), 9 replaces the terrain odds with the terrain features (#346), 10 sets the river width per
-game size (#356), 11 sets terrain in percent with a smallest and largest size, scales rivers with the map and adds the
-bridge settings (#358) and 12 makes the outer ring fuller, turns lakes off and resizes the capital (#364); only the current version can be loaded.
+game size (#356) and 11 sets terrain in percent with a smallest and largest size, scales rivers with the map and adds the
+bridge settings (#358), 12 adds the outer towns (#345) and 13 makes the outer ring fuller and resizes the capital (#364); only the current version can be loaded.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
 drops it and starts again. Unit ids are random, so they reveal no counts. Before #334 one fixed map (decided 2026-12-14
@@ -104,7 +104,7 @@ to leave games and `dev.sh`, #334) gave each space hex coordinates and terrain a
 share an edge exactly when their hexes share a side. A game's changed road conditions are rows in `road_conditions`.
 `spawnUnit`, `setUnitDestination` and `setRoadCondition` are server functions with no route, and they do not check
 ownership (players' orders go through bearers, C2). The view adds `units.own` (`id`, `kind`, `space`, `travel`) for
-the caller's units wherever they are, `map.terrain`, `map.places` (`market`, `capital`, `holds` and `towns` as `{seat, space}`; public to every seat, design 2026-12-16, #335), and `road` (`{condition}` or null) on each edge for every seat.
+the caller's units wherever they are, `map.terrain`, `map.places` (`market`, `capital`, `holds` as `{seat, space}` and `towns` as `{seat, space, reservedFor}`, where `seat` is null while a town is unclaimed and only `reservedFor` will be able to claim it (#345; claiming is not yet built, OQ-27); public to every seat, design 2026-12-16, #335), and `road` (`{condition}` or null) on each edge for every seat.
 (Unit vision, allies and enemies: see M3-T3 under C1. QA spawns and orders units: 10.2.)
 
 **As built (#222).** Bearers are timed and routed like units: a hop takes `bearer_seconds_per_hop`, scaled by the same
@@ -123,7 +123,7 @@ a detour of `map_bridge_detour_hexes` (an even trade goes to the shorter bridge,
 bridge longer than `map_bridge_max_hexes` is taken only when there is no other way. No road visits a hex twice. `shortenBridges` then turns water under roads into land until no bridge is longer (#358).
 Its starting units stand on road hexes beside it. Holds and towns are open; the ground under units and roads is kept (#364). Outside the capital, terrain is painted in features
 (#346), each over what came before: forest clumps, mountain ranges with hills beside them, hill groups (which leave
-mountains), lake clumps (none by default since #364), then rivers. How many of each follows from its percentage of the land and its average size, at
+mountains), lake clumps, then rivers. How many of each follows from its percentage of the land and its average size, at
 most 200 (#358). A river may cross the capital but bends around the market, and one that reaches an earlier river ends there (#356). A clump grows from its start hex, favouring hexes with more neighbours already in
 it; a range or river is a walk that keeps within a sixth of a turn of its heading. Clumps and ranges start at random
 hexes weighted by their distance beyond the capital to the power `map_outward_pull` (the farthest of 3 picks from the earlier starts),
@@ -614,6 +614,13 @@ differ in these three: no route creates a game with overrides, and only the curr
 game may set them, or if routes come to depend on things the client cannot see (Milestones 6 and 8): then the server
 would send the route. Likewise, if road damage outside vision is ever hidden from players (undecided), the route must
 use only what the player knows.
+
+**As built (#363, route preview).** While an order has a unit and a destination and is not yet sent, `MapView` draws a
+dashed line along the route it would give (`MapView.preview_route_points`), over the solid line of a route being
+followed. It is `RouteFinder.fastest_path` from the unit's `space`, which for a moving unit is the hex it is leaving:
+that is where `applyDestination` (`server/src/world/units.ts`) plans a new order from, so a preview that goes back the
+way the unit came is right. The unit may have moved on when the bearer reaches it, so for a moving unit it is an
+estimate. It is worked out again only when the view, unit or destination changes.
 
 ## 9. Server stack
 

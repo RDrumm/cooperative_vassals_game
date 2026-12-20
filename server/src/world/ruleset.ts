@@ -52,6 +52,11 @@ export interface Ruleset {
   map_towns_per_domain: number;
   /** Hex steps from a hold to each of its towns. */
   map_town_distance_hexes: number;
+  /** Unclaimed towns in each seat's stretch of the outer ring. */
+  map_outer_towns_per_domain: number;
+  /** The shortest and longest game minutes a unit takes from a hold to each of its outer towns, on the new map. */
+  map_outer_town_min_minutes: number;
+  map_outer_town_max_minutes: number;
   /**
    * How strongly terrain is pulled towards the map edge: the odds that a feature starts on a hex rise with its distance
    * beyond the capital to this power. 0 spreads features evenly.
@@ -104,7 +109,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 12,
+  version: 13,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   message_max_length: 280,
@@ -123,6 +128,12 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   ...MAP_LAYOUTS[DEFAULT_PLAYER_COUNT],
   // Not placeholders: 2 towns and one unit of each kind are the designer's (2026-12-14).
   map_towns_per_domain: 2,
+  // Not a placeholder: 2 more towns per player are the designer's (2026-12-18).
+  map_outer_towns_per_domain: 2,
+  // Placeholders proposed from measured maps; the designer chose to have the two limits (2026-12-20).
+  // Remove when: the designer sets the outer town travel times in a tuning round.
+  map_outer_town_min_minutes: 30,
+  map_outer_town_max_minutes: 90,
   map_starting_scouts: 1,
   map_starting_soldiers: 1,
   map_starting_builders: 1,
@@ -138,7 +149,7 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   map_hill_group_percent: 12,
   map_hill_group_min_hexes: 6,
   map_hill_group_max_hexes: 10,
-  map_lake_percent: 0,
+  map_lake_percent: 5,
   map_lake_min_hexes: 6,
   map_lake_max_hexes: 10,
   map_rivers_per_1000_edge_hexes: 26,
@@ -162,6 +173,9 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
   map_outer_width_hexes: [1, 30],
   map_towns_per_domain: [0, 6],
   map_town_distance_hexes: [2, 10],
+  map_outer_towns_per_domain: [0, 6],
+  map_outer_town_min_minutes: [1, 1000],
+  map_outer_town_max_minutes: [1, 1000],
   map_outward_pull: [0, 3],
   map_forest_percent: [0, 100],
   map_forest_min_hexes: [1, 200],
@@ -189,6 +203,7 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
 
 /** The smallest and largest of a size: the first may not be above the second. */
 const SIZES: readonly (readonly [keyof Ruleset, keyof Ruleset])[] = [
+  ["map_outer_town_min_minutes", "map_outer_town_max_minutes"],
   ["map_forest_min_hexes", "map_forest_max_hexes"],
   ["map_range_min_length", "map_range_max_length"],
   ["map_hill_group_min_hexes", "map_hill_group_max_hexes"],

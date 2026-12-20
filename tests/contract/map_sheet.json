@@ -57,6 +57,9 @@
             "towns": [
               "1,0"
             ],
+            "outerTowns": [
+              "2,-1"
+            ],
             "units": [
               {
                 "kind": "scout",

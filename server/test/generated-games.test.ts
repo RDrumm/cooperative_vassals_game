@@ -176,24 +176,30 @@ describe("games on generated maps", () => {
     }
   });
 
-  /** Guards what `map.places` holds: the market, the capital, and every seat's hold and towns, in the same view for every seat, and nothing else. */
+  /** Guards what `map.places` holds: the market, the capital, and every seat's hold, towns and unclaimed outer towns, in the same view for every seat, and nothing else. */
   it("sends the public map places to every seat", async () => {
-    const id = await create();
-    const map = generateMap(11, 4, DEFAULT_RULESET);
-    const places = {
-      market: map.market,
-      capital: map.capital,
-      holds: map.domains.map((domain) => ({ seat: domain.seat, space: domain.hold })),
-      towns: map.domains.flatMap((domain) => domain.towns.map((space) => ({ seat: domain.seat, space }))),
-    };
-    for (const seat of [0, 1, 2, 3]) {
-      const view = await loadView(world, id, seat, NO_PLAYER);
-      assert.ok(view !== null);
-      assert.deepEqual(view.map.places, places, `seat ${String(seat)}`);
-      assert.deepEqual(Object.keys(view.map.places).sort(), ["capital", "holds", "market", "towns"]);
+    for (const seats of [4, 8] as const) {
+      const id = await create({ seats });
+      const map = generateMap(11, seats, defaultRuleset(seats));
+      const places = {
+        market: map.market,
+        capital: map.capital,
+        holds: map.domains.map((domain) => ({ seat: domain.seat, space: domain.hold })),
+        towns: map.domains.flatMap(({ seat, towns, outerTowns }) => [
+          ...towns.map((space) => ({ seat, space, reservedFor: seat })),
+          ...outerTowns.map((space) => ({ seat: null, space, reservedFor: seat })),
+        ]),
+      };
+      for (const { seat } of map.domains) {
+        const view = await loadView(world, id, seat, NO_PLAYER);
+        assert.ok(view !== null);
+        assert.deepEqual(view.map.places, places, `seat ${String(seat)}`);
+        assert.deepEqual(Object.keys(view.map.places).sort(), ["capital", "holds", "market", "towns"]);
+      }
+      assert.equal(places.holds.length, seats);
+      assert.equal(places.towns.filter((town) => town.seat === null).length, 2 * seats, "2 unclaimed towns for each seat");
+      assert.equal(places.towns.filter((town) => town.seat === town.reservedFor).length, 2 * seats, "2 starting towns each");
     }
-    assert.equal(places.holds.length, 4);
-    assert.ok(places.towns.length > 0);
   });
 
   /** Guards the faster route search: on a generated map it gives the path the plain search gives, ties included. */

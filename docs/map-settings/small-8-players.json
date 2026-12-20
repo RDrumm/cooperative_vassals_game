@@ -1,9 +1,12 @@
 {
-  "generatorVersion": 5,
+  "generatorVersion": 6,
   "players": 8,
   "settings": {
     "map_hold_spacing_hexes": 6,
     "map_towns_per_domain": 2,
+    "map_outer_towns_per_domain": 2,
+    "map_outer_town_min_minutes": 30,
+    "map_outer_town_max_minutes": 90,
     "map_starting_scouts": 1,
     "map_starting_soldiers": 1,
     "map_starting_builders": 1,
@@ -21,7 +24,7 @@
     "map_hill_group_percent": 12,
     "map_hill_group_min_hexes": 6,
     "map_hill_group_max_hexes": 10,
-    "map_lake_percent": 0,
+    "map_lake_percent": 5,
     "map_lake_min_hexes": 6,
     "map_lake_max_hexes": 10,
     "map_rivers_per_1000_edge_hexes": 26,

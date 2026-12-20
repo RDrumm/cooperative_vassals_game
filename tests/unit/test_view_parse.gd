@@ -54,7 +54,7 @@ func _numbers() -> Array[Array]:
 	paths.append(["units", "allies", 0, "seat"])
 	paths.append(["map", "edges", 0, "road", "condition"])
 	paths.append(["map", "places", "holds", 0, "seat"])
-	paths.append(["map", "places", "towns", 0, "seat"])
+	paths.append(["map", "places", "towns", 0, "reservedFor"])
 	paths.append(["intel", 0, "level"])
 	paths.append(["frozenSeats", 0, "seat"])
 	for key: String in ["target", "yes", "needed"]:
@@ -217,6 +217,24 @@ func test_rejects_a_bad_entry_in_any_list() -> void:
 			assert_null(GameView.parse(body), "%s gets %s" % [path, var_to_str(bad)])
 
 
+## A town's seat is null while it is unclaimed, and the seat that may claim it is kept either way.
+## The seat must still be sent, and anything but null or a number is refused.
+func test_town_seat_is_required_and_nullable() -> void:
+	if not _golden_shape_ok():
+		return
+	var path: Array = ["map", "places", "towns", 0, "seat"]
+	var town: Dictionary = _parent(_golden(), path)
+	var space: String = town["space"]
+	var view := GameView.parse(_with(path, null))
+	assert_not_null(view)
+	if view != null:
+		assert_eq(view.towns[space], GameView.UNCLAIMED)
+		assert_eq(view.town_reserved[space], int(town["reservedFor"]))
+	assert_null(GameView.parse(_without(path)), "a missing seat")
+	for bad: Variant in ["1", true, [], { }]:
+		assert_null(GameView.parse(_with(path, bad)), "seat %s" % var_to_str(bad))
+
+
 ## An own bearer's travel may be absent or null (it waits at the hold); anything else there must
 ## be a complete travel.
 func test_own_travel_is_optional_but_checked() -> void:
@@ -299,7 +317,7 @@ func test_copies_each_checked_field() -> void:
 			"market": "s2",
 			"capital": ["s2", "s1"],
 			"holds": [{ "seat": 0, "space": "s1" }, { "seat": 3, "space": "s2" }],
-			"towns": [{ "seat": 3, "space": "s1" }],
+			"towns": [{ "seat": 3, "space": "s1", "reservedFor": 3 }],
 		},
 	}
 	body["vision"] = ["s2"]
@@ -340,6 +358,7 @@ func test_copies_each_checked_field() -> void:
 	assert_eq(view.capital, ["s2", "s1"] as Array[String])
 	assert_eq(view.holds, { 0: "s1", 3: "s2" } as Dictionary[int, String])
 	assert_eq(view.towns, { "s1": 3 } as Dictionary[String, int])
+	assert_eq(view.town_reserved, { "s1": 3 } as Dictionary[String, int])
 	assert_eq([view.edges[0].from_space, view.edges[0].to_space], ["s1", "s2"])
 	var travels: Array[GameView.Travel] = [view.own_bearers[1].travel, view.others[0].travel]
 	var expected: Array[Array] = [["f1", "t1", "d1", 21, 22], ["f2", "t2", "d2", 31, 32]]

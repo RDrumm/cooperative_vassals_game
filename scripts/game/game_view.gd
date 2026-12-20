@@ -4,6 +4,9 @@ extends RefCounted
 ## that does not have the expected shape, so a bad answer never half-replaces a good view.
 
 
+## The owner of a town that nobody has claimed yet.
+const UNCLAIMED := -1
+
 ## A bearer's or unit's travel along its current edge. Times are server milliseconds.
 class Travel:
 	extends RefCounted
@@ -137,8 +140,11 @@ var market: String = ""
 var capital: Array[String] = []
 ## Each seat's hold space, by seat. Every seat's hold is public (design.md, 2026-12-16).
 var holds: Dictionary[int, String] = { }
-## Each town's space and the seat whose domain it is in.
+## Each town's space and the seat that owns it, or `UNCLAIMED`.
 var towns: Dictionary[String, int] = { }
+## Each town's space and the seat that may claim it, which for a starting town is its owner.
+## Nothing in the game reads it yet: it is kept for claiming (OQ-27).
+var town_reserved: Dictionary[String, int] = { }
 ## The spaces in this seat's vision; everything else is fogged.
 var vision: Array[String] = []
 var own_units: Array[Unit] = []
@@ -192,10 +198,27 @@ static func _parse_places(view: GameView, value: Variant) -> bool:
 		view.holds[int(parsed["seat"])] = str(parsed["space"])
 	var towns_list: Array = towns_value
 	for entry: Variant in towns_list:
-		var parsed := _seat_space(entry)
-		if parsed.is_empty():
+		if not _parse_town(view, entry):
 			return false
-		view.towns[str(parsed["space"])] = int(parsed["seat"])
+	return true
+
+
+## Reads `{ seat, space, reservedFor }` into `view`; `seat` must be sent and is null while the
+## town is unclaimed. False when it is not that.
+static func _parse_town(view: GameView, entry: Variant) -> bool:
+	if not entry is Dictionary:
+		return false
+	var dict: Dictionary = entry
+	if not dict.has("seat") or not dict.get("space") is String:
+		return false
+	if not is_num(dict.get("reservedFor")):
+		return false
+	var holder: Variant = dict["seat"]
+	if holder != null and not is_num(holder):
+		return false
+	var space := str(dict["space"])
+	view.towns[space] = UNCLAIMED if holder == null else int(holder)
+	view.town_reserved[space] = int(dict["reservedFor"])
 	return true
 
 
