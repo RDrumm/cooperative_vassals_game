@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import { sharesSide } from "./fixtures/map.ts";
+import { WorldMap } from "../src/world/game-map.ts";
 import {
   generateMap,
   hexDistance,
@@ -13,6 +14,7 @@ import {
   spaceId,
 } from "../src/world/mapgen.ts";
 import type { GameMap, MapTerrain } from "../src/world/mapgen.ts";
+import { fastestRoute, hopTimeMs, unitPace } from "../src/world/movement.ts";
 import {
   DEFAULT_RULESET,
   PLAYER_COUNTS,
@@ -28,7 +30,7 @@ const CENTRE = { q: 0, r: 0 };
 const SEEDS = [0, 1, 2, 3, 42, 1234, 99_999, 4_294_967_295];
 /** Ring settings for the pinned map, whatever the defaults are now. */
 const KNOWN_SETTINGS = { map_hold_spacing_hexes: 10, map_capital_radius_hexes: 2, map_outer_width_hexes: 5 };
-const KNOWN_DIGEST = "f84d5481a8898d98f47170ec2099f73533260ce3e2054376910cd7c4d5d57478";
+const KNOWN_DIGEST = "03c0e7336ac074c1314e3cc07bd16a5df34ac7761a82aaa73536b2d3ef92a293";
 
 const fromCentre = (id: string): number => hexDistance(CENTRE, parseSpaceId(id));
 
@@ -133,6 +135,19 @@ function straightOut(map: GameMap, hold: string): string[] {
     .map((id) => ({ id, gap: hexDistance({ q: q * scale, r: r * scale }, parseSpaceId(id)) }));
   const nearest = Math.min(...gaps.map((each) => each.gap));
   return gaps.filter((each) => each.gap < nearest + 1e-6).map((each) => each.id);
+}
+
+/** The game minutes of a unit's fastest way between two spaces of a finished map, hop by hop. */
+function travelMinutes(map: GameMap, config: Ruleset, from: string, to: string): number {
+  const world = new WorldMap(map);
+  const pace = unitPace(config);
+  const path = fastestRoute(pace, world, [], from, to)?.path ?? [];
+  assert.ok(path.length > 1, `no way from ${from} to ${to}`);
+  const hops = path.slice(1).map((space, index) => {
+    const road = world.edgeBetween(path[index] as string, space)?.road ?? null;
+    return hopTimeMs(pace, world.groundOf(space), road);
+  });
+  return hops.reduce((sum, ms) => sum + ms, 0) / 60_000;
 }
 
 /** How many of a map's river hexes lie in a spot of each width: the shortest of the three straight lines through it. */
@@ -526,39 +541,88 @@ describe("map generator", () => {
   });
 
   /**
-   * Guards the roads to the outer towns (#345): each is reached by road from every hold, and with no water about each
-   * one's way by road to the nearest main road (any hold's road to the map edge) is as few hexes as there can be.
+   * Guards the roads to the outer towns (#345, designer 2026-12-20): each joins its own seat's main road (the road from
+   * its hold to the map edge), never only a neighbour's, and with no water about by as few hexes as there can be.
    */
-  it("joins each outer town to the nearest main road by the fewest hexes", () => {
+  it("joins each outer town to its own seat's main road by the fewest hexes", () => {
     const dry = { map_lake_percent: 0, map_rivers_per_1000_edge_hexes: 0, map_towns_per_domain: 0, map_capital_radius_hexes: 0 };
     for (const players of PLAYER_COUNTS) {
       for (let seed = 0; seed < 100; seed += 1) {
         const map = generateMap(seed, players, resolveRuleset(dry, players));
         const label = `${String(players)} players, seed ${String(seed)}`;
         // With no starting towns, ring road or water, the map without outer towns has only each hold's road to the market,
-        // which stays within the hold ring, and its road to the map edge, which stays beyond it: the main roads.
+        // which stays within the hold ring, and its main road, which stays beyond it.
         const bare = generateMap(seed, players, resolveRuleset({ ...dry, map_outer_towns_per_domain: 0 }, players));
-        const ring = fromCentre((bare.domains[0] as GameMap["domains"][number]).hold);
-        const main = new Set(bare.roads.flatMap((road) => [road.from, road.to]).filter((id) => fromCentre(id) >= ring));
-        for (const town of map.domains.flatMap((domain) => domain.outerTowns)) {
-          const along = byRoad(map, town);
-          assert.ok(map.domains.every((domain) => along.has(domain.hold)), `${label}: ${town} is cut off`);
-          // The hexes of road from the town to the first main road, one step further each round.
-          let reached = new Set([town]);
-          let steps = 0;
-          while (![...reached].some((id) => main.has(id))) {
-            const further = map.roads.flatMap(({ from, to }) => [
-              ...(reached.has(from) ? [to] : []),
-              ...(reached.has(to) ? [from] : []),
-            ]);
-            reached = new Set([...reached, ...further]);
-            steps += 1;
+        for (const domain of map.domains) {
+          const ring = fromCentre(domain.hold);
+          const main = byRoad(bare, domain.hold, (id) => fromCentre(id) < ring);
+          for (const town of domain.outerTowns) {
+            // The hexes of road from the town to its main road, one step further each round.
+            let reached = new Set([town]);
+            let steps = 0;
+            while (![...reached].some((id) => main.has(id))) {
+              const further = map.roads.flatMap(({ from, to }) => [
+                ...(reached.has(from) ? [to] : []),
+                ...(reached.has(to) ? [from] : []),
+              ]);
+              reached = new Set([...reached, ...further]);
+              steps += 1;
+            }
+            const fewest = Math.min(...[...main].map((id) => hexDistance(parseSpaceId(id), parseSpaceId(town))));
+            assert.equal(steps, fewest, `${label}: the road from ${town}`);
           }
-          const fewest = Math.min(...[...main].map((id) => hexDistance(parseSpaceId(id), parseSpaceId(town))));
-          assert.equal(steps, fewest, `${label}: the road from ${town}`);
         }
       }
     }
+  });
+
+  /**
+   * Guards the travel time limits (#345, designer 2026-12-20): every seed from 1 to 500 builds at both sizes with the
+   * defaults, and on the finished map a unit's fastest way from a hold to each of its outer towns takes no less than the
+   * shortest and no more than the longest time set, also with other limits.
+   */
+  it("keeps outer towns within the travel time limits of their hold", () => {
+    for (const players of PLAYER_COUNTS) {
+      for (const [overrides, seeds, checked] of [
+        [{}, 500, 100],
+        [{ map_outer_town_min_minutes: 55, map_outer_town_max_minutes: 75 }, 50, 50],
+      ] as const) {
+        const config = resolveRuleset(overrides, players);
+        for (let seed = 1; seed <= seeds; seed += 1) {
+          const map = generateMap(seed, players, config);
+          if (seed > checked) {
+            continue;
+          }
+          for (const { hold, outerTowns } of map.domains) {
+            for (const town of outerTowns) {
+              const minutes = travelMinutes(map, config, hold, town);
+              assert.ok(
+                minutes >= config.map_outer_town_min_minutes && minutes <= config.map_outer_town_max_minutes,
+                `${String(players)} players, seed ${String(seed)}: ${town} is ${String(minutes)} minutes away`,
+              );
+            }
+          }
+        }
+      }
+    }
+    assert.deepEqual(
+      [DEFAULT_RULESET.map_outer_town_min_minutes, DEFAULT_RULESET.map_outer_town_max_minutes],
+      [30, 90],
+    );
+  });
+
+  /** Guards that the travel time settings are followed, and that limits no place can meet are refused. */
+  it("places outer towns by the travel time settings", () => {
+    const towns = (overrides: Partial<Ruleset>): string[] =>
+      generateMap(3, 8, resolveRuleset(overrides, 8)).domains.flatMap((domain) => domain.outerTowns);
+    assert.notDeepEqual(towns({ map_outer_town_min_minutes: 60 }), towns({}));
+    assert.notDeepEqual(towns({ map_outer_town_max_minutes: 45 }), towns({}));
+    assert.throws(() => towns({ map_outer_town_min_minutes: 500, map_outer_town_max_minutes: 600 }), /travel time limits/);
+    assert.throws(() => towns({ map_outer_town_min_minutes: 1, map_outer_town_max_minutes: 1 }), /travel time limits/);
+    assert.throws(
+      () => resolveRuleset({ map_outer_town_min_minutes: 91 }),
+      /map_outer_town_min_minutes must be at most map_outer_town_max_minutes/,
+    );
   });
 
   /**
@@ -835,6 +899,8 @@ describe("map generator", () => {
       ["map_towns_per_domain", 0, 6],
       ["map_town_distance_hexes", 2, 10],
       ["map_outer_towns_per_domain", 0, 6],
+      ["map_outer_town_min_minutes", 1, 1000],
+      ["map_outer_town_max_minutes", 1, 1000],
       ["map_outward_pull", 0, 3],
       ["map_forest_percent", 0, 100],
       ["map_forest_min_hexes", 1, 200],

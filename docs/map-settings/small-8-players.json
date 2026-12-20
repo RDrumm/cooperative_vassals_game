@@ -5,6 +5,8 @@
     "map_hold_spacing_hexes": 6,
     "map_towns_per_domain": 2,
     "map_outer_towns_per_domain": 2,
+    "map_outer_town_min_minutes": 30,
+    "map_outer_town_max_minutes": 90,
     "map_starting_scouts": 1,
     "map_starting_soldiers": 1,
     "map_starting_builders": 1,

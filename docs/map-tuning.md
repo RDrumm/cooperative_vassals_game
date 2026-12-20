@@ -81,6 +81,7 @@ The same for both sizes (placeholders, but for the towns and starting units):
 | --- | --- |
 | `map_towns_per_domain` | 2 |
 | `map_outer_towns_per_domain` | 2 |
+| `map_outer_town_min_minutes`, `map_outer_town_max_minutes` | 30, 90 (placeholders) |
 | `map_town_distance_hexes` | 3 |
 | `map_outward_pull` | 2 |
 | `map_forest_percent`, `map_forest_min_hexes`, `map_forest_max_hexes` | 23, 15, 25 |
@@ -97,6 +98,10 @@ The same for both sizes (placeholders, but for the towns and starting units):
 
 A `map_outer_width_hexes` below 4 often has no room for the outer towns, so maps are refused unless
 `map_outer_towns_per_domain` is 0.
+
+The two `map_outer_town_*_minutes` settings are the knobs for how far out the outer towns lie: a unit's fastest trip from
+the hold to each, in game minutes, on the new map. With the defaults every seed from 1 to 500 builds at both sizes, and
+the median trip is 50 minutes with 4 players and 55 with 8. Narrow limits can leave no place, and the map is then refused.
 
 What that gives, averaged over 20 maps (travel by road, with today's unit speed):
 
