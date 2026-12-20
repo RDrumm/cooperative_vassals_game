@@ -9,6 +9,7 @@ extends Control
 ## when damaged, a dark overlay (baked into the mesh) covers every space outside the view's vision,
 ## the seat's intel is on each space, one disc is drawn per unit the view contains, the selected
 ## moving unit has a line along every hex it will cross, inside and outside vision (`RouteFinder`),
+## an order not yet sent has a dashed line along the route it would give,
 ## idle bearers are dots in the own hold, and travelling bearers are in the space they are in,
 ## labelled with where they are going. A lighter progress marker moves along the edge from the
 ## server clock; it is a testing aid that can be switched off with `show_progress`.
@@ -41,6 +42,10 @@ const BEARER_OFFSET := Vector2(0.55, -0.42)
 const BEARER_RADIUS := 0.16
 const BEARER_MIN_RADIUS := 5.0
 const ROUTE_WIDTH := 3.0
+## The preview's dash, in hex sizes, and its shortest and longest in pixels.
+const PREVIEW_DASH := 0.25
+const PREVIEW_DASH_MIN := 3.0
+const PREVIEW_DASH_MAX := 10.0
 const IDLE_BEARER_Y := 0.48
 const IDLE_BEARER_RADIUS := 0.055
 const IDLE_BEARER_STEP := 0.16
@@ -91,6 +96,9 @@ var camera := MapCamera.new()
 ## The route of the selected unit, and the view and unit it was worked out for.
 var _route: Array[String] = []
 var _route_key: Array = []
+## The route of the order not yet sent, and the view, unit and destination it was worked out for.
+var _preview: Array[String] = []
+var _preview_key: Array = []
 
 var _ground: ArrayMesh = null
 ## What the meshes were built from, so a refresh that changed none of it builds nothing.
@@ -665,20 +673,46 @@ func _draw_idle_bearers(on: MapCamera, radius: float) -> void:
 ## will cross to its destination, whether the hex is in vision or not. Empty when no unit is
 ## selected or the selected one is not moving. Needs `view`.
 func selected_route_points(on: MapCamera, radius: float) -> PackedVector2Array:
-	var points := PackedVector2Array()
 	var unit := order.selected(view) if order != null else null
 	if unit == null:
-		return points
+		return PackedVector2Array()
 	var key: Array = [view.get_instance_id(), unit.id]
 	if key != _route_key:
 		_route_key = key
 		_route = RouteFinder.unit_route(view, unit)
+	return _route_points(_route, unit, on, radius)
+
+
+## The pixel points of the route the order not yet sent would give the selected unit: from its disc
+## to the chosen destination. It is planned from the hex the unit is in (the one it is leaving,
+## while it moves), as the server plans an order that arrives now, so for a moving unit it is an
+## estimate.
+## Empty without a unit and a destination, and when there is no hop to make. Needs `view`.
+func preview_route_points(on: MapCamera, radius: float) -> PackedVector2Array:
+	var unit := order.selected(view) if order != null else null
+	if unit == null or order.destination.is_empty():
+		return PackedVector2Array()
+	var key: Array = [view.get_instance_id(), unit.id, order.destination]
+	if key != _preview_key:
+		_preview_key = key
+		_preview = RouteFinder.fastest_path(view, unit.space, order.destination)
+	return _route_points(_preview, unit, on, radius)
+
+
+## The pixel points of a route that starts at a unit's disc and goes through the centre of each hex.
+func _route_points(
+		route: Array[String],
+		unit: GameView.Unit,
+		on: MapCamera,
+		radius: float,
+) -> PackedVector2Array:
+	var points := PackedVector2Array()
 	var offset := Vector2.ZERO
 	for marker in MapMarkers.for_view(view):
 		if marker.unit == unit:
 			offset = marker.offset * radius
-	for index in _route.size():
-		var space := _route[index]
+	for index in route.size():
+		var space := route[index]
 		if not MapLayout.has_space(space):
 			break
 		var center := MapLayout.center_of(space, on)
@@ -686,7 +720,8 @@ func selected_route_points(on: MapCamera, radius: float) -> PackedVector2Array:
 	return points
 
 
-## The route line first, so it never covers a disc.
+## The route lines first, so they never cover a disc. The dashed preview goes over the solid line,
+## which shows through its gaps where the two share hexes.
 func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 	var markers := MapMarkers.for_view(view)
 	var route := selected_route_points(on, radius)
@@ -694,6 +729,11 @@ func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 		# Outlined, so it reads on water as well as on land.
 		_paint_line(route, BORDER_COLOR, ROUTE_WIDTH + 2.0)
 		_paint_line(route, OWN_COLOR, ROUTE_WIDTH)
+	var preview := preview_route_points(on, radius)
+	if preview.size() >= 2:
+		var dash := clampf(radius * PREVIEW_DASH, PREVIEW_DASH_MIN, PREVIEW_DASH_MAX)
+		_paint_dashed_line(preview, BORDER_COLOR, ROUTE_WIDTH + 2.0, dash)
+		_paint_dashed_line(preview, DESTINATION_COLOR, ROUTE_WIDTH, dash)
 	for marker in markers:
 		if marker.unit == null or marker.unit.travel == null or not show_progress:
 			continue
@@ -720,6 +760,17 @@ func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 ## `draw_polyline` as a script method, so that a test can see the route line being drawn.
 func _paint_line(points: PackedVector2Array, color: Color, width: float) -> void:
 	draw_polyline(points, color, width)
+
+
+## The dashed lines of the preview, a segment at a time, also a script method for the tests.
+func _paint_dashed_line(
+		points: PackedVector2Array,
+		color: Color,
+		width: float,
+		dash: float,
+) -> void:
+	for index in range(1, points.size()):
+		draw_dashed_line(points[index - 1], points[index], color, width, dash)
 
 
 ## Whether a travelling bearer is drawn: only when both ends of its edge are hex ids.
