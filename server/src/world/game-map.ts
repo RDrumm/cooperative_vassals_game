@@ -55,7 +55,8 @@ export interface MapPlaces {
   market: SpaceId;
   capital: SpaceId[];
   holds: { seat: number; space: SpaceId }[];
-  towns: { seat: number; space: SpaceId }[];
+  /** `seat` owns the town, null while unclaimed; only `reservedFor` may claim it (designer, 2026-12-20). */
+  towns: { seat: number | null; space: SpaceId; reservedFor: number }[];
 }
 
 export class WorldMap {
@@ -68,7 +69,12 @@ export class WorldMap {
   /** The market, the capital and every seat's hold and towns, which every seated player sees (design.md, 2026-12-16). */
   readonly places: MapPlaces;
   private readonly order: ReadonlyMap<SpaceId, number>;
-  private readonly adjacent: ReadonlyMap<SpaceId, readonly Neighbour[]>;
+  private readonly hexOf: (space: SpaceId) => Hex;
+  /** The space on each hex, by the hex's id. */
+  private readonly at: ReadonlyMap<string, SpaceId>;
+  private readonly roadsByEnds: Map<string, Edge>;
+  /** Each space's neighbours, worked out when first asked for: map generation only visits part of a map. */
+  private readonly adjacent = new Map<SpaceId, readonly Neighbour[]>();
   private readonly roaded: ReadonlySet<SpaceId>;
   private components: Map<SpaceId, number> | null = null;
 
@@ -80,33 +86,22 @@ export class WorldMap {
       market: stored.market,
       capital: [...stored.capital],
       holds: stored.domains.map((domain) => ({ seat: domain.seat, space: domain.hold })),
-      towns: stored.domains.flatMap((domain) => domain.towns.map((space) => ({ seat: domain.seat, space }))),
+      towns: stored.domains.flatMap(({ seat, towns, outerTowns }) => [
+        ...towns.map((space) => ({ seat, space, reservedFor: seat })),
+        ...outerTowns.map((space) => ({ seat: null, space, reservedFor: seat })),
+      ]),
     };
     this.order = new Map(stored.spaces.map((space, index) => [space, index]));
     this.roads = stored.roads.map(({ from, to, condition }) => ({ from, to, road: { condition } }));
     this.roaded = new Set(this.roads.flatMap((edge) => [edge.from, edge.to]));
 
-    const hexOf = (space: SpaceId): Hex => stored.hexes?.[space] ?? parseSpaceId(space);
-    const at = new Map(stored.spaces.map((space) => [spaceId(hexOf(space)), space]));
-    const roadsByEnds = new Map<string, Edge>();
+    this.hexOf = (space): Hex => stored.hexes?.[space] ?? parseSpaceId(space);
+    this.at = new Map(stored.spaces.map((space) => [spaceId(this.hexOf(space)), space]));
+    this.roadsByEnds = new Map();
     for (const edge of this.roads) {
-      roadsByEnds.set(`${edge.from} ${edge.to}`, edge);
-      roadsByEnds.set(`${edge.to} ${edge.from}`, edge);
+      this.roadsByEnds.set(`${edge.from} ${edge.to}`, edge);
+      this.roadsByEnds.set(`${edge.to} ${edge.from}`, edge);
     }
-    const adjacent = new Map<SpaceId, Neighbour[]>();
-    for (const space of stored.spaces) {
-      const hex = hexOf(space);
-      const found: Neighbour[] = [];
-      for (const [q, r] of DIRECTIONS) {
-        const to = at.get(spaceId({ q: hex.q + q, r: hex.r + r }));
-        if (to !== undefined) {
-          const [first, second] = this.indexOf(space) < this.indexOf(to) ? [space, to] : [to, space];
-          found.push({ to, edge: roadsByEnds.get(`${space} ${to}`) ?? { from: first, to: second, road: null } });
-        }
-      }
-      adjacent.set(space, found);
-    }
-    this.adjacent = adjacent;
   }
 
   has(space: string): boolean {
@@ -130,7 +125,24 @@ export class WorldMap {
   }
 
   neighbours(space: SpaceId): readonly Neighbour[] {
-    return this.adjacent.get(space) ?? [];
+    const known = this.adjacent.get(space);
+    if (known !== undefined) {
+      return known;
+    }
+    if (!this.order.has(space)) {
+      return [];
+    }
+    const hex = this.hexOf(space);
+    const found: Neighbour[] = [];
+    for (const [q, r] of DIRECTIONS) {
+      const to = this.at.get(spaceId({ q: hex.q + q, r: hex.r + r }));
+      if (to !== undefined) {
+        const [first, second] = this.indexOf(space) < this.indexOf(to) ? [space, to] : [to, space];
+        found.push({ to, edge: this.roadsByEnds.get(`${space} ${to}`) ?? { from: first, to: second, road: null } });
+      }
+    }
+    this.adjacent.set(space, found);
+    return found;
   }
 
   /** The edge between two adjacent spaces, in either direction, or undefined if they are not adjacent. */

@@ -114,6 +114,65 @@ class Queue {
 }
 
 /**
+ * The search both path questions use: the least total time from `from` to each space, and the space before it on that
+ * way. It visits spaces from the nearest outwards until `done` says to stop, or none are left.
+ */
+function search(
+  pace: Pace,
+  map: WorldMap,
+  conditions: ReadonlyMap<string, number>,
+  from: SpaceId,
+  done: (nearest: Entry) => boolean,
+): { best: Map<SpaceId, number>; previous: Map<SpaceId, SpaceId> } {
+  const best = new Map<SpaceId, number>([[from, 0]]);
+  const previous = new Map<SpaceId, SpaceId>();
+  const queue = new Queue();
+  queue.push({ total: 0, index: map.indexOf(from), space: from });
+  for (let entry = queue.pop(); entry !== undefined && !done(entry); entry = queue.pop()) {
+    const { total, space } = entry;
+    if (total > (best.get(space) ?? Infinity)) {
+      continue;
+    }
+    for (const { to, edge } of map.neighbours(space)) {
+      if (!map.crossable(edge)) {
+        continue;
+      }
+      const reached = total + hopTimeMs(pace, map.groundOf(to), withCondition(edge, conditions).road);
+      if (reached < (best.get(to) ?? Infinity)) {
+        best.set(to, reached);
+        previous.set(to, space);
+        queue.push({ total: reached, index: map.indexOf(to), space: to });
+      }
+    }
+  }
+  return { best, previous };
+}
+
+/**
+ * Game milliseconds of the fastest way from `from` to each of `targets`, with roads as the map has them. A target that
+ * is farther than `limitMs`, or that there is no way to, is left out.
+ */
+export function travelTimesMs(
+  pace: Pace,
+  map: WorldMap,
+  from: SpaceId,
+  targets: readonly SpaceId[],
+  limitMs: number,
+): Map<SpaceId, number> {
+  const wanted = new Set(targets);
+  const { best } = search(pace, map, new Map(), from, ({ total, space }) => {
+    wanted.delete(space);
+    return total > limitMs || wanted.size === 0;
+  });
+  return new Map(
+    targets.flatMap((target): [SpaceId, number][] => {
+      const total = best.get(target);
+      return total === undefined || total > limitMs ? [] : [[target, total]];
+    }),
+  );
+}
+
+/**
  * The fastest path from one space to another under the road conditions, both ends included, and its first hop; null
  * when there is no hop to make. Equal times are settled by the order of the map's spaces, so the result never varies.
  */
@@ -130,27 +189,7 @@ export function fastestRoute(
   const conditions = conditionsByEdge(changed);
   const time = (edge: Edge, into: SpaceId): number =>
     hopTimeMs(pace, map.groundOf(into), withCondition(edge, conditions).road);
-  const best = new Map<SpaceId, number>([[from, 0]]);
-  const previous = new Map<SpaceId, SpaceId>();
-  const queue = new Queue();
-  queue.push({ total: 0, index: map.indexOf(from), space: from });
-  for (let entry = queue.pop(); entry !== undefined && entry.space !== destination; entry = queue.pop()) {
-    const { total, space } = entry;
-    if (total > (best.get(space) ?? Infinity)) {
-      continue;
-    }
-    for (const { to, edge } of map.neighbours(space)) {
-      if (!map.crossable(edge)) {
-        continue;
-      }
-      const reached = total + time(edge, to);
-      if (reached < (best.get(to) ?? Infinity)) {
-        best.set(to, reached);
-        previous.set(to, space);
-        queue.push({ total: reached, index: map.indexOf(to), space: to });
-      }
-    }
-  }
+  const { previous } = search(pace, map, conditions, from, (nearest) => nearest.space === destination);
   const path: SpaceId[] = [destination];
   for (let at = destination; at !== from; ) {
     at = previous.get(at) as SpaceId;

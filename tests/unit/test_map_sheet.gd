@@ -60,7 +60,9 @@ func test_view_of_a_map() -> void:
 	assert_eq(view.market, "0,0")
 	assert_eq(view.capital, ["0,0"] as Array[String])
 	assert_eq(view.hold_of(0), "-1,0")
-	assert_eq(view.towns, { "1,0": 0 } as Dictionary[String, int])
+	var towns: Dictionary[String, int] = { "1,0": 0, "2,-1": GameView.UNCLAIMED }
+	assert_eq(view.towns, towns)
+	assert_eq(view.town_reserved, { "1,0": 0, "2,-1": 0 } as Dictionary[String, int])
 	assert_eq(view.edges.size(), 1)
 	assert_eq(view.edges[0].road_condition, 100.0)
 	assert_eq(view.ally_units.size(), 1)

@@ -256,6 +256,12 @@ func test_golden_map_is_readable_as_hexes() -> void:
 	assert_gt(view.towns.size(), 0)
 	for space: String in view.towns:
 		assert_true(space in view.spaces, "town %s" % space)
+	# Two starting towns of seat 0, and one unclaimed outer town that only seat 1 may claim.
+	assert_eq(view.towns.values().count(0), 2)
+	assert_eq(view.towns.values().count(GameView.UNCLAIMED), 1)
+	for space: String in view.towns:
+		var owner := view.towns[space]
+		assert_eq(view.town_reserved[space], 1 if owner == GameView.UNCLAIMED else owner, space)
 
 
 ## Every seat is sent the same places, so each can mark every hold and town and centre on its own.

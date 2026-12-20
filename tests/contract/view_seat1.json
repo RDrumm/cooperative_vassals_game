@@ -101,11 +101,18 @@
       "towns": [
         {
           "seat": 0,
-          "space": "-2,0"
+          "space": "-2,0",
+          "reservedFor": 0
         },
         {
           "seat": 0,
-          "space": "-1,0"
+          "space": "-1,0",
+          "reservedFor": 0
+        },
+        {
+          "seat": null,
+          "space": "2,-2",
+          "reservedFor": 1
         }
       ]
     }

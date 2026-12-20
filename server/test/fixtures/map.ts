@@ -174,7 +174,7 @@ export const FIXTURE_MAP: StoredMap = {
   spaces: [...SPACES],
   terrain: Object.fromEntries(SPACES.map((space) => [space, TERRAIN[space] === "rough" ? "forest" : "open"])),
   roads: EDGES.flatMap(({ from, to, road }) => (road === null ? [] : [{ from, to, condition: road.condition }])),
-  domains: SEAT_HOLDS.map((hold, seat) => ({ seat, hold, towns: [], units: [] })),
+  domains: SEAT_HOLDS.map((hold, seat) => ({ seat, hold, towns: [], outerTowns: [], units: [] })),
   hexes: { ...HEXES },
 };
 
@@ -196,7 +196,7 @@ export function storedMapOf(
     hexes: { ...hexes },
     terrain: Object.fromEntries(spaces.map((space) => [space, terrain[space] ?? "open"])),
     roads: roads.map(([from, to, condition]) => ({ from, to, condition })),
-    domains: holds.map((hold, seat) => ({ seat, hold, towns: [], units: [] })),
+    domains: holds.map((hold, seat) => ({ seat, hold, towns: [], outerTowns: [], units: [] })),
   };
 }
 
@@ -207,7 +207,7 @@ export function worldOf(...parts: Parameters<typeof storedMapOf>): WorldMap {
 
 /**
  * The fixture with every space named by its hex, as a generated map names them ("-3,0"), and with two towns for the
- * first seat, so the golden view the client tests read has the ids and places the client expects (#335).
+ * first seat and an unclaimed outer town for the second, so the golden view the client tests read has the ids and places the client expects (#335).
  */
 function hexIdMap(): StoredMap {
   const id = (space: string): string => {
@@ -227,6 +227,7 @@ function hexIdMap(): StoredMap {
       ...domain,
       hold: id(domain.hold),
       towns: domain.seat === 0 ? [id("a1"), id("a2")] : [],
+      outerTowns: domain.seat === 1 ? [id("b1")] : [],
     })),
   };
 }

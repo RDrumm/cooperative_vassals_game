@@ -346,7 +346,7 @@ func test_unchanged_refresh_keeps_the_meshes() -> void:
 func test_roads_and_places_follow_the_view() -> void:
 	var view := _view(0, [])
 	view.market = "0,0"
-	view.towns = { "-2,0": 0, "9,9": 0 }
+	view.towns = { "-2,0": 0, "9,9": 0, "-1,0": GameView.UNCLAIMED }
 	var road := GameView.Edge.new()
 	road.from_space = "-3,0"
 	road.to_space = "-2,0"
@@ -362,7 +362,8 @@ func test_roads_and_places_follow_the_view() -> void:
 	map.view = view
 	assert_eq(map._road_starts.size(), 1, "only the road between hexes")
 	assert_false(map._road_solid[0], "damaged road is dashed")
-	assert_eq(map._place_kinds, PackedInt32Array([0, 1, 1, 1, 2]), "market, 3 holds, 1 known town")
+	var kinds := PackedInt32Array([0, 1, 1, 1, 2, 3])
+	assert_eq(map._place_kinds, kinds, "market, 3 holds, a known town, an unclaimed town")
 	road.road_condition = 100.0
 	map.view = view
 	assert_true(map._road_solid[0], "repaired road is solid")

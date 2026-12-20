@@ -42,6 +42,10 @@ static func view_of(map: Dictionary) -> GameView:
 		view.holds[seat] = str(domain["hold"])
 		for town: String in domain["towns"] as Array:
 			view.towns[town] = seat
+			view.town_reserved[town] = seat
+		for town: String in domain["outerTowns"] as Array:
+			view.towns[town] = GameView.UNCLAIMED
+			view.town_reserved[town] = seat
 		for raw: Dictionary in domain["units"] as Array:
 			var unit := GameView.Unit.new()
 			unit.id = "%d-%d" % [seat, view.ally_units.size()]

@@ -96,7 +96,7 @@ from 100% at condition 0 or no road, in a straight line to `road_time_percent` a
 version 2, placeholders; the rough percentage is at least 100 and the road one at most 100). Version 6 came with
 #300, 7 adds the map settings (#333), 8 sets them per game size (#350), 9 replaces the terrain odds with the terrain features (#346), 10 sets the river width per
 game size (#356) and 11 sets terrain in percent with a smallest and largest size, scales rivers with the map and adds the
-bridge settings (#358); only the current version can be loaded.
+bridge settings (#358), and 12 adds the outer towns (#345); only the current version can be loaded.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
 drops it and starts again. Unit ids are random, so they reveal no counts. Before #334 one fixed map (decided 2026-12-14
@@ -104,7 +104,7 @@ to leave games and `dev.sh`, #334) gave each space hex coordinates and terrain a
 share an edge exactly when their hexes share a side. A game's changed road conditions are rows in `road_conditions`.
 `spawnUnit`, `setUnitDestination` and `setRoadCondition` are server functions with no route, and they do not check
 ownership (players' orders go through bearers, C2). The view adds `units.own` (`id`, `kind`, `space`, `travel`) for
-the caller's units wherever they are, `map.terrain`, `map.places` (`market`, `capital`, `holds` and `towns` as `{seat, space}`; public to every seat, design 2026-12-16, #335), and `road` (`{condition}` or null) on each edge for every seat.
+the caller's units wherever they are, `map.terrain`, `map.places` (`market`, `capital`, `holds` as `{seat, space}` and `towns` as `{seat, space, reservedFor}`, where `seat` is null while a town is unclaimed and only `reservedFor` will be able to claim it (#345; claiming is not yet built, OQ-27); public to every seat, design 2026-12-16, #335), and `road` (`{condition}` or null) on each edge for every seat.
 (Unit vision, allies and enemies: see M3-T3 under C1. QA spawns and orders units: 10.2.)
 
 **As built (#222).** Bearers are timed and routed like units: a hop takes `bearer_seconds_per_hop`, scaled by the same

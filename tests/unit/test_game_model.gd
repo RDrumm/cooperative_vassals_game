@@ -30,7 +30,7 @@ func _view_body() -> Dictionary:
 				"market": "0,0",
 				"capital": ["0,0"],
 				"holds": [{ "seat": 0, "space": "-3,0" }],
-				"towns": [{ "seat": 0, "space": "-2,0" }],
+				"towns": [{ "seat": 0, "space": "-2,0", "reservedFor": 0 }],
 			},
 		},
 		"vision": ["-3,0", "-2,0"],
