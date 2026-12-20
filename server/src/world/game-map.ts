@@ -55,7 +55,8 @@ export interface MapPlaces {
   market: SpaceId;
   capital: SpaceId[];
   holds: { seat: number; space: SpaceId }[];
-  towns: { seat: number; space: SpaceId }[];
+  /** `seat` owns the town, null while unclaimed; only `reservedFor` may claim it (designer, 2026-12-20). */
+  towns: { seat: number | null; space: SpaceId; reservedFor: number }[];
 }
 
 export class WorldMap {
@@ -80,7 +81,10 @@ export class WorldMap {
       market: stored.market,
       capital: [...stored.capital],
       holds: stored.domains.map((domain) => ({ seat: domain.seat, space: domain.hold })),
-      towns: stored.domains.flatMap((domain) => domain.towns.map((space) => ({ seat: domain.seat, space }))),
+      towns: stored.domains.flatMap(({ seat, towns, outerTowns }) => [
+        ...towns.map((space) => ({ seat, space, reservedFor: seat })),
+        ...outerTowns.map((space) => ({ seat: null, space, reservedFor: seat })),
+      ]),
     };
     this.order = new Map(stored.spaces.map((space, index) => [space, index]));
     this.roads = stored.roads.map(({ from, to, condition }) => ({ from, to, road: { condition } }));

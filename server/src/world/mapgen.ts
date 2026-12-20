@@ -14,7 +14,7 @@ import { PLAYER_COUNTS_TEXT, isPlayerCount } from "./ruleset.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { UnitKind } from "./units.ts";
 
-export const MAP_GENERATOR_VERSION = 4;
+export const MAP_GENERATOR_VERSION = 5;
 
 /** How many places are tried for each feature's start; more spreads features more evenly. */
 const SPREAD_TRIES = 3;
@@ -68,6 +68,8 @@ export interface Domain {
   seat: number;
   hold: string;
   towns: string[];
+  /** Towns farther out, unclaimed at the start, that only this seat may later claim (designer, 2026-12-20). */
+  outerTowns: string[];
   units: { kind: UnitKind; space: string }[];
 }
 
@@ -201,12 +203,13 @@ interface RoadRules {
 }
 
 /**
- * A road from `from` to `to`, both ends included and neither in water: the shortest one when there is no water about.
+ * A road from `from` to the nearest hex `isEnd` accepts, both ends included and neither in water: the shortest one when
+ * there is no water about.
  * It goes out of its way for a shorter bridge, up to `detour` hexes for each hex of water saved, and takes a bridge
  * longer than `maxBridge` only when there is no other way at all (designer, 2026-12-19). Ties are broken at random. It
  * never visits a hex twice.
  */
-function roadPath(rng: Rng, from: Hex, to: Hex, rules: RoadRules): Hex[] {
+function roadPath(rng: Rng, from: Hex, isEnd: (hex: Hex) => boolean, rules: RoadRules): Hex[] {
   // A place on the road is a hex and the hexes of water in a row up to it.
   interface Place {
     hex: Hex;
@@ -223,7 +226,7 @@ function roadPath(rng: Rng, from: Hex, to: Hex, rules: RoadRules): Hex[] {
       if (place.cost !== cost) {
         continue;
       }
-      if (hexDistance(place.hex, to) === 0) {
+      if (isEnd(place.hex)) {
         end = place;
         break;
       }
@@ -600,6 +603,12 @@ export function generateMap(seed: number, players: number, config: Ruleset): Gam
     terrain[spaceId(hold)] = "open";
   }
   const inWater = (hex: Hex): boolean => isWater(terrain[spaceId(hex)]);
+  const at =
+    (to: Hex) =>
+    (hex: Hex): boolean =>
+      hexDistance(hex, to) === 0;
+  /** The hexes of every hold's road to the map edge, which the outer towns are joined to. */
+  const mainRoad = new Set<string>();
   const toMarket: RoadRules = {
     isWater: inWater,
     mayEnter: (hex) => hexDistance(CENTRE, hex) <= radius,
@@ -638,11 +647,10 @@ export function generateMap(seed: number, players: number, config: Ruleset): Gam
     const nearer = (best: Hex, hex: Hex): Hex =>
       hexDistance(hex, straightOut) < hexDistance(best, straightOut) ? hex : best;
     const exit = dry.length === 0 ? straightOut : dry.reduce(nearer);
-    const routes = [
-      roadPath(rng, hold, CENTRE, toMarket),
-      roadPath(rng, hold, exit, outside),
-      ...towns.map((town) => roadPath(rng, hold, town, outside)),
-    ];
+    const toCapital = roadPath(rng, hold, at(CENTRE), toMarket);
+    const toEdge = roadPath(rng, hold, at(exit), outside);
+    toEdge.forEach((hex) => mainRoad.add(spaceId(hex)));
+    const routes = [toCapital, toEdge, ...towns.map((town) => roadPath(rng, hold, at(town), outside))];
     routes.forEach(addRoad);
 
     // Starting units stand next to the hold, each on a road, so none is ever walled in.
@@ -654,12 +662,43 @@ export function generateMap(seed: number, players: number, config: Ruleset): Gam
     ];
     const units = kinds.map((kind, index) => ({ kind, space: beside[index % beside.length] as string }));
 
-    const domain = { seat, hold: spaceId(hold), towns: towns.map(spaceId), units };
+    const domain: Domain = { seat, hold: spaceId(hold), towns: towns.map(spaceId), outerTowns: [], units };
     for (const { space } of units) {
       terrain[space] = "open";
     }
     return domain;
   });
+  // Outer towns come last: each is joined to the nearest main road, so every one of those must be laid. A seat's stretch
+  // is what lies beyond the holds and is closer to its hold than to any other.
+  const stretches = holdHexes.map((): Hex[] => []);
+  for (const hex of hexes.filter((each) => hexDistance(CENTRE, each) > holds.radius)) {
+    const distances = holdHexes.map((hold) => hexDistance(hold, hex));
+    const nearest = Math.min(...distances);
+    const seat = distances.indexOf(nearest);
+    if (distances.lastIndexOf(nearest) === seat) {
+      stretches[seat]?.push(hex);
+    }
+  }
+  const taken = domains.flatMap((domain) => domain.towns.map(parseSpaceId));
+  for (const domain of domains) {
+    // Farther from its hold than the starting towns are.
+    const candidates = (stretches[domain.seat] as Hex[]).filter(
+      (hex) => hexDistance(parseSpaceId(domain.hold), hex) > config.map_town_distance_hexes,
+    );
+    while (domain.outerTowns.length < config.map_outer_towns_per_domain) {
+      const free = candidates.filter((hex) => taken.every((town) => hexDistance(town, hex) > 1));
+      if (free.length === 0) {
+        throw new RangeError("there is no room for every outer town: widen the outer ring or lower their count");
+      }
+      const town = pick(rng, free);
+      taken.push(town);
+      terrain[spaceId(town)] = "open";
+      domain.outerTowns.push(spaceId(town));
+      // It joins on dry land, so that its bridge and the main road's never add up to a longer one.
+      const joins = (hex: Hex): boolean => mainRoad.has(spaceId(hex)) && !inWater(hex);
+      addRoad(roadPath(rng, town, joins, outside));
+    }
+  }
   shortenBridges(terrain, [...roads.values()], config.map_bridge_max_hexes);
 
   return {

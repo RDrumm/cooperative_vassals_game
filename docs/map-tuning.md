@@ -51,7 +51,7 @@ The designer's comments of 2026-12-18, after checking the map on the phone, word
 >   imagine being somewhere between the forest clumps and rivers. They group together like rivers, but do no run nearly
 >   as long. This will be the hardest to tune I imagine, I understand my instructions aren't entirely clear here.
 
-Terrain shapes were built in #346; outer towns are planned in #345.
+Terrain shapes were built in #346 and outer towns in #345.
 
 Further decisions of 2026-12-18 (#346), word for word:
 
@@ -80,6 +80,7 @@ The same for both sizes (placeholders, but for the towns and starting units):
 | Setting | Value |
 | --- | --- |
 | `map_towns_per_domain` | 2 |
+| `map_outer_towns_per_domain` | 2 |
 | `map_town_distance_hexes` | 3 |
 | `map_outward_pull` | 2 |
 | `map_forest_percent`, `map_forest_min_hexes`, `map_forest_max_hexes` | 23, 15, 25 |

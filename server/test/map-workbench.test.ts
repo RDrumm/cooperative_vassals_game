@@ -76,7 +76,7 @@ describe("map workbench", () => {
     ] as const) {
       terrain[id as string] = kind;
     }
-    const domain = { seat: 0, hold: at(2)[5] as string, towns: [], units: [] };
+    const domain = { seat: 0, hold: at(2)[5] as string, towns: [], outerTowns: [], units: [] };
     const capital = [...at(0), ...at(1)];
     assert.deepEqual(terrainAmounts({ ...map, radius: 3, spaces, capital, terrain, domains: [domain] }), [
       "all: open 77%, rough 13%, impassable 10%",

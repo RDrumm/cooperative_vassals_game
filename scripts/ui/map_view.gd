@@ -73,6 +73,8 @@ const OWN_HOLD_COLOR := Color(1.0, 0.8, 0.2)
 const HOLD_COLOR := Color(0.16, 0.16, 0.2)
 const TOWN_COLOR := Color(0.95, 0.92, 0.85)
 const MARKET_COLOR := Color(1.0, 0.82, 0.25)
+## The walls of a town that nobody has claimed, to tell it from a seat's own.
+const UNCLAIMED_TOWN_COLOR := Color(0.85, 0.45, 0.75)
 const DESTINATION_COLOR := Color(1.0, 1.0, 1.0)
 const OWN_COLOR := Color(0.15, 0.45, 0.85)
 const ALLY_COLOR := Color(0.15, 0.6, 0.25)
@@ -114,7 +116,8 @@ var _road_ends := PackedVector2Array()
 var _road_solid: Array[bool] = []
 ## Whether each road part lies in a hex outside the vision (drawn dimmed, like the ground).
 var _road_fogged: Array[bool] = []
-## The market (kind 0), holds (1) and towns (2) as unit points, worked out once per view.
+## The market (kind 0), holds (1), owned towns (2) and unclaimed towns (3) as unit points, worked
+## out once per view.
 var _place_points := PackedVector2Array()
 var _place_kinds := PackedInt32Array()
 ## Whether each place is outside the vision (drawn dimmed).
@@ -327,7 +330,7 @@ func _rebuild_overlays() -> void:
 	for seat: int in view.holds:
 		spots.append([view.holds[seat], 1])
 	for space: String in view.towns:
-		spots.append([space, 2])
+		spots.append([space, 3 if view.towns[space] == GameView.UNCLAIMED else 2])
 	for spot in spots:
 		var space: String = spot[0]
 		if view.spaces.has(space) and MapLayout.has_space(space):
@@ -518,8 +521,10 @@ func _draw_places(radius: float) -> void:
 				_draw_market(at, radius, fogged)
 			1:
 				_draw_hold(at, radius, fogged)
+			2:
+				_draw_town(at, radius, TOWN_COLOR, fogged)
 			_:
-				_draw_town(at, radius, fogged)
+				_draw_town(at, radius, UNCLAIMED_TOWN_COLOR, fogged)
 
 
 func _draw_market(at: Vector2, radius: float, fogged: bool) -> void:
@@ -540,11 +545,11 @@ func _draw_hold(at: Vector2, radius: float, fogged: bool) -> void:
 
 
 ## A town: a small house, a square with a roof.
-func _draw_town(at: Vector2, radius: float, fogged: bool) -> void:
+func _draw_town(at: Vector2, radius: float, walls: Color, fogged: bool) -> void:
 	var half := radius * 0.28
 	var roof := _triangle(at, -half * 1.5, -half * 0.1, half * 1.3)
 	var wall := Rect2(at + Vector2(-half, -half * 0.1), Vector2(half * 2.0, half * 1.4))
-	draw_rect(wall, shade(TOWN_COLOR, fogged))
+	draw_rect(wall, shade(walls, fogged))
 	draw_colored_polygon(roof, shade(HOLD_COLOR, fogged))
 
 

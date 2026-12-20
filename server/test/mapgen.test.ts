@@ -1,4 +1,4 @@
-/** Covers the map generator (#333, #346, #356, #358): determinism, the three rings, holds, terrain shapes and amounts, roads, bridges, the ring road, towns, starting units and the `map_*` settings. */
+/** Covers the map generator (#333, #346, #356, #358): determinism, the three rings, holds, terrain shapes and amounts, roads, bridges, the ring road, towns, outer towns, starting units and the `map_*` settings. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
@@ -28,7 +28,7 @@ const CENTRE = { q: 0, r: 0 };
 const SEEDS = [0, 1, 2, 3, 42, 1234, 99_999, 4_294_967_295];
 /** Ring settings for the pinned map, whatever the defaults are now. */
 const KNOWN_SETTINGS = { map_hold_spacing_hexes: 10, map_capital_radius_hexes: 2, map_outer_width_hexes: 5 };
-const KNOWN_DIGEST = "e56bb6bf5431e55260437b65c4376fa0c2d88be84e4dd0884ba6ff19f63e0ade";
+const KNOWN_DIGEST = "f84d5481a8898d98f47170ec2099f73533260ce3e2054376910cd7c4d5d57478";
 
 const fromCentre = (id: string): number => hexDistance(CENTRE, parseSpaceId(id));
 
@@ -64,7 +64,7 @@ function riverLengths(players: 4 | 8): [number, number] {
 }
 
 /** Nothing is cleared but the holds, so the terrain is the same whatever else a later step draws. */
-const BARE = { map_towns_per_domain: 0, map_starting_scouts: 0, map_starting_soldiers: 0, map_starting_builders: 0 };
+const BARE = { map_towns_per_domain: 0, map_outer_towns_per_domain: 0, map_starting_scouts: 0, map_starting_soldiers: 0, map_starting_builders: 0 };
 
 const spacesOf = (map: GameMap, kind: MapTerrain): string[] => map.spaces.filter((id) => map.terrain[id] === kind);
 
@@ -214,10 +214,10 @@ describe("map generator", () => {
     }
   });
 
-  /** Guards generator version 4's whole output: a change to it needs a new MAP_GENERATOR_VERSION and a new digest. */
+  /** Guards generator version 5's whole output: a change to it needs a new MAP_GENERATOR_VERSION and a new digest. */
   it("keeps the map of a known seed", () => {
     const map = generateMap(1, 4, resolveRuleset(KNOWN_SETTINGS));
-    assert.equal(map.generatorVersion, 4);
+    assert.equal(map.generatorVersion, 5);
     assert.equal(createHash("sha256").update(JSON.stringify(map)).digest("hex"), KNOWN_DIGEST);
   });
 
@@ -241,7 +241,9 @@ describe("map generator", () => {
   it("gives the capital and the outer ring their configured size", () => {
     for (const [capital, outer] of [[0, 1], [2, 6]] as const) {
       for (const players of PLAYER_COUNTS) {
-        const config = resolveRuleset({ map_capital_radius_hexes: capital, map_outer_width_hexes: outer }, players);
+        // A ring one hex wide has no room for outer towns.
+        const settings = { map_capital_radius_hexes: capital, map_outer_width_hexes: outer, map_outer_towns_per_domain: 0 };
+        const config = resolveRuleset(settings, players);
         const map = generateMap(5, players, { ...config, map_hold_spacing_hexes: 10 });
         assert.equal(Math.max(...map.capital.map(fromCentre)), capital);
         assert.equal(map.capital.length, 3 * capital * (capital + 1) + 1);
@@ -440,7 +442,7 @@ describe("map generator", () => {
           joined.get(from)?.push(to);
           joined.get(to)?.push(from);
         }
-        const dried = new Set(map.domains.flatMap(({ towns, units }) => [...towns, ...units.map((unit) => unit.space)]));
+        const dried = new Set(map.domains.flatMap(({ towns, outerTowns, units }) => [...towns, ...outerTowns, ...units.map((unit) => unit.space)]));
         for (const { hold } of map.domains) {
           const road = cheapest(hold, map.market, (id) => joined.get(id) ?? [], (id) => isWater(map, id));
           const best = cheapest(hold, map.market, (id) => neighbourIds(map, id), (id) => isWater(map, id) || dried.has(id));
@@ -460,7 +462,7 @@ describe("map generator", () => {
       for (const seed of seeds) {
         const map = generateMap(seed, players, resolveRuleset(flooded, players));
         const ends = map.roads.flatMap((road) => [road.from, road.to]);
-        const places = new Set(map.domains.flatMap((domain) => [domain.hold, ...domain.towns]));
+        const places = new Set(map.domains.flatMap((domain) => [domain.hold, ...domain.towns, ...domain.outerTowns]));
         const stubs = ends.filter((id) => ends.indexOf(id) === ends.lastIndexOf(id) && !places.has(id));
         assert.deepEqual(
           stubs.filter((id) => fromCentre(id) < map.radius),
@@ -485,6 +487,99 @@ describe("map generator", () => {
         }
       }
     }
+  });
+
+  /**
+   * Guards the outer towns (#345), at both sizes and with another count: every seat has that many, each beyond the
+   * holds, closer to its own hold than to any other and farther from it than a starting town, and none is on or beside
+   * another town.
+   */
+  it("spreads the outer towns, the same number in each seat's stretch of the outer ring", () => {
+    assert.equal(DEFAULT_RULESET.map_outer_towns_per_domain, 2);
+    for (const players of PLAYER_COUNTS) {
+      for (const count of [2, 3]) {
+        const config = resolveRuleset({ map_outer_towns_per_domain: count }, players);
+        for (let seed = 0; seed < 100; seed += 1) {
+          const map = generateMap(seed, players, config);
+          const label = `${String(players)} players, seed ${String(seed)}`;
+          const holds = map.domains.map((domain) => parseSpaceId(domain.hold));
+          for (const domain of map.domains) {
+            assert.equal(domain.outerTowns.length, count, label);
+            for (const id of domain.outerTowns) {
+              assert.ok(fromCentre(id) > hexDistance(CENTRE, holds[0] as typeof CENTRE), `${label}: ${id} is not beyond the holds`);
+              const distances = holds.map((hold) => hexDistance(hold, parseSpaceId(id)));
+              const own = distances[domain.seat] as number;
+              assert.ok(own > config.map_town_distance_hexes, `${label}: ${id} is too near its hold`);
+              assert.equal(distances.filter((distance) => distance <= own).length, 1, `${label}: ${id} is not in its stretch`);
+            }
+          }
+          const towns = map.domains.flatMap((domain) => [...domain.towns, ...domain.outerTowns]);
+          for (const id of map.domains.flatMap((domain) => domain.outerTowns)) {
+            const beside = towns.filter((other) => hexDistance(parseSpaceId(id), parseSpaceId(other)) <= 1);
+            assert.deepEqual(beside, [id], label);
+          }
+        }
+      }
+    }
+    const none = generateMap(2, 4, resolveRuleset({ map_outer_towns_per_domain: 0 }));
+    assert.ok(none.domains.every((domain) => domain.outerTowns.length === 0));
+  });
+
+  /**
+   * Guards the roads to the outer towns (#345): each is reached by road from every hold, and with no water about its road
+   * to the nearest main road (any hold's road to the map edge) has the fewest hexes there are outside the capital.
+   */
+  it("joins each outer town to the nearest main road by the fewest hexes", () => {
+    const dry = { map_lake_percent: 0, map_rivers_per_1000_edge_hexes: 0, map_towns_per_domain: 0, map_capital_radius_hexes: 0 };
+    for (const players of PLAYER_COUNTS) {
+      for (let seed = 0; seed < 100; seed += 1) {
+        const map = generateMap(seed, players, resolveRuleset(dry, players));
+        const label = `${String(players)} players, seed ${String(seed)}`;
+        // With no starting towns and no ring road, the only roads are each hold's two and the outer towns'. The same map
+        // without outer towns therefore has exactly the holds' roads; those not on a way to the market are the main ones.
+        const bare = generateMap(seed, players, resolveRuleset({ ...dry, map_outer_towns_per_domain: 0 }, players));
+        const main = new Set(bare.roads.flatMap((road) => [road.from, road.to]));
+        for (const domain of map.domains) {
+          for (const town of domain.outerTowns) {
+            const along = byRoad(map, town);
+            assert.ok(map.domains.every((each) => along.has(each.hold)), `${label}: ${town} is cut off`);
+          }
+        }
+        // Outer towns are joined one after another in seat order, so a town's road is what it adds to those before it.
+        const built = new Set(bare.roads.map((road) => `${road.from} ${road.to}`));
+        const added = map.roads.filter((road) => !built.has(`${road.from} ${road.to}`));
+        const towns = map.domains.flatMap((domain) => domain.outerTowns);
+        const fewest = towns.reduce((sum, town) => {
+          const ends = [...main].map((id) => hexDistance(parseSpaceId(id), parseSpaceId(town)));
+          return sum + Math.min(...ends);
+        }, 0);
+        assert.ok(added.length <= fewest, `${label}: ${String(added.length)} hexes of road, ${String(fewest)} needed at most`);
+      }
+    }
+  });
+
+  /**
+   * Guards that outer towns' roads make the same crossings as other roads (#345): on default maps every one is reached by
+   * road from the market without a bridge longer than set.
+   */
+  it("reaches every outer town across mountains and rivers", () => {
+    for (const players of PLAYER_COUNTS) {
+      for (let seed = 0; seed < 100; seed += 1) {
+        const map = generateMap(seed, players, defaultRuleset(players));
+        const reached = byRoad(map, map.market);
+        const towns = map.domains.flatMap((domain) => domain.outerTowns);
+        assert.ok(towns.every((town) => reached.has(town)), `${String(players)} players, seed ${String(seed)}`);
+        assert.ok(Math.max(0, ...bridges(map)) <= 3);
+      }
+    }
+  });
+
+  /** Guards the refusal when the outer ring has no room for the outer towns asked for. */
+  it("refuses outer towns that do not fit", () => {
+    assert.throws(
+      () => generateMap(1, 8, resolveRuleset({ map_outer_width_hexes: 1, map_outer_towns_per_domain: 6 }, 8)),
+      /no room for every outer town/,
+    );
   });
 
   /** Guards the starting units: a Scout, a Soldier and a Builder by default (config), beside the hold, on its roads. */
@@ -524,7 +619,7 @@ describe("map generator", () => {
           const map = generateMap(seed, players, config);
           const reached = byRoad(map, map.market);
           for (const domain of map.domains) {
-            for (const id of [domain.hold, ...domain.towns, ...domain.units.map((unit) => unit.space)]) {
+            for (const id of [domain.hold, ...domain.towns, ...domain.outerTowns, ...domain.units.map((unit) => unit.space)]) {
               assert.equal(map.terrain[id], "open", `${String(players)} players, seed ${String(seed)}: ${id}`);
               assert.ok(reached.has(id), `${String(players)} players, seed ${String(seed)}: no road to ${id}`);
             }
@@ -736,6 +831,7 @@ describe("map generator", () => {
       ["map_outer_width_hexes", 1, 30],
       ["map_towns_per_domain", 0, 6],
       ["map_town_distance_hexes", 2, 10],
+      ["map_outer_towns_per_domain", 0, 6],
       ["map_outward_pull", 0, 3],
       ["map_forest_percent", 0, 100],
       ["map_forest_min_hexes", 1, 200],
@@ -916,7 +1012,7 @@ describe("map generator", () => {
   /** Guards that a stored ruleset of this version is read as it is, and any other is refused by its version. */
   it("refuses a ruleset stored by another version", () => {
     assert.deepEqual(parseStoredRuleset({ ...DEFAULT_RULESET }), DEFAULT_RULESET);
-    for (const version of [9, 10, DEFAULT_RULESET.version + 1]) {
+    for (const version of [9, 11, DEFAULT_RULESET.version + 1]) {
       assert.throws(() => parseStoredRuleset({ ...DEFAULT_RULESET, version }), new RegExp(`version ${String(version)} is not supported`));
     }
     assert.throws(() => parseStoredRuleset({ ...DEFAULT_RULESET, extra: 1 }), /unknown setting "extra"/);
