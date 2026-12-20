@@ -353,6 +353,18 @@ Every seed built a map. No starting unit was walled in and no bridge was longer 
 For a later round: some rivers stop on open ground inside the map. They could run on to the map edge or another river
 (not drawn yet).
 
+Shown 2026-12-20, after the round was built, and not in the generator:
+
+* Try 12, an outer ring about 10% open (40% as kept): `map_forest_percent` 100, `map_mountain_percent` 18 and
+  `map_hill_group_percent` 30. Over 60 maps per size it is 10% open with 4 players and 12% with 8. Mostly hills, with
+  mountains on 14% of the ring.
+* Try 13, try 12 with the middle ring (from the capital to the holds) 90% open in both sizes, over 100 maps each. Forests,
+  hills and mountains are not painted there at all; the other 10% is river. This needs a generator change, not only
+  settings. It gives an open middle with wilderness round it, but the border is a sharp hexagon at the holds.
+
+The designer, 2026-12-20: "the aesthetics of the map generation are fine", and the next tuning should be about what the
+map means for gameplay, which may have to wait until more of the mechanics exist.
+
 ## Tried and dropped
 
 * 2026-12-19: a town takes a dry hex whenever there is one, and a river bends around a hold's own hex (round 4, try 1).
