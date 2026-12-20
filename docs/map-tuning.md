@@ -66,7 +66,7 @@ Further decisions of 2026-12-18 (#346), word for word:
 
 The defaults are in `server/src/world/ruleset.ts`. Each size of game has its own layout,
 kept by the designer on 2026-12-18 (round 1, #350). Round 2 (#356) set the river width. Round 3 (#358) made
-the terrain settings scale with the map. Round 4 (#364) filled the outer ring, turned lakes off
+the terrain settings scale with the map. Round 4 (#364) filled the outer ring
 and made the capital take up the same share of both maps. Saved as `small-4-players` and `small-8-players`.
 
 | Setting | 4 players | 8 players |
@@ -89,7 +89,7 @@ The same for both sizes (placeholders, but for the towns and starting units):
 | `map_mountain_percent`, `map_range_min_length`, `map_range_max_length` | 7, 6, 8 |
 | `map_range_hill_percent` | 55 |
 | `map_hill_group_percent`, `map_hill_group_min_hexes`, `map_hill_group_max_hexes` | 12, 6, 10 |
-| `map_lake_percent`, `map_lake_min_hexes`, `map_lake_max_hexes` (0 percent: no lakes) | 0, 6, 10 |
+| `map_lake_percent`, `map_lake_min_hexes`, `map_lake_max_hexes` (as in round 3) | 5, 6, 10 |
 | `map_rivers_per_1000_edge_hexes` | 26 |
 | `map_river_min_length_percent`, `map_river_max_length_percent` | 56, 94 |
 | `map_bridge_max_hexes`, `map_bridge_detour_hexes` | 3, 2 |
@@ -343,21 +343,23 @@ player". Holds move out where the capital needs the room:
 The designer: "Medium is right and that 8 player may need to shrink a little", then "Use both". The trip between
 neighbouring holds with 4 players goes from 51 to 60 minutes.
 
-Kept: the medium capital with 4 players and the smaller one with 8, no lakes, C, blue rivers in the capital ("Keep it
+Kept: the medium capital with 4 players and the smaller one with 8, C, blue rivers in the capital ("Keep it
 for now"), and roads and starting units that leave the terrain as it
-is. Lakes are only turned off (`map_lake_percent` 0): the setting brings round 3's lakes back.
+is. Lakes are as in round 3. The designer, 2026-12-20: "we went around and around on the lakes, my current conclusion
+is to just remove any changes we made and defer that for later". Lakes are for a later round.
 
-The final generator against round 3, 3,000 seeds per size:
+The final generator against round 3, 3,000 seeds per size. "After" has round 3's lakes and the outer towns of #345,
+whose roads cross more rivers; without those two it was 42% and 61% split rivers:
 
 | | 4 players, before | after | 8 players, before | after |
 | --- | --- | --- | --- | --- |
-| Maps where a river is split by a hold, a town, a starting unit or a bridge made shorter | 62% | 42% | 82% | 61% |
-| Maps where a bridge made shorter turned water into land | not measured | 8% | not measured | 13% |
-| Maps with a starting unit on a bridge | 0% | 37% | 0% | 60% |
-| Maps with a river in the capital | 30% (1,000 seeds) | 44% | 63% (1,000 seeds) | 53% |
-| Open ground in the outer ring | 52% (400 seeds) | 39% | 51% (400 seeds) | 40% |
+| Maps where a river is split by a hold, a town, a starting unit or a bridge made shorter | 62% | 56% | 82% | 76% |
+| Maps where a bridge made shorter turned water into land | not measured | 9% | not measured | 13% |
+| Maps with a starting unit on a bridge | 0% | 38% | 0% | 60% |
+| Maps with a river in the capital | 30% (1,000 seeds) | 43% | 63% (1,000 seeds) | 53% |
+| Open ground in the outer ring | 52% (400 seeds) | 38% | 51% (400 seeds) | 39% |
 
-Every seed built a map. No starting unit was walled in and no bridge was longer than 3 hexes.
+Every seed built a map. Holds and towns were always on open ground, no starting unit was walled in and no bridge was longer than 3 hexes.
 
 For a later round: some rivers stop on open ground inside the map. They could run on to the map edge or another river
 (not drawn yet).
@@ -378,10 +380,11 @@ map means for gameplay, which may have to wait until more of the mechanics exist
 
 * 2026-12-19: a town takes a dry hex whenever there is one, and a river bends around a hold's own hex (round 4, try 1).
   Together they left a split river on only 3% and 5% of maps. Dropped by the designer after seeing both.
-* 2026-12-19: every kind of lake tried in round 4, for no lakes at all: apart from rivers (A), on every river (B), one for
+* 2026-12-19 and 2026-12-20: every kind of lake tried in round 4, and then no lakes at all; round 3's lakes kept: apart from rivers (A), on every river (B), one for
   every river (C), only where a river stops inside the map (D), standalone ones of 6 to 10, 8 to 12, 12 to 18 and 18 to
   28 hexes, and end lakes sized by the river's width (5 to 7 or 8 to 12 hexes for each hex). D was built and taken out
-  again. Dropped because the maps still felt off with them. The code of D is in commit 7578f3c.
+  again. Dropped because the maps still felt off with them. The code of D is in commit 7578f3c. No lakes was built and
+  then dropped on 2026-12-20, when the designer deferred lakes to a later round.
 * 2026-12-19: a 4-player capital of 37 hexes with holds 7 hexes from the market (round 4, try 11). Not chosen over the
   medium one. The 8-player capital shrank by a ring instead.
 * 2026-12-19: a less full (B) and a fuller (D) outer ring (round 4, try 5). Not chosen over C; no reason given.
