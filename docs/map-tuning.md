@@ -66,13 +66,14 @@ Further decisions of 2026-12-18 (#346), word for word:
 
 The defaults are in `server/src/world/ruleset.ts`. Each size of game has its own layout,
 kept by the designer on 2026-12-18 (round 1, #350). Round 2 (#356) set the river width. Round 3 (#358) made
-the terrain settings scale with the map. Round 4 (#364) filled the outer ring and turned lakes off. Saved as `small-4-players` and `small-8-players`.
+the terrain settings scale with the map. Round 4 (#364) filled the outer ring, turned lakes off
+and made the capital take up the same share of both maps. Saved as `small-4-players` and `small-8-players`.
 
 | Setting | 4 players | 8 players |
 | --- | --- | --- |
-| `map_hold_spacing_hexes` | 8 | 6 |
-| `map_capital_radius_hexes` | 1 | 4 |
-| `map_outer_width_hexes` | 8 | 10 |
+| `map_hold_spacing_hexes` | 9 | 6 |
+| `map_capital_radius_hexes` | 2 | 3 |
+| `map_outer_width_hexes` | 7 | 10 |
 | `map_river_width` | 2 | 3 |
 
 The same for both sizes (placeholders, but for the towns and starting units):
@@ -94,14 +95,15 @@ The same for both sizes (placeholders, but for the towns and starting units):
 | `map_starting_soldiers` | 1 |
 | `map_starting_builders` | 1 |
 
-What that gives, averaged over 20 maps (travel by road, with today's unit speed; measured before round 4):
+What that gives, averaged over 200 maps (the fastest way, with today's unit speed; hexes in a straight line):
 
 | | 4 players | 8 players |
 | --- | --- | --- |
-| Hold to market | 5 hexes, 26 minutes | 8 hexes, 43 minutes |
-| Hold to the next hold | 9 hexes, 49 minutes | 8 hexes, 53 minutes |
-| Hold to the map edge | 8 hexes, 56 minutes | 10 hexes, 71 minutes |
-| Hexes beyond the holds, per player | 114 | 101 |
+| Hold to market | 6 hexes, 33 minutes | 8 hexes, 43 minutes |
+| Hold to the next hold | 9 hexes, 60 minutes | 6 hexes, 56 minutes |
+| Hold to the map edge | 7 hexes, 55 minutes | 10 hexes, 79 minutes |
+| Hexes beyond the holds, per player | 105 | 101 |
+| Capital, share of the map | 19 hexes, 3.5% | 37 hexes, 3.6% |
 
 ## Terrain shapes, first version (#346)
 
@@ -318,16 +320,33 @@ Tries 6 to 9, shown 2026-12-19, looking for what felt wrong ("something is wrong
 Try 10, shown 2026-12-19: no lakes, blue rivers in the capital, with A and with C. Open ground in the outer ring is 55% and
 54% with A, 42% and 40% with C (4 and 8 players, 400 maps each).
 
-Kept: no lakes, C, blue rivers in the capital ("Keep it for now"), and roads and starting units that leave the terrain as it
+Try 11, shown 2026-12-19. The designer: "the area the capital takes up should probably be normalized between 4 and 8
+player". Holds move out where the capital needs the room:
+
+| | Capital, share of the map | Holds: from the market, from each other | Map |
+| --- | --- | --- | --- |
+| 4 players, until now (capital 1, spacing 8, outer ring 8) | 7 hexes, 1.3% | 5, 7 | 547 hexes |
+| 4 players, medium (2, 9, 7) | 19 hexes, 3.5% | 6, 9 | 547 hexes |
+| 4 players, matched to 8 players (3, 10, 7) | 37 hexes, 5.9% | 7, 10 | 631 hexes |
+| 8 players, until now (4, 6, 10) | 61 hexes, 5.9% | 8, 6 | 1,027 hexes |
+| 8 players, smaller (3, 6, 10) | 37 hexes, 3.6% | 8, 6 | 1,027 hexes |
+
+The designer: "Medium is right and that 8 player may need to shrink a little", then "Use both". The trip between
+neighbouring holds with 4 players goes from 51 to 60 minutes.
+
+Kept: the medium capital with 4 players and the smaller one with 8, no lakes, C, blue rivers in the capital ("Keep it
+for now"), and roads and starting units that leave the terrain as it
 is. Lakes are only turned off (`map_lake_percent` 0): the setting brings round 3's lakes back.
 
 The final generator against round 3, 3,000 seeds per size:
 
 | | 4 players, before | after | 8 players, before | after |
 | --- | --- | --- | --- | --- |
-| Maps where a river is split by a hold, a town, a starting unit or a bridge made shorter | 62% | 41% | 82% | 60% |
-| Maps where a bridge made shorter turned water into land | not measured | 4% | not measured | 18% |
-| Maps with a starting unit on a bridge | 0% | 37% | 0% | 59% |
+| Maps where a river is split by a hold, a town, a starting unit or a bridge made shorter | 62% | 42% | 82% | 61% |
+| Maps where a bridge made shorter turned water into land | not measured | 8% | not measured | 13% |
+| Maps with a starting unit on a bridge | 0% | 37% | 0% | 60% |
+| Maps with a river in the capital | 30% (1,000 seeds) | 44% | 63% (1,000 seeds) | 53% |
+| Open ground in the outer ring | 52% (400 seeds) | 39% | 51% (400 seeds) | 40% |
 
 Every seed built a map. No starting unit was walled in and no bridge was longer than 3 hexes.
 
@@ -342,6 +361,8 @@ For a later round: some rivers stop on open ground inside the map. They could ru
   every river (C), only where a river stops inside the map (D), standalone ones of 6 to 10, 8 to 12, 12 to 18 and 18 to
   28 hexes, and end lakes sized by the river's width (5 to 7 or 8 to 12 hexes for each hex). D was built and taken out
   again. Dropped because the maps still felt off with them. The code of D is in commit 7578f3c.
+* 2026-12-19: a 4-player capital of 37 hexes with holds 7 hexes from the market (round 4, try 11). Not chosen over the
+  medium one. The 8-player capital shrank by a ring instead.
 * 2026-12-19: a less full (B) and a fuller (D) outer ring (round 4, try 5). Not chosen over C; no reason given.
 * 2026-12-19: a percentage of terrain for each ring, with a number of features per player (round 3). Dropped: terrain was
   spread evenly within the outer ring instead of getting rougher towards the map edge, ranges were shorter and forests

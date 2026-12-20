@@ -406,7 +406,7 @@ describe("map generator", () => {
    * and not one more, also when it saves several: not 5 hexes for 2 of water. So with a step counted as 100 and a hex of
    * water as 201 more (the 1 settles a tie for less water), no way over the whole map is cheaper than the road from each
    * hold to the market. Towns count as water there: they may have been when the road was laid. The
-   * default maps of seeds 159 and 407 have a road that goes too far out of its way when a hex of water counts as 2.5 hexes of detour.
+   * default 8-player maps of seeds 237 and 401 have a road that goes too far out of its way when a hex of water counts as 2.5 hexes of detour.
    */
   it("bends roads two hexes for each hex of water saved, and no more", () => {
     const cheapest = (
@@ -432,7 +432,7 @@ describe("map generator", () => {
     };
     const seeds = Array.from({ length: 100 }, (_, seed) => seed);
     const bare = { ...BARE, ...LONG_BRIDGES };
-    for (const [players, overrides, tried] of [[4, bare, seeds], [8, bare, seeds], [8, {}, [159, 407]]] as const) {
+    for (const [players, overrides, tried] of [[4, bare, seeds], [8, bare, seeds], [8, {}, [237, 401]]] as const) {
       for (const seed of tried) {
         const map = generateMap(seed, players, resolveRuleset(overrides, players));
         const joined = new Map(map.spaces.map((id): [string, string[]] => [id, []]));
@@ -452,10 +452,12 @@ describe("map generator", () => {
 
   /**
    * Guards that a road never doubles back, which would leave a dead-end stub: a road ends only at a hold, a town or the
-   * map edge. On these flooded maps a road once stepped onto an island and back, to start its bridge afresh.
+   * map edge. On these flooded maps a road once stepped onto an island and back, to start its bridge afresh. They keep the
+   * layout they were found on (round 1), whatever the defaults are.
    */
   it("leaves no dead-end stubs of road", () => {
-    const flooded = { map_lake_percent: 100, map_rivers_per_1000_edge_hexes: 100 };
+    const layout = { map_hold_spacing_hexes: 8, map_capital_radius_hexes: 1, map_outer_width_hexes: 8 };
+    const flooded = { ...layout, map_lake_percent: 100, map_rivers_per_1000_edge_hexes: 100 };
     for (const [players, seeds] of [[4, [519, 618]]] as const) {
       for (const seed of seeds) {
         const map = generateMap(seed, players, resolveRuleset(flooded, players));
@@ -690,7 +692,7 @@ describe("map generator", () => {
     const large = { map_hold_spacing_hexes: 12, map_capital_radius_hexes: 8, map_outer_width_hexes: 20 };
     const covered = (kind: MapTerrain, overrides: Partial<Ruleset>): number => {
       const maps = Array.from({ length: 30 }, (_, seed) => only(seed, { ...BARE, ...overrides }));
-      return share(maps, (maps[0] as GameMap).capital.length === 61 ? 4 : 8, 100, (terrain) => terrain === kind);
+      return share(maps, (maps[0] as GameMap).capital.length === 37 ? 3 : 8, 100, (terrain) => terrain === kind);
     };
     for (const size of [{}, large]) {
       const forest = covered("forest", { map_forest_percent: 20, ...size });

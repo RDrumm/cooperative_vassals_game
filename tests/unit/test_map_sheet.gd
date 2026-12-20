@@ -88,7 +88,7 @@ func test_labels_and_refusals() -> void:
 	assert_eq(texts.size(), 3)
 	assert_string_starts_with(texts[0], "4 players - seed 5\ndefault settings\nall: open ")
 	assert_string_contains(texts[0], "\nmiddle ring: open ")
-	assert_string_contains(texts[1], "map_hold_spacing_hexes = 99 (default 8)")
+	assert_string_contains(texts[1], "map_hold_spacing_hexes = 99 (default 9)")
 	assert_string_starts_with(texts[2], "Not drawn: ")
 
 
