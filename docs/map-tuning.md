@@ -95,6 +95,9 @@ The same for both sizes (placeholders, but for the towns and starting units):
 | `map_starting_soldiers` | 1 |
 | `map_starting_builders` | 1 |
 
+A `map_outer_width_hexes` below 4 often has no room for the outer towns, so maps are refused unless
+`map_outer_towns_per_domain` is 0.
+
 What that gives, averaged over 20 maps (travel by road, with today's unit speed):
 
 | | 4 players | 8 players |

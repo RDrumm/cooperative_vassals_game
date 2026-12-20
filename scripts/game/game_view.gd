@@ -143,6 +143,7 @@ var holds: Dictionary[int, String] = { }
 ## Each town's space and the seat that owns it, or `UNCLAIMED`.
 var towns: Dictionary[String, int] = { }
 ## Each town's space and the seat that may claim it, which for a starting town is its owner.
+## Nothing in the game reads it yet: it is kept for claiming (OQ-27).
 var town_reserved: Dictionary[String, int] = { }
 ## The spaces in this seat's vision; everything else is fogged.
 var vision: Array[String] = []

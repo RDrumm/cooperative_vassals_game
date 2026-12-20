@@ -1,6 +1,6 @@
 # Co-op Siege Game (working title) – Design Document
 
-Last updated: 2026-12-19 | Status: draft, nothing final
+Last updated: 2026-12-20 | Status: draft, nothing final
 
 > **How to read this doc (for Claude):** Items are grouped as Must haves (MH-), Would likes (WL-) and Stretch goals (SG-). Tiers are a first-pass proposal sorted from the 2026-10-24 brainstorm and are open to change. Section 7 lists undecided questions: do not treat those as settled, and ask the designer instead of guessing. Refer to features by ID (e.g. MH-03). Terminology: a space is "scouted" when it is at full intel (see MH-03).
 
@@ -67,7 +67,7 @@ Water may pile up where rivers and lakes meet. Shares are not evened out: seats 
 
 **Starting units:** one Scout, one Soldier and one Builder near each hold (config) (*decided 2026-12-14*).
 
-**Starting buildings:** beyond the hold and the 2 towns, whether a domain starts with any buildings is undecided (OQ-26).
+**Starting buildings:** beyond the hold and the 2 starting towns, whether a domain starts with any buildings is undecided (OQ-26).
 
 ## 3\. Features
 
@@ -231,7 +231,7 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
   * Orders: is the army one target for "newest order wins"? What happens to an order already travelling to a unit that has since joined an army?
   * Visibility: do others, allies and enemies, see one marker or its separate units?
   * How armies work with combat (Milestone 6) and with upkeep (MH-17, OQ-17).
-* **OQ-26** Starting buildings. *Still undecided (2026-12-14):* whether a domain gets random starting buildings (the 2026-11-29 row) beyond its hold and 2 towns. A question for later, with the Milestone 7 economy. The Milestone 5 map generator (#333) builds none.
+* **OQ-26** Starting buildings. *Still undecided (2026-12-14):* whether a domain gets random starting buildings (the 2026-11-29 row) beyond its hold and 2 starting towns. A question for later, with the Milestone 7 economy. The Milestone 5 map generator (#333) builds none.
 * **OQ-27** How towns work. *Raised 2026-12-18.* Already decided: towns send what they gather to their owner's hold by Wagon, and all towns follow the same rules (MH-25); an outer town can be claimed only by the player it is reserved for (*2026-12-20*), and the map is to show which player that is when claiming is built (*decided 2026-12-20, not yet built*). Still open:
   * What claiming a town entails, and when a town counts as claimed. This also decides how far claiming a town immediately is discouraged: an unprotected supply road makes a rushed town pay poorly, but whether it is still worth grabbing depends on what claiming costs.
   * How a town generates resources. One idea, not decided: a new town produces nothing until it is built up with materials sent from the hold by Wagon; Wagons would then have to deliver to a town as well as to a hold (MH-22). See also WL-04, an earlier idea for how towns produce.
@@ -391,6 +391,7 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
 |2026-12-18|Map layout from tuning round 1 (#350). 4 players: capital 1 hex, holds 5 hexes from the market and about 8 apart, outer ring 8. 8 players: capital 4, holds 8 from the market and about 6 apart, outer ring 10. Replaces the 10-hex spacing and the size formulas (2026-12-14).|Holds and starting towns belong just outside the safe area, with rough ground beyond to expand into. Of three sizes shown, the smallest felt the most correct for both. The neighbour trip is about 50 minutes by road in both sizes.|
 |2026-12-18|Terrain comes in features: forest clumps, rivers 1 to 3 wide, smaller lake clumps, short mountain ranges with hills beside them, and hill groups of their own (#346). Lake is its own terrain with the rules of River. Water may pile up, and shares of terrain are uneven on purpose. Replaces hex-by-hex random terrain; hills are not tied to mountains.|The map should look more like a real one. A separate Lake can diverge from River later, for example with an ocean. Terrain may later give different resources, which makes the game more asymmetrical.|
 |2026-12-18|Rough and impassable ground is more common farther out on average, not on every map ("Average is enough"). Rivers may run in as far as the capital's edge. Short rivers and ranges are kept.|About one 4-player map in four has ground around the holds at least as impassable as the outer ring, and that is acceptable. Short features are natural variety.|
+|2026-12-18|2 more towns per player lie in the outer ring, beyond the starting towns, each joined by a road to the nearest main road, a road from the map edge to a hold (#345).|Players need somewhere to expand to.|
 |2026-12-19|Clicking one of your own units' discs with a mouse selects that unit; touch keeps selecting the first own unit in the hex. A miss, a "+N" disc and choosing a destination act on the hex as before (#353).|A PC click is precise enough to pick a disc, a finger on a phone is not, and a destination must accept a hex that holds a unit so units can join.|
 |2026-12-19|A ring road runs along the outermost hexes of the safe area: 6 hexes with 4 players, 24 with 8 (#356).|Makes travel between holds use roads more. Trips between neighbouring holds that stay on roads go from 39% to 70% with 4 players and from 2% to 16% with 8. Road speed stays as it is for now.|
 |2026-12-19|Rivers are 1 or 2 hexes wide with 4 players and 1 to 3 with 8, and a river that reaches another one ends there (#356). Replaces 1 to 3 wide for both sizes (2026-12-18).|Wide rivers look great on the large map but take up too much of the small one. Rivers that ran on into each other made one river wider than 3.|
@@ -398,5 +399,4 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
 |2026-12-19|Rivers may run through the capital but bend around the market. Replaces stopping at its edge (2026-12-18). With 8 players they are 1 or 2 wide with short stretches of 3 (#358), which replaces 1 to 3 mixed (#356).|Only the market has to stay clear. Long stretches of 3 looked too fat.|
 |2026-12-19|No bridge over rivers and lakes is longer than 3 hexes, and roads bend to short crossings (#358).|Roads used to ignore water, so 15% of 4-player and 49% of 8-player maps had a longer bridge, mostly a road running along a river.|
 |2026-12-19|Before an order is sent the map shows the unit's route as a dashed line, planned from the hex the unit is in; a moving unit's from the hex it is leaving, as the server plans a new order (#363).|Designer's request, and their answer to the #363 question. Planning from the end of the current hop could show a route the unit would not take.|
-|2026-12-18|2 more towns per player lie in the outer ring, beyond the starting towns, each joined by a road to the nearest main road, a road from the map edge to a hold (#345).|Players need somewhere to expand to.|
 |2026-12-20|Each outer town is reserved for one player, the one in whose stretch of the outer ring it lies, and only they may claim it; every player is sent whose it is, but the map does not show it yet (that comes with claiming, OQ-27). Claiming is not yet built. The map stores it in that seat's domain and the view sends `{seat, space, reservedFor}` with `seat` null until claimed (#345, ruleset version 12, generator version 5).|No competition between players to take each other's towns. Recording the reservation now means the claim rule needs no change to stored maps or the view.|

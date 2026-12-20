@@ -526,8 +526,8 @@ describe("map generator", () => {
   });
 
   /**
-   * Guards the roads to the outer towns (#345): each is reached by road from every hold, and with no water about its road
-   * to the nearest main road (any hold's road to the map edge) has the fewest hexes there are outside the capital.
+   * Guards the roads to the outer towns (#345): each is reached by road from every hold, and with no water about each
+   * one's way by road to the nearest main road (any hold's road to the map edge) is as few hexes as there can be.
    */
   it("joins each outer town to the nearest main road by the fewest hexes", () => {
     const dry = { map_lake_percent: 0, map_rivers_per_1000_edge_hexes: 0, map_towns_per_domain: 0, map_capital_radius_hexes: 0 };
@@ -535,25 +535,28 @@ describe("map generator", () => {
       for (let seed = 0; seed < 100; seed += 1) {
         const map = generateMap(seed, players, resolveRuleset(dry, players));
         const label = `${String(players)} players, seed ${String(seed)}`;
-        // With no starting towns and no ring road, the only roads are each hold's two and the outer towns'. The same map
-        // without outer towns therefore has exactly the holds' roads; those not on a way to the market are the main ones.
+        // With no starting towns, ring road or water, the map without outer towns has only each hold's road to the market,
+        // which stays within the hold ring, and its road to the map edge, which stays beyond it: the main roads.
         const bare = generateMap(seed, players, resolveRuleset({ ...dry, map_outer_towns_per_domain: 0 }, players));
-        const main = new Set(bare.roads.flatMap((road) => [road.from, road.to]));
-        for (const domain of map.domains) {
-          for (const town of domain.outerTowns) {
-            const along = byRoad(map, town);
-            assert.ok(map.domains.every((each) => along.has(each.hold)), `${label}: ${town} is cut off`);
+        const ring = fromCentre((bare.domains[0] as GameMap["domains"][number]).hold);
+        const main = new Set(bare.roads.flatMap((road) => [road.from, road.to]).filter((id) => fromCentre(id) >= ring));
+        for (const town of map.domains.flatMap((domain) => domain.outerTowns)) {
+          const along = byRoad(map, town);
+          assert.ok(map.domains.every((domain) => along.has(domain.hold)), `${label}: ${town} is cut off`);
+          // The hexes of road from the town to the first main road, one step further each round.
+          let reached = new Set([town]);
+          let steps = 0;
+          while (![...reached].some((id) => main.has(id))) {
+            const further = map.roads.flatMap(({ from, to }) => [
+              ...(reached.has(from) ? [to] : []),
+              ...(reached.has(to) ? [from] : []),
+            ]);
+            reached = new Set([...reached, ...further]);
+            steps += 1;
           }
+          const fewest = Math.min(...[...main].map((id) => hexDistance(parseSpaceId(id), parseSpaceId(town))));
+          assert.equal(steps, fewest, `${label}: the road from ${town}`);
         }
-        // Outer towns are joined one after another in seat order, so a town's road is what it adds to those before it.
-        const built = new Set(bare.roads.map((road) => `${road.from} ${road.to}`));
-        const added = map.roads.filter((road) => !built.has(`${road.from} ${road.to}`));
-        const towns = map.domains.flatMap((domain) => domain.outerTowns);
-        const fewest = towns.reduce((sum, town) => {
-          const ends = [...main].map((id) => hexDistance(parseSpaceId(id), parseSpaceId(town)));
-          return sum + Math.min(...ends);
-        }, 0);
-        assert.ok(added.length <= fewest, `${label}: ${String(added.length)} hexes of road, ${String(fewest)} needed at most`);
       }
     }
   });
