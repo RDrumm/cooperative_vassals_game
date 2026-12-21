@@ -14,6 +14,9 @@ import type { WorldDeps } from "./world/settle.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** A view without the map's `spaces` and `terrain`: the client named the map version it already holds (#341). */
+export type TrimmedSeatView = Omit<SeatView, "map"> & { map: Omit<SeatView["map"], "spaces" | "terrain"> };
+
 /** The reply to `?since=<n>` when `<n>` is the game's current revision: it carries nothing the revision does not. */
 export interface UnchangedReply {
   unchanged: true;
@@ -22,6 +25,17 @@ export interface UnchangedReply {
 }
 
 /** A `since` query value is a non-negative whole number written in digits only; anything else is a 400. */
+/** The `map` query value: a map version the client holds. Any short hex text; an unknown one just gets the full view. */
+function parseMapVersion(raw: unknown): string | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (typeof raw !== "string" || !/^[0-9a-f]{1,64}$/.test(raw)) {
+    throw new AppError(400, "bad_request", "map must be a map version from an earlier view.");
+  }
+  return raw;
+}
+
 function parseSince(raw: unknown): number | undefined {
   if (raw === undefined) {
     return undefined;
@@ -184,7 +198,7 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
     );
   }
 
-  scope.get<{ Params: { id: string }; Querystring: { since?: unknown } }>("/games/:id/view", async (request, reply): Promise<SeatView | UnchangedReply> => {
+  scope.get<{ Params: { id: string }; Querystring: { since?: unknown; map?: unknown } }>("/games/:id/view", async (request, reply): Promise<SeatView | TrimmedSeatView | UnchangedReply> => {
     const account = request.account;
     const gameId = request.params.id;
     if (account === undefined || !UUID.test(gameId)) {
@@ -196,6 +210,7 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
     }
     // Checked after the seat, so a non-member learns nothing, not even whether `since` is well formed.
     const since = parseSince(request.query.since);
+    const knownMap = parseMapVersion(request.query.map);
     const view = await loadView(world, gameId, seat, account.id);
     if (view === null) {
       throw gameNotFound();
@@ -204,6 +219,10 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
     if (since === view.revision) {
       // The revision is already in every full view, so this reveals nothing more.
       return { unchanged: true, revision: view.revision, serverTime: view.serverTime };
+    }
+    if (knownMap === view.map.version) {
+      // Spaces and terrain are fixed once a game is made, so a client holding this version has them already.
+      return { ...view, map: { version: view.map.version, edges: view.map.edges, places: view.map.places } };
     }
     return view;
   });

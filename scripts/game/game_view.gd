@@ -130,6 +130,9 @@ var revision: int = 0
 var seat: int = 0
 ## The server's refresh interval for this game in milliseconds, or -1 when it sets none.
 var refresh_interval_ms: int = -1
+## The server's tag for `spaces` and `terrain` ("" when it names none). The client sends it back
+## (`GameService.fetch_view`) and the server then leaves both out of the view (#341).
+var map_version: String = ""
 var spaces: Array[String] = []
 var edges: Array[Edge] = []
 ## Terrain ("open", "forest", "hills", "mountains", "river" or "lake") of every space in `spaces`.
@@ -232,7 +235,10 @@ static func _seat_space(entry: Variant) -> Dictionary:
 	return { "seat": int(dict["seat"]), "space": str(dict["space"]) }
 
 
-static func parse(body: Dictionary) -> GameView:
+## `known` is the view the client already holds. A body that leaves out `spaces` and `terrain`
+## (the client named its map version) takes them from `known`, and is rejected when there is no
+## `known` or its map version differs.
+static func parse(body: Dictionary, known: GameView = null) -> GameView:
 	var view := GameView.new()
 	for key: String in ["serverTime", "revision", "seat"]:
 		if not is_num(body.get(key)):
@@ -264,12 +270,25 @@ static func parse(body: Dictionary) -> GameView:
 	var map_dict: Dictionary = map_value
 	var units: Dictionary = units_value
 	var message_list: Array = messages_value
-	if not (map_dict.get("spaces") is Array and map_dict.get("edges") is Array):
+	var version_value: Variant = map_dict.get("version")
+	if version_value != null:
+		if not version_value is String or str(version_value) == "":
+			return null
+		view.map_version = str(version_value)
+	var trimmed := not map_dict.has("spaces") and not map_dict.has("terrain")
+	if trimmed:
+		if known == null or view.map_version == "" or known.map_version != view.map_version:
+			return null
+		view.spaces = known.spaces.duplicate()
+		view.terrain = known.terrain.duplicate()
+	elif not map_dict.get("spaces") is Array:
+		return null
+	if not map_dict.get("edges") is Array:
 		return null
 	for key: String in ["own", "allies", "enemies", "bearers", "others"]:
 		if not units.get(key) is Array:
 			return null
-	if not map_dict.get("terrain") is Dictionary:
+	if not trimmed and not map_dict.get("terrain") is Dictionary:
 		return null
 	if not _parse_places(view, map_dict.get("places")):
 		return null
@@ -277,18 +296,19 @@ static func parse(body: Dictionary) -> GameView:
 	var intel_value: Variant = body.get("intel")
 	if not vision_value is Array or not intel_value is Array:
 		return null
-	var space_list: Array = map_dict["spaces"]
-	for space: Variant in space_list:
-		if not space is String:
-			return null
-		var space_text: String = space
-		view.spaces.append(space_text)
-	var terrain_dict: Dictionary = map_dict["terrain"]
-	for space in view.spaces:
-		var kind: Variant = terrain_dict.get(space)
-		if not kind is String:
-			return null
-		view.terrain[space] = str(kind)
+	if not trimmed:
+		var space_list: Array = map_dict["spaces"]
+		for space: Variant in space_list:
+			if not space is String:
+				return null
+			var space_text: String = space
+			view.spaces.append(space_text)
+		var terrain_dict: Dictionary = map_dict["terrain"]
+		for space in view.spaces:
+			var kind: Variant = terrain_dict.get(space)
+			if not kind is String:
+				return null
+			view.terrain[space] = str(kind)
 	var vision_list: Array = vision_value
 	for seen: Variant in vision_list:
 		if not seen is String:

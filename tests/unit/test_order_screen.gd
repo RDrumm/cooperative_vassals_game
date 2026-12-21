@@ -216,7 +216,7 @@ func test_accepted_order_reports_sent() -> void:
 	assert_eq([posts[0]["unitId"], posts[0]["destination"]], [SCOUT, "2,-2"])
 	assert_true(_has_label(screen, GameScreen.ORDER_SENT_TEXT))
 	assert_false(_bar(screen).visible)
-	assert_eq(api.calls.back()["path"], "/games/g1/view?since=1")
+	assert_true(str(api.calls.back()["path"]).begins_with("/games/g1/view?since=1"))
 	_tap(screen, "3,-3")
 	assert_false(_has_label(screen, GameScreen.ORDER_SENT_TEXT), "a new selection clears it")
 

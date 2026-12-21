@@ -208,6 +208,11 @@ export interface SeatView {
   refreshIntervalMs: number | null;
   seat: number;
   map: {
+    /**
+     * A tag for `spaces` and `terrain`, which never change after creation (#341). The view route leaves both out
+     * when the client names this tag in `?map=`, so a client sends them once.
+     */
+    version: string;
     spaces: readonly SpaceId[];
     terrain: Readonly<Record<SpaceId, Terrain>>;
     edges: readonly Edge[];
@@ -319,6 +324,7 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
     seat,
     // The whole map is public. Only edges with a road are listed: which spaces are neighbours follows from their hexes.
     map: {
+      version: snapshot.map.version,
       spaces: snapshot.map.spaces,
       terrain: snapshot.map.terrain,
       edges: currentEdges(snapshot.map, snapshot.roads),
