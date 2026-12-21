@@ -147,3 +147,21 @@ func test_poller_keeps_the_map_across_trimmed_views() -> void:
 	assert_ne(poller.view, first)
 	assert_eq(poller.view.revision, first.revision + 1)
 	assert_eq(poller.view.terrain, first.terrain)
+
+
+## A map version in another format than the server's (lowercase hex, 1 to 64 characters) is not sent
+## back, so the request carries only `since`.
+func test_fetch_view_does_not_send_a_malformed_map_version() -> void:
+	for bad: String in ["ABCDEF", "12 34", "x1", "a/b", "a".repeat(65)]:
+		var held := GameView.parse(_golden())
+		held.map_version = bad
+		var api := FakeApiClient.new()
+		api.queue(ApiResult.success(200, _golden()))
+		await _service(api).fetch_view("g1", 4, held)
+		assert_eq(api.calls[0]["path"], "/games/g1/view?since=4", bad)
+	var edge := GameView.parse(_golden())
+	edge.map_version = "a".repeat(64)
+	var api2 := FakeApiClient.new()
+	api2.queue(ApiResult.success(200, _golden()))
+	await _service(api2).fetch_view("g1", 4, edge)
+	assert_eq(api2.calls[0]["path"], "/games/g1/view?since=4&map=%s" % edge.map_version)

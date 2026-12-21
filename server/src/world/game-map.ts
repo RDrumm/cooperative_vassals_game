@@ -247,7 +247,7 @@ export async function saveMap(client: pg.PoolClient, gameId: string, map: Stored
 }
 
 /** Maps already read, by game id. The stored map is write-once (an UPDATE trigger enforces it), so none goes stale. */
-export const MAP_CACHE_LIMIT = 256;
+export const MAP_CACHE_LIMIT = 64;
 const mapCache = new Map<string, WorldMap>();
 
 /** Forgets every cached map; a test that deletes a game's row and reuses its id calls this. */

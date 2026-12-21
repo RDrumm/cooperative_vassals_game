@@ -139,7 +139,7 @@ when its game is loaded (`parseStoredRuleset`): there were no games to keep (des
 **As built (#334, generated maps in games).** `createGame` runs `generateMap` with the game seed and the seat count (4 or 8,
 default 4) and stores the result in `game_maps` (game id, the map as JSON, generator version; a trigger refuses updates).
 Settings the generator cannot build are refused with 400 `invalid_map_settings` before anything is stored. Every settle,
-command and view reads the map through `loadMap` (`game-map.ts`, `WorldMap`), which keeps the maps it has read (at most 256, least recently used out): the stored map is write-once, so a cached one never goes stale (#341). Seats hold their domain's
+command and view reads the map through `loadMap` (`game-map.ts`, `WorldMap`), which keeps the maps it has read (at most 64, least recently used out): the stored map is write-once, so a cached one never goes stale (#341). Seats hold their domain's
 hold, and every domain's units are created with the game. An edge is crossed along a road or between two passable spaces;
 Mountains, River and Lake with a road are entered and scouted as rough ground, and without one are never scouted. Routes use a
 binary-heap search that settles ties by the map's space order. An order to a space with no way to it is refused (400
