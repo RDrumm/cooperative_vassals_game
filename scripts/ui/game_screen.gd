@@ -15,6 +15,10 @@ extends Control
 ## insets the screen. The map and inbox have no minimum height, so while the keyboard is open they
 ## shrink and only the header and composer keep their height. Buttons, the text box and the
 ## recipient list are touch-sized.
+## Collapsible inbox (#369): a badge button in the map's top-left corner hides or shows the message
+## lists with one tap. Collapsed, the map takes the freed height, the order row stays, and the badge
+## counts received messages not yet seen with the inbox open (`InboxSeen`); a new message never
+## expands the inbox. The state is kept only while this screen is open. The Seats button expands it.
 ## Network loss (#42): a `ConnectionBanner` at the top shows while polls cannot reach the server.
 ## The poller keeps polling at its normal interval, and the next answer from the server hides it. A
 ## send is never resent by itself, so a send that cannot get through says so in the status line
@@ -34,6 +38,9 @@ const CODE_COPIED_TEXT := "Invite code copied."
 const SEATS_TEXT := "Seats"
 ## The map's share of the height left over, against 1 for the message lists.
 const MAP_STRETCH := 2.0
+const INBOX_HIDE_TEXT := "Hide inbox"
+const INBOX_BADGE_MARGIN := 8.0
+const INBOX_SHOW_TEXT := "Inbox"
 
 var service: GameService
 var entry: GameEntry
@@ -55,6 +62,11 @@ var _notice_label: Label
 var _seats_button: Button
 var _seats_panel: SeatsPanel
 var _inbox_box: VBoxContainer
+var _below: VBoxContainer
+var _lists_scroll: ScrollContainer
+var _inbox_badge: Button
+var _inbox_collapsed: bool = false
+var _inbox_seen := InboxSeen.new()
 var _voting: bool = false
 var _removed: bool = false
 var _checking_removed: bool = false
@@ -150,17 +162,27 @@ func _build() -> void:
 	_map.order = _orders
 	_map.space_tapped.connect(_on_space_tapped)
 	root.add_child(_map)
+	# The badge floats over the map's top-left corner and covers the hexes under it; taps on the
+	# button do not reach the map, taps elsewhere do.
+	_inbox_badge = Button.new()
+	TouchLayout.touch_sized(_inbox_badge)
+	_inbox_badge.name = "InboxToggle"
+	_inbox_badge.position = Vector2(INBOX_BADGE_MARGIN, INBOX_BADGE_MARGIN)
+	_inbox_badge.pressed.connect(toggle_inbox)
+	_map.add_child(_inbox_badge)
+	_update_inbox_badge()
 
 	# The order row shares the lists' part of the screen, so showing it does not resize the map
 	# under the player's finger.
-	var below := VBoxContainer.new()
-	below.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_child(below)
+	_below = VBoxContainer.new()
+	_below.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(_below)
 
 	var scroll := ScrollContainer.new()
+	_lists_scroll = scroll
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	below.add_child(scroll)
+	_below.add_child(scroll)
 	var lists := VBoxContainer.new()
 	lists.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(lists)
@@ -180,7 +202,7 @@ func _build() -> void:
 	_order_bar.unit_chosen.connect(_on_unit_chosen)
 	_order_bar.send_pressed.connect(send_order)
 	_order_bar.cancel_pressed.connect(_on_order_cancelled)
-	below.add_child(_order_bar)
+	_below.add_child(_order_bar)
 
 	var composer := HBoxContainer.new()
 	root.add_child(composer)
@@ -251,6 +273,51 @@ func _update_send_button() -> void:
 func _on_seats_toggled(pressed: bool) -> void:
 	_seats_panel.visible = pressed
 	_inbox_box.visible = not pressed
+	if pressed:
+		set_inbox_collapsed(false)
+	else:
+		_mark_shown_seen()
+
+
+## Collapses the inbox when it is open and expands it when it is collapsed.
+func toggle_inbox() -> void:
+	set_inbox_collapsed(not _inbox_collapsed)
+
+
+## Hides or shows the message lists. The map takes the height the lists leave; the order row stays.
+func set_inbox_collapsed(collapsed: bool) -> void:
+	_inbox_collapsed = collapsed
+	_lists_scroll.visible = not collapsed
+	if collapsed:
+		# The Seats panel is hidden with the lists, so its button must not stay pressed over nothing.
+		_seats_button.button_pressed = false
+	_below.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if collapsed else Control.SIZE_EXPAND_FILL
+	_mark_shown_seen()
+	_update_inbox_badge()
+
+
+func is_inbox_collapsed() -> bool:
+	return _inbox_collapsed
+
+
+## Marks the received messages seen, but only while the message lists are on screen: not while the
+## inbox is collapsed or the Seats panel stands in for them.
+func _mark_shown_seen() -> void:
+	if _inbox_collapsed or not _inbox_box.visible or _poller == null or _poller.view == null:
+		return
+	_inbox_seen.mark_seen(Inbox.received(_poller.view))
+
+
+## The badge says "Hide inbox" while it is open, and "Inbox" with the count of unseen received
+## messages while it is collapsed.
+func _update_inbox_badge() -> void:
+	if not _inbox_collapsed:
+		_inbox_badge.text = INBOX_HIDE_TEXT
+		return
+	var unseen := 0
+	if _poller != null and _poller.view != null:
+		unseen = _inbox_seen.unseen_count(Inbox.received(_poller.view))
+	_inbox_badge.text = INBOX_SHOW_TEXT if unseen == 0 else "%s (%d new)" % [INBOX_SHOW_TEXT, unseen]
 
 
 ## Sends the draft. The text stays in the box unless the server accepts it, so a failed send can be
@@ -286,6 +353,8 @@ func _on_view_changed(view: GameView) -> void:
 	_update_seats(view)
 	_rebuild_list(_received_box, "Received", Inbox.received(view), false)
 	_rebuild_list(_sent_box, "Sent", Inbox.sent(view), true)
+	_mark_shown_seen()
+	_update_inbox_badge()
 
 
 func _on_space_tapped(space: String, unit_id: String = "") -> void:
