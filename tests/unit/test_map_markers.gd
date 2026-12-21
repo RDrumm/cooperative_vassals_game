@@ -168,3 +168,22 @@ func _camera(area: Rect2) -> MapCamera:
 	var camera := MapCamera.new()
 	camera.setup(MapLayout.unit_bounds(spaces), area)
 	return camera
+
+
+## Holds, towns, the market and the capital are named from the viewing seat's side; other spaces
+## have no name and the order row falls back to the hex id.
+func test_place_names() -> void:
+	var view := GameView.new()
+	view.seat = 1
+	view.holds = { 0: "-3,0", 1: "3,-3" }
+	view.towns = { "1,1": 1, "2,2": 0, "4,4": GameView.UNCLAIMED }
+	view.market = "0,0"
+	view.capital.assign(["0,1"])
+	var expected := {
+		"3,-3": "your hold", "-3,0": "Seat 0's hold", "1,1": "your town", "2,2": "Seat 0's town",
+		"4,4": "an unclaimed town", "0,0": "the market", "0,1": "the capital", "9,9": "",
+	}
+	for space: String in expected:
+		assert_eq(MapMarkers.place_name(view, space), expected[space], space)
+	assert_eq(MapMarkers.space_label(view, "3,-3"), "your hold")
+	assert_eq(MapMarkers.space_label(view, "9,9"), "9,9")

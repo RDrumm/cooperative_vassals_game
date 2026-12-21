@@ -102,7 +102,7 @@ func prompt(view: GameView) -> String:
 		return ""
 	var label := unit_name(view, unit)
 	if destination.is_empty():
-		return "%s at %s: tap a destination" % [label, unit.space]
+		return "%s at %s: tap a destination" % [label, MapMarkers.space_label(view, unit.space)]
 	if destination == unit.space:
-		return "Stop %s at %s?" % [label, unit.space]
-	return "Send %s to %s?" % [label, destination]
+		return "Stop %s at %s?" % [label, MapMarkers.space_label(view, unit.space)]
+	return "Send %s to %s?" % [label, MapMarkers.space_label(view, destination)]

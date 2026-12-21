@@ -32,6 +32,8 @@ const WHEEL_FACTOR := 1.15
 ## The hex size from which terrain pictures, markers' letters and names are drawn.
 const DETAIL_MIN_SIZE := 14.0
 const NAME_MIN_SIZE := 30.0
+## Where a place name sits under its hex, in hex sizes.
+const PLACE_NAME_Y := 0.9
 const BORDER_MIN_SIZE := 5.0
 const DISC_RADIUS := 0.22
 const PROGRESS_ALPHA := 0.4
@@ -122,6 +124,7 @@ var _place_points := PackedVector2Array()
 var _place_kinds := PackedInt32Array()
 ## Whether each place is outside the vision (drawn dimmed).
 var _place_fogged: Array[bool] = []
+var _place_names := PackedStringArray()
 ## The visible hexes for the camera state in `_visible_key`, so a still camera does no culling.
 var _visible_cache := PackedInt32Array()
 var _visible_key: Array = []
@@ -177,6 +180,13 @@ func _frame() -> void:
 	if MapLayout.has_space(hold):
 		target = MapLayout.unit_center(MapLayout.hex_of(hold))
 	camera.open_on(target, OPEN_HEXES_ACROSS)
+
+
+## Puts the own hold back in the middle (keeping the zoom), as far as the map's limits allow.
+func recentre_on_hold() -> void:
+	var hold := view.hold_of(view.seat) if view != null else ""
+	if camera.is_valid() and MapLayout.has_space(hold):
+		camera.center_on(MapLayout.unit_center(MapLayout.hex_of(hold)))
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -302,6 +312,7 @@ func _rebuild_overlays() -> void:
 	_place_fogged = []
 	_place_points = PackedVector2Array()
 	_place_kinds = PackedInt32Array()
+	_place_names = PackedStringArray()
 	_visible_key = []
 	if view == null:
 		return
@@ -337,6 +348,7 @@ func _rebuild_overlays() -> void:
 			_place_points.append(MapLayout.unit_center(MapLayout.hex_of(space)))
 			_place_kinds.append(spot[1])
 			_place_fogged.append(not seen.has(space))
+			_place_names.append(MapMarkers.place_name(view, space))
 
 
 ## Carries each road that ends in a hex at the edge of the map on to the edge itself, through the
@@ -525,6 +537,8 @@ func _draw_places(radius: float) -> void:
 				_draw_town(at, radius, TOWN_COLOR, fogged)
 			_:
 				_draw_town(at, radius, UNCLAIMED_TOWN_COLOR, fogged)
+		if radius >= NAME_MIN_SIZE:
+			_draw_text(at + Vector2(0, PLACE_NAME_Y) * radius, _place_names[index], radius, Color.WHITE)
 
 
 func _draw_market(at: Vector2, radius: float, fogged: bool) -> void:

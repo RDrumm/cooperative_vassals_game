@@ -57,6 +57,7 @@ var _status_label: Label
 var _banner: ConnectionBanner
 var _orders := OrderDraft.new()
 var _order_bar: OrderBar
+var _recentre_button: Button
 var _poll_error_shown: bool = false
 var _notice_label: Label
 var _seats_button: Button
@@ -170,6 +171,16 @@ func _build() -> void:
 	_inbox_badge.position = Vector2(INBOX_BADGE_MARGIN, INBOX_BADGE_MARGIN)
 	_inbox_badge.pressed.connect(toggle_inbox)
 	_map.add_child(_inbox_badge)
+	_recentre_button = Button.new()
+	TouchLayout.touch_sized(_recentre_button)
+	_recentre_button.name = "RecentreButton"
+	_recentre_button.text = "My hold"
+	_recentre_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	var width := _recentre_button.get_combined_minimum_size().x
+	_recentre_button.position.x = -(INBOX_BADGE_MARGIN + width)
+	_recentre_button.position.y = INBOX_BADGE_MARGIN
+	_recentre_button.pressed.connect(_map.recentre_on_hold)
+	_map.add_child(_recentre_button)
 	_update_inbox_badge()
 
 	# The order row shares the lists' part of the screen, so showing it does not resize the map
