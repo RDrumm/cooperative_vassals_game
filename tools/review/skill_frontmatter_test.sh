@@ -2,7 +2,7 @@
 # Checks that review sessions can call /review-pr with the Skill tool (#167): the skill's frontmatter must not set
 # disable-model-invocation, and must keep the fork into the read-only pr-reviewer agent. Also checks that the
 # auto-implement skill keeps its SESSION MODELS table complete and names no model id outside it (#179), and that the
-# pr-reviewer agent stays pinned to an Opus model (#360). Also checks the checks themselves by feeding them broken
+# pr-reviewer agent stays pinned to an Opus model (#360), and that the skills keep the CI wording (#372). Also checks the checks themselves by feeding them broken
 # copies, which must fail.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -159,5 +159,36 @@ expect_pin "a second, Sonnet model line" fail "$tmp/twopins.md"
 # A pin below the frontmatter is prompt text, not a setting.
 printf '%s\nmodel: claude-opus-5-5\n' "$(cat "$tmp/nopin.md")" > "$tmp/bodypin.md"
 expect_pin "model pin in the prompt body only" fail "$tmp/bodypin.md"
+
+# --- CI wording (#372): reviews trust CI, sessions watch it once ---
+# Returns 0 when review-pr reads CI with one blocking watch and does not rerun the suites, and auto-implement tells the
+# implementer to watch CI once and the master chat not to wait for it before the review.
+check_ci_wording() { # check_ci_wording <review-pr file> <auto-implement file>
+	grep -q 'gh pr checks \$pr --watch' "$1" || { echo "  review-pr has no 'gh pr checks \$pr --watch'"; return 1; }
+	grep -q 'do NOT rerun' "$1" || { echo "  review-pr does not forbid rerunning the suites"; return 1; }
+	grep -q 'tools/mutation/run.sh --since origin/main' "$1" || { echo "  review-pr drops the saved mutants"; return 1; }
+	grep -q 'regression check stays' "$1" || { echo "  review-pr drops the security-control regression check"; return 1; }
+	grep -q 'gh pr checks <pr> --watch' "$2" || { echo "  auto-implement brief has no 'gh pr checks <pr> --watch'"; return 1; }
+	grep -q 'without asking the designer or waiting for CI' "$2" || { echo "  master chat still waits for CI"; return 1; }
+	return 0
+}
+expect_ci() { # expect_ci <description> <pass|fail> <review-pr file> <auto-implement file>
+	local out
+	if out="$(check_ci_wording "$3" "$4")"; then got=pass; else got=fail; fi
+	if [[ "$got" == "$2" ]]; then echo "ok: $1"; else echo "FAIL: $1 (expected $2, got $got)$out"; fail=1; fi
+}
+expect_ci "the real skills' CI wording" pass "$skill" "$auto"
+sed 's/do NOT rerun/rerun/' "$skill" > "$tmp/rerun.md"
+expect_ci "reviewer reruns the suites" fail "$tmp/rerun.md" "$auto"
+sed 's/gh pr checks \$pr --watch/gh pr checks $pr/' "$skill" > "$tmp/nowatch.md"
+expect_ci "reviewer does not watch CI" fail "$tmp/nowatch.md" "$auto"
+sed 's/run.sh --since origin\/main/run.sh/' "$skill" > "$tmp/nomut.md"
+expect_ci "saved mutants dropped" fail "$tmp/nomut.md" "$auto"
+sed 's/regression check stays/check goes/' "$skill" > "$tmp/nosec.md"
+expect_ci "security-control regression check dropped" fail "$tmp/nosec.md" "$auto"
+sed 's/gh pr checks <pr> --watch/gh pr checks <pr>/' "$auto" > "$tmp/nobrief.md"
+expect_ci "implementer brief without the watch" fail "$skill" "$tmp/nobrief.md"
+sed 's/without asking the designer or waiting for CI/after CI is green/' "$auto" > "$tmp/wait.md"
+expect_ci "master chat waits for CI" fail "$skill" "$tmp/wait.md"
 
 exit $fail

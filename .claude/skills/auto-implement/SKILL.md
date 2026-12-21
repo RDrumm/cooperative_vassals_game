@@ -116,7 +116,9 @@ and one sentence. After the parked opening, the brief must say:
 - Implement issue #$issue: do the Must items and stop. No Should items, nothing out of scope. Do not guess at open
   design questions.
 - Add tests with the change, run lint and the tests, open a PR whose body
-  contains `Closes #$issue`, then wait for CI and fix failures.
+  contains `Closes #$issue`, then run `gh pr checks <pr> --watch` once (one blocking call, with the longest tool
+  timeout or in the background; no loop, no timer) and fix failures. After each fix push, run it once again. The
+  `review-note` check stays red until the review is recorded: expected.
 - Do only this issue's items. If you notice a worthwhile extra, do not add it to the PR: open or extend the task's
   `-S` issue as AGENTS.md describes ("Musts and Shoulds are separate issues") and mention it in the PR body.
 - Write the PR body in the style of "REVIEW NOTE FORMAT" below: "What changed" (with a `Design:` bullet) and
@@ -133,7 +135,8 @@ and one sentence. After the parked opening, the brief must say:
   `/security-review` on it); an independent review session, already parked, reviews it after you report `DONE:`.
 - If you are blocked or need a decision, end your turn with a message that begins `QUESTION:` followed by the
   question and the options you see, and do nothing else until answered.
-- When finished, end with `DONE:` and the PR link, CI status, and anything left undone or unverified.
+- When finished, end with `DONE:` and the PR link, the CI result with the commit it ran on (from the last
+  `gh pr checks --watch`), and anything left undone or unverified.
 When every session is started, send the implementer `GO` (QUEUE: only the first issue's).
 
 STEP 3 - RELAY QUESTIONS
@@ -144,14 +147,14 @@ that you did. Forward the designer's answer with `SendMessage` to the session id
 
 STEP 4 - VERIFY, THEN REVIEW
 When the implementer reports `DONE:`, check it yourself: `gh pr view` for the body (it must contain
-`Closes #$issue`), and the app's PR tools for CI: call `mcp__ccd_pr__get_status` and, if it does not report the PR,
-`mcp__ccd_pr__bind_pr`. Do not poll CI with `gh` or a timer, and do not turn on Auto-fix or auto-merge; the designer
-decides those. A report is not proof. If CI is red or pending, send it back to the implementer. The `review-note` check
-(workflow `PR body review check`) is the exception: it stays red until the review is recorded.
+`Closes #$issue`). A report is not proof. Do not wait for CI, and do not poll it with `gh` or a timer: the implementer
+has already watched it, and the review session reads CI for the commit it reviewed. Do not turn on Auto-fix or
+auto-merge; the designer decides those. The `review-note` check (workflow `PR body review check`) stays red until the
+review is recorded.
 Also read the PR diff yourself (`gh pr diff`) and check the changed files against the issue's Must and Out-of-scope
 lists. This is a sanity check on the brief and the implementer's report; it does not count as the independent review.
 You never edit a PR body yourself: a wrong or stale one goes back to the reviewer or implementer.
-Once CI is green and you have read the diff, start the review without asking the designer: run the FRESHNESS CHECK,
+Once you have read the diff, start the review without asking the designer or waiting for CI: run the FRESHNESS CHECK,
 send each review session `GO PR <pr>` (step 2) and rename it with the PR number.
 The review sessions were started in step 2, parked. The code review session: initiation `user_asked`, context `fresh`,
 `use_worktree` true (it must check out the PR branch to run lint and tests, and
@@ -223,13 +226,12 @@ the designer decided. No separate "Review fixes" paragraph. Put the
 candidate review items and anything you disagree with to the designer, one line each, and ask which to fix, which to
 defer and which to drop. For each one the designer defers, create the `M1-Tn-RI<k>` issue as AGENTS.md
 describes ("Review findings that are not fixed become review items"), give it the source issue's GitHub milestone (`gh
-issue edit <n> --milestone "<title>"`), and have the implementer link it in the PR body. After the fixes, verify CI
-again.
+issue edit <n> --milestone "<title>"`), and have the implementer link it in the PR body. After the fixes, the implementer runs `gh pr checks <pr> --watch` once more and reports the result with the commit.
 
 STEP 6 - STOP
 Never merge and never enable auto-merge. Read the PR body's review blocks with `gh pr view` (do not just search for
 the word "review"): they must say the review happened, no row may still be `Open`, and every Handling and Outcome cell
-and the summary line must match what was done. Confirm all of these yourself before saying "ready for merge": no
+and the summary line must match what was done. Read CI once yourself (`mcp__ccd_pr__get_status`; bind the PR with `mcp__ccd_pr__bind_pr` if it is not reported): it must be green for the PR's current head commit, apart from `review-note`. If it is still pending, ask the designer; do not poll. Confirm all of these yourself before saying "ready for merge": no
 `Open` rows, the summary line matches the table, no "Not yet reviewed", each block's `Ran:` line names the skill that
 ran, and the security review block exists when the issue is `security-sensitive`. Then run
 `bash tools/review/check_pr_body.sh [--security-sensitive] <body file>` on `gh pr view <pr> --json body -q .body`; it

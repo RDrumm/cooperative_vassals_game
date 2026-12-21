@@ -1,6 +1,6 @@
 ---
 name: review-pr
-description: Independent, read-only review of a pull request in this repository. Reads the diff, runs lint and tests, and reports findings by severity.
+description: Independent, read-only review of a pull request in this repository. Reads the diff, trusts CI for lint and the full suites, runs targeted checks, and reports findings by severity.
 argument-hint: "<pr-number>"
 arguments: [pr]
 context: fork
@@ -17,12 +17,16 @@ STEP 1 - READ THE CONTEXT
 - List every file the PR adds, changes or deletes (gh pr view $pr --json files).
 
 STEP 2 - RUN THINGS, DO NOT ONLY READ
-Check out the branch and run what applies. Report what you ran and the output.
-- bash tools/lint/run.sh
-- bash tools/test/run.sh                (full GUT suite)
-- Any other test suite or command that AGENTS.md documents for the area the PR touches.
+CI already ran lint and the full suites on the PR's head commit, so do NOT rerun `tools/lint/run.sh`, the full GUT
+suite, the server tests or any other whole suite (CI result: last step below). Check out the branch and run only what
+CI cannot tell you. Report what you ran and the output.
+- Targeted runs are allowed: one test file, or a scratch check of a specific doubt.
+- The saved mutants for the changed files: `bash tools/mutation/run.sh --since origin/main` (server mutants need
+  `TEST_DATABASE_URL`; say so if you could not run them).
 - Any script the PR adds or changes: run it with its documented arguments, and with bad arguments
   (missing, empty, malformed, hostile). Do not run anything that deploys, deletes data or spends money.
+- Security-control work: the regression check stays as it is. Break the rule (mutate or revert the change), run the
+  tests that cover it and see them fail (see "SECURITY-CONTROL WORK" in `.claude/skills/auto-implement/SKILL.md`).
 - If the PR touches build, packaging or deployment files, reason about it carefully and say what
   you could not run.
 If you could not run something, say so. Never write "this fails" or "this works" for code you did
@@ -61,7 +65,15 @@ Project rules (from AGENTS.md)
   they fail if that were weakened? Run or mutate to check; see "SECURITY-CONTROL WORK" in
   `.claude/skills/auto-implement/SKILL.md`.
 
-STEP 4 - REPORT
+STEP 4 - READ CI, THEN REPORT
+Last step before reporting: record the head commit you reviewed (`gh pr view $pr --json headRefOid -q .headRefOid`),
+then make ONE blocking call, `gh pr checks $pr --watch` (give it the longest tool timeout, or run it in the background
+and wait for it to exit; do not loop or poll). Use `gh pr checks $pr --json name,state,link` to confirm which commit the
+result is for: it counts only if it is for that exact head commit (if the PR got a newer push, say so and watch again).
+A failed check, or a missing one, is a finding (high if it is a test or lint check). The `review-note` check
+(workflow `PR body review check`) is expected to be red until the review is recorded: not a finding. In "What you ran",
+give each check's result and the commit.
+
 For each finding give:
 - A number and a one-line title.
 - Severity: high (data loss, secret exposure, outage, security), medium (wrong behaviour in a
