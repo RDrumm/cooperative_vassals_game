@@ -102,7 +102,8 @@ A `map_outer_width_hexes` below 4 often has no room for the outer towns, so maps
 
 The two `map_outer_town_*_minutes` settings are the knobs for how far out the outer towns lie: a unit's fastest trip from
 the hold to each, in game minutes, on the new map. With the defaults every seed from 1 to 500 builds at both sizes, and
-the median trip is 50 minutes with 4 players and 55 with 8. Narrow limits can leave no place, and the map is then refused.
+the median trip is 50 minutes with 4 players and 60 with 8 (measured again with round 4's settings, 2026-12-20; it was
+55 with 8 before). Narrow limits can leave no place, and the map is then refused.
 
 What that gives, averaged over 200 maps (the fastest way, with today's unit speed; hexes in a straight line):
 
@@ -383,7 +384,12 @@ map means for gameplay, which may have to wait until more of the mechanics exist
 * 2026-12-19 and 2026-12-20: every kind of lake tried in round 4, and then no lakes at all; round 3's lakes kept: apart from rivers (A), on every river (B), one for
   every river (C), only where a river stops inside the map (D), standalone ones of 6 to 10, 8 to 12, 12 to 18 and 18 to
   28 hexes, and end lakes sized by the river's width (5 to 7 or 8 to 12 hexes for each hex). D was built and taken out
-  again. Dropped because the maps still felt off with them. The code of D is in commit 7578f3c. No lakes was built and
+  again. Dropped because the maps still felt off with them. How D was built: rivers are painted before lakes, and a
+  river whose length runs out inside the map grows a lake clump from where it stops, sized by its average width over its
+  last six steps (`map_river_lake_min_hexes` and `map_river_lake_max_hexes` hexes for each hex of width). That lake keeps 2
+  hexes from other water and stays off the capital, its rim, the map edge and holds; where it does not fit, the river runs
+  on a step and tries again. A river that reaches another river or its lake ends there. The other lakes are placed after,
+  each with up to 30 tries at a place at least 2 hexes from all water. No lakes was built and
   then dropped on 2026-12-20, when the designer deferred lakes to a later round.
 * 2026-12-19: a 4-player capital of 37 hexes with holds 7 hexes from the market (round 4, try 11). Not chosen over the
   medium one. The 8-player capital shrank by a ring instead.
