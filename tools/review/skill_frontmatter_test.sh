@@ -173,6 +173,8 @@ check_ci_wording() { # check_ci_wording <review-pr file> <auto-implement file>
 	grep -q 'headRefOid,statusCheckRollup' "$1" || { echo "  review-pr does not compare the head commit"; return 1; }
 	grep -q 'the CI result with the commit it ran on' "$2" || { echo "  auto-implement DONE: has no CI result with commit"; return 1; }
 	grep -q 'Read CI once yourself' "$2" || { echo "  master chat has no single CI read"; return 1; }
+	grep -q 'wait about 30 seconds' "$1" || { echo "  review-pr has no retry for 'no checks'"; return 1; }
+	grep -q 'wait about 30 seconds' "$2" || { echo "  auto-implement brief has no retry for 'no checks'"; return 1; }
 	return 0
 }
 expect_ci() { # expect_ci <description> <pass|fail> <review-pr file> <auto-implement file>
@@ -199,5 +201,9 @@ sed 's/the CI result with the commit it ran on/CI status/' "$auto" > "$tmp/nodon
 expect_ci "DONE: without the CI commit" fail "$skill" "$tmp/nodone.md"
 sed 's/Read CI once yourself/Ask about CI/' "$auto" > "$tmp/noread.md"
 expect_ci "master chat does not read CI" fail "$skill" "$tmp/noread.md"
+sed 's/wait about 30 seconds/wait/' "$skill" > "$tmp/noretry.md"
+expect_ci "reviewer without the no-checks retry" fail "$tmp/noretry.md" "$auto"
+sed 's/wait about 30 seconds/wait/' "$auto" > "$tmp/noretrybrief.md"
+expect_ci "implementer brief without the no-checks retry" fail "$skill" "$tmp/noretrybrief.md"
 
 exit $fail

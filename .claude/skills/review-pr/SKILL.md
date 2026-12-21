@@ -69,7 +69,9 @@ Project rules (from AGENTS.md)
 STEP 4 - READ CI, THEN REPORT
 At the start of the review (STEP 1) record the commit you review: `gh pr view $pr --json headRefOid -q .headRefOid`.
 Last step before reporting, make ONE blocking call, `gh pr checks $pr --watch` (give it the longest tool timeout, or run
-it in the background and wait for it to exit; do not loop or poll). Then run
+it in the background and wait for it to exit; do not loop or poll). If it reports no checks (GitHub has not registered
+them yet), wait about 30 seconds (one sleep, no loop) and run it once more; "no checks" after that retry is a finding.
+Then run
 `gh pr view $pr --json headRefOid,statusCheckRollup` and compare `headRefOid` with the commit you recorded. If they
 differ, the PR got a newer push: say so in the report, and the CI result does not count for what you reviewed. (`gh pr
 checks --json` has no commit field, so the head commit is the only check.)

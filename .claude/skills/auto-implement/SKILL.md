@@ -117,7 +117,8 @@ and one sentence. After the parked opening, the brief must say:
   design questions.
 - Add tests with the change, run lint and the tests, open a PR whose body
   contains `Closes #$issue`, then run `gh pr checks <pr> --watch` once (one blocking call, with the longest tool
-  timeout or in the background; no loop, no timer) and fix failures. After each fix push, run it once again. The
+  timeout or in the background; no loop, no timer; if it reports no checks, wait about 30 seconds with one sleep and run it once more, and report "no
+  checks" after that retry as a problem) and fix failures. After each fix push, run it once again. The
   `review-note` check stays red until the review is recorded: expected.
 - Do only this issue's items. If you notice a worthwhile extra, do not add it to the PR: open or extend the task's
   `-S` issue as AGENTS.md describes ("Musts and Shoulds are separate issues") and mention it in the PR body.
