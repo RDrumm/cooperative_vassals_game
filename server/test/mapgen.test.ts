@@ -1,4 +1,4 @@
-/** Covers the map generator (#333, #346, #356, #358): determinism, the three rings, holds, terrain shapes and amounts, roads, bridges, the ring road, towns, outer towns, starting units and the `map_*` settings. */
+/** Covers the map generator (#333, #346, #356, #358, #364): determinism, the three rings, holds, terrain shapes and amounts, roads, bridges, the ring road, towns, outer towns, starting units and the `map_*` settings. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
@@ -30,7 +30,7 @@ const CENTRE = { q: 0, r: 0 };
 const SEEDS = [0, 1, 2, 3, 42, 1234, 99_999, 4_294_967_295];
 /** Ring settings for the pinned map, whatever the defaults are now. */
 const KNOWN_SETTINGS = { map_hold_spacing_hexes: 10, map_capital_radius_hexes: 2, map_outer_width_hexes: 5 };
-const KNOWN_DIGEST = "03c0e7336ac074c1314e3cc07bd16a5df34ac7761a82aaa73536b2d3ef92a293";
+const KNOWN_DIGEST = "bf6b5eaa3584a1f1faa7fa86e4d4dcceb6c855206cf2d1823eaf74e5385f1db7";
 
 const fromCentre = (id: string): number => hexDistance(CENTRE, parseSpaceId(id));
 
@@ -229,10 +229,10 @@ describe("map generator", () => {
     }
   });
 
-  /** Guards generator version 5's whole output: a change to it needs a new MAP_GENERATOR_VERSION and a new digest. */
+  /** Guards generator version 6's whole output: a change to it needs a new MAP_GENERATOR_VERSION and a new digest. */
   it("keeps the map of a known seed", () => {
     const map = generateMap(1, 4, resolveRuleset(KNOWN_SETTINGS));
-    assert.equal(map.generatorVersion, 5);
+    assert.equal(map.generatorVersion, 6);
     assert.equal(createHash("sha256").update(JSON.stringify(map)).digest("hex"), KNOWN_DIGEST);
   });
 
@@ -422,8 +422,8 @@ describe("map generator", () => {
    * Guards how far roads bend (designer, 2026-12-19): a road goes 2 hexes out of its way for each hex of water it saves,
    * and not one more, also when it saves several: not 5 hexes for 2 of water. So with a step counted as 100 and a hex of
    * water as 201 more (the 1 settles a tie for less water), no way over the whole map is cheaper than the road from each
-   * hold to the market. Towns and starting units count as water there: they may have been when the road was laid. The
-   * default maps of seeds 425 and 1498 once had a road that went 5 hexes out of its way, through another hold.
+   * hold to the market. Towns count as water there: they may have been when the road was laid. The
+   * default 8-player maps of seeds 237 and 401 have a road that goes too far out of its way when a hex of water counts as 2.5 hexes of detour.
    */
   it("bends roads two hexes for each hex of water saved, and no more", () => {
     const cheapest = (
@@ -449,7 +449,7 @@ describe("map generator", () => {
     };
     const seeds = Array.from({ length: 100 }, (_, seed) => seed);
     const bare = { ...BARE, ...LONG_BRIDGES };
-    for (const [players, overrides, tried] of [[4, bare, seeds], [8, bare, seeds], [8, {}, [425, 1498]]] as const) {
+    for (const [players, overrides, tried] of [[4, bare, seeds], [8, bare, seeds], [8, {}, [237, 401]]] as const) {
       for (const seed of tried) {
         const map = generateMap(seed, players, resolveRuleset(overrides, players));
         const joined = new Map(map.spaces.map((id): [string, string[]] => [id, []]));
@@ -457,7 +457,7 @@ describe("map generator", () => {
           joined.get(from)?.push(to);
           joined.get(to)?.push(from);
         }
-        const dried = new Set(map.domains.flatMap(({ towns, outerTowns, units }) => [...towns, ...outerTowns, ...units.map((unit) => unit.space)]));
+        const dried = new Set(map.domains.flatMap(({ towns, outerTowns }) => [...towns, ...outerTowns]));
         for (const { hold } of map.domains) {
           const road = cheapest(hold, map.market, (id) => joined.get(id) ?? [], (id) => isWater(map, id));
           const best = cheapest(hold, map.market, (id) => neighbourIds(map, id), (id) => isWater(map, id) || dried.has(id));
@@ -469,11 +469,13 @@ describe("map generator", () => {
 
   /**
    * Guards that a road never doubles back, which would leave a dead-end stub: a road ends only at a hold, a town or the
-   * map edge. On these flooded maps a road once stepped onto an island and back, to start its bridge afresh.
+   * map edge. On these flooded maps a road once stepped onto an island and back, to start its bridge afresh. They keep the
+   * layout they were found on (round 1), whatever the defaults are.
    */
   it("leaves no dead-end stubs of road", () => {
-    const flooded = { map_lake_percent: 100, map_rivers_per_1000_edge_hexes: 100 };
-    for (const [players, seeds] of [[4, [767]], [8, [42, 230]]] as const) {
+    const layout = { map_hold_spacing_hexes: 8, map_capital_radius_hexes: 1, map_outer_width_hexes: 8 };
+    const flooded = { ...layout, map_lake_percent: 100, map_rivers_per_1000_edge_hexes: 100 };
+    for (const [players, seeds] of [[4, [519, 618]]] as const) {
       for (const seed of seeds) {
         const map = generateMap(seed, players, resolveRuleset(flooded, players));
         const ends = map.roads.flatMap((road) => [road.from, road.to]);
@@ -580,16 +582,17 @@ describe("map generator", () => {
   /**
    * Guards the travel time limits (#345, designer 2026-12-20): every seed from 1 to 150 builds at both sizes with the
    * defaults (500 were tried when it was written, with none refused), and on the finished map a unit's fastest way from a hold to each of its outer towns takes no less than the
-   * shortest and no more than the longest time set, also with other limits.
+   * shortest and no more than the longest time set, also with other limits. Narrow limits may refuse a map, so they are
+   * tried on seeds 9 to 38, which all build (seed 8 is refused with 4 players since #364).
    */
   it("keeps outer towns within the travel time limits of their hold", () => {
     for (const players of PLAYER_COUNTS) {
-      for (const [overrides, seeds, checked] of [
-        [{}, 150, 100],
-        [{ map_outer_town_min_minutes: 55, map_outer_town_max_minutes: 75 }, 30, 30],
+      for (const [overrides, first, seeds, checked] of [
+        [{}, 1, 150, 100],
+        [{ map_outer_town_min_minutes: 55, map_outer_town_max_minutes: 75 }, 9, 38, 38],
       ] as const) {
         const config = resolveRuleset(overrides, players);
-        for (let seed = 1; seed <= seeds; seed += 1) {
+        for (let seed = first; seed <= seeds; seed += 1) {
           const map = generateMap(seed, players, config);
           if (seed > checked) {
             continue;
@@ -668,10 +671,10 @@ describe("map generator", () => {
   });
 
   /**
-   * Guards that every hold, town and starting unit stands on open ground and every hold and town is reachable by road,
-   * over many seeds, also on a map crowded with every feature.
+   * Guards that every hold and town is on open ground, and that no hold, town or starting unit is walled in: each is joined
+   * to the market by road, whatever it stands on. Over many seeds, also on a map crowded with every feature.
    */
-  it("keeps holds, towns and units on open ground that roads reach", () => {
+  it("keeps holds and towns on open ground, and joins them and the units to the market by road", () => {
     const crowded = {
       map_forest_percent: 100,
       map_mountain_percent: 40,
@@ -687,8 +690,10 @@ describe("map generator", () => {
           const map = generateMap(seed, players, config);
           const reached = byRoad(map, map.market);
           for (const domain of map.domains) {
-            for (const id of [domain.hold, ...domain.towns, ...domain.outerTowns, ...domain.units.map((unit) => unit.space)]) {
+            for (const id of [domain.hold, ...domain.towns, ...domain.outerTowns]) {
               assert.equal(map.terrain[id], "open", `${String(players)} players, seed ${String(seed)}: ${id}`);
+            }
+            for (const id of [domain.hold, ...domain.towns, ...domain.outerTowns, ...domain.units.map((unit) => unit.space)]) {
               assert.ok(reached.has(id), `${String(players)} players, seed ${String(seed)}: no road to ${id}`);
             }
           }
@@ -697,7 +702,26 @@ describe("map generator", () => {
     }
   });
 
-  /** Guards the terrain gradient: a capital that only rivers enter, then rough and impassable ground rarer at the holds than beyond. */
+  /**
+   * Guards that starting units and the roads beside a hold leave the ground as it is (designer, 2026-12-19): the terrain is
+   * the same without any units, and over 100 seeds some units start on a bridge and some on rough ground.
+   */
+  it("does not change the ground under starting units", () => {
+    const none = { map_starting_scouts: 0, map_starting_soldiers: 0, map_starting_builders: 0 };
+    for (const players of PLAYER_COUNTS) {
+      const under = new Set<MapTerrain>();
+      for (let seed = 0; seed < 100; seed += 1) {
+        const map = generateMap(seed, players, defaultRuleset(players));
+        assert.deepEqual(map.terrain, generateMap(seed, players, resolveRuleset(none, players)).terrain);
+        map.domains.forEach(({ units }) => {
+          units.forEach((unit) => under.add(map.terrain[unit.space] as MapTerrain));
+        });
+      }
+      assert.ok(under.has("river") && under.has("forest"), [...under].join(", "));
+    }
+  });
+
+  /** Guards the terrain gradient: a capital that only rivers enter, then rough and impassable ground rarer at the holds than beyond, on default maps (which have lakes). */
   it("makes rough and impassable terrain more common farther out", () => {
     for (const players of PLAYER_COUNTS) {
       const maps = Array.from({ length: 30 }, (_, seed) => generateMap(seed, players, defaultRuleset(players)));
@@ -730,7 +754,7 @@ describe("map generator", () => {
     ] as const) {
       for (const seed of SEEDS) {
         const found = groups(only(seed, one), kind);
-        // Holds, towns and units are cleared afterwards, so a clump may lose a few hexes or be cut.
+        // Holds and towns are cleared afterwards, so a clump may lose a few hexes or be cut.
         const total = found.reduce((sum, group) => sum + group.length, 0);
         assert.ok(total <= largest, `${kind}: ${String(total)} hexes`);
         assert.ok(Math.max(...found.map((group) => group.length)) >= smallest / 2, `${kind}, seed ${String(seed)}`);
@@ -832,7 +856,7 @@ describe("map generator", () => {
     const large = { map_hold_spacing_hexes: 12, map_capital_radius_hexes: 8, map_outer_width_hexes: 20 };
     const covered = (kind: MapTerrain, overrides: Partial<Ruleset>): number => {
       const maps = Array.from({ length: 30 }, (_, seed) => only(seed, { ...BARE, ...overrides }));
-      return share(maps, (maps[0] as GameMap).capital.length === 61 ? 4 : 8, 100, (terrain) => terrain === kind);
+      return share(maps, (maps[0] as GameMap).capital.length === 37 ? 3 : 8, 100, (terrain) => terrain === kind);
     };
     for (const size of [{}, large]) {
       const forest = covered("forest", { map_forest_percent: 20, ...size });
@@ -1082,7 +1106,7 @@ describe("map generator", () => {
   /** Guards that a stored ruleset of this version is read as it is, and any other is refused by its version. */
   it("refuses a ruleset stored by another version", () => {
     assert.deepEqual(parseStoredRuleset({ ...DEFAULT_RULESET }), DEFAULT_RULESET);
-    for (const version of [9, 11, DEFAULT_RULESET.version + 1]) {
+    for (const version of [9, 11, 12, DEFAULT_RULESET.version + 1]) {
       assert.throws(() => parseStoredRuleset({ ...DEFAULT_RULESET, version }), new RegExp(`version ${String(version)} is not supported`));
     }
     assert.throws(() => parseStoredRuleset({ ...DEFAULT_RULESET, extra: 1 }), /unknown setting "extra"/);

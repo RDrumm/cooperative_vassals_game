@@ -305,7 +305,7 @@ has 2 towns (config), map locations only until the economy. Terrain is open, rou
 (Mountains, River or Lake; units cannot enter); the subtypes of a type differ only in look. Each hold has roads to the
 capital, the map edge and each of its towns, and a road makes any hex passable. Each seat starts with a Scout, a
 Soldier and a Builder near its hold (config). The hold spacing, the capital's size and the
-outer ring's width are set for each game size, 4 or 8 players (config, tuned in #350). The fixed 9-space map leaves every
+outer ring's width are set for each game size, 4 or 8 players (config, tuned in #350 and #364). The fixed 9-space map leaves every
 game, the sandbox and `dev.sh`; tests may keep small hand-made maps as fixtures that no game can use. `dev.sh`
 always creates a 4-seat game and opens windows for 1 to 3 players.
 
@@ -321,10 +321,11 @@ Milestone 7 economy. The generator (#333) builds none.
 6. *Must* – M5-T8-M1: map tuning round 1, separate layouts for 4 and 8 players (#350).
 7. *Must* – M5-T8-M2: map tuning round 2, ring road and river widths (#356).
 8. *Must* – M5-T8-M3: map tuning round 3, scaling terrain, rivers through the capital and short bridges (#358).
-9. Moved here at the Milestone 4 close-out: movement display (#233), one-step phone test setup (#231) and a contract
-   test for the vote freeze reason (#328). Done already: #293, #247.
-10. *Must* – M5-T7-M1: forest clumps, rivers, lakes and mountain ranges (#346).
-11. *Later* (no issue) – map variety; terrain limiting buildings (farms on open ground, ore in mountains). Not decided.
+9. *Must* – M5-T8-M4: map tuning round 4, roads and starting units no longer cut rivers, a fuller outer ring and capitals of matching size (#364).
+10. Moved here at the Milestone 4 close-out: movement display (#233), one-step phone test setup (#231) and a contract
+    test for the vote freeze reason (#328). Done already: #293, #247.
+11. *Must* – M5-T7-M1: forest clumps, rivers, lakes and mountain ranges (#346).
+12. *Later* (no issue) – map variety; terrain limiting buildings (farms on open ground, ore in mountains). Not decided.
 
 **You click through.** Create sandbox games for 4 and 8 players. Confirm every domain has roads to the capital,
 the edge and its own towns, the outer ring is rougher, each seat starts with a Scout, a Soldier and a Builder, and the

@@ -98,8 +98,8 @@ export interface Ruleset {
 
 /** The map settings that differ between the game sizes, tuned by the designer (2026-12-18 and 2026-12-19, `docs/map-tuning.md`). */
 const MAP_LAYOUTS = {
-  4: { map_hold_spacing_hexes: 8, map_capital_radius_hexes: 1, map_outer_width_hexes: 8, map_river_width: 2 },
-  8: { map_hold_spacing_hexes: 6, map_capital_radius_hexes: 4, map_outer_width_hexes: 10, map_river_width: 3 },
+  4: { map_hold_spacing_hexes: 9, map_capital_radius_hexes: 2, map_outer_width_hexes: 7, map_river_width: 2 },
+  8: { map_hold_spacing_hexes: 6, map_capital_radius_hexes: 3, map_outer_width_hexes: 10, map_river_width: 3 },
 } as const satisfies Record<PlayerCount, Partial<Ruleset>>;
 
 /**
@@ -109,7 +109,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 12,
+  version: 13,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   message_max_length: 280,
@@ -138,15 +138,15 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   map_starting_soldiers: 1,
   map_starting_builders: 1,
   map_town_distance_hexes: 3,
-  map_outward_pull: 2,
-  map_forest_percent: 23,
+  map_outward_pull: 3,
+  map_forest_percent: 35,
   map_forest_min_hexes: 15,
   map_forest_max_hexes: 25,
-  map_mountain_percent: 5,
+  map_mountain_percent: 7,
   map_range_min_length: 6,
   map_range_max_length: 8,
   map_range_hill_percent: 55,
-  map_hill_group_percent: 6,
+  map_hill_group_percent: 12,
   map_hill_group_min_hexes: 6,
   map_hill_group_max_hexes: 10,
   map_lake_percent: 5,

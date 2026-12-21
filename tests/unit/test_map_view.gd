@@ -279,7 +279,8 @@ func test_magnify_gesture_zooms_within_limits() -> void:
 
 
 ## Every terrain has its own ground colour, each differing from the others; an unknown name is drawn
-## as open; the capital is tinted and fog darkens.
+## as open; the capital is tinted, except its rivers, which read as one line through it (designer,
+## 2026-12-19); fog darkens.
 func test_ground_colours() -> void:
 	var seen: Array[Color] = []
 	for terrain: String in ["open", "forest", "hills", "mountains", "river", "lake"]:
@@ -290,6 +291,12 @@ func test_ground_colours() -> void:
 	var plain := MapView.ground_color("hills", false, false)
 	assert_ne(MapView.ground_color("hills", true, false), plain, "capital tint")
 	assert_lt(MapView.ground_color("hills", false, true).get_luminance(), plain.get_luminance(), "fog")
+	var river := MapView.ground_color("river", false, false)
+	assert_eq(MapView.ground_color("river", true, false), river, "no tint on a river")
+	for terrain: String in ["open", "forest", "hills", "mountains", "lake"]:
+		var untinted := MapView.ground_color(terrain, false, false)
+		assert_ne(MapView.ground_color(terrain, true, false), untinted, terrain)
+	assert_lt(MapView.ground_color("river", true, true).get_luminance(), river.get_luminance(), "fog")
 
 
 ## A 12-player sized map (about two thousand hexes) builds its meshes, and the tap mapping on it is

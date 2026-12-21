@@ -16,7 +16,7 @@ import { PLAYER_COUNTS_TEXT, isPlayerCount } from "./ruleset.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { UnitKind } from "./units.ts";
 
-export const MAP_GENERATOR_VERSION = 5;
+export const MAP_GENERATOR_VERSION = 6;
 
 /** How many places are tried for each feature's start; more spreads features more evenly. */
 const SPREAD_TRIES = 3;
@@ -655,7 +655,8 @@ export function generateMap(seed: number, players: number, config: Ruleset): Gam
     const routes = [toCapital, toEdge, ...towns.map((town) => roadPath(rng, hold, at(town), outside))];
     routes.forEach(addRoad);
 
-    // Starting units stand next to the hold, each on a road, so none is ever walled in.
+    // Starting units stand next to the hold, each on a road, so none is ever walled in. The road does not change the
+    // ground there, so a unit may start on a bridge (designer, 2026-12-19).
     const beside = [...new Set(routes.map((route) => spaceId(route[1] as Hex)))];
     const kinds: UnitKind[] = [
       ...Array<UnitKind>(config.map_starting_scouts).fill("scout"),
@@ -664,11 +665,7 @@ export function generateMap(seed: number, players: number, config: Ruleset): Gam
     ];
     const units = kinds.map((kind, index) => ({ kind, space: beside[index % beside.length] as string }));
 
-    const domain: Domain = { seat, hold: spaceId(hold), towns: towns.map(spaceId), outerTowns: [], units };
-    for (const { space } of units) {
-      terrain[space] = "open";
-    }
-    return domain;
+    return { seat, hold: spaceId(hold), towns: towns.map(spaceId), outerTowns: [], units };
   });
   // Outer towns come last: each is joined to its seat's main road, and must be within the travel time limits of its hold
   // on the finished map. A seat's stretch is what lies beyond the holds and is closer to its hold than to any other.

@@ -440,10 +440,10 @@ func _rebuild() -> void:
 
 
 ## The colour a space's hex is filled with: its terrain (open for one the client does not know),
-## tinted gold in the capital and darkened outside the viewer's vision.
+## tinted gold in the capital (except rivers) and darkened outside the viewer's vision.
 static func ground_color(terrain: String, in_capital: bool, fogged: bool) -> Color:
 	var color: Color = TERRAIN_COLORS.get(terrain, TERRAIN_COLORS["open"])
-	if in_capital:
+	if in_capital and terrain != "river":
 		color = color.lerp(CAPITAL_TINT, CAPITAL_TINT_AMOUNT)
 	return shade(color, fogged)
 

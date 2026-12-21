@@ -96,7 +96,7 @@ from 100% at condition 0 or no road, in a straight line to `road_time_percent` a
 version 2, placeholders; the rough percentage is at least 100 and the road one at most 100). Version 6 came with
 #300, 7 adds the map settings (#333), 8 sets them per game size (#350), 9 replaces the terrain odds with the terrain features (#346), 10 sets the river width per
 game size (#356) and 11 sets terrain in percent with a smallest and largest size, scales rivers with the map and adds the
-bridge settings (#358), and 12 adds the outer towns (#345); only the current version can be loaded.
+bridge settings (#358), 12 adds the outer towns (#345) and 13 makes the outer ring fuller and resizes the capital (#364); only the current version can be loaded.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
 drops it and starts again. Unit ids are random, so they reveal no counts. Before #334 one fixed map (decided 2026-12-14
@@ -121,7 +121,7 @@ roads to the market (crossing the ring road along the capital's rim, #356), stra
 edge and to its towns, the last two outside the capital. A road is the shortest way, but each hex of water costs as much as
 a detour of `map_bridge_detour_hexes` (an even trade goes to the shorter bridge, other ties are broken at random), and a
 bridge longer than `map_bridge_max_hexes` is taken only when there is no other way. No road visits a hex twice. `shortenBridges` then turns water under roads into land until no bridge is longer (#358).
-Its starting units stand on road hexes beside it. Holds, towns and unit spaces are open. Outside the capital, terrain is painted in features
+Its starting units stand on road hexes beside it. Holds and towns are open; the ground under units and roads is kept (#364), except where `shortenBridges` has turned water into land. Outside the capital, terrain is painted in features
 (#346), each over what came before: forest clumps, mountain ranges with hills beside them, hill groups (which leave
 mountains), lake clumps, then rivers. How many of each follows from its percentage of the land and its average size, at
 most 200 (#358). A river may cross the capital but bends around the market, and one that reaches an earlier river ends there (#356). A clump grows from its start hex, favouring hexes with more neighbours already in
@@ -314,7 +314,7 @@ are events: `intel_full` at the fill time, `intel_lost` 1 ms after coverage of a
 which deletes the row. They also move the revision, so a polling client refetches; this adds to the global revision
 signal accepted 2026-11-07 and kept at its Milestone 3 revisit (2026-11-29). Enemy markers (`enemies` table, spawned and removed by QA, 10.2) stand in for raiders.
 The database refuses an event or event-log payload whose `seat` is not a
-whole number from 0 to 32767 (migration 0011). The intel settings came in ruleset version 3 (now 11, #358). Scouting does not change the hold: it gives no intel.
+whole number from 0 to 32767 (migration 0011). The intel settings came in ruleset version 3 (now 13, #364). Scouting does not change the hold: it gives no intel.
 
 **Message content and the seat.** Messages address a *seat*, not an account, so a replacement player (MH-13)
 finds the inbox with its full history, sent and received (decided 2026-10-31).
