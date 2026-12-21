@@ -5,7 +5,7 @@ extends RefCounted
 ## the game screen opens count as unseen. The ids live in memory only, so the game screen forgets
 ## them when it closes. This class is the only place that stores them.
 ## Remove when: the designer decides where seen ids are kept (device file or server) and this is
-## replaced by that store (#369).
+## replaced by that store (#370).
 
 var _seen: Dictionary = { }
 
