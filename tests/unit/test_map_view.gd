@@ -425,4 +425,3 @@ func test_visible_hexes_follow_the_camera() -> void:
 	assert_same(map._visible_indices(), first, "still camera reuses the list")
 	map.camera.pan_by(Vector2(500, 500))
 	assert_ne(map._visible_indices(), first, "a pan gives a new list")
-
