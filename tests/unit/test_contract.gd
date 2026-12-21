@@ -148,6 +148,23 @@ func test_view_seat_fields() -> void:
 	assert_eq([other.is_host, other.invite_code], [false, ""])
 
 
+## Every freeze reason in the golden views has its own text in the seats panel (#328):
+## a reason renamed on one side only would show as "is frozen".
+func test_frozen_reasons_have_texts() -> void:
+	var reasons: Array[String] = []
+	for file: String in ["view_seat0.json", "view_seat1.json"]:
+		var view := GameView.parse(_golden(file))
+		assert_not_null(view)
+		for entry in view.frozen_seats:
+			if not reasons.has(entry.reason):
+				reasons.append(entry.reason)
+	reasons.sort()
+	var all: Array[String] = ["inactivity", "qa", "vote"]
+	assert_eq(reasons, all, "the goldens carry all three reasons")
+	for reason in reasons:
+		assert_true(SeatsPanel.FROZEN_TEXTS.has(reason), "no text for the freeze reason " + reason)
+
+
 ## The game list golden parses to the account's entry and the game it was removed from.
 func test_games_list_parses() -> void:
 	var entries := GameEntry.parse_list(_golden("games.json"))

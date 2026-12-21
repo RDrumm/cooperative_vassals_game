@@ -102,7 +102,8 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
     config: DEFAULT_RULESET,
     map: HEX_ID_WORLD,
     messages,
-    frozenSeats: [{ seat: 1, reason: "qa" }, { seat: 2, reason: "inactivity" }],
+    // One of each reason: seat 0 sees "qa" and "inactivity", seat 1 sees "vote" and "inactivity" (a view leaves out its own seat).
+    frozenSeats: [{ seat: 0, reason: "vote" }, { seat: 1, reason: "qa" }, { seat: 2, reason: "inactivity" }],
     // Seat 0 is the host: the code is in its view and not in seat 1's.
     invite: { hostSeat: 0, code: "K7QM-2XPA" },
     kickVotes: [
