@@ -229,7 +229,7 @@ describe("map generator", () => {
     }
   });
 
-  /** Guards generator version 5's whole output: a change to it needs a new MAP_GENERATOR_VERSION and a new digest. */
+  /** Guards generator version 6's whole output: a change to it needs a new MAP_GENERATOR_VERSION and a new digest. */
   it("keeps the map of a known seed", () => {
     const map = generateMap(1, 4, resolveRuleset(KNOWN_SETTINGS));
     assert.equal(map.generatorVersion, 6);
@@ -693,7 +693,7 @@ describe("map generator", () => {
             for (const id of [domain.hold, ...domain.towns, ...domain.outerTowns]) {
               assert.equal(map.terrain[id], "open", `${String(players)} players, seed ${String(seed)}: ${id}`);
             }
-            for (const id of [domain.hold, ...domain.towns, ...domain.units.map((unit) => unit.space)]) {
+            for (const id of [domain.hold, ...domain.towns, ...domain.outerTowns, ...domain.units.map((unit) => unit.space)]) {
               assert.ok(reached.has(id), `${String(players)} players, seed ${String(seed)}: no road to ${id}`);
             }
           }
@@ -721,10 +721,10 @@ describe("map generator", () => {
     }
   });
 
-  /** Guards the terrain gradient: a capital that only rivers enter, then rough and impassable ground rarer at the holds than beyond. With lakes, which are off by default. */
+  /** Guards the terrain gradient: a capital that only rivers enter, then rough and impassable ground rarer at the holds than beyond, on default maps (which have lakes). */
   it("makes rough and impassable terrain more common farther out", () => {
     for (const players of PLAYER_COUNTS) {
-      const maps = Array.from({ length: 30 }, (_, seed) => generateMap(seed, players, resolveRuleset({ map_lake_percent: 5 }, players)));
+      const maps = Array.from({ length: 30 }, (_, seed) => generateMap(seed, players, defaultRuleset(players)));
       const map = maps[0] as GameMap;
       const capital = Math.max(...map.capital.map(fromCentre));
       const holds = fromCentre((map.domains[0] as GameMap["domains"][number]).hold);

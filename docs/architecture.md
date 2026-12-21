@@ -121,7 +121,7 @@ roads to the market (crossing the ring road along the capital's rim, #356), stra
 edge and to its towns, the last two outside the capital. A road is the shortest way, but each hex of water costs as much as
 a detour of `map_bridge_detour_hexes` (an even trade goes to the shorter bridge, other ties are broken at random), and a
 bridge longer than `map_bridge_max_hexes` is taken only when there is no other way. No road visits a hex twice. `shortenBridges` then turns water under roads into land until no bridge is longer (#358).
-Its starting units stand on road hexes beside it. Holds and towns are open; the ground under units and roads is kept (#364). Outside the capital, terrain is painted in features
+Its starting units stand on road hexes beside it. Holds and towns are open; the ground under units and roads is kept (#364), except where `shortenBridges` has turned water into land. Outside the capital, terrain is painted in features
 (#346), each over what came before: forest clumps, mountain ranges with hills beside them, hill groups (which leave
 mountains), lake clumps, then rivers. How many of each follows from its percentage of the land and its average size, at
 most 200 (#358). A river may cross the capital but bends around the market, and one that reaches an earlier river ends there (#356). A clump grows from its start hex, favouring hexes with more neighbours already in
