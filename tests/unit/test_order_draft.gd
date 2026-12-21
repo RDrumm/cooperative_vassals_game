@@ -119,3 +119,17 @@ func test_sync_with_a_new_view() -> void:
 	assert_eq(draft.prompt(moved), "Stop Sld at 1,-1?", "it reached the destination")
 	draft.sync(GameView.new())
 	assert_false(draft.is_selecting())
+
+
+## The order row names a hold, town, market or capital instead of its hex id.
+func test_prompt_names_places() -> void:
+	var view := _view()
+	view.holds = { 0: "0,0" }
+	view.market = "2,-2"
+	var draft := OrderDraft.new()
+	draft.tap(view, "0,0")
+	assert_eq(draft.prompt(view), "Sld at your hold: tap a destination")
+	draft.tap(view, "2,-2")
+	assert_eq(draft.prompt(view), "Send Sld to the market?")
+	draft.tap(view, "0,0")
+	assert_eq(draft.prompt(view), "Stop Sld at your hold?")

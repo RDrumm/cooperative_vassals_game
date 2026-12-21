@@ -135,11 +135,11 @@ func test_select_destination_and_cancel() -> void:
 	assert_false(bar.visible, "no own unit there")
 	_tap(screen, "3,-3")
 	assert_true(bar.visible)
-	assert_eq(bar.prompt_text(), "Sct at 3,-3: tap a destination")
+	assert_eq(bar.prompt_text(), "Sct at Seat 1's hold: tap a destination")
 	assert_false(bar.send_button().visible)
 	assert_eq(bar.unit_buttons().size(), 0, "one unit there needs no choice")
 	_tap(screen, "2,-2")
-	assert_eq(bar.prompt_text(), "Send Sct to 2,-2?")
+	assert_eq(bar.prompt_text(), "Send Sct to an unclaimed town?")
 	assert_true(bar.send_button().visible)
 	assert_false(bar.send_button().disabled)
 	assert_eq(_map(screen).order.destination, "2,-2", "the map outlines it")
@@ -163,13 +163,13 @@ func test_map_taps_do_nothing_while_the_keyboard_is_open() -> void:
 	_tap(screen, "3,-3")
 	keyboard["px"] = 700
 	_tap(screen, "2,-2")
-	assert_eq(bar.prompt_text(), "Sct at 3,-3: tap a destination", "selection kept, no target")
+	assert_eq(bar.prompt_text(), "Sct at Seat 1's hold: tap a destination", "kept")
 	keyboard["px"] = 0
 	_tap(screen, "2,-2")
 	keyboard["px"] = 700
 	_tap(screen, "0,1")
 	assert_true(bar.visible, "order row kept")
-	assert_eq(bar.prompt_text(), "Send Sct to 2,-2?")
+	assert_eq(bar.prompt_text(), "Send Sct to an unclaimed town?")
 	assert_eq(_map(screen).order.destination, "2,-2")
 
 
@@ -191,7 +191,7 @@ func test_choose_between_units() -> void:
 	assert_eq([buttons[0].button_pressed, buttons[1].button_pressed], [true, false])
 	assert_gte(buttons[1].custom_minimum_size.y, TouchLayout.MIN_TOUCH_SIZE)
 	buttons[1].pressed.emit()
-	assert_eq(bar.prompt_text(), "Bld at 3,-3: tap a destination")
+	assert_eq(bar.prompt_text(), "Bld at Seat 1's hold: tap a destination")
 	assert_true(bar.unit_buttons()[1].button_pressed)
 	_tap(screen, "2,-2")
 	assert_eq(bar.unit_buttons().size(), 0, "the confirm step has only Send and Cancel")
@@ -237,7 +237,7 @@ func test_row_is_locked_while_sending() -> void:
 	assert_true(bar.cancel_button().disabled)
 	_tap(screen, "0,1")
 	screen.send_order()
-	assert_eq(bar.prompt_text(), "Send Sct to 2,-2?")
+	assert_eq(bar.prompt_text(), "Send Sct to an unclaimed town?")
 	assert_eq(api.calls.size(), 2, "one view, one order")
 	api.answer(1, ApiResult.success(200, { }))
 
@@ -388,4 +388,18 @@ func test_click_on_a_disc_selects_that_unit() -> void:
 	var at := MapView.disc_center(disc, map.camera)
 	_press(map, at)
 	_press(map, at, MOUSE_BUTTON_LEFT, false)
-	assert_eq(_bar(screen).prompt_text(), "Bld at 3,-3: tap a destination")
+	assert_eq(_bar(screen).prompt_text(), "Bld at Seat 1's hold: tap a destination")
+
+
+## The "My hold" button on the map puts the own hold back in the middle after panning away.
+func test_recentre_button_returns_to_the_own_hold() -> void:
+	var screen := await _ready_screen(FakeApiClient.new())
+	var map := _map(screen)
+	map.camera.open_on(map.camera.center, 3.0)
+	map.recentre_on_hold()
+	var home := map.camera.center
+	map.camera.pan_by(Vector2(300, 300))
+	assert_ne(map.camera.center, home, "panned away")
+	var button: Button = screen.find_child("RecentreButton", true, false)
+	button.pressed.emit()
+	assert_eq(map.camera.center, home)

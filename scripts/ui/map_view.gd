@@ -122,6 +122,8 @@ var _place_points := PackedVector2Array()
 var _place_kinds := PackedInt32Array()
 ## Whether each place is outside the vision (drawn dimmed).
 var _place_fogged: Array[bool] = []
+var _place_names: Dictionary[String, String] = { }
+var _place_name_fogged: Dictionary[String, bool] = { }
 ## The visible hexes for the camera state in `_visible_key`, so a still camera does no culling.
 var _visible_cache := PackedInt32Array()
 var _visible_key: Array = []
@@ -177,6 +179,13 @@ func _frame() -> void:
 	if MapLayout.has_space(hold):
 		target = MapLayout.unit_center(MapLayout.hex_of(hold))
 	camera.open_on(target, OPEN_HEXES_ACROSS)
+
+
+## Puts the own hold back in the middle (keeping the zoom), as far as the map's limits allow.
+func recentre_on_hold() -> void:
+	var hold := view.hold_of(view.seat) if view != null else ""
+	if camera.is_valid() and MapLayout.has_space(hold):
+		camera.center_on(MapLayout.unit_center(MapLayout.hex_of(hold)))
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -302,6 +311,8 @@ func _rebuild_overlays() -> void:
 	_place_fogged = []
 	_place_points = PackedVector2Array()
 	_place_kinds = PackedInt32Array()
+	_place_names = { }
+	_place_name_fogged = { }
 	_visible_key = []
 	if view == null:
 		return
@@ -337,6 +348,10 @@ func _rebuild_overlays() -> void:
 			_place_points.append(MapLayout.unit_center(MapLayout.hex_of(space)))
 			_place_kinds.append(spot[1])
 			_place_fogged.append(not seen.has(space))
+			var place_name := MapMarkers.place_name(view, space)
+			if not place_name.is_empty():
+				_place_names[space] = place_name
+				_place_name_fogged[space] = not seen.has(space)
 
 
 ## Carries each road that ends in a hex at the edge of the map on to the edge itself, through the
@@ -558,14 +573,28 @@ static func shade(color: Color, fogged: bool) -> Color:
 	return color.lerp(FOG_COLOR, FOG_AMOUNT) if fogged else color
 
 
+## The text over a hex at this hex size: the place's name for a hold, town, market or capital, else
+## the hex id; "" while hexes are too small to read.
+func name_label(space: String, radius: float) -> String:
+	if radius < NAME_MIN_SIZE:
+		return ""
+	return _place_names.get(space, space)
+
+
+## White, dimmed like the place itself when the place is outside the vision.
+func name_color(space: String) -> Color:
+	return shade(Color.WHITE, _place_name_fogged.get(space, false))
+
+
 ## Pictures for the terrain, names and intel of the hexes on screen.
 func _draw_details(visible: PackedInt32Array, radius: float, server_ms: int) -> void:
 	for index in visible:
 		var space := _hex_spaces[index]
 		var center := MapLayout.center_of(space, camera)
 		_draw_terrain_picture(view.terrain.get(space, "open"), center, radius)
-		if radius >= NAME_MIN_SIZE:
-			_draw_text(center + Vector2(0, -0.6) * radius, space, radius, Color.WHITE)
+		var label := name_label(space, radius)
+		if not label.is_empty():
+			_draw_text(center + Vector2(0, -0.6) * radius, label, radius, name_color(space))
 	for entry in view.intel:
 		if not MapLayout.has_space(entry.space):
 			continue

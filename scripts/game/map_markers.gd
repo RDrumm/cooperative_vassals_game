@@ -37,6 +37,34 @@ static func kind_name(kind: String) -> String:
 	return KIND_NAMES.get(kind, kind.left(3).capitalize())
 
 
+## What to call a space that is a hold, town, market or the capital, as the viewer's own seat sees
+## it ("your hold", "Seat 2's hold", "the market"); "" for any other space.
+static func place_name(view: GameView, space: String) -> String:
+	for holder: int in view.holds:
+		if view.holds[holder] == space:
+			if holder == view.seat:
+				return "your hold"
+			return "%s's hold" % GameEntry.seat_label(holder)
+	if view.towns.has(space):
+		var owner_seat: int = view.towns[space]
+		if owner_seat == GameView.UNCLAIMED:
+			return "an unclaimed town"
+		if owner_seat == view.seat:
+			return "your town"
+		return "%s's town" % GameEntry.seat_label(owner_seat)
+	if space == view.market:
+		return "the market"
+	if view.capital.has(space):
+		return "the capital"
+	return ""
+
+
+## A space for the order row: its place name, or its hex id when it has none.
+static func space_label(view: GameView, space: String) -> String:
+	var name := place_name(view, space)
+	return space if name.is_empty() else name
+
+
 ## Every disc to draw, hex by hex.
 static func for_view(view: GameView) -> Array[Marker]:
 	var by_space: Dictionary[String, Array] = { }
