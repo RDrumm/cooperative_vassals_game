@@ -126,8 +126,8 @@ func test_collapsed_badge_counts_unseen_and_new_message_does_not_expand() -> voi
 	assert_eq(_badge(screen).text, "Inbox")
 
 
-## Messages already there when the screen opens with the inbox collapsed count as unseen.
-func test_messages_present_at_first_load_count_when_collapsed() -> void:
+## A message that arrives while the inbox is collapsed counts as unseen.
+func test_message_arriving_while_collapsed_counts() -> void:
 	var api := FakeApiClient.new()
 	api.queue(_view(1, []))
 	var screen := await _open(api)
@@ -161,3 +161,24 @@ func test_seats_button_expands_a_collapsed_inbox() -> void:
 		if button != null and button.text == GameScreen.SEATS_TEXT:
 			button.button_pressed = true
 	assert_false(screen.is_inbox_collapsed())
+
+
+## While the Seats panel hides the lists, messages do not count as seen: collapsing from there keeps
+## the count, and the Seats button is released so it does not stay pressed over a hidden panel.
+func test_seats_open_does_not_mark_seen_and_collapse_releases_seats() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view(1, []))
+	var screen := await _open(api)
+	var seats: Button = null
+	for node in screen.find_children("*", "Button", true, false):
+		var button: Button = node as Button
+		if button != null and button.text == GameScreen.SEATS_TEXT:
+			seats = button
+	seats.button_pressed = true
+	api.queue(_view(2, [_message("m1"), _message("m2")]))
+	screen.refresh_now()
+	await wait_process_frames(2)
+	_badge(screen).pressed.emit()
+	assert_true(screen.is_inbox_collapsed())
+	assert_false(seats.button_pressed, "collapsing releases Seats")
+	assert_eq(_badge(screen).text, "Inbox (2 new)", "messages hidden by Seats were not seen")

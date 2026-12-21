@@ -1,9 +1,10 @@
 class_name InboxSeen
 extends RefCounted
 ## Which received messages the player has seen, for the unread count on the collapsed inbox (#369).
-## A message is seen once it was on screen while the inbox was expanded; messages already there when
-## the game screen opens count as unseen. The ids live in memory only, so the game screen forgets
-## them when it closes. This class is the only place that stores them.
+## A message is seen once the message lists were on screen with it. The inbox opens expanded, so
+## the first poll marks what is there as seen; only messages that arrive while the inbox is
+## collapsed or the Seats panel is open count as unseen. The ids live in memory only, so the game
+## screen forgets them when it closes. This class is the only place that stores them.
 ## Remove when: the designer decides where seen ids are kept (device file or server) and this is
 ## replaced by that store (#370).
 

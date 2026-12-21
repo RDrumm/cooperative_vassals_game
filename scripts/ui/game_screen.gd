@@ -162,8 +162,8 @@ func _build() -> void:
 	_map.order = _orders
 	_map.space_tapped.connect(_on_space_tapped)
 	root.add_child(_map)
-	# The badge floats over the map's top-left corner; the map draws nothing there, and taps outside
-	# the button still reach the map.
+	# The badge floats over the map's top-left corner and covers the hexes under it; taps on the
+	# button do not reach the map, taps elsewhere do.
 	_inbox_badge = Button.new()
 	TouchLayout.touch_sized(_inbox_badge)
 	_inbox_badge.name = "InboxToggle"
@@ -271,10 +271,12 @@ func _update_send_button() -> void:
 
 
 func _on_seats_toggled(pressed: bool) -> void:
-	if pressed:
-		set_inbox_collapsed(false)
 	_seats_panel.visible = pressed
 	_inbox_box.visible = not pressed
+	if pressed:
+		set_inbox_collapsed(false)
+	else:
+		_mark_shown_seen()
 
 
 ## Collapses the inbox when it is open and expands it when it is collapsed.
@@ -286,14 +288,24 @@ func toggle_inbox() -> void:
 func set_inbox_collapsed(collapsed: bool) -> void:
 	_inbox_collapsed = collapsed
 	_lists_scroll.visible = not collapsed
+	if collapsed:
+		# The Seats panel is hidden with the lists, so its button must not stay pressed over nothing.
+		_seats_button.button_pressed = false
 	_below.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if collapsed else Control.SIZE_EXPAND_FILL
-	if not collapsed and _poller != null and _poller.view != null:
-		_inbox_seen.mark_seen(Inbox.received(_poller.view))
+	_mark_shown_seen()
 	_update_inbox_badge()
 
 
 func is_inbox_collapsed() -> bool:
 	return _inbox_collapsed
+
+
+## Marks the received messages seen, but only while the message lists are on screen: not while the
+## inbox is collapsed or the Seats panel stands in for them.
+func _mark_shown_seen() -> void:
+	if _inbox_collapsed or not _inbox_box.visible or _poller == null or _poller.view == null:
+		return
+	_inbox_seen.mark_seen(Inbox.received(_poller.view))
 
 
 ## The badge says "Hide inbox" while it is open, and "Inbox" with the count of unseen received
@@ -341,8 +353,7 @@ func _on_view_changed(view: GameView) -> void:
 	_update_seats(view)
 	_rebuild_list(_received_box, "Received", Inbox.received(view), false)
 	_rebuild_list(_sent_box, "Sent", Inbox.sent(view), true)
-	if not _inbox_collapsed:
-		_inbox_seen.mark_seen(Inbox.received(view))
+	_mark_shown_seen()
 	_update_inbox_badge()
 
 
