@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { FastifyInstance } from "fastify";
+import type pg from "pg";
 import { buildApp } from "../src/app.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
+import { MAP_CACHE_LIMIT, clearMapCache, loadMap } from "../src/world/game-map.ts";
 import type { SeatView } from "../src/world/view.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
@@ -179,5 +181,82 @@ describe("game routes", () => {
     }
     const count = await db.pool.query<{ n: string }>("SELECT count(*) AS n FROM messages WHERE game_id = $1", [gameId]);
     assert.equal(count.rows[0]?.n, "0");
+  });
+
+  /** Guards #341: every view names the map version, and a client that sends it back gets no spaces or terrain. */
+  it("leaves spaces and terrain out of a view when the client holds the map version", async () => {
+    const full = await viewOf(tokens[0] as string);
+    assert.equal(full.status, 200);
+    assert.match(full.body.map.version, /^[0-9a-f]{16}$/);
+    assert.deepEqual(full.body.map.spaces, FIXTURE_MAP.spaces);
+    const kept = await call<Record<string, Record<string, unknown>>>(
+      "GET", `/games/${gameId}/view?map=${full.body.map.version}`, tokens[0] as string,
+    );
+    assert.equal(kept.status, 200);
+    const map = kept.body["map"] as Record<string, unknown>;
+    assert.ok(!("spaces" in map) && !("terrain" in map));
+    // Everything that can change stays in.
+    assert.deepEqual(map["edges"], full.body.map.edges);
+    assert.deepEqual(map["places"], full.body.map.places);
+    assert.deepEqual(kept.body["units"], full.body.units);
+  });
+
+  /** Guards #341: a version the game does not have gets the whole view, and a malformed one a stable 400. */
+  it("sends the whole view for a different map version and rejects a malformed one", async () => {
+    const other = await call<SeatView>("GET", `/games/${gameId}/view?map=00`, tokens[0] as string);
+    assert.equal(other.status, 200);
+    assert.deepEqual(other.body.map.spaces, FIXTURE_MAP.spaces);
+    const bad = await call<{ error: { code: string } }>("GET", `/games/${gameId}/view?map=nope!`, tokens[0] as string);
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.error.code, "bad_request");
+    // A non-member still learns nothing from a malformed query.
+    assert.equal((await call("GET", `/games/${gameId}/view?map=nope!`, eve)).status, 404);
+  });
+
+  /** Guards #341: the map version follows the spaces and terrain, so two games with one map share a tag. */
+  it("gives games with the same map the same version", async () => {
+    const second = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 2 });
+    assert.equal((await loadMap(db.pool, second)).version, (await loadMap(db.pool, gameId)).version);
+  });
+
+  /** Guards #341: a game's map is read from the database once, then served from the cache. */
+  it("reads a game's map from the database once", async () => {
+    clearMapCache();
+    const before = (await loadMap(db.pool, gameId)).version;
+    // Were the cache absent, the missing row would make this throw.
+    await db.pool.query("ALTER TABLE game_maps DISABLE TRIGGER ALL");
+    await db.pool.query("DELETE FROM game_maps WHERE game_id = $1", [gameId]);
+    assert.equal((await loadMap(db.pool, gameId)).version, before);
+    clearMapCache();
+    await assert.rejects(loadMap(db.pool, gameId), /has no map/);
+  });
+
+  /** Guards #341: the cache holds at most MAP_CACHE_LIMIT maps and drops the least recently used one first. */
+  it("keeps at most the limit of maps and evicts the least recently used", async () => {
+    clearMapCache();
+    const reads: string[] = [];
+    const rows = await db.pool.query<{ map: unknown }>("SELECT map FROM game_maps WHERE game_id = $1", [gameId]);
+    const stored = (rows.rows[0] as { map: unknown }).map;
+    const fake = {
+      query: (_sql: string, values: string[]) => {
+        reads.push(values[0] as string);
+        return Promise.resolve({ rows: [{ map: stored }] });
+      },
+    } as unknown as pg.Pool;
+    const ids = Array.from({ length: MAP_CACHE_LIMIT }, (_, index) => `game-${String(index)}`);
+    for (const id of ids) {
+      await loadMap(fake, id);
+    }
+    assert.equal(reads.length, MAP_CACHE_LIMIT);
+    // Touch the oldest, so the second oldest is now the least recently used; then overflow by one.
+    await loadMap(fake, ids[0] as string);
+    await loadMap(fake, "one-more");
+    assert.equal(reads.length, MAP_CACHE_LIMIT + 1, "touching a cached map reads nothing");
+    await loadMap(fake, ids[0] as string);
+    assert.equal(reads.length, MAP_CACHE_LIMIT + 1, "the touched map stayed");
+    await loadMap(fake, ids[1] as string);
+    assert.equal(reads.length, MAP_CACHE_LIMIT + 2, "the least recently used map was evicted");
+    assert.equal(reads.at(-1), ids[1]);
+    clearMapCache();
   });
 });

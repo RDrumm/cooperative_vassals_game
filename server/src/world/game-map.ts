@@ -1,8 +1,9 @@
 /**
  * A game's map as the rules use it (#334): the generated map stored once in `game_maps`, indexed for movement, vision
- * and intel. Two spaces are neighbours exactly when their hexes share a side. Nothing is cached between
- * transactions: each settle, command or view loads it again.
+ * and intel. Two spaces are neighbours exactly when their hexes share a side. `loadMap` keeps the maps it has read
+ * (#341): the stored map is write-once, so a cached one never goes stale.
  */
+import { createHash } from "node:crypto";
 import type pg from "pg";
 import { isPassable, parseSpaceId, spaceId } from "./mapgen.ts";
 import type { GameMap, Hex, MapTerrain } from "./mapgen.ts";
@@ -63,6 +64,11 @@ export class WorldMap {
   /** Every space, in the map's order, which settles ties and orders lists. */
   readonly spaces: readonly SpaceId[];
   readonly terrain: Readonly<Record<SpaceId, Terrain>>;
+  /**
+   * A tag for `spaces` and `terrain`, which never change after creation: clients keep them and send the tag back
+   * (`GET /games/:id/view?map=<version>`) so the server leaves them out. Same spaces and terrain, same tag.
+   */
+  readonly version: string;
   /** The edges with a road, each in the order the map lists it, which `road_conditions` rows follow. */
   readonly roads: readonly Edge[];
   private readonly holds: readonly SpaceId[];
@@ -81,6 +87,10 @@ export class WorldMap {
   constructor(stored: StoredMap) {
     this.spaces = stored.spaces;
     this.terrain = Object.fromEntries(stored.spaces.map((space) => [space, stored.terrain[space] as Terrain]));
+    this.version = createHash("sha256")
+      .update(JSON.stringify([this.spaces, this.spaces.map((space) => this.terrain[space])]))
+      .digest("hex")
+      .slice(0, 16);
     this.holds = stored.domains.map((domain) => domain.hold);
     this.places = {
       market: stored.market,
@@ -236,12 +246,33 @@ export async function saveMap(client: pg.PoolClient, gameId: string, map: Stored
   ]);
 }
 
-/** Reads a game's map. Every game has one, so a missing row is an error. */
+/** Maps already read, by game id. The stored map is write-once (an UPDATE trigger enforces it), so none goes stale. */
+export const MAP_CACHE_LIMIT = 64;
+const mapCache = new Map<string, WorldMap>();
+
+/** Forgets every cached map; a test that deletes a game's row and reuses its id calls this. */
+export function clearMapCache(): void {
+  mapCache.clear();
+}
+
+/** Reads a game's map, from the cache when it was read before. Every game has one, so a missing row is an error. */
 export async function loadMap(db: pg.Pool | pg.PoolClient, gameId: string): Promise<WorldMap> {
+  const cached = mapCache.get(gameId);
+  if (cached !== undefined) {
+    // Re-insert, so the least recently used map is always the first key.
+    mapCache.delete(gameId);
+    mapCache.set(gameId, cached);
+    return cached;
+  }
   const result = await db.query<{ map: StoredMap }>("SELECT map FROM game_maps WHERE game_id = $1", [gameId]);
   const row = result.rows[0];
   if (row === undefined) {
     throw new Error(`Game ${gameId} has no map`);
   }
-  return new WorldMap(row.map);
+  const map = new WorldMap(row.map);
+  mapCache.set(gameId, map);
+  if (mapCache.size > MAP_CACHE_LIMIT) {
+    mapCache.delete(mapCache.keys().next().value as string);
+  }
+  return map;
 }

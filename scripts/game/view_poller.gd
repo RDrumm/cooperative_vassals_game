@@ -4,7 +4,8 @@ extends RefCounted
 ## generation counter drops answers that arrive after `stop`; and a view with a lower revision than
 ## the one already held is dropped, so an older answer never replaces a newer one. Every accepted
 ## answer also re-syncs the server clock. Once a view is held, requests carry
-## `since=<its revision>`; an "unchanged" answer keeps the view, re-syncs the clock and counts as
+## `since=<its revision>` and `map=<its map version>` (the server then leaves out the unchanging
+## spaces and terrain); an "unchanged" answer keeps the view, re-syncs the clock and counts as
 ## accepted. The interval is the server's `refreshIntervalMs` for the game when the held view has
 ## one, else the client's own default; it is re-read on every tick, so a change applies without a
 ## restart.
@@ -83,7 +84,7 @@ func refresh() -> void:
 	var generation := _generation
 	# Once a view is held, ask only whether it is still current; the first request has no since.
 	var since := view.revision if view != null else -1
-	var answer := await _service.fetch_view(_game_id, since)
+	var answer := await _service.fetch_view(_game_id, since, view)
 	_in_flight = false
 	if generation != _generation:
 		return

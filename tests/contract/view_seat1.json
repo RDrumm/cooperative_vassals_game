@@ -6,6 +6,7 @@
   "refreshIntervalMs": 1500,
   "seat": 1,
   "map": {
+    "version": "460728116eaedcda",
     "spaces": [
       "-3,0",
       "-2,0",

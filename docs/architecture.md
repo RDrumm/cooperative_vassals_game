@@ -139,7 +139,7 @@ when its game is loaded (`parseStoredRuleset`): there were no games to keep (des
 **As built (#334, generated maps in games).** `createGame` runs `generateMap` with the game seed and the seat count (4 or 8,
 default 4) and stores the result in `game_maps` (game id, the map as JSON, generator version; a trigger refuses updates).
 Settings the generator cannot build are refused with 400 `invalid_map_settings` before anything is stored. Every settle,
-command and view loads the map once (`game-map.ts`, `WorldMap`) and caches nothing across them. Seats hold their domain's
+command and view reads the map through `loadMap` (`game-map.ts`, `WorldMap`), which keeps the maps it has read (at most 64, least recently used out): the stored map is write-once, so a cached one never goes stale (#341). Seats hold their domain's
 hold, and every domain's units are created with the game. An edge is crossed along a road or between two passable spaces;
 Mountains, River and Lake with a road are entered and scouted as rough ground, and without one are never scouted. Routes use a
 binary-heap search that settles ties by the map's space order. An order to a space with no way to it is refused (400
@@ -516,7 +516,7 @@ The server builds it from the world and the seat's knowledge (intel levels and v
 snapshot, since it is tiny at this scale. `GET /games/:id/view?since=<n>` answers `{ unchanged: true, revision,
 serverTime }` and nothing else when `<n>` is the game's current revision, and the full view for any other `<n>`;
 the revision is global (decided 2026-11-07), so this reveals only what every view already does. The client sends
-`since` once it holds a view. Deltas are added only if needed. The view also carries `refreshIntervalMs`, the QA override of the client's refresh interval for a
+`since` once it holds a view. Every view's `map.version` tags its `spaces` and `terrain`, which never change after creation; `?map=<version>` (sent with `since` once a view is held) makes the server leave both out when the tag matches, and the client takes them from the view it holds (#341). `places` and `edges` stay in every view, since towns and roads change. Deltas are added only if needed. The view also carries `refreshIntervalMs`, the QA override of the client's refresh interval for a
 sandbox game (null when unset; the QA route bumps the revision, so a polling client sees it).
 It also carries `clockSpeed` (the game clock's multiplier, above 0) and `clockPaused`, the same for every seat and not hidden
 information. The client advances game time at that speed between views and holds it while paused. A speed or pause change moves the

@@ -36,11 +36,17 @@ func list_games() -> Dictionary:
 ## With `since` >= 0 the server may answer that the view is still at that revision; then
 ## `unchanged` is true, `view` is null and `server_time` is the server's clock. The view is null
 ## (and `unchanged` false) when the request failed or the body was unusable (then `result` is a
-## bad-JSON failure).
-func fetch_view(game_id: String, since: int = -1) -> Dictionary:
+## bad-JSON failure). `known` is the view the caller holds: its map version goes in the request
+## (`map=`) and the server then leaves out the spaces and terrain, which come from `known` (#341).
+func fetch_view(game_id: String, since: int = -1, known: GameView = null) -> Dictionary:
 	var path := "/games/%s/view" % game_id
+	var query: Array[String] = []
 	if since >= 0:
-		path += "?since=%d" % since
+		query.append("since=%d" % since)
+	if known != null and _is_map_version(known.map_version):
+		query.append("map=%s" % known.map_version)
+	if not query.is_empty():
+		path += "?" + "&".join(query)
 	var result := await _session.request("GET", path)
 	if not result.ok:
 		return _view_answer(result, null, false, 0)
@@ -50,10 +56,21 @@ func fetch_view(game_id: String, since: int = -1) -> Dictionary:
 		if GameView.is_num(revision) and GameView.is_num(server_time) and int(revision) == since:
 			return _view_answer(result, null, true, int(server_time))
 		return _view_answer(ApiResult.bad_json_failure(result.status), null, false, 0)
-	var view := GameView.parse(result.body)
+	var view := GameView.parse(result.body, known)
 	if view == null:
 		return _view_answer(ApiResult.bad_json_failure(result.status), null, false, 0)
 	return _view_answer(result, view, false, view.server_time)
+
+
+## True when `text` has the server's map version format: lowercase hex, 1 to 64 characters. Anything
+## else is not sent back, since the server would answer it with a 400.
+static func _is_map_version(text: String) -> bool:
+	if text.is_empty() or text.length() > 64:
+		return false
+	for index in text.length():
+		if not "0123456789abcdef".contains(text[index]):
+			return false
+	return true
 
 
 func _view_answer(
