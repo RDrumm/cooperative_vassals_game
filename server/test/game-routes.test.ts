@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { FastifyInstance } from "fastify";
+import type pg from "pg";
 import { buildApp } from "../src/app.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
-import { clearMapCache, loadMap } from "../src/world/game-map.ts";
+import { MAP_CACHE_LIMIT, clearMapCache, loadMap } from "../src/world/game-map.ts";
 import type { SeatView } from "../src/world/view.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
@@ -228,5 +229,34 @@ describe("game routes", () => {
     assert.equal((await loadMap(db.pool, gameId)).version, before);
     clearMapCache();
     await assert.rejects(loadMap(db.pool, gameId), /has no map/);
+  });
+
+  /** Guards #341: the cache holds at most MAP_CACHE_LIMIT maps and drops the least recently used one first. */
+  it("keeps at most the limit of maps and evicts the least recently used", async () => {
+    clearMapCache();
+    const reads: string[] = [];
+    const rows = await db.pool.query<{ map: unknown }>("SELECT map FROM game_maps WHERE game_id = $1", [gameId]);
+    const stored = (rows.rows[0] as { map: unknown }).map;
+    const fake = {
+      query: (_sql: string, values: string[]) => {
+        reads.push(values[0] as string);
+        return Promise.resolve({ rows: [{ map: stored }] });
+      },
+    } as unknown as pg.Pool;
+    const ids = Array.from({ length: MAP_CACHE_LIMIT }, (_, index) => `game-${String(index)}`);
+    for (const id of ids) {
+      await loadMap(fake, id);
+    }
+    assert.equal(reads.length, MAP_CACHE_LIMIT);
+    // Touch the oldest, so the second oldest is now the least recently used; then overflow by one.
+    await loadMap(fake, ids[0] as string);
+    await loadMap(fake, "one-more");
+    assert.equal(reads.length, MAP_CACHE_LIMIT + 1, "touching a cached map reads nothing");
+    await loadMap(fake, ids[0] as string);
+    assert.equal(reads.length, MAP_CACHE_LIMIT + 1, "the touched map stayed");
+    await loadMap(fake, ids[1] as string);
+    assert.equal(reads.length, MAP_CACHE_LIMIT + 2, "the least recently used map was evicted");
+    assert.equal(reads.at(-1), ids[1]);
+    clearMapCache();
   });
 });

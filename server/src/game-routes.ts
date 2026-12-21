@@ -24,7 +24,6 @@ export interface UnchangedReply {
   serverTime: number;
 }
 
-/** A `since` query value is a non-negative whole number written in digits only; anything else is a 400. */
 /** The `map` query value: a map version the client holds. Any short hex text; an unknown one just gets the full view. */
 function parseMapVersion(raw: unknown): string | undefined {
   if (raw === undefined) {
@@ -36,6 +35,7 @@ function parseMapVersion(raw: unknown): string | undefined {
   return raw;
 }
 
+/** A `since` query value is a non-negative whole number written in digits only; anything else is a 400. */
 function parseSince(raw: unknown): number | undefined {
   if (raw === undefined) {
     return undefined;
