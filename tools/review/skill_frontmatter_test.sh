@@ -170,6 +170,9 @@ check_ci_wording() { # check_ci_wording <review-pr file> <auto-implement file>
 	grep -q 'regression check stays' "$1" || { echo "  review-pr drops the security-control regression check"; return 1; }
 	grep -q 'gh pr checks <pr> --watch' "$2" || { echo "  auto-implement brief has no 'gh pr checks <pr> --watch'"; return 1; }
 	grep -q 'without asking the designer or waiting for CI' "$2" || { echo "  master chat still waits for CI"; return 1; }
+	grep -q 'headRefOid,statusCheckRollup' "$1" || { echo "  review-pr does not compare the head commit"; return 1; }
+	grep -q 'the CI result with the commit it ran on' "$2" || { echo "  auto-implement DONE: has no CI result with commit"; return 1; }
+	grep -q 'Read CI once yourself' "$2" || { echo "  master chat has no single CI read"; return 1; }
 	return 0
 }
 expect_ci() { # expect_ci <description> <pass|fail> <review-pr file> <auto-implement file>
@@ -190,5 +193,11 @@ sed 's/gh pr checks <pr> --watch/gh pr checks <pr>/' "$auto" > "$tmp/nobrief.md"
 expect_ci "implementer brief without the watch" fail "$skill" "$tmp/nobrief.md"
 sed 's/without asking the designer or waiting for CI/after CI is green/' "$auto" > "$tmp/wait.md"
 expect_ci "master chat waits for CI" fail "$skill" "$tmp/wait.md"
+sed 's/headRefOid,statusCheckRollup/headRefOid/' "$skill" > "$tmp/nohead.md"
+expect_ci "head commit not compared" fail "$tmp/nohead.md" "$auto"
+sed 's/the CI result with the commit it ran on/CI status/' "$auto" > "$tmp/nodone.md"
+expect_ci "DONE: without the CI commit" fail "$skill" "$tmp/nodone.md"
+sed 's/Read CI once yourself/Ask about CI/' "$auto" > "$tmp/noread.md"
+expect_ci "master chat does not read CI" fail "$skill" "$tmp/noread.md"
 
 exit $fail

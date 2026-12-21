@@ -157,7 +157,7 @@ You never edit a PR body yourself: a wrong or stale one goes back to the reviewe
 Once you have read the diff, start the review without asking the designer or waiting for CI: run the FRESHNESS CHECK,
 send each review session `GO PR <pr>` (step 2) and rename it with the PR number.
 The review sessions were started in step 2, parked. The code review session: initiation `user_asked`, context `fresh`,
-`use_worktree` true (it must check out the PR branch to run lint and tests, and
+`use_worktree` true (it must check out the PR branch to run targeted checks, and
 that must never switch the branch in the master chat's folder), name `review-$issue`, `wake_when_done` true, model per
 the code review row of SESSION MODELS. After the parked opening, its brief says:
 - `<pr>` is the number in the `GO` message. After `GO`, run `git fetch origin` before checking out the PR branch.
@@ -226,12 +226,15 @@ the designer decided. No separate "Review fixes" paragraph. Put the
 candidate review items and anything you disagree with to the designer, one line each, and ask which to fix, which to
 defer and which to drop. For each one the designer defers, create the `M1-Tn-RI<k>` issue as AGENTS.md
 describes ("Review findings that are not fixed become review items"), give it the source issue's GitHub milestone (`gh
-issue edit <n> --milestone "<title>"`), and have the implementer link it in the PR body. After the fixes, the implementer runs `gh pr checks <pr> --watch` once more and reports the result with the commit.
+issue edit <n> --milestone "<title>"`), and have the implementer link it in the PR body.
+After the fixes, the implementer runs `gh pr checks <pr> --watch` once more and reports the result with the commit.
 
 STEP 6 - STOP
 Never merge and never enable auto-merge. Read the PR body's review blocks with `gh pr view` (do not just search for
 the word "review"): they must say the review happened, no row may still be `Open`, and every Handling and Outcome cell
-and the summary line must match what was done. Read CI once yourself (`mcp__ccd_pr__get_status`; bind the PR with `mcp__ccd_pr__bind_pr` if it is not reported): it must be green for the PR's current head commit, apart from `review-note`. If it is still pending, ask the designer; do not poll. Confirm all of these yourself before saying "ready for merge": no
+and the summary line must match what was done. Read CI once yourself (`mcp__ccd_pr__get_status`; bind the PR with `mcp__ccd_pr__bind_pr` if it is not
+reported): it must be green for the PR's current head commit, apart from `review-note`. If it is still pending, ask the
+designer; do not poll. Confirm all of these yourself before saying "ready for merge": no
 `Open` rows, the summary line matches the table, no "Not yet reviewed", each block's `Ran:` line names the skill that
 ran, and the security review block exists when the issue is `security-sensitive`. Then run
 `bash tools/review/check_pr_body.sh [--security-sensitive] <body file>` on `gh pr view <pr> --json body -q .body`; it
@@ -266,7 +269,7 @@ Running it:
 - At most two issues are live: one building or in review, one waiting for the designer's merge. A parked session does
   not make its issue live.
 - After each merge, fast-forward the main folder (FRESHNESS CHECK). Then have the implementer of any still-open queue
-  PR update its branch from `main`, and wait for CI before you call it ready for merge again.
+  PR update its branch from `main`, and read CI again (step 6) before you call it ready for merge again.
 
 Keeping track:
 - Each closing message carries a short status table: issue, PR, stage (building, in review, findings, ready for merge,

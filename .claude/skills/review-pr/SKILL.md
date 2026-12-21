@@ -15,6 +15,7 @@ STEP 1 - READ THE CONTEXT
 - Read AGENTS.md, then the sections of docs/design.md and any other docs/ files that the PR touches.
 - Read the PR description and the full diff (gh pr diff $pr), including deleted files.
 - List every file the PR adds, changes or deletes (gh pr view $pr --json files).
+- Record the head commit you review (`gh pr view $pr --json headRefOid -q .headRefOid`); STEP 4 compares it with CI.
 
 STEP 2 - RUN THINGS, DO NOT ONLY READ
 CI already ran lint and the full suites on the PR's head commit, so do NOT rerun `tools/lint/run.sh`, the full GUT
@@ -66,13 +67,15 @@ Project rules (from AGENTS.md)
   `.claude/skills/auto-implement/SKILL.md`.
 
 STEP 4 - READ CI, THEN REPORT
-Last step before reporting: record the head commit you reviewed (`gh pr view $pr --json headRefOid -q .headRefOid`),
-then make ONE blocking call, `gh pr checks $pr --watch` (give it the longest tool timeout, or run it in the background
-and wait for it to exit; do not loop or poll). Use `gh pr checks $pr --json name,state,link` to confirm which commit the
-result is for: it counts only if it is for that exact head commit (if the PR got a newer push, say so and watch again).
-A failed check, or a missing one, is a finding (high if it is a test or lint check). The `review-note` check
-(workflow `PR body review check`) is expected to be red until the review is recorded: not a finding. In "What you ran",
-give each check's result and the commit.
+At the start of the review (STEP 1) record the commit you review: `gh pr view $pr --json headRefOid -q .headRefOid`.
+Last step before reporting, make ONE blocking call, `gh pr checks $pr --watch` (give it the longest tool timeout, or run
+it in the background and wait for it to exit; do not loop or poll). Then run
+`gh pr view $pr --json headRefOid,statusCheckRollup` and compare `headRefOid` with the commit you recorded. If they
+differ, the PR got a newer push: say so in the report, and the CI result does not count for what you reviewed. (`gh pr
+checks --json` has no commit field, so the head commit is the only check.)
+The checks CI must show are `lint`, `test`, `server` and `Test Results`; a failed one, or one that is missing, is a
+finding (high for a test or lint failure). The `review-note` check (workflow `PR body review check`) is expected to be
+red until the review is recorded: not a finding. In "What you ran", give each check's result and the commit.
 
 For each finding give:
 - A number and a one-line title.
