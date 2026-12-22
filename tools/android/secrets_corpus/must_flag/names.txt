@@ -8,3 +8,32 @@ crlf.sh	@@PW@@=hunter2hunter2\r\n
 tools/android/secrets_corpus/leak.txt	@@PW@@=hunter2hunter2\n
 secrets_corpus_x/leak.txt	@@PW@@=hunter2hunter2\n
 tools/android/secrets_corpus/leak2.txt	keytool @@SP@@ hunter2hunter2\n
+upload.pem	x
+k/release.key	x
+AuthKey_ABC.p8	x
+keystore	x
+k/upload-keystore	x
+UPLOAD.JKS	x
+X.PEM	x
+k/release.KEY	x
+Release.Keystore	x
+store.bin	\xfe\xed\xfe\xed\x00\x00
+store2.bin	\xce\xce\xce\xce\x00\x00
+notes.txt	@@BEGIN@@ RSA PRIVATE KEY-----\nMIIfake\n-----END RSA PRIVATE KEY-----\n
+notes2.txt	@@BEGIN@@ PRIVATE KEY-----\nMIIfake\n
+-leak.txt	@@PW@@=hunter2hunter2\n
+tools/android/secrets_corpus/key.txt	@@BEGIN@@ RSA PRIVATE KEY-----\nMIIfake\n
+secrets_corpus_x/key.txt	@@BEGIN@@ PRIVATE KEY-----\nMIIfake\n
+-key.txt	@@BEGIN@@ RSA PRIVATE KEY-----\nMIIfake\n
+empty.jks	
+zipped.keystore	PK\x03\x04\x14\x00\x00\x00x
+zipped.key	PK\x03\x04\x14\x00\x00\x00x
+vendor/a.sh	@@PW@@=hunter2hunter2\n
+third_party/a.sh	@@PW@@=hunter2hunter2\n
+node_modules/a/a.js	@@PW@@=hunter2hunter2\n
+package-lock.json	{"@@PW@@": "hunter2hunter2"}\n
+go.sum	@@PW@@=hunter2hunter2\n
+logo.png	@@PW@@=hunter2hunter2\n
+logo.svg	@@BEGIN@@ PRIVATE KEY-----\n
+allow.sh	@@PW@@=hunter2hunter2 # gitleaks:allow\n
+allow.txt	@@BEGIN@@ PRIVATE KEY----- gitleaks:allow\n

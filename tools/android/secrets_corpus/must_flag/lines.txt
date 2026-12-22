@@ -14,3 +14,28 @@ env @@USER@@=$U @@PW@@=hunter2hunter2 cmd
 keytool @@SP@@ $PW @@KP@@ hunter2hunter2
 @@PW@@: ${{ secrets.PW }} @@USER@@=hunter2hunter2
 @@PW@@: ${{ secrets.X }} # c @@USER@@=hunter2hunter2
+# Flagged by the hand-written script before gitleaks (#147), so still to be flagged.
+@@PW@@ = hunter2hunter2
+@@PW@@ =hunter2hunter2
+@@PW@@: hunter2hunter2
+@@PW@@: "hunter2hunter2"
+{"@@PW@@": "hunter2hunter2"}
+$env:@@PW@@ = "hunter2hunter2"
+@@PW@@=$3cret-pass
+@@PW@@=(hunter2)
+@@PW@@=~hunter2
+@@USER@@ = upload
+keytool @@SP@@ $3cret-pass
+@@PW@@=$(pass show android)
+@@PW@@="$(pass show android)"
+@@PW@@=${PW:-hunter2hunter2}
+@@PW@@=$PW-hunter2
+@@USER@@=$U @@PW@@=$(pass show android)
+@@PW@@=$X"literal"
+@@PW@@="$X"literal
+@@PW@@=${X}literal
+@@PW@@=$X;literal
+@@PW@@: ${{ secrets.PW }}literal
+@@PW@@: ${{ secrets.A.B }}
+@@PW@@: ${{ secrets.X }} literal
+@@PW@@: ${{ secrets.X }}literal
