@@ -21,11 +21,10 @@ model, edit its row and nothing else; the steps below only point here and never 
 | code review | `sonnet` |
 | security review | `inherit` |
 
-- A family name: use the newest version of that family. Pass its id as `model` on `start_session` for that role.
-  Take the id from the models the app offers this chat. The app has refused a bare family name (`set_session_model`,
-  2026-12-22: "Unknown model", with the available ids listed), so pass the bare name only if `start_session` accepts
-  it; if it is refused, pass the newest id of that family from the list. If you cannot tell which is newest, ask the
-  designer. Rows never name a version (designer decision, 2026-12-22: always the latest).
+- A family name: pass the newest id of that family, from the models the app offers this chat, as `model` on
+  `start_session` for that role. Do not try the bare family name: the app has refused one (`set_session_model`,
+  2026-12-22: "Unknown model"). If you cannot tell which is newest, ask the designer. Rows never name a version
+  (designer decision, 2026-12-22: always the latest).
 - `inherit`: pass no `model`, so the session runs on this chat's model.
 - A row cannot go above this chat's own model: a model stronger than the master chat's is ignored and the session
   inherits.
