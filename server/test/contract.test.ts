@@ -85,6 +85,8 @@ function idleUnit(seat: number, id: string, kind: UnitState["kind"], space: Unit
  * One fixed world: seat 0 and seat 1 each have a bearer on the road, seat 2's bearer is seen only by seat 1. Seat 0 has
  * an idle and a moving unit, seats 1 and 2 one idle unit each, and one road is damaged. Seat 0 holds one enemy's space
  * at full intel and so sees it; seat 1's intel is draining.
+ * The fixture is synthetic: it is not a state the server can reach (seat 0 is frozen while also the host and the target of
+ * an open kick vote), chosen so each view carries a different mix of freeze reasons.
  */
 function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPaused = false): WorldSnapshot {
   const messages: MessageView[] = [
