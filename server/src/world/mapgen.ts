@@ -740,8 +740,10 @@ export function generateMap(seed: number, players: number, config: Ruleset): Gam
   const longest = config.map_outer_town_max_minutes * 60_000;
   // No hex is crossed faster than open ground along a road, so a hex this far from a hold is past the limit.
   const farthest = Math.floor(longest / hopTimeMs(pace, "open", { condition: 100 }));
-  const times = new TravelTimes(grid, (rough, road) =>
-    hopTimeMs(pace, rough ? "rough" : "open", road ? { condition: 100 } : null),
+  const times = new TravelTimes(
+    grid,
+    (rough, road) => hopTimeMs(pace, rough ? "rough" : "open", road ? { condition: 100 } : null),
+    canCross,
   );
   /**
    * Whether every outer town so far is within the limits, on the map as it would be finished now: a later road can
@@ -752,7 +754,7 @@ export function generateMap(seed: number, players: number, config: Ruleset): Gam
     const opened = shortenBridges(terrain, laid, config.map_bridge_max_hexes);
     spaces.forEach((id, index) => {
       const ground = terrain[id] as MapTerrain;
-      times.passable[index] = isPassable(ground) ? 1 : 0;
+      times.terrain[index] = ground;
       times.rough[index] = groundUnder(ground) === "rough" ? 1 : 0;
     });
     opened.forEach(([id, water]) => (terrain[id] = water));

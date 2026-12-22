@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { WorldMap } from "../src/world/game-map.ts";
 import { HexGrid, TravelTimes } from "../src/world/map-grid.ts";
-import { generateMap, groundUnder, hexDistance, isPassable, parseSpaceId } from "../src/world/mapgen.ts";
+import { canCross, generateMap, groundUnder, hexDistance, parseSpaceId } from "../src/world/mapgen.ts";
 import type { GameMap, MapTerrain } from "../src/world/mapgen.ts";
 import { hopTimeMs, travelTimesMs, unitPace } from "../src/world/movement.ts";
 import { PLAYER_COUNTS, defaultRuleset } from "../src/world/ruleset.ts";
@@ -51,12 +51,14 @@ describe("map grid", () => {
       const pace = unitPace(config);
       for (let seed = 0; seed < 3; seed += 1) {
         const map = generateMap(seed, players, config);
-        const times = new TravelTimes(gridOf(map), (rough, road) =>
-          hopTimeMs(pace, rough ? "rough" : "open", road ? { condition: 100 } : null),
+        const times = new TravelTimes(
+          gridOf(map),
+          (rough, road) => hopTimeMs(pace, rough ? "rough" : "open", road ? { condition: 100 } : null),
+          canCross,
         );
         map.spaces.forEach((id, at) => {
           const terrain = map.terrain[id] as MapTerrain;
-          times.passable[at] = isPassable(terrain) ? 1 : 0;
+          times.terrain[at] = terrain;
           times.rough[at] = groundUnder(terrain) === "rough" ? 1 : 0;
         });
         map.roads.forEach(({ from, to }) => {

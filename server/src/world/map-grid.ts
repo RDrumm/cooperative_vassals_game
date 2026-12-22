@@ -1,8 +1,8 @@
 /**
  * The hexes of a map being generated, numbered so that the generator's searches work on arrays instead of building
- * ids and objects (#368). The rules (what is passable, what is rough, how long a hop takes) are the caller's.
+ * ids and objects (#368). The rules (which hops can be made, what is rough, how long a hop takes) are the caller's.
  */
-import type { Hex } from "./mapgen.ts";
+import type { Hex, MapTerrain } from "./mapgen.ts";
 
 export class HexGrid {
   /** Every hex of the map, in the map's order; a hex's number is its place here. */
@@ -109,13 +109,17 @@ class Heap {
 /** Game milliseconds of one hop, by whether the hex entered is rough and whether the hop is along a road. */
 export type HopTimes = (rough: boolean, road: boolean) => number;
 
+/** Whether a hop can be made from one terrain to a neighbouring one, along a road or not. */
+export type Crossing = (road: boolean, from: MapTerrain, to: MapTerrain) => boolean;
+
 /**
- * Asks how long the fastest ways across a map take. Fill `passable`, `rough` and the roads for the map as it is now,
- * then ask: a hop can be made along a road, or between two passable hexes.
+ * Asks how long the fastest ways across a map take. Fill `terrain`, `rough` and the roads for the map as it is now,
+ * then ask.
  */
 export class TravelTimes {
-  readonly passable: Uint8Array;
+  readonly terrain: MapTerrain[];
   readonly rough: Uint8Array;
+  private readonly canCross: Crossing;
   private readonly grid: HexGrid;
   /** For each entry of `grid.around`, whether a road runs that way. */
   private readonly road: Uint8Array;
@@ -125,9 +129,10 @@ export class TravelTimes {
   private readonly wanted: Uint8Array;
   private readonly queue = new Heap();
 
-  constructor(grid: HexGrid, hopTimes: HopTimes) {
+  constructor(grid: HexGrid, hopTimes: HopTimes, canCross: Crossing) {
     this.grid = grid;
-    this.passable = new Uint8Array(grid.hexes.length);
+    this.canCross = canCross;
+    this.terrain = new Array<MapTerrain>(grid.hexes.length).fill("open");
     this.rough = new Uint8Array(grid.hexes.length);
     this.road = new Uint8Array(grid.around.length);
     this.hops = [hopTimes(false, false), hopTimes(false, true), hopTimes(true, false), hopTimes(true, true)];
@@ -188,7 +193,7 @@ export class TravelTimes {
       for (let way = 6 * at; way < 6 * at + 6; way += 1) {
         const next = this.grid.around[way] as number;
         const road = this.road[way] as number;
-        if (next < 0 || (road === 0 && (this.passable[at] === 0 || this.passable[next] === 0))) {
+        if (next < 0 || !this.canCross(road === 1, this.terrain[at] as MapTerrain, this.terrain[next] as MapTerrain)) {
           continue;
         }
         const reached = total + (this.hops[2 * (this.rough[next] as number) + road] as number);
