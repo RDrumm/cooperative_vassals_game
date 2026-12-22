@@ -85,8 +85,13 @@ id = "invite-code-key"
 description = "a literal INVITE_CODE_KEY"
 regex = '''INVITE_CODE_KEY(?:\\?["'])?[ \t]*[=:][ \t]*(?:\\?["'])?[A-Za-z0-9+/_-]{42,}=*'''
 
-# A literal QA token of the server's minimum length (16) or more.
+# A literal QA token of the server's minimum length (16) or more. The one value allowed is the public local dev token,
+# which the server refuses while it listens on the network. The match runs on to the next space or quote, so a longer
+# value that merely contains the public token is still flagged.
 [[rules]]
 id = "qa-token"
 description = "a literal QA_TOKEN"
-regex = '''QA_TOKEN(?:\\?["'])?(?:[ \t]*=[ \t]*(?:\\?["'])?|[ \t]*:[ \t]*\\?["'])[A-Za-z0-9!@#%^&*_+=~.\/-]{16,}'''
+regex = '''QA_TOKEN(?:\\?["'])?(?:[ \t]*=[ \t]*(?:\\?["'])?|[ \t]*:[ \t]*\\?["'])[A-Za-z0-9!@#%^&*_+=~.\/-]{16,}[^\s"'`]*'''
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = ['''^QA_TOKEN(?:\\?["'])?(?:[ \t]*=[ \t]*(?:\\?["'])?|[ \t]*:[ \t]*\\?["'])local-dev-qa-token$''']

@@ -260,6 +260,30 @@ broken_scanner() {
 }
 expect "a scanner that fails to run fails the check" 0 broken_scanner
 
+# --- The opt-in pre-commit hook --------------------------------------------------------------------------------------------
+hooked="$tmp/hooked"
+fixture "$hooked"
+mkdir -p "$hooked/tools/secrets"
+cp "$repo"/tools/secrets/* "$hooked/tools/secrets/"
+cp "$repo/.gitleaks.toml" "$hooked/"
+cp -r "$repo/.gitleaks" "$hooked/"
+git -C "$hooked" config user.email test@example.invalid
+git -C "$hooked" config user.name test
+git -C "$hooked" add -A
+commit() { git -C "$hooked" commit -q -m x; }
+expect "the hook installs" 0 bash -c 'cd "$1" && bash tools/secrets/install_hook.sh' _ "$hooked"
+expect "installing the hook twice is fine" 0 bash -c 'cd "$1" && bash tools/secrets/install_hook.sh' _ "$hooked"
+expect "the hook lets a clean commit through" 0 commit
+printf '%s=%s\n' GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD hunter2hunter2 >"$hooked/leak.sh"
+git -C "$hooked" add leak.sh
+expect "the hook stops a staged leak" 1 commit
+echo ok >"$hooked/leak.sh"
+expect "the hook checks what is staged, not the working copy" 1 commit
+git -C "$hooked" add leak.sh
+expect "the hook lets the fixed file through" 0 commit
+printf '#!/bin/sh\nexit 0\n' >"$hooked/.git/hooks/pre-commit"
+expect "the hook installer keeps someone else's hook" 1 bash -c 'cd "$1" && bash tools/secrets/install_hook.sh' _ "$hooked"
+
 # An env reference and an ignored key file are fine (more good cases are in the corpus).
 ok="$tmp/ok"
 fixture "$ok"

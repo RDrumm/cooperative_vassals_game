@@ -16,3 +16,8 @@ x-firebase-adminsdk-ab12.json	{}
 Google-Services.JSON	{}
 .env	A=1
 server/.env.production	A=1
+server/src/config.ts	export const PUBLIC_DEV_@@QA@@ = "some-other-private-token";\n
+server/src/config.ts	export const PUBLIC_DEV_@@QA@@ = "local-dev-qa-token-prod-9f3a";\n
+tools/local/common.sh	@@QA@@="my-local-dev-qa-token"\n
+a.env.sh	export @@QA@@=local-dev-qa-token$SUFFIXED\n
+b.sh	@@QA@@=local-dev-qa-token:x9\n

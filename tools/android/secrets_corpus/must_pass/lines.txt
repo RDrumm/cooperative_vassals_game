@@ -36,3 +36,5 @@ keytool @@DSP@@ "$PW"
 @@QA@@="$TOKEN"
 export @@QA@@="<a private token of 16+ characters, not stored in the repository>"
 @@QA@@: PUBLIC_VALUE_FROM_CODE
+@@QA@@=local-dev-qa-token
+@@QA@@: "local-dev-qa-token"
