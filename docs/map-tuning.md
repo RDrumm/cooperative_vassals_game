@@ -32,6 +32,9 @@ The pages land in `build/map-workbench/<date>_<time>/`, for example `8-players.p
   size of game (`--list` shows which).
   They do not hold generator code: after a code change, the same set can give a different map.
 
+A change to the generator's code is expected to move the digests pinned in `server/test/map-output.test.ts`: bump
+`MAP_GENERATOR_VERSION` and record the new ones. Changing a default setting does not move them.
+
 ## What the designer is aiming for
 
 The designer's comments of 2026-12-18, after checking the map on the phone, word for word:
