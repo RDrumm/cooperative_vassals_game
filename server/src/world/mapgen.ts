@@ -9,8 +9,8 @@
  * Determinism: only integer arithmetic (and rounding of its quotients) and the seeded `Rng` are used, and random
  * numbers are drawn in a fixed order. Bump `MAP_GENERATOR_VERSION` when a change alters the map a seed gives.
  */
-import { WorldMap } from "./game-map.ts";
-import { hopTimeMs, travelTimesMs, unitPace } from "./movement.ts";
+import { HexGrid, TravelTimes } from "./map-grid.ts";
+import { hopTimeMs, unitPace } from "./movement.ts";
 import { Rng } from "./rng.ts";
 import { PLAYER_COUNTS_TEXT, isPlayerCount } from "./ruleset.ts";
 import type { Ruleset } from "./ruleset.ts";
@@ -56,6 +56,16 @@ export function isPassable(terrain: MapTerrain): boolean {
 
 export function isRough(terrain: MapTerrain): boolean {
   return terrain === "forest" || terrain === "hills";
+}
+
+/** How slow a hex of this terrain is to enter: every terrain but `open` counts as rough, when a road lets units in. */
+export function groundUnder(terrain: MapTerrain): "open" | "rough" {
+  return terrain === "open" ? "open" : "rough";
+}
+
+/** Whether a hop between two neighbouring hexes can be made: along a road, or between two passable ones. */
+export function canCross(road: boolean, from: MapTerrain, to: MapTerrain): boolean {
+  return road || (isPassable(from) && isPassable(to));
 }
 
 /** A road between two neighbouring spaces; it makes both passable whatever their terrain. */
@@ -196,7 +206,9 @@ function pick<T>(rng: Rng, items: readonly T[]): T {
 
 /** Where roads may run and how they cross water. */
 interface RoadRules {
-  isWater: (hex: Hex) => boolean;
+  grid: HexGrid;
+  /** By the hex's number in the grid, as are the ends of a road. */
+  isWater: (at: number) => boolean;
   mayEnter: (hex: Hex) => boolean;
   /** The longest bridge, in hexes of water. */
   maxBridge: number;
@@ -211,16 +223,19 @@ interface RoadRules {
  * longer than `maxBridge` only when there is no other way at all (designer, 2026-12-19). Ties are broken at random. It
  * never visits a hex twice.
  */
-function roadPath(rng: Rng, from: Hex, isEnd: (hex: Hex) => boolean, rules: RoadRules): Hex[] {
+function roadPath(rng: Rng, from: Hex, isEnd: (at: number) => boolean, rules: RoadRules): Hex[] {
   // A place on the road is a hex and the hexes of water in a row up to it.
   interface Place {
-    hex: Hex;
+    at: number;
     bridge: number;
     cost: number;
     before: Place[];
   }
-  const start: Place = { hex: from, bridge: 0, cost: 0, before: [] };
-  const places = new Map<string, Place>([[`${spaceId(from)} 0`, start]]);
+  const { grid } = rules;
+  /** How many places one hex can be. */
+  const bridges = rules.maxBridge + 1;
+  const start: Place = { at: grid.of(from), bridge: 0, cost: 0, before: [] };
+  const places = new Map<number, Place>([[start.at * bridges, start]]);
   const byCost: Place[][] = [[start]];
   let end: Place | undefined;
   for (let cost = 0; end === undefined && cost < byCost.length; cost += 1) {
@@ -228,20 +243,24 @@ function roadPath(rng: Rng, from: Hex, isEnd: (hex: Hex) => boolean, rules: Road
       if (place.cost !== cost) {
         continue;
       }
-      if (isEnd(place.hex)) {
+      if (isEnd(place.at)) {
         end = place;
         break;
       }
-      for (const hex of neighbours(place.hex).filter(rules.mayEnter)) {
-        const water = rules.isWater(hex);
+      for (let way = 6 * place.at; way < 6 * place.at + 6; way += 1) {
+        const at = grid.around[way] as number;
+        if (at < 0 || !rules.mayEnter(grid.hexes[at] as Hex)) {
+          continue;
+        }
+        const water = rules.isWater(at);
         const bridge = water ? Math.min(place.bridge + 1, rules.maxBridge) : 0;
         const tooLong = water && place.bridge === rules.maxBridge;
         const waterCost = water ? rules.detour * ROAD_STEP_COST + 1 : 0;
         const next = cost + ROAD_STEP_COST + waterCost + (tooLong ? TOO_LONG_BRIDGE_COST : 0);
-        const key = `${spaceId(hex)} ${String(bridge)}`;
+        const key = at * bridges + bridge;
         const known = places.get(key);
         if (known === undefined || next < known.cost) {
-          const found = known ?? { hex, bridge, cost: next, before: [] };
+          const found = known ?? { at, bridge, cost: next, before: [] };
           found.cost = next;
           found.before = [place];
           places.set(key, found);
@@ -255,10 +274,10 @@ function roadPath(rng: Rng, from: Hex, isEnd: (hex: Hex) => boolean, rules: Road
   if (end === undefined) {
     throw new RangeError("there is no way for a road");
   }
-  const route = [end.hex];
-  for (let at = end; at.before.length > 0; ) {
-    at = pick(rng, at.before);
-    route.unshift(at.hex);
+  const route = [grid.hexes[end.at] as Hex];
+  for (let place = end; place.before.length > 0; ) {
+    place = pick(rng, place.before);
+    route.unshift(grid.hexes[place.at] as Hex);
   }
   // Stepping ashore and back starts a bridge afresh, so on a very wet map the cheapest way can double back over a hex.
   // That loop is cut out, and `shortenBridges` deals with the longer bridge it leaves.
@@ -274,13 +293,27 @@ function roadPath(rng: Rng, from: Hex, isEnd: (hex: Hex) => boolean, rules: Road
  * Turns water under roads into open ground until no bridge is longer than `maxBridge`. A bridge is water that roads
  * lead across without touching land, from one end to the farthest other end, also where roads meet or run on into each
  * other. Roads avoid long bridges themselves, so this is for the ring road, which has one course, and for rare leftovers.
+ * It returns the hexes it opened with the water they were, so that a trial can put them back.
  */
-function shortenBridges(terrain: Record<string, MapTerrain>, roads: readonly MapRoad[], maxBridge: number): void {
+function shortenBridges(
+  terrain: Record<string, MapTerrain>,
+  roads: readonly MapRoad[],
+  maxBridge: number,
+): [string, MapTerrain][] {
   const joined = new Map<string, string[]>();
+  const join = (from: string, to: string): void => {
+    const known = joined.get(from);
+    if (known === undefined) {
+      joined.set(from, [to]);
+    } else {
+      known.push(to);
+    }
+  };
   for (const { from, to } of roads) {
-    joined.set(from, [...(joined.get(from) ?? []), to]);
-    joined.set(to, [...(joined.get(to) ?? []), from]);
+    join(from, to);
+    join(to, from);
   }
+  const opened: [string, MapTerrain][] = [];
   /** The shortest way over water from `start` to the water farthest from it, cut off one hex past the limit. */
   const tooLong = (start: string): string[] | undefined => {
     const queue = [[start]];
@@ -304,9 +337,12 @@ function shortenBridges(terrain: Record<string, MapTerrain>, roads: readonly Map
       if (way === undefined) {
         break;
       }
-      terrain[way[Math.floor(way.length / 2)] as string] = "open";
+      const middle = way[Math.floor(way.length / 2)] as string;
+      opened.push([middle, terrain[middle] as MapTerrain]);
+      terrain[middle] = "open";
     }
   }
+  return opened;
 }
 
 /** What the terrain features are painted on: the map's size and the capital, which only rivers enter. */
@@ -327,19 +363,33 @@ function onRiverGround(ground: Ground, hex: Hex): boolean {
   return distance > 0 && distance <= ground.radius;
 }
 
+/** The odds of each hex as a feature's start: its distance beyond the capital to the power `pull`. */
+interface Odds {
+  weights: readonly number[];
+  total: number;
+}
+
+function startOdds(ground: Ground, pull: number): Odds {
+  const weights = ground.hexes.map((hex) =>
+    onGround(ground, hex) ? (hexDistance(CENTRE, hex) - ground.capital) ** pull : 0,
+  );
+  return { weights, total: weights.reduce((sum, weight) => sum + weight, 0) };
+}
+
 /**
  * Where a feature starts: a hex picked with odds that rise with its distance beyond the capital to the power `pull`,
  * so that rough and impassable ground is more common farther out on average, though not on every map (designer,
  * 2026-12-18). With a pull of 0 every hex has the same odds. Of `SPREAD_TRIES` picks, the one farthest from the earlier
  * features' starts is taken, so that features spread out.
  */
-function featureStart(rng: Rng, ground: Ground, pull: number, earlier: readonly Hex[]): Hex {
-  const weight = (hex: Hex): number =>
-    onGround(ground, hex) ? (hexDistance(CENTRE, hex) - ground.capital) ** pull : 0;
-  const total = ground.hexes.reduce((sum, hex) => sum + weight(hex), 0);
+function featureStart(rng: Rng, ground: Ground, { weights, total }: Odds, earlier: readonly Hex[]): Hex {
   const draw = (): Hex => {
     let left = rng.nextInt(total);
-    return ground.hexes.find((hex) => (left -= weight(hex)) < 0) as Hex;
+    let index = 0;
+    while ((left -= weights[index] as number) >= 0) {
+      index += 1;
+    }
+    return ground.hexes[index] as Hex;
   };
   const room = (hex: Hex): number => Math.min(ground.radius * 2, ...earlier.map((other) => hexDistance(other, hex)));
   let best = draw();
@@ -454,8 +504,9 @@ function paintTerrain(
     }
   };
   const starts: Hex[] = [];
+  const odds = startOdds(ground, config.map_outward_pull);
   const nextStart = (): Hex => {
-    const start = featureStart(rng, ground, config.map_outward_pull, starts);
+    const start = featureStart(rng, ground, odds, starts);
     starts.push(start);
     return start;
   };
@@ -585,6 +636,8 @@ export function generateMap(seed: number, players: number, config: Ruleset): Gam
     }
   }
   const terrain = paintTerrain(rng, hexes, radius, capitalRadius, config);
+  const spaces = hexes.map(spaceId);
+  const grid = new HexGrid(radius, hexes, spaces, DIRECTIONS);
 
   const roads = new Map<string, MapRoad>();
   const addRoad = (route: readonly Hex[]): void => {
@@ -604,15 +657,17 @@ export function generateMap(seed: number, players: number, config: Ruleset): Gam
   for (const hold of holdHexes) {
     terrain[spaceId(hold)] = "open";
   }
-  const inWater = (hex: Hex): boolean => isWater(terrain[spaceId(hex)]);
-  const at =
-    (to: Hex) =>
-    (hex: Hex): boolean =>
-      hexDistance(hex, to) === 0;
+  const wet = (at: number): boolean => isWater(terrain[spaces[at] as string]);
+  const inWater = (hex: Hex): boolean => wet(grid.of(hex));
+  const at = (to: Hex): ((hex: number) => boolean) => {
+    const end = grid.of(to);
+    return (hex) => hex === end;
+  };
   /** The hexes of each seat's main road, from its hold to the map edge, which its outer towns are joined to. */
   const mainRoads: Set<string>[] = [];
   const toMarket: RoadRules = {
-    isWater: inWater,
+    grid,
+    isWater: wet,
     mayEnter: (hex) => hexDistance(CENTRE, hex) <= radius,
     maxBridge: config.map_bridge_max_hexes,
     detour: config.map_bridge_detour_hexes,
@@ -678,9 +733,6 @@ export function generateMap(seed: number, players: number, config: Ruleset): Gam
       stretches[seat]?.push(hex);
     }
   }
-  const spaces = hexes.map(spaceId);
-  // Given to the trial maps below, which are then not left to work them out from the ids each time.
-  const byId = Object.fromEntries(hexes.map((hex) => [spaceId(hex), hex]));
   const market = spaceId(CENTRE);
   const capital = hexes.filter((hex) => hexDistance(CENTRE, hex) <= capitalRadius).map(spaceId);
   const pace = unitPace(config);
@@ -688,36 +740,36 @@ export function generateMap(seed: number, players: number, config: Ruleset): Gam
   const longest = config.map_outer_town_max_minutes * 60_000;
   // No hex is crossed faster than open ground along a road, so a hex this far from a hold is past the limit.
   const farthest = Math.floor(longest / hopTimeMs(pace, "open", { condition: 100 }));
+  const times = new TravelTimes(grid, (rough, road) =>
+    hopTimeMs(pace, rough ? "rough" : "open", road ? { condition: 100 } : null),
+  );
   /**
    * Whether every outer town so far is within the limits, on the map as it would be finished now: a later road can
    * shorten an earlier town's way. `first` is the seat of the newest town, the likeliest to fail.
    */
   const townsInLimits = (first: Domain): boolean => {
-    const finished = { ...terrain };
-    shortenBridges(finished, [...roads.values()], config.map_bridge_max_hexes);
-    const world = new WorldMap({
-      generatorVersion: MAP_GENERATOR_VERSION,
-      players,
-      radius,
-      market,
-      capital,
-      spaces,
-      hexes: byId,
-      terrain: finished,
-      roads: [...roads.values()],
-      domains,
+    const laid = [...roads.values()];
+    const opened = shortenBridges(terrain, laid, config.map_bridge_max_hexes);
+    spaces.forEach((id, index) => {
+      const ground = terrain[id] as MapTerrain;
+      times.passable[index] = isPassable(ground) ? 1 : 0;
+      times.rough[index] = groundUnder(ground) === "rough" ? 1 : 0;
     });
-    return [first, ...domains.filter((domain) => domain !== first)].every(({ hold, outerTowns }) => {
-      const times = travelTimesMs(pace, world, hold, outerTowns, longest);
-      return outerTowns.every((town) => (times.get(town) ?? -1) >= shortest);
+    opened.forEach(([id, water]) => (terrain[id] = water));
+    times.clearRoads();
+    laid.forEach(({ from, to }) => {
+      times.addRoad(from, to);
     });
+    return [first, ...domains.filter((domain) => domain !== first)].every(({ hold, outerTowns }) =>
+      times.allWithin(hold, outerTowns, shortest, longest),
+    );
   };
   const taken = domains.flatMap((domain) => domain.towns.map(parseSpaceId));
   for (const domain of domains) {
     const hold = parseSpaceId(domain.hold);
     const main = mainRoads[domain.seat] as Set<string>;
     // It joins on dry land, so that its bridge and the main road's never add up to a longer one.
-    const joins = (hex: Hex): boolean => main.has(spaceId(hex)) && !inWater(hex);
+    const joins = (hex: number): boolean => main.has(spaces[hex] as string) && !wet(hex);
     // Farther from its hold than the starting towns are.
     let free = (stretches[domain.seat] as Hex[]).filter(
       (hex) =>

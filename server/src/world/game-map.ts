@@ -5,7 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import type pg from "pg";
-import { isPassable, parseSpaceId, spaceId } from "./mapgen.ts";
+import { canCross, groundUnder, isPassable, parseSpaceId, spaceId } from "./mapgen.ts";
 import type { GameMap, Hex, MapTerrain } from "./mapgen.ts";
 
 export type SpaceId = string;
@@ -165,7 +165,7 @@ export class WorldMap {
    * into or out of Mountains, River or Lake always needs a road (designer, 2026-12-15).
    */
   crossable(edge: Edge): boolean {
-    return edge.road !== null || (this.passable(edge.from) && this.passable(edge.to));
+    return canCross(edge.road !== null, this.terrain[edge.from] as Terrain, this.terrain[edge.to] as Terrain);
   }
 
   /** Whether a unit may be put in a space: passable ground, or Mountains, River or Lake with a road. */
@@ -205,7 +205,7 @@ export class WorldMap {
 
   /** How slow a space is to enter; an impassable one is entered only along a road, as rough ground. */
   groundOf(space: SpaceId): Ground {
-    return this.terrain[space] === "open" ? "open" : "rough";
+    return groundUnder(this.terrain[space] as Terrain);
   }
 
   /**
