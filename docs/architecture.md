@@ -128,7 +128,10 @@ most 200 (#358). A river may cross the capital but bends around the market, and 
 it; a range or river is a walk that keeps within a sixth of a turn of its heading. Clumps and ranges start at random
 hexes weighted by their distance beyond the capital to the power `map_outward_pull` (the farthest of 3 picks from the earlier starts),
 and rivers start spread round the map edge. A game's map is stored once in its own `game_maps` table with the generator version,
-so a later generator change leaves running games alone. `isPassable` and `isRough` classify the terrain;
+so a later generator change leaves running games alone. The outer towns' travel time limits are checked with the
+generator's own search over numbered hexes (`map-grid.ts`, #368), which takes its hop times and rules from the movement
+code (`hopTimeMs`, `isPassable`, `groundUnder`); `map-grid.test.ts` holds it to `travelTimesMs`, and `map-output.test.ts`
+pins whole maps over a spread of seeds. `isPassable` and `isRough` classify the terrain;
 `game_maps` and the movement rules are built: see below.
 
 **As built (#350, two sizes of game).** A game has exactly 4 or 8 players (`PLAYER_COUNTS` in `ruleset.ts`). Each size has
