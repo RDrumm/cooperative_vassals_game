@@ -39,3 +39,6 @@ keytool @@SP@@ $3cret-pass
 @@PW@@: ${{ secrets.A.B }}
 @@PW@@: ${{ secrets.X }} literal
 @@PW@@: ${{ secrets.X }}literal
+@@PW@@='${PW}'\'
+keytool @@KP@@ =$PW\'
+@@PW@@ : "$1\"

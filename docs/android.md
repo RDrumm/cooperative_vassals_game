@@ -150,13 +150,17 @@ Godot reads itself: `GODOT_ANDROID_KEYSTORE_RELEASE_PATH` (the keystore file, ke
 
 `tools/android/check_secrets.sh` (run by `check.sh`, so by CI) fails if a secret is committed or about to be. It scans
 the contents of every file git tracks or would add with [gitleaks](https://github.com/gitleaks/gitleaks), pinned by
-version and SHA256 and installed into the git-ignored `.gitleaks/` folder (`tools/secrets/ensure.sh`), twice: with this
+version and SHA256 and installed into the git-ignored `.gitleaks/` folder (`tools/secrets/ensure.sh`, which checks the
+binary's own SHA256 on every run), twice: with this
 project's rules (`.gitleaks.toml`: signing passwords and users, `keystore/*` in the export presets, PEM private keys,
 `INVITE_CODE_KEY`, `QA_TOKEN`) and with gitleaks' default rules. The script itself fails key and credential files by
 name (keystores and key files, `export_credentials.cfg`, `keystore.properties`, `google-services.json`,
 service-account JSON, `.env`) and by JKS/JCEKS magic bytes, and requires `.gitignore` to list `*.keystore`, `*.jks`,
 `*.p12`, `*.pfx`, `*.pem`, `*.key`, `*.p8` and `keystore`.
 
+- gitleaks is never left to choose what it reads: it silently skips files by name and by first bytes and cuts large
+  ones, so `tools/android/scan_copy.pl` gives it every file in neutrally named, padded, overlapping pieces (perl, which
+  Git Bash and Ubuntu have).
 - A password or user may only be a pure reference (`$VAR`, `${VAR}`, `$env:VAR`, `$1` or a GitHub Actions
   `${{ secrets.NAME }}`). The failure message names the file, line, rule and variable, never the value.
 - The only literal allowed is the public local dev token `local-dev-qa-token`; tests build fake tokens at run time.
@@ -164,5 +168,6 @@ service-account JSON, `.env`) and by JKS/JCEKS magic bytes, and requires `.gitig
 - Regression cases are data files in `tools/android/secrets_corpus/` (see the README there), run by `android_test.sh`.
 - CI runs after the push, and this repository is public. To stop a leak before the commit, opt in to the pre-commit
   hook once per clone: `bash tools/secrets/install_hook.sh`.
-- Not covered: git history, APKs and other compressed files, secrets no rule recognises, anything outside the
+- Not covered: git history, the contents of APKs and other compressed files (they are read as they are, never
+  unpacked), a secret longer than 8,000 bytes beyond its start, secrets no rule recognises, anything outside the
   repository, and the contents of `addons/`, `server/package-lock.json`, `check_secrets.sh` and `android_test.sh`.

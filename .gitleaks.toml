@@ -1,6 +1,7 @@
 # This project's own secret rules, run by tools/android/check_secrets.sh (the only supported way to run them).
 # gitleaks' default rules run as a second pass, so their path skip lists never hide a file from these rules.
-# Allowlists here may only describe references (a value read from elsewhere), never a folder or a literal value.
+# Allowlists here may only describe references (a value read from elsewhere), never a folder or a literal value; the
+# one exception is the public local dev token in qa-token.
 # Every rule needs a regression case in tools/android/secrets_corpus/.
 # The match of each assignment rule starts at the variable name or option; check_secrets.sh prints that part only.
 title = "cooperative_vassals_game"
@@ -10,10 +11,14 @@ title = "cooperative_vassals_game"
 [[rules]]
 id = "keystore-assignment"
 description = "a keystore password or user assigned a literal value"
-regex = '''(?:(?i:GODOT_ANDROID_KEYSTORE_[A-Z_]*(?:PASSWORD|USER))(?:\\?["'])?[ \t]*[=:][ \t]*|(?i:-(?:src|dest)?(?:store|key)pass)[ =]+)(?:\\?["'])?(?:\$\{\{[ \t]*secrets\.[A-Za-z_][A-Za-z0-9_]*[ \t]*\}\}[^\s]*(?:[ \t]+[^#\s][^#\r\n]*)?|(?:[A-Za-z0-9!@#%^&*_+~($\-./?:]|\\[^"'\s])[^\s]*)'''
+regex = '''(?:(?i:GODOT_ANDROID_KEYSTORE_[A-Z_]*(?:PASSWORD|USER))(?:\\?["'])?[ \t]*[=:][ \t]*|(?i:-(?:src|dest)?(?:store|key)pass)[ =]+)(?:\\?["'])?(?:\$\{\{[ \t]*secrets\.[A-Za-z_][A-Za-z0-9_]*[ \t]*\}\}[^\s]*(?:[ \t]+[^# \t\r\n][^#\r\n]*)?|(?:[A-Za-z0-9!@#%^&*_+~($\-./?:]|\\[^"'\s])[^\s]*)'''
 [[rules.allowlists]]
 regexTarget = "match"
-regexes = ['''^(?:(?i:GODOT_ANDROID_KEYSTORE_[A-Z_]*(?:PASSWORD|USER))(?:\\?["'])?[ \t]*[=:][ \t]*|(?i:-(?:src|dest)?(?:store|key)pass)[ =]+)(?:\\?["'])?(?:\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9]|env:[A-Za-z_][A-Za-z0-9_]*)|\$\{\{[ \t]*secrets\.[A-Za-z_][A-Za-z0-9_]*[ \t]*\}\})(?:\\["']|[\]"';,)}])*$''']
+regexes = [
+  '''^(?:(?i:GODOT_ANDROID_KEYSTORE_[A-Z_]*(?:PASSWORD|USER))(?:\\?["'])?[ \t]*[=:][ \t]*|(?i:-(?:src|dest)?(?:store|key)pass)[ =]+)["']?(?:\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9]|env:[A-Za-z_][A-Za-z0-9_]*)|\$\{\{[ \t]*secrets\.[A-Za-z_][A-Za-z0-9_]*[ \t]*\}\})[\]"';,)}]*$''',
+  # Escaped JSON: a closing \" only where the value was opened with one.
+  '''^(?:(?i:GODOT_ANDROID_KEYSTORE_[A-Z_]*(?:PASSWORD|USER))(?:\\?["'])?[ \t]*[=:][ \t]*|(?i:-(?:src|dest)?(?:store|key)pass)[ =]+)\\["'](?:\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9]|env:[A-Za-z_][A-Za-z0-9_]*)|\$\{\{[ \t]*secrets\.[A-Za-z_][A-Za-z0-9_]*[ \t]*\}\})(?:\\["']|[\]"';,)}])*$''',
+]
 
 # The value on a following line: "NAME:" then an indented value (also after | or >), or a line continuation.
 [[rules]]
@@ -35,7 +40,7 @@ description = "a keystore password or user given a literal value in a name/value
 regex = '''(?i:GODOT_ANDROID_KEYSTORE_[A-Z_]*(?:PASSWORD|USER))(?:\\?["'])?[ \t]*,?[ \t]*\r?\n[ \t]*(?:\\?["'])?value(?:\\?["'])?[ \t]*[:=][ \t]*(?:\\?["'])?(?:\$\{\{[^}\r\n]*\}\}[^\s]*|[^\s"'<#\\][^\s]*)'''
 [[rules.allowlists]]
 regexTarget = "match"
-regexes = ['''[:=][ \t]*(?:\\?["'])?(?:\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9]|env:[A-Za-z_][A-Za-z0-9_]*)|\$\{\{[ \t]*secrets\.[A-Za-z_][A-Za-z0-9_]*[ \t]*\}\})(?:\\["']|[\]"';,)}])*$''']
+regexes = ['''^(?i:GODOT_ANDROID_KEYSTORE_[A-Z_]*(?:PASSWORD|USER))(?:\\?["'])?[ \t]*,?[ \t]*\r?\n[ \t]*(?:\\?["'])?value(?:\\?["'])?[ \t]*[:=][ \t]*(?:\\?["'])?(?:\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9]|env:[A-Za-z_][A-Za-z0-9_]*)|\$\{\{[ \t]*secrets\.[A-Za-z_][A-Za-z0-9_]*[ \t]*\}\})(?:\\["']|[\]"';,)}])*$''']
 
 # Windows: setx NAME x
 [[rules]]
@@ -59,7 +64,10 @@ regexes = ['''(?i)^--(?:ks|key)-pass[ \t=]+["']?(?:env:[A-Za-z_][A-Za-z0-9_]*|fi
 [[rules]]
 id = "gradle-password"
 description = "a literal signing password in Gradle or JSON"
-regex = '''(?i:storePassword|keyPassword)(?:\\?["'])?[ \t]*(?:[=:][ \t]*|\([ \t]*|[ \t]+)(?:\\?["'])[^"'$<\s\\][^"'\r\n]*["']'''
+regex = '''(?i:storePassword|keyPassword)(?:\\?["'])?[ \t]*(?:[=:][ \t]*|\([ \t]*|[ \t]+)(?:\\?["'])[^"'<\s\\][^"'\r\n]*["']'''
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = ['''["'](?:\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9]|env:[A-Za-z_][A-Za-z0-9_]*)|\$\{\{[ \t]*secrets\.[A-Za-z_][A-Za-z0-9_]*[ \t]*\}\})["']$''']
 
 # .properties files hold unquoted values (keystore.properties also fails by name).
 [[rules]]
@@ -95,3 +103,13 @@ regex = '''QA_TOKEN(?:\\?["'])?(?:[ \t]*=[ \t]*(?:\\?["'])?|[ \t]*:[ \t]*\\?["']
 [[rules.allowlists]]
 regexTarget = "match"
 regexes = ['''^QA_TOKEN(?:\\?["'])?(?:[ \t]*=[ \t]*(?:\\?["'])?|[ \t]*:[ \t]*\\?["'])local-dev-qa-token$''']
+
+# YAML writes the value without quotes.
+[[rules]]
+id = "qa-token-yaml"
+description = "a literal QA_TOKEN in YAML"
+path = '''(?i)\.ya?ml$'''
+regex = '''QA_TOKEN["']?[ \t]*:[ \t]+[A-Za-z0-9!@#%^&*_+=~.\/-]{16,}[^\s"'`]*'''
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = ['''^QA_TOKEN["']?[ \t]*:[ \t]+local-dev-qa-token$''']

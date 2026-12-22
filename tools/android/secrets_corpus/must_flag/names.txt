@@ -39,3 +39,36 @@ allow.sh	@@PW@@=hunter2hunter2 # gitleaks:allow\n
 allow.txt	@@BEGIN@@ PRIVATE KEY----- gitleaks:allow\n
 config.json	{"private_key": "@@BEGIN@@ PRIVATE KEY-----\\nMIIfake\\n"}
 export_presets.cfg	keystore/release="C:/keys/release.keystore"\n
+config.branch.json	@@PW@@=hunter2hunter2\n
+scripts/map.brush.gd	@@PW@@=hunter2hunter2\n
+a.zip.sh	@@PW@@=hunter2hunter2\n
+a.7z.txt	@@PW@@=hunter2hunter2\n
+a.s2.txt	@@PW@@=hunter2hunter2\n
+a.gz	@@PW@@=hunter2hunter2\n
+a.tar	@@PW@@=hunter2hunter2\n
+a.zst	@@PW@@=hunter2hunter2\n
+a.bz2	@@PW@@=hunter2hunter2\n
+a.xz	@@PW@@=hunter2hunter2\n
+a.lz4	@@PW@@=hunter2hunter2\n
+a.rar	@@PW@@=hunter2hunter2\n
+a.sz	@@PW@@=hunter2hunter2\n
+a.mz	@@PW@@=hunter2hunter2\n
+a.br	@@PW@@=hunter2hunter2\n
+a.zz	@@PW@@=hunter2hunter2\n
+a.lz	@@PW@@=hunter2hunter2\n
+x.branch.md	@@BEGIN@@ PRIVATE KEY-----\n
+head1.log	%PDF-1.7\n@@PW@@=hunter2hunter2\n
+head2.log	%!PS-Adobe-3.0\n@@PW@@=hunter2hunter2\n
+head3.log	{\\rtf1\n@@PW@@=hunter2hunter2\n
+head4.log	MZ\n@@PW@@=hunter2hunter2\n
+head5.log	BZh9\n@@PW@@=hunter2hunter2\n
+head6.log	PK\x03\x04\n@@PW@@=hunter2hunter2\n
+head7.log	\x1f\x8b\x08\n@@PW@@=hunter2hunter2\n
+head8.log	\x7fELF\n@@PW@@=hunter2hunter2\n
+head9.log	Rar!\x1a\x07\x01\n@@PW@@=hunter2hunter2\n
+head10.log	7z\xbc\xaf\x27\x1c\n@@PW@@=hunter2hunter2\n
+head11.log	SQLite format 3\n@@PW@@=hunter2hunter2\n
+head12.log	wOFF\n@@PW@@=hunter2hunter2\n
+tar.log	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaustar\n@@PW@@=hunter2hunter2\n
+dcm.log	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaDICM\n@@PW@@=hunter2hunter2\n
+ff.yml	@@PW@@: ${{ secrets.X }} \x0cliteral\n

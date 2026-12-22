@@ -12,7 +12,8 @@
 #     google-services.json, *service-account*.json, *firebase-adminsdk*.json, .env and .env.* (but not *.example),
 #     and an extensionless file whose name contains "keystore";
 #   - any file that starts with the JKS or JCEKS magic bytes;
-#   - reading UTF-16 and other files with NUL bytes: the scanned copy has the NUL bytes removed;
+#   - making gitleaks read every file: it silently skips files by name and by first bytes and cuts large ones, so it
+#     is given neutrally named, padded pieces (scan_copy.pl), with NUL bytes removed so UTF-16 text is read;
 #   - a .gitignore that does not ignore the key files and the generated build config.
 # A failure names the file, the line, the rule and the variable or option, never the value.
 # Not covered: git history, APKs and other compressed files, secrets in a form no rule knows, anything outside the
@@ -20,7 +21,7 @@
 # patterns out (this script and android_test.sh); their names and magic bytes are still checked. The corpus under
 # tools/android/secrets_corpus/ stores its data encoded and is scanned like everything else.
 #
-# Needs bash 4 or newer (Git Bash and Ubuntu have it).
+# Needs bash 4 or newer and perl (Git Bash and Ubuntu have them).
 if (("${CHECK_SECRETS_BASH_MAJOR:-${BASH_VERSINFO[0]}}" < 4)); then
 	echo "check_secrets.sh needs bash 4 or newer (this is bash ${BASH_VERSION}); on macOS install a newer bash." >&2
 	exit 2
@@ -86,26 +87,29 @@ for file in "${files[@]}"; do
 done
 
 tools="$here/../secrets"
-bash "$tools/ensure.sh" || { echo "FAIL: the secrets scanner could not be installed." >&2; exit 2; }
-gitleaks="$(echo "$here"/../../.gitleaks/*/gitleaks*)"
+# winpath <path>: a path the Windows binary understands (unchanged elsewhere).
+winpath() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+# ensure.sh checks the binary's checksum on every run and prints its path.
+gitleaks="$(bash "$tools/ensure.sh")" || { echo "FAIL: the secrets scanner could not be installed." >&2; exit 2; }
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/tree"
-# A copy of exactly the files to scan, so ignored build output is not read. gitleaks reads UTF-16 as binary noise, so
-# files grep calls binary are rewritten without their NUL bytes.
+: >"$tmp/map"
+# A copy of exactly the files to scan, so ignored build output is not read, made so that gitleaks reads all of it.
 if ((${#scan[@]} > 0)); then
-	printf '%s\0' "${scan[@]}" | tar --null -T - -chf - | tar -xf - -C "$tmp/tree"
-	for ((i = 0; i < ${#scan[@]}; i += 200)); do
-		while IFS= read -r -d '' f; do
-			tr -d '\000' <"$f" >"$tmp/tree/$f"
-		done < <(grep -ILZ -e '' -- "${scan[@]:i:200}" || true)
-	done
+	printf '%s\0' "${scan[@]}" | perl "$here/scan_copy.pl" "$(winpath "$tmp/tree")" "$(winpath "$tmp/map")" || {
+		echo "FAIL: the files to scan could not be copied." >&2
+		exit 2
+	}
 fi
-# gitleaks always obeys a .gitleaksignore at the top of what it scans, so that file is scanned under another name.
-if [[ -e "$tmp/tree/.gitleaksignore" ]]; then
-	mv "$tmp/tree/.gitleaksignore" "$tmp/tree/gitleaksignore.scanned"
-fi
+# The path and line offset of each piece, by its number.
+paths=()
+offsets=()
+while IFS=$'\t' read -r number offset path; do
+	paths[number]="$path"
+	offsets[number]="$offset"
+done <"$tmp/map"
 # The default rules alone; the project's rules are a separate pass so no default skip list applies to them.
 printf '[extend]\nuseDefault = true\n' >"$tmp/default.toml"
 # Only the rule, line and file are written out, so a secret never reaches the log.
@@ -115,12 +119,12 @@ printf '{{range .}}{{.RuleID}}\t{{.StartLine}}\t{{.File}}\n{{end}}' >"$tmp/repor
 # The name of the variable or option in a flagged line: never anything of the value.
 NAMES='GODOT_ANDROID_KEYSTORE_[A-Z_]*(PASSWORD|USER)|-(src|dest)?(store|key)pass|--(ks|key)-pass|storePassword|keyPassword|INVITE_CODE_KEY|QA_TOKEN|keystore/[a-z_]+'
 
-# winpath <path>: a path the Windows binary understands (unchanged elsewhere).
-winpath() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+
+declare -A seen=()
 
 # run_scan <config>
 run_scan() {
-	local status=0 rule line file name
+	local status=0 rule line file name number at
 	(cd "$tmp/tree" && "$gitleaks" dir . --config "$(winpath "$1")" --ignore-gitleaks-allow \
 		--gitleaks-ignore-path "$(winpath "$tmp/ignore")" --redact --exit-code 10 --no-banner --log-level error \
 		--report-format template --report-template "$(winpath "$tmp/report.tpl")" --report-path - >"$tmp/found") || status=$?
@@ -131,10 +135,18 @@ run_scan() {
 	while IFS=$'\t' read -r rule line file; do
 		file="${file#./}"
 		name=""
-		if [[ "$line" =~ ^[0-9]+$ && -f "$tmp/tree/$file" ]]; then
+		number="${file%%/*}"
+		if [[ "$number" =~ ^[0-9]+$ && "$line" =~ ^[0-9]+$ && -n "${paths[number]:-}" ]]; then
 			name="$(sed -n "${line},$((line + 1))p" "$tmp/tree/$file" | grep -aoiE -e "$NAMES" | head -n 1 || true)"
+			at=$((line + offsets[number]))
+			file="${paths[number]}"
+		else
+			at="$line"
 		fi
-		fail "$file line $line: ${name:+$name: }secret found (rule $rule). Keep it outside the repository, or read it from an environment variable as \$VAR or \${VAR}."
+		# The overlap between two pieces can report one secret twice.
+		[[ -z "${seen["$rule $at $file"]:-}" ]] || continue
+		seen["$rule $at $file"]=1
+		fail "$file line $at: ${name:+$name: }secret found (rule $rule). Keep it outside the repository, or read it from an environment variable as \$VAR or \${VAR}."
 	done <"$tmp/found"
 	# A finding that could not be listed still fails.
 	if ((status == 10)); then failed=1; fi

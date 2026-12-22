@@ -23,3 +23,5 @@ setx /M @@PW@@ "hunter2hunter2"
 @@QA@@: "abcdefghijklmnopqrstu"
 # A token only gitleaks' default rules know.
 @@GHP@@9fK2mQ7xR4vT8wZ1bN6cL3dH5jP0sA7gY2eU
+@@GSP@@ '$3cretpass'
+@@GKP@@ = "$X-literal"
