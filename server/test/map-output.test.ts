@@ -104,6 +104,22 @@ const CASES: readonly {
     },
   },
   {
+    // The layout on which a road once doubled back over itself.
+    name: "a flooded map with a road that would double back",
+    overrides: {
+      map_hold_spacing_hexes: 8,
+      map_capital_radius_hexes: 1,
+      map_outer_width_hexes: 8,
+      map_lake_percent: 100,
+      map_rivers_per_1000_edge_hexes: 100,
+    },
+    seeds: [519, 618],
+    expected: {
+      4: "35a2a37a47acaf717217e98ffb6fc2a40d89cbd24a87974dbcff728f465ac3b3",
+      8: "ddcd8240d38bc3eb9c538fa1601bc73ba4a37b11889f7652f7eb774a9c3f5bbf",
+    },
+  },
+  {
     name: "other roads, towns and ground",
     overrides: {
       map_bridge_detour_hexes: 10,
