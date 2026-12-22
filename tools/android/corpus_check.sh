@@ -46,6 +46,7 @@ decode() {
 	s="${s//@@GKP@@/keyPassword}"
 	s="${s//@@INV@@/INVITE_CODE_KEY}"
 	s="${s//@@QA@@/QA_TOKEN}"
+	s="${s//@@GHP@@/ghp_}"
 	printf '%s' "$s"
 }
 
