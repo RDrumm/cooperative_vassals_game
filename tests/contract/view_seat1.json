@@ -203,6 +203,10 @@
   ],
   "frozenSeats": [
     {
+      "seat": 0,
+      "reason": "vote"
+    },
+    {
       "seat": 2,
       "reason": "inactivity"
     }
