@@ -2,7 +2,7 @@
 # Checks that review sessions can call /review-pr with the Skill tool (#167): the skill's frontmatter must not set
 # disable-model-invocation, and must keep the fork into the read-only pr-reviewer agent. Also checks that the
 # auto-implement skill keeps its SESSION MODELS table complete and names no model id outside it (#179), and that the
-# pr-reviewer agent stays pinned to an Opus model (#360), and that the skills keep the CI wording (#372). Also checks the checks themselves by feeding them broken
+# pr-reviewer agent stays pinned to an Opus model (#360), that review-pr sets no `model:` (#361), and that the skills keep the CI wording (#372). Also checks the checks themselves by feeding them broken
 # copies, which must fail.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,7 +21,9 @@ check_skill() {
 	local fm
 	fm="$(frontmatter "$1")"
 	[[ -n "$fm" ]] || { echo "  no frontmatter"; return 1; }
-	if grep -q '^disable-model-invocation:' <<< "$fm"; then echo "  sets disable-model-invocation"; return 1; fi
+	if grep -Eq "^['\"]?disable-model-invocation['\"]? *:" <<< "$fm"; then echo "  sets disable-model-invocation"; return 1; fi
+	# With `context: fork` a skill's `model:` is the subagent's per-invocation model and outranks the agent's pin (#361).
+	if grep -Eq "^['\"]?model['\"]? *:" <<< "$fm"; then echo "  sets model, which would override the pr-reviewer pin"; return 1; fi
 	local line
 	for line in 'name: review-pr' 'context: fork' 'agent: pr-reviewer' 'background: false'; do
 		grep -qx "$line" <<< "$fm" || { echo "  missing '$line'"; return 1; }
@@ -48,6 +50,21 @@ expect "runs in the background" fail "$tmp/bg.md"
 # A disable line below the frontmatter is prompt text, not a setting.
 printf '%s\ndisable-model-invocation: true\n' "$(cat "$skill")" > "$tmp/body.md"
 expect "the words in the prompt body only" pass "$tmp/body.md"
+sed 's/^arguments: \[pr\]$/&\nmodel: claude-sonnet-5-5/' "$skill" > "$tmp/model.md"
+grep -q '^model: claude-sonnet-5-5$' "$tmp/model.md" || { echo "FAIL: fixture model.md"; fail=1; }
+expect "model set in the frontmatter" fail "$tmp/model.md"
+# Valid YAML spellings of the same keys (spaces before the colon, quoted key) count too.
+sed "s/^arguments: \[pr\]\$/&\nmodel : claude-sonnet-5-5/" "$skill" > "$tmp/spacemodel.md"
+grep -q '^model : ' "$tmp/spacemodel.md" || { echo "FAIL: fixture spacemodel.md"; fail=1; }
+expect "model key with a space before the colon" fail "$tmp/spacemodel.md"
+sed "s/^arguments: \[pr\]\$/&\n'model': claude-sonnet-5-5/" "$skill" > "$tmp/quotedmodel.md"
+grep -q "^'model': " "$tmp/quotedmodel.md" || { echo "FAIL: fixture quotedmodel.md"; fail=1; }
+expect "quoted model key" fail "$tmp/quotedmodel.md"
+sed 's/^arguments: \[pr\]$/&\n"disable-model-invocation" : true/' "$skill" > "$tmp/quoteddisable.md"
+grep -q '^"disable-model-invocation" : ' "$tmp/quoteddisable.md" || { echo "FAIL: fixture quoteddisable.md"; fail=1; }
+expect "quoted disable-model-invocation key with a space" fail "$tmp/quoteddisable.md"
+printf '%s\nmodel: claude-sonnet-5-5\n' "$(cat "$skill")" > "$tmp/bodymodel.md"
+expect "a model line in the prompt body only" pass "$tmp/bodymodel.md"
 printf 'no frontmatter\n' > "$tmp/none.md"
 expect "no frontmatter" fail "$tmp/none.md"
 
