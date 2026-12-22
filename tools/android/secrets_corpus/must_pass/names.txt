@@ -17,3 +17,4 @@ q.yml	- name: @@QA@@\n  value: ${{ secrets.QA }}\n
 i.yml	- name: @@INV@@\n  value: $KEY\n
 docs/service_account.md	x
 docs/google-services (1).md	x
+crlf-refs.sh	@@PW@@=$PW\r\n@@USER@@="${U}"\r\necho done\r\r\n@@PW@@=$PW\r

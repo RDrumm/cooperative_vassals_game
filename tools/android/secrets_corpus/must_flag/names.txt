@@ -72,3 +72,7 @@ head12.log	wOFF\n@@PW@@=hunter2hunter2\n
 tar.log	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaustar\n@@PW@@=hunter2hunter2\n
 dcm.log	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaDICM\n@@PW@@=hunter2hunter2\n
 ff.yml	@@PW@@: ${{ secrets.X }} \x0cliteral\n
+latin1.sh	@@PW@@=$PW\xe9hunter2hunter2\n
+latin1q.sh	@@PW@@="${PW}\xe9hunter2hunter2"\n
+latin1.yml	@@PW@@: ${{ secrets.X }}\xe9hunter2\n
+cr.yml	@@PW@@: ${{ secrets.X }} \rhunter2hunter2\n

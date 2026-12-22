@@ -329,6 +329,37 @@ line_numbers() {
 	[[ "$out" == *"numbers.sh line 40001:"* && "$out" == *"short.branch.sh line 3:"* ]] || { echo "$out"; return 1; }
 }
 expect "a finding names the original file and line" 0 line_numbers
+# The copier fails the check when it cannot read a file whole, rather than scanning less than the file.
+# copy_of <path...>: runs the copier on the paths, into a new folder.
+copy_of() {
+	local out
+	out="$(mktemp -d "$tmp/copy.XXXXXX")" || return 9
+	printf '%s\0' "$@" | perl "$here/scan_copy.pl" "$out" "$out.map"
+}
+mkdir -p "$tmp/a-folder"
+copier_fails() { ! copy_of "$1" 2>/dev/null; }
+expect "the copier fails on a folder given as a file" 0 copier_fails "$tmp/a-folder"
+expect "the copier fails on a missing file" 0 copier_fails "$tmp/no-such-file"
+# /proc/version says it is empty but holds text: the same mismatch as a short read.
+expect "the copier fails when it reads another size than the file has" 0 copier_fails /proc/version
+# Names that end in a dot: no piece may, and the leak in each is found.
+dot_names() {
+	local dir="$tmp/dots" out f
+	mkdir -p "$dir/copy"
+	cp "$repo/.gitignore" "$dir/"
+	for f in 'dot.' 'x..'; do
+		printf '%s=%s\n' GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD hunter2hunter2 >"$dir/$f"
+	done
+	(cd "$dir" && printf '%s\0' 'dot.' 'x..' | perl "$here/scan_copy.pl" copy map) || return 1
+	[[ -z "$(find "$dir/copy" -name '*.')" ]] || { echo "a piece name ends in a dot"; return 1; }
+	rm -rf "$dir/copy" "$dir/map"
+	out="$(bash "$here/check_secrets.sh" --root "$dir" 2>&1)"
+	[[ "$(grep -c '^FAIL: .*keystore-assignment' <<<"$out")" -eq 2 ]] || { echo "$out"; return 1; }
+}
+expect "files with names ending in a dot are scanned" 0 dot_names
+# Old's grep on Git Bash joined what follows a lone CR in a CRLF file to the text before it.
+mutate "a literal after a lone carriage return" secrets 'printf "%s=\$PW\rhunter2hunter2\r\necho\r\n" GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD > cr.sh'
+
 # A file that looks like the scanner's ignore file must not push another file out of the scan.
 mutate "a password behind a gitleaks ignore file" secrets 'echo x > .gitleaksignore && printf "%s=%s\n" GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD hunter2hunter2 > gitleaksignore.scanned'
 # A stand-in binary is never trusted: the pinned one is put back (or the check fails), so the leak is still found.

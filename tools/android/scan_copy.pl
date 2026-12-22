@@ -12,7 +12,10 @@
 #   - each piece starts with PAD empty lines, which moves the content past every offset gitleaks looks at;
 #   - a piece holds at most PIECE bytes of the file, so gitleaks reads it in one go, and overlaps the one before by
 #     OVERLAP bytes, so nothing shorter than that is cut in two;
-#   - NUL bytes and byte order marks are removed, so UTF-16 text is read.
+#   - NUL bytes and byte order marks are removed, so UTF-16 text is read;
+#   - every byte that is not part of valid UTF-8 becomes "?": gitleaks can stop a match at one, hiding what follows;
+#   - a carriage return in the middle of a line becomes "?", so what follows it is read as part of the same line.
+# A file that cannot be read whole stops the copy with an error, so the check fails.
 # The map file has one line per piece: <n> TAB <lines of the file before the piece, minus PAD> TAB <path>.
 use strict;
 use warnings;
@@ -30,12 +33,35 @@ my $padding = "\n" x PAD;
 my $number = 0;
 
 for my $path (@paths) {
-	local $/;
+	-f $path or die "$path: not a regular file\n";
+	my $size = -s _;
 	open my $in, '<:raw', $path or die "$path: $!\n";
-	my $data = <$in> // '';
-	close $in;
+	my $data = '';
+	while (1) {
+		my $count = read($in, $data, 1 << 20, length $data);
+		die "$path: $!\n" unless defined $count;
+		last unless $count;
+	}
+	close $in or die "$path: $!\n";
+	length($data) == $size or die "$path: read " . length($data) . " of $size bytes\n";
 	$data =~ s/\A(?:\xEF\xBB\xBF|\xFF\xFE|\xFE\xFF)//;
 	$data =~ tr/\0//d;
+	if ($data =~ /[\x80-\xFF]/) {
+		# Keep each well-formed UTF-8 sequence; any other byte becomes "?".
+		$data =~ s{
+			( [\x00-\x7F]+
+			| [\xC2-\xDF][\x80-\xBF]
+			| \xE0[\xA0-\xBF][\x80-\xBF]
+			| [\xE1-\xEC\xEE\xEF][\x80-\xBF]{2}
+			| \xED[\x80-\x9F][\x80-\xBF]
+			| \xF0[\x90-\xBF][\x80-\xBF]{2}
+			| [\xF1-\xF3][\x80-\xBF]{3}
+			| \xF4[\x80-\x8F][\x80-\xBF]{2}
+			) | .
+		}{$1 // '?'}gsex;
+	}
+	# Not the CR of CRLF, of a doubled CR before LF, or at the very end.
+	$data =~ s/\r(?!\r*(?:\n|\z))/?/g;
 
 	my ($name) = $path =~ m{([^/]*)\z};
 	my ($stem, $extension) = $name =~ /\A(.*)\.([^.]*)\z/s ? ($1, $2) : ($name, undef);
@@ -44,7 +70,8 @@ for my $path (@paths) {
 	if (defined $extension) {
 		$extension =~ s/[^A-Za-z0-9_-]/_/g;
 		my $archive = $extension =~ /\A(?:7z|br|bz2|gz|lz|lz4|rar|s2|sz|mz|tar|xz|zip|zst|zz)/i;
-		$stem .= ($archive || length($extension) > 20 ? '_' : '.') . substr($extension, 0, 20);
+		# Never a name ending in a dot: gitleaks does not read one on Windows.
+		$stem .= ($archive || length($extension) > 20 || $extension eq '' ? '_' : '.') . substr($extension, 0, 20);
 	}
 
 	my $length = length $data;

@@ -1,4 +1,4 @@
 # Minimum number of cases per set (see corpus_check.sh). Raise it when you add cases; never lower it.
-must_flag 117
-must_pass 76
+must_flag 121
+must_pass 77
 new_flag 69

@@ -161,7 +161,8 @@ service-account JSON as `*service-account*` or `*service_account*`, `.env`) and 
 
 - gitleaks is never left to choose what it reads: it silently skips files by name and by first bytes and cuts large
   ones, so `tools/android/scan_copy.pl` gives it every file in neutrally named, padded, overlapping pieces (perl, which
-  Git Bash and Ubuntu have).
+  Git Bash and Ubuntu have). In those copies a byte that is not valid UTF-8 and a lone carriage return become `?`, and a
+  file that cannot be read whole fails the check.
 - A password or user may only be a pure reference (`$VAR`, `${VAR}`, `$env:VAR`, `$1` or a GitHub Actions
   `${{ secrets.NAME }}`). The failure message names the file, line, rule and variable, never the value.
 - The only literal token allowed is the public local dev token `local-dev-qa-token`; tests build fake tokens at run time.
