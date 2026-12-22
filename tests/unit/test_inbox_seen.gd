@@ -131,3 +131,14 @@ func test_record_without_a_path_writes_nothing() -> void:
 	seen.mark_seen(_messages(["a"]))
 	assert_eq(seen.unseen_count(_messages(["a"])), 0)
 	assert_eq(FileAccess.file_exists(InboxSeen.DEFAULT_PATH), existed)
+
+
+## Marking ids that are already seen writes nothing, so the file is not rewritten on every poll.
+func test_saves_only_when_an_id_is_new() -> void:
+	var seen := InboxSeen.new(PATH, "acc-1", "g1")
+	seen.mark_seen(_messages(["a", "b"]))
+	DirAccess.remove_absolute(PATH)
+	seen.mark_seen(_messages(["a", "b"]))
+	assert_false(FileAccess.file_exists(PATH), "nothing new, nothing written")
+	seen.mark_seen(_messages(["a", "c"]))
+	assert_true(FileAccess.file_exists(PATH), "a new id is saved")
