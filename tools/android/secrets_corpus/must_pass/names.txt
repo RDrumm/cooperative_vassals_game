@@ -13,3 +13,7 @@ utf16.txt	\xff\xfe\x68\x00\x65\x00\x6c\x00\x6c\x00\x6f\x00\x20\x00\x77\x00\x6f\x
 server/src/config.ts	export const PUBLIC_DEV_@@QA@@ = "local-dev-qa-token";\n
 k.yaml	@@QA@@: ${{ secrets.QA }}\n
 q.yml	@@QA@@: local-dev-qa-token\n
+q.yml	- name: @@QA@@\n  value: ${{ secrets.QA }}\n
+i.yml	- name: @@INV@@\n  value: $KEY\n
+docs/service_account.md	x
+docs/google-services (1).md	x

@@ -9,7 +9,7 @@
 # What stays in this script, because gitleaks cannot do it:
 #   - key and credential files by name, matched case-insensitively (gitleaks skips empty and archive-like files):
 #     *.keystore, *.jks, *.p12, *.pfx, *.pem, *.key, *.p8, export_credentials.cfg, keystore.properties,
-#     google-services.json, *service-account*.json, *firebase-adminsdk*.json, .env and .env.* (but not *.example),
+#     google-services*.json, *service-account*.json, *service_account*.json, *firebase-adminsdk*.json, .env and .env.* (but not *.example),
 #     and an extensionless file whose name contains "keystore";
 #   - any file that starts with the JKS or JCEKS magic bytes;
 #   - making gitleaks read every file: it silently skips files by name and by first bytes and cuts large ones, so it
@@ -65,7 +65,7 @@ for file in "${files[@]}"; do
 		continue
 		;;
 	*.example) ;;
-	google-services.json | *service-account*.json | *firebase-adminsdk*.json | .env | .env.*)
+	google-services*.json | *service-account*.json | *service_account*.json | *firebase-adminsdk*.json | .env | .env.*)
 		fail "$file is a credentials file; it must never be committed (keep it outside the repository)."
 		continue
 		;;
@@ -117,7 +117,7 @@ printf '{{range .}}{{.RuleID}}\t{{.StartLine}}\t{{.File}}\n{{end}}' >"$tmp/repor
 : >"$tmp/ignore"
 
 # The name of the variable or option in a flagged line: never anything of the value.
-NAMES='GODOT_ANDROID_KEYSTORE_[A-Z_]*(PASSWORD|USER)|-(src|dest)?(store|key)pass|--(ks|key)-pass|storePassword|keyPassword|INVITE_CODE_KEY|QA_TOKEN|keystore/[a-z_]+'
+NAMES='GODOT_ANDROID_KEYSTORE_[A-Z_]*(PASSWORD|USER)|-(src|dest)?(store|key)pass|--(ks|key)-pass|storePassword|keyPassword|INVITE_CODE_KEY|QA_TOKEN|DATABASE_URL|postgres(ql)?://|keystore/[a-z_]+'
 
 
 declare -A seen=()

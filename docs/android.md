@@ -153,9 +153,10 @@ the contents of every file git tracks or would add with [gitleaks](https://githu
 version and SHA256 and installed into the git-ignored `.gitleaks/` folder (`tools/secrets/ensure.sh`, which checks the
 binary's own SHA256 on every run), twice: with this
 project's rules (`.gitleaks.toml`: signing passwords and users, `keystore/*` in the export presets, PEM private keys,
-`INVITE_CODE_KEY`, `QA_TOKEN`) and with gitleaks' default rules. The script itself fails key and credential files by
-name (keystores and key files, `export_credentials.cfg`, `keystore.properties`, `google-services.json`,
-service-account JSON, `.env`) and by JKS/JCEKS magic bytes, and requires `.gitignore` to list `*.keystore`, `*.jks`,
+`INVITE_CODE_KEY` and `QA_TOKEN`, also set with `setx` or as a name/value pair, and database URLs with a password) and with
+gitleaks' default rules. The script itself fails key and credential files by
+name (keystores and key files, `export_credentials.cfg`, `keystore.properties`, `google-services*.json`,
+service-account JSON as `*service-account*` or `*service_account*`, `.env`) and by JKS/JCEKS magic bytes, and requires `.gitignore` to list `*.keystore`, `*.jks`,
 `*.p12`, `*.pfx`, `*.pem`, `*.key`, `*.p8` and `keystore`.
 
 - gitleaks is never left to choose what it reads: it silently skips files by name and by first bytes and cuts large
@@ -163,8 +164,10 @@ service-account JSON, `.env`) and by JKS/JCEKS magic bytes, and requires `.gitig
   Git Bash and Ubuntu have).
 - A password or user may only be a pure reference (`$VAR`, `${VAR}`, `$env:VAR`, `$1` or a GitHub Actions
   `${{ secrets.NAME }}`). The failure message names the file, line, rule and variable, never the value.
-- The only literal allowed is the public local dev token `local-dev-qa-token`; tests build fake tokens at run time.
+- The only literal token allowed is the public local dev token `local-dev-qa-token`; tests build fake tokens at run time.
   `gitleaks:allow` comments and `.gitleaksignore` do not work here.
+- A `postgres://` URL may hold a literal password only for `127.0.0.1` or `localhost` (the local and CI throwaway
+  databases). For another host use a reference or a `<placeholder>`.
 - Regression cases are data files in `tools/android/secrets_corpus/` (see the README there), run by `android_test.sh`.
 - CI runs after the push, and this repository is public. To stop a leak before the commit, opt in to the pre-commit
   hook once per clone: `bash tools/secrets/install_hook.sh`.

@@ -25,3 +25,16 @@ setx /M @@PW@@ "hunter2hunter2"
 @@GHP@@9fK2mQ7xR4vT8wZ1bN6cL3dH5jP0sA7gY2eU
 @@GSP@@ '$3cretpass'
 @@GKP@@ = "$X-literal"
+# Server secrets in other forms (security review row 5).
+setx @@QA@@ abcdefghijklmnopqrstu
+setx /M @@QA@@ "abcdefghijklmnopqrstu"
+setx @@INV@@ A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2xyz=
+setx /M @@INV@@ "A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2xyz="
+DATABASE_URL=@@PG@@app:hunter2hunter2@db.example.com:5432/game
+DATABASE_URL="@@PGQL@@app:hunter2hunter2@10.0.0.5/game?sslmode=require"
+url: @@PG@@:hunter2hunter2@db.example.com
+@@PG@@app:p@ss@db.example.com/game
+@@PG@@app:ab/cd@db.example.com/game
+@@PG@@app:hunter2hunter2@127.0.0.1.example.com/game
+@@PG@@app:hunter2hunter2@localhost.example.com/game
+@@PG@@app@db.example.com/game?password=hunter2hunter2

@@ -47,6 +47,8 @@ decode() {
 	s="${s//@@INV@@/INVITE_CODE_KEY}"
 	s="${s//@@QA@@/QA_TOKEN}"
 	s="${s//@@GHP@@/ghp_}"
+	s="${s//@@PG@@/postgres:\/\/}"
+	s="${s//@@PGQL@@/postgresql:\/\/}"
 	printf '%s' "$s"
 }
 

@@ -113,3 +113,47 @@ regex = '''QA_TOKEN["']?[ \t]*:[ \t]+[A-Za-z0-9!@#%^&*_+=~.\/-]{16,}[^\s"'`]*'''
 [[rules.allowlists]]
 regexTarget = "match"
 regexes = ['''^QA_TOKEN["']?[ \t]*:[ \t]+local-dev-qa-token$''']
+
+[[rules]]
+id = "qa-token-setx"
+description = "a literal QA_TOKEN set with setx"
+regex = '''(?i)setx[ \t]+(?:/m[ \t]+)?["']?QA_TOKEN["']?[ \t]+["']?[A-Za-z0-9!@#%^&*_+=~./-]{16,}[^\s"'`]*'''
+
+[[rules]]
+id = "qa-token-name-value"
+description = "a literal QA_TOKEN in a name/value pair"
+regex = '''QA_TOKEN(?:\\?["'])?[ \t]*,?[ \t]*\r?\n[ \t]*(?:\\?["'])?value(?:\\?["'])?[ \t]*[:=][ \t]*(?:\\?["'])?[A-Za-z0-9!@#%^&*_+=~./-]{16,}[^\s"'`]*'''
+
+[[rules]]
+id = "invite-code-key-setx"
+description = "a literal INVITE_CODE_KEY set with setx"
+regex = '''(?i)setx[ \t]+(?:/m[ \t]+)?["']?INVITE_CODE_KEY["']?[ \t]+["']?[A-Za-z0-9+/_-]{42,}=*'''
+
+[[rules]]
+id = "invite-code-key-name-value"
+description = "a literal INVITE_CODE_KEY in a name/value pair"
+regex = '''INVITE_CODE_KEY(?:\\?["'])?[ \t]*,?[ \t]*\r?\n[ \t]*(?:\\?["'])?value(?:\\?["'])?[ \t]*[:=][ \t]*(?:\\?["'])?[A-Za-z0-9+/_-]{42,}=*'''
+
+# A database URL with its password written in. Allowed: the loopback hosts the local setup and CI use (their password
+# is a public throwaway), a password that is a reference, and a <placeholder>.
+[[rules]]
+id = "database-url-password"
+description = "a database URL with a literal password for a remote host"
+regex = '''(?i)postgres(?:ql)?://[^\s"'`/?#:@]*:[^\s"'`@]+(?:@[^\s"'`@/?#]*)+'''
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = [
+  '''(?i)@(?:127\.0\.0\.1|localhost)(?::(?:[0-9]+|\$\{[A-Za-z_][A-Za-z0-9_]*\}))?[),.;\]}>]*$''',
+  '''(?i)^postgres(?:ql)?://[^\s/:@]*:(?:(?:\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9]|env:[A-Za-z_][A-Za-z0-9_]*)|\$\{\{[ \t]*secrets\.[A-Za-z_][A-Za-z0-9_]*[ \t]*\}\})|%[A-Za-z_][A-Za-z0-9_]*%|<[^<>@]*>)@[^@]*$''',
+]
+
+[[rules]]
+id = "database-url-query-password"
+description = "a database URL with a literal password parameter for a remote host"
+regex = '''(?i)postgres(?:ql)?://[^\s"'`]*[?&]password=[^&\s"'`]+'''
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = [
+  '''(?i)^postgres(?:ql)?://(?:[^\s/@]*@)?(?:127\.0\.0\.1|localhost)(?::[0-9]+)?[/?]''',
+  '''(?i)[?&]password=(?:(?:\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9]|env:[A-Za-z_][A-Za-z0-9_]*)|\$\{\{[ \t]*secrets\.[A-Za-z_][A-Za-z0-9_]*[ \t]*\}\})|<[^<>]*>)$''',
+]
