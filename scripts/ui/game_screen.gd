@@ -18,7 +18,8 @@ extends Control
 ## Collapsible inbox (#369): a badge button in the map's top-left corner hides or shows the message
 ## lists with one tap. Collapsed, the map takes the freed height, the order row stays, and the badge
 ## counts received messages not yet seen with the inbox open (`InboxSeen`); a new message never
-## expands the inbox. The state is kept only while this screen is open. The Seats button expands it.
+## expands the inbox. Whether it is collapsed is kept only while this screen is open; the seen ids
+## are saved on the device (#370). The Seats button expands it.
 ## Network loss (#42): a `ConnectionBanner` at the top shows while polls cannot reach the server.
 ## The poller keeps polling at its normal interval, and the next answer from the server hides it. A
 ## send is never resent by itself, so a send that cannot get through says so in the status line
@@ -48,6 +49,8 @@ var entry: GameEntry
 var read_keyboard_height: Callable = TouchLayout.keyboard_height
 ## Puts text on the system clipboard; tests pass a fake.
 var write_clipboard := Callable(DisplayServer, "clipboard_set")
+## The seen message ids; `main.gd` passes the saved ones, otherwise they live in memory only.
+var inbox_seen := InboxSeen.new()
 
 var _poller: ViewPoller
 var _draft := MessageDraft.new()
@@ -67,7 +70,6 @@ var _below: VBoxContainer
 var _lists_scroll: ScrollContainer
 var _inbox_badge: Button
 var _inbox_collapsed: bool = false
-var _inbox_seen := InboxSeen.new()
 var _voting: bool = false
 var _removed: bool = false
 var _checking_removed: bool = false
@@ -316,7 +318,7 @@ func is_inbox_collapsed() -> bool:
 func _mark_shown_seen() -> void:
 	if _inbox_collapsed or not _inbox_box.visible or _poller == null or _poller.view == null:
 		return
-	_inbox_seen.mark_seen(Inbox.received(_poller.view))
+	inbox_seen.mark_seen(Inbox.received(_poller.view))
 
 
 ## The badge says "Hide inbox" while it is open, and "Inbox" with the count of unseen received
@@ -327,7 +329,7 @@ func _update_inbox_badge() -> void:
 		return
 	var unseen := 0
 	if _poller != null and _poller.view != null:
-		unseen = _inbox_seen.unseen_count(Inbox.received(_poller.view))
+		unseen = inbox_seen.unseen_count(Inbox.received(_poller.view))
 	_inbox_badge.text = INBOX_SHOW_TEXT if unseen == 0 else "%s (%d new)" % [INBOX_SHOW_TEXT, unseen]
 
 
