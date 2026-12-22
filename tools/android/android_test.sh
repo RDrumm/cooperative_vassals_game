@@ -186,13 +186,16 @@ mutate "a keystore password in the presets" secrets 'sed -i "s/^keystore\/releas
 mutate "a literal password in a script" secrets 'printf "%s%s\n" "export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD" "=hunter2hunter2" > tools/android/leak.sh'
 mutate "a literal storepass in a doc" secrets 'printf "%s %s\n" "keytool -storepass" "hunter2hunter2" > notes.md'
 # The password, key-file-name and magic-byte rules are tested from data: tools/android/secrets_corpus/ (see its README).
-# Old script = main before PR 139, frozen there. The old cases must pass against BOTH scripts, the new cases only
+# Old script = the hand-written check from before gitleaks (#147), frozen there. The old cases must pass against BOTH scripts, the new cases only
 # against the new one and must be MISSED by the old one (that is the proof that each new case guards something).
 corpus="$here/secrets_corpus"
 for set in must_flag:flag must_pass:pass; do
 	expect "the new script handles the corpus set ${set%%:*}" 0 bash "$here/corpus_check.sh" "$here/check_secrets.sh" "$corpus/${set%%:*}" "${set##*:}"
 	expect "the OLD script handles the corpus set ${set%%:*} (nothing weakened)" 0 bash "$here/corpus_check.sh" "$corpus/old_check_secrets.sh" "$corpus/${set%%:*}" "${set##*:}"
 done
+
+expect "the new script flags every new_flag case" 0 bash "$here/corpus_check.sh" "$here/check_secrets.sh" "$corpus/new_flag" flag
+expect "the old script misses every new_flag case" 0 bash "$here/corpus_check.sh" "$corpus/old_check_secrets.sh" "$corpus/new_flag" pass
 
 # The failure message names the file and the variable, never the value (CI logs are widely readable).
 message_hides_value() {
@@ -240,6 +243,22 @@ mutate ".gitignore without the pem, key and p8 patterns" secrets 'grep -vxF -e "
 mutate ".gitignore without the extensionless keystore" secrets 'grep -vx "keystore" .gitignore > .g && mv .g .gitignore'
 mutate ".gitignore without the keystore patterns" secrets 'grep -v "keystore" .gitignore > .g && mv .g .gitignore'
 mutate ".gitignore without the baked config" secrets 'grep -v "build_config" .gitignore > .g && mv .g .gitignore'
+
+# What would let gitleaks itself be talked out of a finding: an ignore file and config files inside the scanned tree.
+mutate "a gitleaks ignore file and config cannot hide a leak" secrets 'printf -- "-----BEGIN PRIVATE KEY-----\n" > k.txt && printf "k.txt:pem-private-key:1\n" > .gitleaksignore && printf "[allowlist]\npaths = [\".*\"]\n" > .gitleaks.toml'
+mutate "a credentials file git already tracks although ignored" secrets 'echo "{}" > google-services.json'
+# A scanner that cannot run must not report success.
+broken_scanner() {
+	local dir="$tmp/broken" status=0
+	fixture "$dir"
+	mkdir -p "$dir/tools/secrets" "$dir/.gitleaks/0"
+	printf '#!/usr/bin/env bash\n' >"$dir/tools/secrets/ensure.sh"
+	printf '#!/usr/bin/env bash\nexit 1\n' >"$dir/.gitleaks/0/gitleaks"
+	chmod +x "$dir/.gitleaks/0/gitleaks"
+	bash "$dir/tools/android/check_secrets.sh" >/dev/null 2>&1 || status=$?
+	[[ "$status" -eq 2 ]] || { echo "expected exit 2, got $status"; return 1; }
+}
+expect "a scanner that fails to run fails the check" 0 broken_scanner
 
 # An env reference and an ignored key file are fine (more good cases are in the corpus).
 ok="$tmp/ok"

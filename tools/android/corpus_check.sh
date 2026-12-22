@@ -36,6 +36,16 @@ decode() {
 	s="${s//@@SP@@/-storepass}"
 	s="${s//@@KP@@/-keypass}"
 	s="${s//@@BEGIN@@/-----BEGIN}"
+	s="${s//@@LPW@@/godot_android_keystore_release_password}"
+	s="${s//@@SPU@@/-STOREPASS}"
+	s="${s//@@DSP@@/-deststorepass}"
+	s="${s//@@DKP@@/-destkeypass}"
+	s="${s//@@KSP@@/--ks-pass}"
+	s="${s//@@KEYP@@/--key-pass}"
+	s="${s//@@GSP@@/storePassword}"
+	s="${s//@@GKP@@/keyPassword}"
+	s="${s//@@INV@@/INVITE_CODE_KEY}"
+	s="${s//@@QA@@/QA_TOKEN}"
 	printf '%s' "$s"
 }
 

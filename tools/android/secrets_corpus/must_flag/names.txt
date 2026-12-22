@@ -37,3 +37,4 @@ logo.png	@@PW@@=hunter2hunter2\n
 logo.svg	@@BEGIN@@ PRIVATE KEY-----\n
 allow.sh	@@PW@@=hunter2hunter2 # gitleaks:allow\n
 allow.txt	@@BEGIN@@ PRIVATE KEY----- gitleaks:allow\n
+config.json	{"private_key": "@@BEGIN@@ PRIVATE KEY-----\\nMIIfake\\n"}

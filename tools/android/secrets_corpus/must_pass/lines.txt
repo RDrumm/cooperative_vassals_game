@@ -21,3 +21,18 @@ echo hello world
 (export @@PW@@=$PW)
 @@PW@@: ${{ secrets.PW }} # the upload key password
 @@PW@@: "${{ secrets.PW }}"
+apksigner sign @@KSP@@ env:PW app.apk
+apksigner sign @@KSP@@ file:/keys/pass.txt app.apk
+apksigner sign @@KSP@@ stdin app.apk
+apksigner sign @@KSP@@ pass:$PW @@KEYP@@ pass:"${PW}" app.apk
+@@GSP@@ System.getenv("PW")
+@@GSP@@ = keystoreProperties["@@GSP@@"]
+@@GKP@@ "$PW"
+setx @@PW@@ %PW%
+keytool @@DSP@@ "$PW"
+{\"@@PW@@\": \"$PW\"}
+@@INV@@=$INVITE
+@@INV@@ (32 random bytes in base64, never committed)
+@@QA@@="$TOKEN"
+export @@QA@@="<a private token of 16+ characters, not stored in the repository>"
+@@QA@@: PUBLIC_VALUE_FROM_CODE

@@ -1,0 +1,23 @@
+# Other spellings and formats (#150).
+apksigner sign @@KSP@@ pass:hunter2hunter2 app.apk
+apksigner sign @@KEYP@@=pass:hunter2hunter2 app.apk
+@@GSP@@ "hunter2hunter2"
+@@GKP@@ = 'hunter2hunter2'
+{"@@GSP@@": "hunter2hunter2"}
+keytool @@SPU@@ hunter2hunter2
+keytool @@DSP@@ hunter2hunter2
+keytool @@DKP@@ hunter2hunter2
+$env:@@LPW@@ = "hunter2hunter2"
+{\"@@PW@@\": \"hunter2hunter2\"}
+@@PW@@=.hunter2hunter2
+@@PW@@=/hunter2hunter2
+@@PW@@=?hunter2hunter2
+@@PW@@=:hunter2hunter2
+@@PW@@=\hunter2hunter2
+setx @@PW@@ hunter2hunter2
+setx /M @@PW@@ "hunter2hunter2"
+# The server secrets.
+@@INV@@=A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2xyz=
+@@INV@@: "A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2xyz="
+@@QA@@=abcdefghijklmnopqrstu
+@@QA@@: "abcdefghijklmnopqrstu"

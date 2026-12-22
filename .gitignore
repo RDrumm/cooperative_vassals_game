@@ -34,3 +34,6 @@ google-services.json
 .mutation-run.lock
 .mutation-restore.json
 *.mutation-tmp
+
+# Pinned gitleaks binary (tools/secrets/ensure.sh)
+.gitleaks/
