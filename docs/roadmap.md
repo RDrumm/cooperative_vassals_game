@@ -37,7 +37,8 @@ visible.
 3. **Mutation list.** Run the saved mutation list (`tools/mutation/mutants.json`: hand-picked fog, auth, QA gating,
    validation, settle, parser and poller points) on the files changed this milestone:
    `bash tools/mutation/run.sh --since <ref>`, where `<ref>` is the commit that last wrote the previous milestone's
-   `docs/stats/milestone-<N-1>.md` (`git log -1 --format=%h -- docs/stats/milestone-<N-1>.md`). Server
+   `docs/stats/milestone-<N-1>.md` (`git log -1 --format=%h -- docs/stats/milestone-<N-1>.md`; here and in step 9,
+   `<N-1>` is the previous milestone in the order table: 8, then 8B, then 9). Server
    mutants need `TEST_DATABASE_URL` as in step 2. Add a test for every survivor that is not equivalent, through issues
    cut one per file or area (at most about five mutants each, one checklist item per mutant: its test and its `CAUGHT`
    result; a survivor in security code, or one that needs a design decision first, gets its own issue), or mark it
