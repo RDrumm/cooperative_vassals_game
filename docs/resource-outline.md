@@ -1,9 +1,10 @@
 # Resource outline
 
 **Status: settled by the designer on 2026-12-23.** It says what the map generator needs to
-know to place resources (Milestone 7). `docs/design.md` has not been updated to match. All numbers are placeholders.
+know to place resources (Milestone 7). `docs/design.md` records the decisions (section 5 and
+the 2026-12-23 rows of its decision log); this file has the detail. All numbers are placeholders.
 
-Marks: **[D]** already in `docs/design.md`, **[You]** said or agreed to by the designer, **[S]** a suggestion the
+Marks: **[D]** in `docs/design.md` before this outline, **[You]** said or agreed to by the designer, **[S]** a suggestion the
 designer accepted as a starting point when settling the outline, without confirming it item by item.
 
 ## Resources
@@ -60,12 +61,6 @@ building that only some players have [You].
   bonuses or both [You, not final].
 - Advanced buildings have an on/off toggle for now; basic refining needs no action [You].
 - Basic Soldiers need no weapons: they cost food, wood and gold [You].
-
-## Differs from `docs/design.md` today
-
-- Wagons deliver only to holds (MH-22); here they also deliver to towns.
-- Armies cost weapons as upkeep (section 5); here basic Soldiers need none.
-- Section 5 and WL-09 list iron; here it is split into ore and metal.
 
 ## Left for later (the map does not depend on it)
 
