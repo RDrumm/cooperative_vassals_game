@@ -1,6 +1,6 @@
 # Architecture – Co-op Siege Game (working title)
 
-Last updated: 2026-12-15 | Status: draft for approval (step 2). Design rules live in `docs/design.md`; this
+Last updated: 2026-12-23 | Status: draft for approval (step 2). Design rules live in `docs/design.md`; this
 document only covers how to build them. Feature IDs (MH-, WL-, OQ-) refer to that document.
 
 **Reading guide.** Each decision below is marked **one-way** (expensive to change once built on) or

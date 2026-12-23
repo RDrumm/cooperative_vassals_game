@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { FakeWallClock, GameClock } from "../src/world/clock.ts";
 import type { ClockState } from "../src/world/clock.ts";
-import { EDGES, SEAT_HOLDS, SPACES, holdForSeat } from "./fixtures/map.ts";
+import { EDGES, SEAT_HOLDS, SPACES, holdForSeat, storedMapOf } from "./fixtures/map.ts";
+import { WorldMap } from "../src/world/game-map.ts";
 import { Rng } from "../src/world/rng.ts";
 import { DEFAULT_RULESET, RulesetError, parseRuleset, resolveRuleset } from "../src/world/ruleset.ts";
 
@@ -204,6 +205,24 @@ describe("ruleset", () => {
       () => resolveRuleset({ road_time_percent: 2_000_000 }),
       (error: unknown) => error instanceof RulesetError && error.problems.length === 1,
     );
+  });
+});
+
+describe("reachable", () => {
+  const hexes = { west: { q: 0, r: 0 }, ridge: { q: 1, r: 0 }, east: { q: 2, r: 0 } };
+  const terrain = { ridge: "mountains" } as const;
+
+  /**
+   * Guards that there is no way across Mountains without a road, and that a road makes one. Route finding assumes
+   * `reachable` is right: a way it wrongly reports would never be found, and the search for it would not end.
+   */
+  it("goes across Mountains only along a road", () => {
+    assert.equal(new WorldMap(storedMapOf(hexes, terrain)).reachable("west", "east"), false);
+    const roads = [
+      ["west", "ridge", 100],
+      ["ridge", "east", 100],
+    ] as const;
+    assert.equal(new WorldMap(storedMapOf(hexes, terrain, roads)).reachable("west", "east"), true);
   });
 });
 

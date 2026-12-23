@@ -5,7 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import type pg from "pg";
-import { canCross, groundUnder, isPassable, parseSpaceId, spaceId } from "./mapgen.ts";
+import { DIRECTIONS, canCross, groundUnder, isPassable, parseSpaceId, spaceId } from "./mapgen.ts";
 import type { GameMap, Hex, MapTerrain } from "./mapgen.ts";
 
 export type SpaceId = string;
@@ -34,22 +34,6 @@ export interface Neighbour {
  * with other ids, which only tests make (`createGame`'s `map` option).
  */
 export type StoredMap = GameMap & { hexes?: Record<SpaceId, Hex> };
-
-/** Whether two hexes share a side (each hex has up to six such neighbours). */
-export function sharesSide(a: Hex, b: Hex): boolean {
-  const q = a.q - b.q;
-  const r = a.r - b.r;
-  return Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) === 1;
-}
-
-const DIRECTIONS: readonly (readonly [number, number])[] = [
-  [-1, 1],
-  [-1, 0],
-  [0, -1],
-  [1, -1],
-  [1, 0],
-  [0, 1],
-];
 
 /** Where the market, the capital, the holds and the towns are. */
 export interface MapPlaces {

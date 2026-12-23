@@ -11,7 +11,7 @@ import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { messageReceivedPush } from "../src/push/notification.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
-import { WorldMap, sharesSide } from "../src/world/game-map.ts";
+import { WorldMap } from "../src/world/game-map.ts";
 import type { StoredMap } from "../src/world/game-map.ts";
 import { FULL_INTEL } from "../src/world/intel.ts";
 import { parseSpaceId } from "../src/world/mapgen.ts";
@@ -25,7 +25,7 @@ import type { BearerState, UnitState, WorldSnapshot } from "../src/world/view.ts
 import type { MessageView } from "../src/world/bearers.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
-import { FIXTURE_MAP, HEX_ID_WORLD } from "./fixtures/map.ts";
+import { FIXTURE_MAP, HEX_ID_WORLD, sharesSide } from "./fixtures/map.ts";
 
 const CONTRACT_DIR = join(import.meta.dirname, "..", "..", "tests", "contract");
 const FIXED_GAME_ID = "00000000-0000-4000-8000-0000000000aa";

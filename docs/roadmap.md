@@ -1,6 +1,6 @@
 # Roadmap – Co-op Siege Game (working title)
 
-Last updated: 2026-11-29 | Status: draft for approval (step 4). Milestone 0 (tooling and workflow) is done.
+Last updated: 2026-12-23 | Status: draft for approval (step 4). Milestone 0 (tooling and workflow) is done.
 Design: `docs/design.md`. Architecture: `docs/architecture.md`. Reuse: `docs/reuse-inventory.md`.
 
 ## How milestones work
