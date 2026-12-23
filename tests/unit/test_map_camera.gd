@@ -110,3 +110,48 @@ func test_empty_camera_is_inert() -> void:
 	assert_eq(camera.hex_size, 0.0)
 	assert_eq(camera.visible_unit_rect(), Rect2())
 	assert_eq(camera.to_unit(Vector2(3, 3)), Vector2.ZERO)
+
+
+## A covered bottom lets the map be dragged that far past its lower edge only; removing the cover
+## keeps the view until it is dragged back, also when zooming.
+func test_covered_bottom_moves_the_lower_limit() -> void:
+	var camera := _camera()
+	camera.zoom_about(AREA.get_center(), 4.0)
+	camera.pan_by(Vector2(0, -10000))
+	var edge := camera.to_screen(BOUNDS.end).y
+	assert_almost_eq(edge, AREA.end.y, 0.001)
+	camera.covered_bottom = 100.0
+	assert_almost_eq(camera.to_screen(BOUNDS.end).y, edge, 0.001, "covering moves nothing")
+	camera.pan_by(Vector2(0, -10000))
+	assert_almost_eq(camera.to_screen(BOUNDS.end).y, AREA.end.y - 100.0, 0.001)
+	camera.pan_by(Vector2(0, 10000))
+	assert_almost_eq(camera.to_screen(BOUNDS.position).y, AREA.position.y, 0.001, "top unchanged")
+	camera.pan_by(Vector2(0, -10000))
+	camera.covered_bottom = 0.0
+	camera.zoom_about(AREA.get_center(), 1.1)
+	assert_lt(camera.to_screen(BOUNDS.end).y, AREA.end.y - 50.0, "zooming does not jump back")
+	var past := camera.area.end.y - camera.to_screen(BOUNDS.end).y
+	camera.set_area(Rect2(4, 4, 400, 340))
+	assert_almost_eq(camera.area.end.y - camera.to_screen(BOUNDS.end).y, past, 0.001, "nor resizing")
+	camera.pan_by(Vector2(0, 30))
+	var back := camera.to_screen(BOUNDS.end).y
+	camera.pan_by(Vector2(0, -30))
+	assert_almost_eq(camera.to_screen(BOUNDS.end).y, back, 0.001, "no farther than it was")
+
+
+## On a map shorter than its area, a view dragged under the cover stays where it is when it is next
+## moved without the cover, and can only be dragged back.
+func test_covered_bottom_on_a_map_shorter_than_the_area() -> void:
+	var camera := MapCamera.new()
+	camera.setup(Rect2(-20, -5, 40, 10), AREA)
+	camera.covered_bottom = 150.0
+	camera.pan_by(Vector2(0, -10000))
+	var under := camera.center.y
+	assert_gt(under, 0.0, "dragged under the cover")
+	camera.covered_bottom = 0.0
+	camera.pan_by(Vector2(5, 0))
+	assert_almost_eq(camera.center.y, under, 0.001, "no jump")
+	camera.pan_by(Vector2(0, -20))
+	assert_almost_eq(camera.center.y, under, 0.001, "no farther")
+	camera.pan_by(Vector2(0, 10000))
+	assert_almost_eq(camera.center.y, 0.0, 0.001, "back in the middle")
