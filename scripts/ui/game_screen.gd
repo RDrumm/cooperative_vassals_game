@@ -18,7 +18,10 @@ extends Control
 ## Collapsible inbox (#369): a badge button in the map's top-left corner hides or shows the message
 ## lists with one tap. Collapsed, the map takes the freed height, the order row stays, and the badge
 ## counts received messages not yet seen with the inbox open (`InboxSeen`); a new message never
-## expands the inbox. The state is kept only while this screen is open. The Seats button expands it.
+## expands the inbox. The screen always opens collapsed, so nothing is marked seen until the player
+## opens the inbox (#370); only a tapped notification opens it expanded (`start_inbox_expanded`).
+## Whether it is collapsed is kept only while this screen is open; the seen ids are saved on the
+## device. The Seats button expands it.
 ## Network loss (#42): a `ConnectionBanner` at the top shows while polls cannot reach the server.
 ## The poller keeps polling at its normal interval, and the next answer from the server hides it. A
 ## send is never resent by itself, so a send that cannot get through says so in the status line
@@ -48,6 +51,10 @@ var entry: GameEntry
 var read_keyboard_height: Callable = TouchLayout.keyboard_height
 ## Puts text on the system clipboard; tests pass a fake.
 var write_clipboard := Callable(DisplayServer, "clipboard_set")
+## The seen message ids; `main.gd` passes the saved ones, otherwise they live in memory only.
+var inbox_seen := InboxSeen.new()
+## Opens with the message lists showing; `main.gd` sets it for a tapped notification.
+var start_inbox_expanded := false
 
 var _poller: ViewPoller
 var _draft := MessageDraft.new()
@@ -67,7 +74,6 @@ var _below: VBoxContainer
 var _lists_scroll: ScrollContainer
 var _inbox_badge: Button
 var _inbox_collapsed: bool = false
-var _inbox_seen := InboxSeen.new()
 var _voting: bool = false
 var _removed: bool = false
 var _checking_removed: bool = false
@@ -91,6 +97,7 @@ func _ready() -> void:
 	_map.clock = clock
 	_draft.offer_recipients(entry.recipient_seats())
 	_fill_recipients()
+	set_inbox_collapsed(not start_inbox_expanded)
 	_poller.start()
 
 
@@ -181,10 +188,9 @@ func _build() -> void:
 	_recentre_button.position.y = INBOX_BADGE_MARGIN
 	_recentre_button.pressed.connect(_map.recentre_on_hold)
 	_map.add_child(_recentre_button)
-	_update_inbox_badge()
 
-	# The order row shares the lists' part of the screen, so showing it does not resize the map
-	# under the player's finger.
+	# The order row shares the lists' part of the screen, so while the inbox is open, showing it does
+	# not resize the map under the player's finger.
 	_below = VBoxContainer.new()
 	_below.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(_below)
@@ -316,7 +322,7 @@ func is_inbox_collapsed() -> bool:
 func _mark_shown_seen() -> void:
 	if _inbox_collapsed or not _inbox_box.visible or _poller == null or _poller.view == null:
 		return
-	_inbox_seen.mark_seen(Inbox.received(_poller.view))
+	inbox_seen.mark_seen(Inbox.received(_poller.view))
 
 
 ## The badge says "Hide inbox" while it is open, and "Inbox" with the count of unseen received
@@ -327,7 +333,7 @@ func _update_inbox_badge() -> void:
 		return
 	var unseen := 0
 	if _poller != null and _poller.view != null:
-		unseen = _inbox_seen.unseen_count(Inbox.received(_poller.view))
+		unseen = inbox_seen.unseen_count(Inbox.received(_poller.view))
 	_inbox_badge.text = INBOX_SHOW_TEXT if unseen == 0 else "%s (%d new)" % [INBOX_SHOW_TEXT, unseen]
 
 
