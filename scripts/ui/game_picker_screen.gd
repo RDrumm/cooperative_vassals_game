@@ -14,6 +14,8 @@ extends Control
 ## older answer, so an overlapping Reload and automatic reload cannot let a stale failure win.
 
 signal game_selected(entry: GameEntry)
+## A load got the server's game list: the ids of the games this account has a seat in.
+signal games_listed(game_ids: Array[String])
 ## The debug-only "Sign out" button was pressed.
 signal sign_out_requested
 
@@ -185,6 +187,12 @@ func load_games(automatic: bool = false, notice: String = "") -> void:
 	games.assign(answer["games"])
 	var removed: Array[String] = []
 	removed.assign(answer["removed"])
+	# Only a body that really holds a list says which games are gone.
+	if result.body.get("games") is Array:
+		var ids: Array[String] = []
+		for entry in games:
+			ids.append(entry.game_id)
+		games_listed.emit(ids)
 	_status_label.text = notice
 	if notice.is_empty() and games.is_empty() and removed.is_empty():
 		_status_label.text = "You have no games yet."

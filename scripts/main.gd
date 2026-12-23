@@ -98,6 +98,11 @@ func _new_store(url: String) -> SessionStore:
 	return SessionStore.new(url)
 
 
+## Where the seen message ids are saved. Tests override it, like `_new_store`.
+func _seen_path() -> String:
+	return InboxSeen.DEFAULT_PATH
+
+
 func _show_first_run(notice: String) -> void:
 	var screen := FirstRunScreen.new()
 	screen.session = _session
@@ -133,7 +138,7 @@ func _open_inbox(game_id: String) -> void:
 	var games: Array[GameEntry] = answer["games"]
 	for entry in games:
 		if entry.game_id == game_id:
-			_show_game(entry)
+			_show_game(entry, true)
 			return
 	_show_picker()
 
@@ -142,9 +147,15 @@ func _show_picker() -> void:
 	var screen := GamePickerScreen.new()
 	screen.service = _service
 	screen.game_selected.connect(_show_game)
+	screen.games_listed.connect(_prune_seen)
 	screen.show_sign_out = OS.is_debug_build()
 	screen.sign_out_requested.connect(_sign_out)
 	_swap_to(screen)
+
+
+## Drops the saved seen ids of games this account no longer has.
+func _prune_seen(game_ids: Array[String]) -> void:
+	InboxSeen.prune(_seen_path(), _session.account_id, game_ids)
 
 
 ## Debug-only sign-out: the server forgets this device's push token (best effort) before the
@@ -153,10 +164,13 @@ func _sign_out() -> void:
 	await _session.sign_out(_push.device_token())
 
 
-func _show_game(entry: GameEntry) -> void:
+## `inbox_expanded` is true when the player came for the messages (a tapped notification).
+func _show_game(entry: GameEntry, inbox_expanded: bool = false) -> void:
 	var screen := GameScreen.new()
 	screen.service = _service
 	screen.entry = entry
+	screen.start_inbox_expanded = inbox_expanded
+	screen.inbox_seen = InboxSeen.new(_seen_path(), _session.account_id, entry.game_id)
 	screen.back_requested.connect(_show_picker)
 	_swap_to(screen)
 

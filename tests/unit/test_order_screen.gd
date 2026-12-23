@@ -332,8 +332,9 @@ func test_selection_ends_when_the_unit_is_gone() -> void:
 	assert_eq(_map(screen).order.unit_id, "")
 
 
-## Showing the order row, with a button for each of several units, leaves the map's size alone,
-## so hexes do not move under the player's finger, and the unit buttons sit side by side.
+## With the inbox open, showing the order row, with a button for each of several units, leaves
+## the map's size alone, so hexes do not move under the player's finger, and the unit buttons sit
+## side by side.
 func test_order_row_does_not_resize_the_map() -> void:
 	var api := FakeApiClient.new()
 	var result := _view_result(1)
@@ -344,6 +345,7 @@ func test_order_row_does_not_resize_the_map() -> void:
 	var screen := _screen(api)
 	screen.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	screen.size = Vector2(411, 860)
+	screen.set_inbox_collapsed(false)
 	await wait_process_frames(3)
 	var map := _map(screen)
 	var before := map.get_global_rect()

@@ -1,11 +1,13 @@
 extends GutTest
 ## Covers the app wiring in `main.gd` (#192): a 401 from any signed-in call returns the player to
 ## the first-run screen with the rejection notice. Runs the real `Main` with the fake transport, a
-## test-only server address and a test identity file in place of this device's own (#247); answers
-## arrive at once, so nothing waits on a timer or a frame.
+## test-only server address and test identity and seen-message files in place of this device's own
+## (#247); answers arrive at once, so nothing waits on a timer or a frame. It also covers how `Main`
+## wires the saved seen message ids and which way the inbox opens (#370).
 
 const MainScript := preload("res://scripts/main.gd")
 const STORE_PATH := "user://test_main_unauthorized.json"
+const SEEN_PATH := "user://test_main_unauthorized_seen.json"
 const TEST_URL := "https://main-wiring.test"
 const GOLDEN := "res://tests/contract/view_seat0.json"
 const GAME_ID := "10000000-0000-4000-8000-000000000001"
@@ -27,6 +29,9 @@ class WiredMain:
 	func _new_store(url: String) -> SessionStore:
 		return SessionStore.new(url, STORE_PATH)
 
+	func _seen_path() -> String:
+		return SEEN_PATH
+
 
 func before_each() -> void:
 	_had_env = OS.has_environment(ServerConfig.ENV_NAME)
@@ -34,6 +39,7 @@ func before_each() -> void:
 	OS.set_environment(ServerConfig.ENV_NAME, TEST_URL)
 	# A killed run can leave the test identity behind; `Main` must start with none.
 	DirAccess.remove_absolute(STORE_PATH)
+	DirAccess.remove_absolute(SEEN_PATH)
 	_transport = FakeTransportClient.new()
 
 
@@ -44,6 +50,8 @@ func after_each() -> void:
 		OS.unset_environment(ServerConfig.ENV_NAME)
 	DirAccess.remove_absolute(STORE_PATH)
 	DirAccess.remove_absolute(STORE_PATH + ".tmp")
+	DirAccess.remove_absolute(SEEN_PATH)
+	DirAccess.remove_absolute(SEEN_PATH + ".tmp")
 
 
 ## A started `Main` signed in with a test identity. Nothing has been requested yet.
@@ -159,3 +167,51 @@ func test_unauthorized_notification_tap_returns_to_first_run() -> void:
 	_queue_unauthorized()
 	main._push.inbox_requested.emit(GAME_ID)
 	_assert_signed_out(main, HTTPClient.METHOD_GET, "/games")
+
+
+## The game screen saves what it showed under the signed-in account and game, and a screen opened
+## again still counts it as seen, so the unread count survives leaving the screen.
+func test_game_screen_saves_seen_ids_for_the_account() -> void:
+	var main := _signed_in_main()
+	var screen := _open_loaded_game(main)
+	screen.set_inbox_collapsed(false)
+	var shown := Inbox.received(screen._poller.view)
+	assert_gt(shown.size(), 0, "the golden view has a received message")
+	assert_eq(InboxSeen.new(SEEN_PATH, "acc-1", GAME_ID).unseen_count(shown), 0)
+	assert_eq(_open_game(main).inbox_seen.unseen_count(shown), 0)
+
+
+## A loaded game list drops the saved ids of a game the account no longer has, and keeps the rest.
+func test_game_list_prunes_games_that_are_gone() -> void:
+	var message := GameView.Message.new()
+	message.id = "m1"
+	var list: Array[GameView.Message] = [message]
+	InboxSeen.new(SEEN_PATH, "acc-1", GAME_ID).mark_seen(list)
+	InboxSeen.new(SEEN_PATH, "acc-1", "gone").mark_seen(list)
+	var main := _signed_in_main()
+	_queue(200, '{"games":[{"gameId":"%s","seat":0,"seatCount":3}],"removed":[]}' % GAME_ID)
+	main._show_picker()
+	assert_eq(InboxSeen.new(SEEN_PATH, "acc-1", GAME_ID).unseen_count(list), 0)
+	assert_eq(InboxSeen.new(SEEN_PATH, "acc-1", "gone").unseen_count(list), 1)
+
+
+## A successful answer without a game list says nothing about which games are gone.
+func test_answer_without_a_game_list_prunes_nothing() -> void:
+	var message := GameView.Message.new()
+	message.id = "m1"
+	var list: Array[GameView.Message] = [message]
+	InboxSeen.new(SEEN_PATH, "acc-1", GAME_ID).mark_seen(list)
+	var main := _signed_in_main()
+	_queue(200, "{}")
+	main._show_picker()
+	assert_eq(InboxSeen.new(SEEN_PATH, "acc-1", GAME_ID).unseen_count(list), 0)
+
+
+## A tapped notification opens the game with its inbox expanded; picking the game from the list
+## opens it collapsed.
+func test_only_a_tapped_notification_opens_the_inbox_expanded() -> void:
+	var main := _signed_in_main()
+	_queue(200, '{"games":[{"gameId":"%s","seat":0,"seatCount":3}],"removed":[]}' % GAME_ID)
+	main._open_inbox(GAME_ID)
+	assert_false((main._current as GameScreen).is_inbox_collapsed())
+	assert_true(_open_game(main).is_inbox_collapsed())

@@ -166,7 +166,7 @@ Only `scripts/push/push_service.gd` knows the plugin; swapping it touches that f
 already signed in) `main.gd` calls `start()`: the service initializes the plugin, creates the `messages` channel, reads a
 waiting tap and asks for the notification permission. **Only when it is granted** does it ask for the token (#127); a
 token that arrives without it is ignored. `DeviceRegistration` sends the token (`POST /devices`; not retried). A tap
-with a valid `message_received` payload opens that game (the inbox is the game screen); taps are read at start and on
+with a valid `message_received` payload opens that game (the game screen, with its inbox expanded; opened any other way it starts collapsed); taps are read at start and on
 resume, once per notification. What the plugin lacks (channel, tap data, token deletion) is `AndroidBridge` in the same
 file. Without the plugin (desktop, tests) the service is inert.
 

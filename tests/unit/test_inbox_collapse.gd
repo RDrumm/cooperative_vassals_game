@@ -1,9 +1,11 @@
 extends GutTest
-## Covers the collapsible inbox on the game screen (#369): one tap on the badge collapses and
-## expands it, the map takes the freed height, the badge counts messages not yet seen while
-## collapsed, a new message does not expand it, the state survives polls, and Seats expands it.
+## Covers the collapsible inbox on the game screen (#369): it opens collapsed, one tap on the badge
+## expands and collapses it, the map takes the freed height, the badge counts messages not yet seen,
+## a new message does not expand it, the state survives polls, Seats expands it, and the count is
+## right after the screen is opened again (#370).
 
 const STORE_PATH := "user://test_inbox_collapse.json"
+const SEEN_PATH := "user://test_inbox_collapse_seen.json"
 
 var _store: SessionStore
 
@@ -11,11 +13,14 @@ var _store: SessionStore
 func before_each() -> void:
 	_store = SessionStore.new(ServerConfig.DEFAULT_URL, STORE_PATH)
 	_store.write("acc-1", "tok-1")
+	DirAccess.remove_absolute(SEEN_PATH)
 
 
 func after_each() -> void:
 	_store.clear()
 	DirAccess.remove_absolute(STORE_PATH + ".tmp")
+	DirAccess.remove_absolute(SEEN_PATH)
+	DirAccess.remove_absolute(SEEN_PATH + ".tmp")
 
 
 func _message(id: String) -> Dictionary:
@@ -46,7 +51,7 @@ func _view(revision: int, messages: Array) -> ApiResult:
 	)
 
 
-func _open(api: FakeApiClient) -> GameScreen:
+func _open(api: FakeApiClient, seen: InboxSeen = InboxSeen.new()) -> GameScreen:
 	var session := Session.new(api, _store)
 	session.load_saved()
 	var entry := GameEntry.new()
@@ -56,6 +61,7 @@ func _open(api: FakeApiClient) -> GameScreen:
 	var screen := GameScreen.new()
 	screen.service = GameService.new(session)
 	screen.entry = entry
+	screen.inbox_seen = seen
 	add_child_autofree(screen)
 	await wait_process_frames(3)
 	return screen
@@ -70,16 +76,16 @@ func _map_height(screen: GameScreen) -> float:
 	return map.size.y
 
 
-## One press of the badge collapses the inbox and one more expands it.
-func test_one_press_collapses_and_expands() -> void:
+## The screen opens collapsed; one press of the badge expands the inbox and one more collapses it.
+func test_opens_collapsed_and_one_press_expands() -> void:
 	var api := FakeApiClient.new()
 	api.queue(_view(1, []))
 	var screen := await _open(api)
-	assert_false(screen.is_inbox_collapsed())
-	_badge(screen).pressed.emit()
 	assert_true(screen.is_inbox_collapsed())
 	_badge(screen).pressed.emit()
 	assert_false(screen.is_inbox_collapsed())
+	_badge(screen).pressed.emit()
+	assert_true(screen.is_inbox_collapsed())
 
 
 ## Collapsing hides the message lists and the map becomes taller; expanding gives the height back.
@@ -87,13 +93,13 @@ func test_collapsing_gives_the_map_the_freed_space() -> void:
 	var api := FakeApiClient.new()
 	api.queue(_view(1, []))
 	var screen := await _open(api)
-	var open_height := _map_height(screen)
-	screen.set_inbox_collapsed(true)
-	await wait_process_frames(2)
-	assert_gt(_map_height(screen), open_height, "the map grows when the inbox is collapsed")
+	var collapsed_height := _map_height(screen)
 	screen.set_inbox_collapsed(false)
 	await wait_process_frames(2)
-	assert_almost_eq(_map_height(screen), open_height, 0.5)
+	assert_lt(_map_height(screen), collapsed_height, "the lists take height from the map")
+	screen.set_inbox_collapsed(true)
+	await wait_process_frames(2)
+	assert_almost_eq(_map_height(screen), collapsed_height, 0.5)
 
 
 ## The badge floats in the map's top-left corner and is at least touch sized.
@@ -107,12 +113,14 @@ func test_badge_sits_in_the_maps_top_left_and_is_touch_sized() -> void:
 	assert_gte(badge.custom_minimum_size.y, TouchLayout.MIN_TOUCH_SIZE)
 
 
-## Collapsed, the badge counts messages not seen yet; a new message raises it without expanding the
-## inbox, and expanding clears it.
+## Collapsed, the badge counts messages not seen yet, those there at opening included; a new message
+## raises it without expanding the inbox, and expanding clears it.
 func test_collapsed_badge_counts_unseen_and_new_message_does_not_expand() -> void:
 	var api := FakeApiClient.new()
 	api.queue(_view(1, [_message("m1")]))
 	var screen := await _open(api)
+	assert_eq(_badge(screen).text, "Inbox (1 new)", "m1 is unseen until the inbox is opened")
+	screen.set_inbox_collapsed(false)
 	assert_eq(_badge(screen).text, GameScreen.INBOX_HIDE_TEXT)
 	screen.set_inbox_collapsed(true)
 	assert_eq(_badge(screen).text, "Inbox", "m1 was seen while the inbox was open")
@@ -182,3 +190,24 @@ func test_seats_open_does_not_mark_seen_and_collapse_releases_seats() -> void:
 	assert_true(screen.is_inbox_collapsed())
 	assert_false(seats.button_pressed, "collapsing releases Seats")
 	assert_eq(_badge(screen).text, "Inbox (2 new)", "messages hidden by Seats were not seen")
+
+
+## A screen opened again shows the saved count before the inbox is opened; opening the inbox clears
+## it, and the next screen then shows none.
+func test_badge_count_survives_a_reopen_until_the_inbox_is_opened() -> void:
+	var messages := [_message("m1"), _message("m2")]
+	var api := FakeApiClient.new()
+	api.queue(_view(1, messages))
+	var first := await _open(api, InboxSeen.new(SEEN_PATH, "acc-1", "g1"))
+	assert_eq(_badge(first).text, "Inbox (2 new)")
+	first.free()
+	api.queue(_view(1, messages))
+	var second := await _open(api, InboxSeen.new(SEEN_PATH, "acc-1", "g1"))
+	assert_eq(_badge(second).text, "Inbox (2 new)", "leaving without opening it marks nothing")
+	_badge(second).pressed.emit()
+	_badge(second).pressed.emit()
+	assert_eq(_badge(second).text, "Inbox")
+	second.free()
+	api.queue(_view(1, messages))
+	var third := await _open(api, InboxSeen.new(SEEN_PATH, "acc-1", "g1"))
+	assert_eq(_badge(third).text, "Inbox")
