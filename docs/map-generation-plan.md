@@ -3,7 +3,10 @@
 **Status: approved by the designer on 2026-12-23, not yet built.** It says which rules every map must meet and how the
 generator will meet them (#394, then #395). `docs/architecture.md` describes the generator as it is now,
 `docs/map-tuning.md` is about how maps look, and `docs/resource-outline.md` has the resources. When both issues are
-built, move what still holds into `docs/architecture.md` and delete this file.
+built, #395 moves what still holds into `docs/architecture.md`, updates the links in `docs/design.md` and
+`docs/roadmap.md`, and deletes this file.
+
+Remove when: #394 and #395 are built (#395).
 
 ## Why
 
@@ -14,7 +17,9 @@ that. The designer wants a method that keeps working as more is asked of it.
 ## Rules for every map
 
 Travel limits are how much longer the slowest player's trip is than the fastest's on the same map. They are percentages,
-not minutes, because travel speeds will be tuned again for players who log in every day or two.
+not minutes, because travel speeds will be tuned again for players who log in every day or two. Making all travel faster or
+slower does not change them. Changing how much roads or rough ground matter does, and so do limits set in minutes: measure
+again then.
 
 | Rule | Limit |
 | --- | --- |
@@ -25,7 +30,10 @@ not minutes, because travel speeds will be tuned again for players who log in ev
 | Hold to neighbouring hold | None: some players may be more entangled than others |
 | Resources | The rules in `docs/resource-outline.md` |
 
-* "Near" in the resource rules is a Wagon trip of at most 30 minutes from the source to the town, a placeholder.
+* A player's two starting towns count as one average trip, and so do their two outer towns. So one near and one far town can
+  equal two middling ones. The designer has not confirmed the averaging yet.
+* "Near" in the resource rules is a trip of at most 30 minutes from the source to one of that player's starting or reserved
+  outer towns, a placeholder. Wagons do not exist yet, so the speed of units stands in for theirs.
 * The shortest and longest trip to an outer town (`map_outer_town_*_minutes`) stay as they are.
 * Uneven terrain and resources are wanted. Only the rules above limit them.
 
@@ -37,10 +45,11 @@ travel times, not a goal of their own.
 
 1. **Holds and terrain** as now, so the tuned look stays.
 2. **Towns and roads, chosen fairly** (#394): places are compared across all players for even trips, with room for farms
-   near the starting towns and hills near the outer towns.
+   near the starting towns, hills near every player's outer towns, and enough players near forest and near hills beside
+   mountains.
 3. **Resource deposits** (#395): stone, ore and gold are placed on top of the terrain, by the resource rules.
 4. **Check and pick** (#394): many candidate maps are made off the server's main thread, those that break a rule are
-   rejected, and the most even one is kept.
+   rejected, and the most even one is kept. What happens when none passes is undecided; #394 asks the designer.
 
 A new mechanic adds a rule or a part of the score, and a test over many seeds shows whether it breaks an older one.
 
@@ -59,7 +68,9 @@ How much longer the slowest player's trip is than the fastest's (3,000 seeds; ed
 
 Meeting the market limit does not even out the trip from the edge: 43% and 50% on the maps that do.
 
-Maps that pass (1,200 seeds; only whether suitable ground exists, no deposits were placed):
+Maps that pass (1,200 seeds). These rows leave out the 80% limit from the map edge. They only check that suitable ground
+exists, not counting hexes with a road, a hold or a town; no deposits were placed. "All resource rules checked" are farms,
+hills near outer towns, and enough players near forest, hills, and hills beside mountains.
 
 | | 4 players | 8 players |
 | --- | --- | --- |
