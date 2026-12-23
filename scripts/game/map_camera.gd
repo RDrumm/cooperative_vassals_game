@@ -123,9 +123,10 @@ func _limit(kept: float = 0.0) -> void:
 	for axis in 2:
 		var limits := _axis_limits(axis)
 		if axis == Vector2.AXIS_Y:
-			# The lower edge may come up to the top of the cover.
+			# The lower edge may come up to the top of the cover, but not past the middle of the
+			# area: a cover taller than a short area would let the map be dragged out of sight.
 			var half := area.size.y / hex_size / 2.0
-			var under := bounds.end.y - half + covered_bottom / hex_size
+			var under := bounds.end.y - half + minf(covered_bottom / hex_size, half)
 			# `kept` was measured from the uncovered limit, so it is added to that one: on a map
 			# shorter than the area the limit is its middle, not its lower edge.
 			limits.y = maxf(under, limits.y + kept / hex_size)

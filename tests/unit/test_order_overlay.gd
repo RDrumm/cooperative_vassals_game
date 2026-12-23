@@ -27,7 +27,7 @@ func after_each() -> void:
 
 
 ## A screen of a phone's size that has the golden view, with the inbox collapsed.
-func _open() -> void:
+func _open(size := SIZE) -> void:
 	var api := FakeApiClient.new()
 	api.queue(ApiResult.success(200, JSON.parse_string(FileAccess.get_file_as_string(GOLDEN))))
 	var session := Session.new(api, _store)
@@ -40,7 +40,7 @@ func _open() -> void:
 	_screen.service = GameService.new(session)
 	_screen.entry = entry
 	_viewport = SubViewport.new()
-	_viewport.size = SIZE
+	_viewport.size = size
 	_viewport.add_child(_screen)
 	add_child_autofree(_viewport)
 	await wait_process_frames(3)
@@ -285,3 +285,37 @@ func test_keyboard_leaves_the_row_under_an_open_inbox() -> void:
 	_screen.read_keyboard_height = func() -> int: return 300
 	await wait_process_frames(2)
 	assert_true(_bar().is_visible_in_tree())
+
+
+## On a small phone the keyboard leaves the map shorter than the hidden row. A view dragged out from
+## under the row does not move when the keyboard opens and closes, and dragging while it is open
+## cannot take the map out of sight.
+func test_map_stays_in_sight_on_a_small_phone_with_the_keyboard_open() -> void:
+	var small := Vector2i(360, 640)
+	await _open(small)
+	var keyboard := { "px": 0 }
+	_screen.read_keyboard_height = func() -> int: return keyboard["px"]
+	await _select()
+	var row_height := _overlay().size.y
+	var camera := _map.camera
+	var from := _map.get_global_rect().get_center()
+	for count in 40:
+		_drag(from, Vector2(0, -200))
+	var center := camera.center
+	keyboard["px"] = 300
+	_viewport.size = Vector2i(small.x, small.y - 300)
+	await wait_process_frames(3)
+	assert_lt(_map.size.y, row_height, "shorter than the row")
+	assert_eq(camera.center, center, "keyboard open")
+	keyboard["px"] = 0
+	_viewport.size = small
+	await wait_process_frames(3)
+	assert_eq(camera.center, center, "keyboard closed")
+	keyboard["px"] = 300
+	_viewport.size = Vector2i(small.x, small.y - 300)
+	await wait_process_frames(3)
+	from = _map.get_global_rect().get_center()
+	for count in 40:
+		_drag(from, Vector2(0, -200))
+	var lower_edge := camera.to_screen(camera.bounds.end).y
+	assert_gte(lower_edge, camera.area.get_center().y - 0.5, "the map is still in sight")
