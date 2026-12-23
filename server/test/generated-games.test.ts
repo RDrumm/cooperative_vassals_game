@@ -147,7 +147,7 @@ describe("games on generated maps", () => {
     for (const ruleset of [
       { map_hold_spacing_hexes: 2 },
       { map_capital_radius_hexes: 20 },
-      { map_towns_per_domain: 6, map_town_distance_hexes: 2 },
+      { map_towns_per_domain: 6, map_town_distance_hexes: 2, map_hold_spacing_hexes: 4, map_capital_radius_hexes: 0 },
     ]) {
       await assert.rejects(create({ ruleset }), refusedWith(400, "invalid_map_settings"), JSON.stringify(ruleset));
     }

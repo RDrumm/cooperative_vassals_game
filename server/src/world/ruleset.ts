@@ -159,7 +159,7 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   map_farm_room: 4,
   // Placeholders. Remove when: the designer sets them in a tuning round.
   map_near_minutes: 30,
-  map_candidates: 100,
+  map_candidates: 30,
   map_starting_scouts: 1,
   map_starting_soldiers: 1,
   map_starting_builders: 1,

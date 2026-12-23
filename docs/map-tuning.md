@@ -96,6 +96,9 @@ The same for both sizes (placeholders, but for the towns and starting units):
 | `map_rivers_per_1000_edge_hexes` | 26 |
 | `map_river_min_length_percent`, `map_river_max_length_percent` | 56, 94 |
 | `map_bridge_max_hexes`, `map_bridge_detour_hexes` | 3, 2 |
+| `map_fair_market_percent`, `map_fair_town_percent`, `map_fair_outer_percent`, `map_fair_edge_percent` | 35, 35, 50, 80 |
+| `map_near_minutes`, `map_candidates` | 30, 30 (placeholders) |
+| `map_farm_room`, `map_access_seats` | 4; 2 with 4 players and 3 with 8 |
 | `map_starting_scouts` | 1 |
 | `map_starting_soldiers` | 1 |
 | `map_starting_builders` | 1 |
@@ -103,18 +106,22 @@ The same for both sizes (placeholders, but for the towns and starting units):
 A `map_outer_width_hexes` below 4 often has no room for the outer towns, so maps are refused unless
 `map_outer_towns_per_domain` is 0.
 
-The two `map_outer_town_*_minutes` settings are the knobs for how far out the outer towns lie: a unit's fastest trip from
-the hold to each, in game minutes, on the new map. With the defaults every seed from 1 to 500 builds at both sizes, and
-the median trip is 50 minutes with 4 players and 60 with 8 (measured again with round 4's settings, 2026-12-20; it was
-55 with 8 before). Narrow limits can leave no place, and the map is then refused.
+Since #394 a game's map is the best of `map_candidates` maps that meet the rules of `docs/map-generation-plan.md`, with
+towns chosen for even trips. The workbench draws those, so a page takes longer: about half a second for each 8-player
+map. The fair limits and counts are the designer's; "near" and the number of candidates are placeholders.
 
-What that gives, averaged over 200 maps (the fastest way, with today's unit speed; hexes in a straight line):
+The two `map_outer_town_*_minutes` settings are the knobs for how far out the outer towns lie: a unit's fastest trip from
+the hold to each, in game minutes, on the new map. With the defaults every seed from 1 to 100 gives a map at both sizes,
+and the median trip is 60 minutes with 4 players and 70 with 8 (measured 2026-12-23, after #394; 50 and 60 before).
+Narrow limits can leave no place, and the map is then refused.
+
+What that gives, averaged over 100 maps (the fastest way, with today's unit speed; hexes in a straight line):
 
 | | 4 players | 8 players |
 | --- | --- | --- |
-| Hold to market | 6 hexes, 33 minutes | 8 hexes, 43 minutes |
-| Hold to the next hold | 9 hexes, 60 minutes | 6 hexes, 56 minutes |
-| Hold to the map edge | 7 hexes, 55 minutes | 10 hexes, 79 minutes |
+| Hold to market | 6 hexes, 30 minutes | 8 hexes, 40 minutes |
+| Hold to the next hold | 9 hexes, 55 minutes | 6 hexes, 53 minutes |
+| Hold to the map edge | 7 hexes, 57 minutes | 10 hexes, 79 minutes |
 | Hexes beyond the holds, per player | 105 | 101 |
 | Capital, share of the map | 19 hexes, 3.5% | 37 hexes, 3.6% |
 

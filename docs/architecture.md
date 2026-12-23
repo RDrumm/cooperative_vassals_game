@@ -112,7 +112,7 @@ terrain and road numbers (ruleset version 4; older games were not supported then
 least-time path under the roads as they are then, going out and coming home. A bearer's row still stores that path (hold
 first on the way home), replaced at every hop.
 
-**As built (M5-T1, map generator).** `generateMap(seed, players, ruleset)` (`server/src/world/mapgen.ts`) returns a
+**As built (M5-T1, map generator).** `buildMap(seed, players, ruleset)` (`server/src/world/mapgen.ts`) returns a
 three-ring map for 4 or 8 players as plain JSON data; `createGame` uses it (#334). The map is a hexagon around the
 market at `0,0`, with space ids of axial coordinates (`q,r`). The capital is every hex within its radius (open but for rivers, #358).
 Holds sit on one hex ring, so all are equally far from the centre, and the ring is the one whose evenly spread holds
@@ -134,12 +134,25 @@ code (`hopTimeMs`, `isPassable`, `groundUnder`); `map-grid.test.ts` holds it to 
 pins whole maps over a spread of seeds. `isPassable` and `isRough` classify the terrain;
 `game_maps` and the movement rules are built: see below.
 
+**As built (#394, fair maps).** `generateMap(seed, players, ruleset)` (`map-pick.ts`) is what a game gets:
+`map_candidates` (30) maps built from seeds drawn from the game's seed; those that break a rule are dropped and the most
+even of the rest is kept, the first of equals, so a seed, player count and settings always give the same map. The rules
+and the score are in `map-rules.ts`, apart from the building, so a new rule is one entry in `MAP_RULES`: the four travel
+limits (`map_fair_*_percent`), the outer towns' travel times, open ground for `map_farm_room` farms near the starting
+towns, hills near each seat's outer towns, and forest and hills beside mountains near `map_access_seats` seats. Near is a
+trip of at most `map_near_minutes` to a town, over hexes with no road, hold or town. The score adds, for each travel
+limit, how far the slowest seat is behind the fastest as a share of the limit. The builder aims for the rules: for each
+kind of town it finds every possible site with its road and travel time, draws random sets of sites for each seat, and
+takes each seat's set from one band of times that all seats can meet. `createGame` runs all this on a worker thread
+(`map-thread.ts`, `map-worker.ts`), so the server goes on answering; 30 candidates take about 0.25 s with 4 players and
+0.5 s with 8. One thread is started for each game being created.
+
 **As built (#350, two sizes of game).** A game has exactly 4 or 8 players (`PLAYER_COUNTS` in `ruleset.ts`). Each size has
 its own hold spacing, capital radius, outer ring width and river width (`MAP_LAYOUTS`; the terrain settings are shared, #358), resolved by `defaultRuleset(players)` and stored
 on the game as plain numbers; no formula depends on the player count. A stored ruleset of another version is refused
 when its game is loaded (`parseStoredRuleset`): there were no games to keep (designer, 2026-12-18, #346).
 
-**As built (#334, generated maps in games).** `createGame` runs `generateMap` with the game seed and the seat count (4 or 8,
+**As built (#334, generated maps in games).** `createGame` runs `generateMap` (off the main thread) with the game seed and the seat count (4 or 8,
 default 4) and stores the result in `game_maps` (game id, the map as JSON, generator version; a trigger refuses updates).
 Settings the generator cannot build are refused with 400 `invalid_map_settings` before anything is stored. Every settle,
 command and view reads the map through `loadMap` (`game-map.ts`, `WorldMap`), which keeps the maps it has read (at most 64, least recently used out): the stored map is write-once, so a cached one never goes stale (#341). Seats hold their domain's
@@ -317,7 +330,7 @@ are events: `intel_full` at the fill time, `intel_lost` 1 ms after coverage of a
 which deletes the row. They also move the revision, so a polling client refetches; this adds to the global revision
 signal accepted 2026-11-07 and kept at its Milestone 3 revisit (2026-11-29). Enemy markers (`enemies` table, spawned and removed by QA, 10.2) stand in for raiders.
 The database refuses an event or event-log payload whose `seat` is not a
-whole number from 0 to 32767 (migration 0011). The intel settings came in ruleset version 3 (now 13, #364). Scouting does not change the hold: it gives no intel.
+whole number from 0 to 32767 (migration 0011). The intel settings came in ruleset version 3 (now 14, #394). Scouting does not change the hold: it gives no intel.
 
 **Message content and the seat.** Messages address a *seat*, not an account, so a replacement player (MH-13)
 finds the inbox with its full history, sent and received (decided 2026-10-31).

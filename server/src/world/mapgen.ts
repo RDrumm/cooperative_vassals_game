@@ -742,34 +742,43 @@ function townSets(rng: Rng, sites: readonly Site[], count: number): TownSet[] {
 }
 
 /**
- * The narrowest band of times that holds a set of every seat: its least and most. Narrowest is by how many percent the
- * most is over the least.
+ * A band of times that holds a set of every seat, its least and most. It is drawn at random from all the bands whose
+ * most is at most half of `limit` (percent) over their least, by the set that opens them, so that towns lie as near or
+ * far as the sites do. Where there is none, the narrowest band is taken, by how many percent it spans.
  */
-function evenBand(sets: readonly (readonly TownSet[])[]): [number, number] {
+function evenBand(rng: Rng, sets: readonly (readonly TownSet[])[], limit: number): [number, number] {
   const all = sets.flatMap((own, seat) => own.map((set) => [set.time, seat] as const)).sort((a, b) => a[0] - b[0]);
   const held = sets.map(() => 0);
   let missing = sets.length;
-  let best: [number, number] = [1, Infinity];
-  let from = 0;
-  for (const [time, seat] of all) {
-    missing -= held[seat] === 0 ? 1 : 0;
-    held[seat] = (held[seat] as number) + 1;
-    while (missing === 0) {
-      const [low, lowSeat] = all[from] as (typeof all)[number];
-      if (time * best[0] < best[1] * low) {
-        best = [low, time];
-      }
-      held[lowSeat] = (held[lowSeat] as number) - 1;
-      missing += held[lowSeat] === 0 ? 1 : 0;
-      from += 1;
+  let narrowest: [number, number] = [1, Infinity];
+  const wideEnough: [number, number][] = [];
+  let to = 0;
+  for (const [low, lowSeat] of all) {
+    for (; missing > 0 && to < all.length; to += 1) {
+      const [, seat] = all[to] as (typeof all)[number];
+      missing -= held[seat] === 0 ? 1 : 0;
+      held[seat] = (held[seat] as number) + 1;
     }
+    if (missing > 0) {
+      break;
+    }
+    const [high] = all[to - 1] as (typeof all)[number];
+    if (high * narrowest[0] < narrowest[1] * low) {
+      narrowest = [low, high];
+    }
+    const top = Math.floor((low * (200 + limit)) / 200);
+    if (high <= top) {
+      wideEnough.push([low, top]);
+    }
+    held[lowSeat] = (held[lowSeat] as number) - 1;
+    missing += held[lowSeat] === 0 ? 1 : 0;
   }
-  return best;
+  return wideEnough.length === 0 ? narrowest : pick(rng, wideEnough);
 }
 
 /**
- * One set of towns for each seat, so that the seats' trips to them are as even as `limit` (percent) asks. Within half
- * the limit of the narrowest band the choice is at random. A set next to another seat's town is left alone (unless
+ * One set of towns for each seat, so that the seats' trips to them are as even as `limit` (percent) asks. The sets are
+ * drawn at random from one band of times (`evenBand`). A set next to another seat's town is left alone (unless
  * `mayTouch` and there is no other), and while too few seats have forest or ore hills near a town, a set that brings them is taken first.
  */
 function chooseTowns(
@@ -784,8 +793,7 @@ function chooseTowns(
   if (sets.some((own) => own.length === 0)) {
     throw new RangeError(refusal);
   }
-  const [low, high] = evenBand(sets);
-  const top = Math.max(high, Math.floor((low * (200 + limit)) / 200));
+  const [low, top] = evenBand(rng, sets, limit);
   return sets.map((own, seat) => {
     const apart = own.filter((set) =>
       set.sites.every((site) => taken.every((town) => hexDistance(town, site.hex) > 1)),
@@ -1054,11 +1062,13 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
           hexDistance(hold, hex) <= farthest &&
           taken.every((town) => hexDistance(town, hex) > 1),
     );
+    // Nor does it pass over water the main road crosses, which would join it there.
+    const wetMain = new Set(main.filter(inWater).map((hex) => grid.of(hex)));
     const roadTo = roadsFrom(
       rng,
       joins,
       places.map((hex) => grid.of(hex)),
-      outside,
+      { ...outside, mayEnter: (hex) => outside.mayEnter(hex) && !wetMain.has(grid.of(hex)) },
     );
     const sites = places.flatMap((hex) => {
         const road = roadTo(grid.of(hex));

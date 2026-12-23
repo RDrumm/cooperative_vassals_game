@@ -105,6 +105,26 @@ describe("map rules", () => {
     });
   }
 
+  /**
+   * Guards that towns are placed for even trips, not at random and left for the choice to sort out (#394): few
+   * candidates fail the town rules. Random towns met the market and town limits on 17% of 4-player maps and 1.6% of
+   * 8-player ones.
+   */
+  it("places towns so that few candidates break their limits", () => {
+    for (const players of PLAYER_COUNTS) {
+      const config = defaultRuleset(players);
+      const broken = new Map<string, number>();
+      for (let seed = 0; seed < 60; seed += 1) {
+        for (const name of brokenRules(measureMap(buildMap(seed, players, config), config), config)) {
+          broken.set(name, (broken.get(name) ?? 0) + 1);
+        }
+      }
+      for (const name of ["even trips: towns", "even trips: outer", "farm room", "hills near outer towns"]) {
+        assert.ok((broken.get(name) ?? 0) <= 9, `${String(players)} players, ${name}: ${String(broken.get(name))} of 60`);
+      }
+    }
+  });
+
   /** Guards each rule on its own: a spread exactly at its limit passes, a millisecond or a hex past it is named. */
   it("rejects what is past a limit and only that", () => {
     const config = defaultRuleset(4);

@@ -1,6 +1,6 @@
 # Map generation plan
 
-**Status: approved by the designer on 2026-12-23, not yet built.** It says which rules every map must meet and how the
+**Status: approved by the designer on 2026-12-23; steps 2 and 4 built (#394), step 3 (#395) not yet.** It says which rules every map must meet and how the
 generator will meet them (#394, then #395). `docs/architecture.md` describes the generator as it is now,
 `docs/map-tuning.md` is about how maps look, and `docs/resource-outline.md` has the resources. When both issues are
 built, #395 moves what still holds into `docs/architecture.md`, updates the links in `docs/design.md` and
@@ -82,6 +82,17 @@ hills near outer towns, and enough players near forest, hills, and hills beside 
 
 So choosing among random maps is not enough with 8 players, and towns have to be placed with the rules in mind. That step
 has not been tried yet. A map takes about 2 ms (4 players) or 5 ms (8 players) to make, without checking it.
+
+After #394 (generator version 7, default settings, 1,000 seeds per size, one candidate each):
+
+| | 4 players | 8 players |
+| --- | --- | --- |
+| Candidates that meet every rule, the 80% limit from the map edge included | 59% | 42% |
+| Broke the market limit | 24% | 43% |
+| Broke the edge limit | 14% | 12% |
+
+The other rules each reject 8% or less. With 30 candidates (40 games per size) a map takes about 0.25 s and 0.5 s, and
+the fewest that passed for one game were 14 and 6.
 
 ## Not chosen
 
