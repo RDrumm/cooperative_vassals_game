@@ -15,11 +15,11 @@ building that only some players have [You].
 | Tier | Resource | What spends it | Made by | Where on the map | Who gets it |
 | --- | --- | --- | --- | --- | --- |
 | Raw | Grain | Food; Horses [S] | Farm [You] | Open ground, mostly inner [S] | Room for 4 farms across both starting towns, guaranteed; everyone starts with 1 farm [You] |
-| Raw | Fish | Food [S] | Fishery [S] | Beside a river or lake [You], inner or outer [S] | Common, not guaranteed [S] |
-| Raw | Logs | Wood [S] | Lumber camp [S] | Forest, inner and outer [S] | Common, not guaranteed: a player without forest trades for wood [You] |
+| Raw | Fish | Food [S] | Fishery [S] | Beside a river or lake [You], inner or outer [S] | Common, not guaranteed; the one resource a single player may have alone, since it only makes food [You] |
+| Raw | Logs | Wood [S] | Lumber camp [S] | Forest, inner and outer [S] | Common, not guaranteed: a player without forest trades for wood; everyone starts with a small stock of wood [You] |
 | Raw | Stone | Cut stone [S] | Quarry [You] | Deposits on hills [S], mostly outer [S] | Several players, never just one [You] |
 | Raw | Ore | Metal [S] | Mine [S] | Deposits on hills beside mountains [You], mostly outer [S] | Several players, never just one [You] |
-| Raw | Gold | Training basic Soldiers [You]; unit upkeep, maybe off-map goods at the market [You, not final] | Population of holds and towns, automatically; maybe also gold mines [You] | Mines: rare deposits on outer hills [S] | Population gold: everyone. Mines: some players [You] |
+| Raw | Gold | Training basic Soldiers [You]; unit upkeep, maybe off-map goods at the market [You, not final] | Population of holds and towns, automatically; also gold mines [You] | Mines: rare deposits on outer hills [S] | Population gold: everyone. Mines: several players, never just one [You] |
 | Refined | Food | Stored for sieges [D]; training basic Soldiers [You]; unit upkeep [S] | Grain or fish [S] | - | Everyone can refine it [You] |
 | Refined | Wood | Training basic Soldiers [You]; buildings, weapons, tools [S] | Logs [S] | - | Everyone can refine it [You] |
 | Refined | Cut stone | Stronger buildings, fortifications [S] | Stone [S] | - | Everyone can refine it [You] |
@@ -39,7 +39,7 @@ building that only some players have [You].
 3. The inner ring leans towards what basic units and expansion need; the outer ring towards what improves an
    established military or economy [You].
 4. Every player has room for 4 farms in total near their two starting towns [You].
-5. Stone and ore each have at least 2 separate deposits, near different players (3 with 8 players) [You].
+5. Stone, ore and gold each have at least 2 separate deposits, near different players (3 with 8 players) [You].
 6. At least 2 players (3 with 8 players) have forest near their towns, so wood can always be traded for [S, from the
    same access rule].
 7. Every player has at least one stone, ore or gold deposit near their outer towns, not the same kind for everyone
@@ -63,6 +63,7 @@ building that only some players have [You].
   bonuses or both [You, not final].
 - Advanced buildings have an on/off toggle for now; basic refining needs no action [You].
 - Basic Soldiers need no weapons: they cost food, wood and gold [You].
+- Everyone starts with a small stock of wood, enough for a few first buildings or units [You].
 
 ## Left for later (the map does not depend on it)
 

@@ -67,7 +67,7 @@ Water may pile up where rivers meet. Shares are not evened out: seats are not ow
 
 **Starting units:** one Scout, one Soldier and one Builder near each hold (config) (*decided 2026-12-14*).
 
-**Starting buildings:** beyond the hold and the 2 starting towns, every player starts with one farm, and each advanced building is assigned to one player in every 4 (*decided 2026-12-23*, *not yet built*; section 5). Whether a domain also gets random starting buildings is undecided (OQ-26).
+**Starting buildings:** beyond the hold and the 2 starting towns, every player starts with one farm and a small stock of wood, and each advanced building is assigned to one player in every 4 (*decided 2026-12-23*, *not yet built*; section 5). Whether a domain also gets random starting buildings is undecided (OQ-26).
 
 ## 3\. Features
 
@@ -144,7 +144,7 @@ Water may pile up where rivers meet. Shares are not evened out: seats are not ow
 
 |Tier|Resources|How a player gets them|
 |-|-|-|
-|Raw|Grain, fish, logs, stone, ore, gold|From a building on the map, such as a farm or a quarry. Gold comes automatically from the population of holds and towns, and maybe also from gold mines.|
+|Raw|Grain, fish, logs, stone, ore, gold|From a building on the map, such as a farm or a quarry. Gold comes automatically from the population of holds and towns, and also from gold mines.|
 |Refined|Food, wood, cut stone, metal|Made from raw resources. Everyone can do it, and it needs no action.|
 |Advanced|Weapons, horses, tools, fortifications|Made in a special building that one player in every 4 has, assigned at the start and switched on or off by its owner (for now).|
 
@@ -153,7 +153,7 @@ Water may pile up where rivers meet. Shares are not evened out: seats are not ow
 * **Gold:** unit upkeep, and maybe buying off-map goods at the market (not final).
 * **Weapons:** stronger Soldiers. **Horses:** faster message bearers, later cavalry (SG-01). **Tools:** faster repairs and better production. **Fortifications:** a stronger hold in a siege.
 * **Mana/influence:** still only an idea, as a magic resource or upkeep for diplomats.
-* **Access:** no player has the only source of a raw resource; the rule covers each type of resource, not each deposit. Anyone may build on any source, to be revisited if racing for them becomes a problem. Sources never run out.
+* **Access:** no player has the only source of a raw resource, except fish, which only makes food that everyone can get from farms; the rule covers each type of resource, not each deposit. Forest is not guaranteed, so everyone starts with a small stock of wood and trades for more. Anyone may build on any source, to be revisited if racing for them becomes a problem. Sources never run out.
 
 **Upkeep:** Units cost food and gold (not final); whether weapons are also a lasting cost is undecided (OQ-17). Diplomats cost food and influence. Payment interval and the unpaid-upkeep rule: see MH-17. *Concern:* repeated costs paid via separate trades could get annoying (OQ-08).
 
@@ -412,5 +412,5 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
 |2026-12-22|With the inbox collapsed, the order row is shown over the bottom of the map, so showing, hiding or changing the order row never changes the map's size or position; the map can be dragged up, past its lower edge, by the row's height (#384). The row over the map hides while the on-screen keyboard is open and comes back, with the unit still selected, when it closes (designer). With the inbox open the row stays under the lists. Always keeping space free for it was not chosen.|Selecting a unit shrank the map and shifted the hexes just as the player picked a target.|
 |2026-12-23|Resources come in three tiers: raw (grain, fish, logs, stone, ore, gold), refined (food, wood, cut stone, metal; open to everyone) and advanced (weapons, horses, tools, fortifications). Raw resources come from buildings on the map, except gold from the population of holds and towns. Each advanced good has one maker per 4 players, assigned at the start. Details in `docs/resource-outline.md`. Mostly answers OQ-07.|Players are forced to trade their materials with each other. The designer accepts that a player leaving a 4-player game is disruptive either way.|
 |2026-12-23|Goods go by Wagon from the building to the nearest town its owner holds, then on to the hold, with no maximum range (extends the 2026-12-18 town supply row). Anyone may build on any source for now, and sources never run out.|A longer route is more exposed to raiders, so distance limits itself; proximity is hoped to prevent racing.|
-|2026-12-23|The map must give every player room for 4 farms near their starting towns and a stone, ore or gold deposit near their outer towns, and must have separate stone and ore deposits near at least 2 players (3 with 8 players). The inner ring leans towards what basic units and expansion need, the outer ring towards what improves an established military or economy. Forest is not guaranteed.|Access is uneven on purpose, but nobody has the only source, everyone can get some food and expanding is always worth it.|
-|2026-12-23|Every player starts with one farm, and basic Soldiers need no weapons: weapons make them stronger. Partly answers OQ-26 and OQ-17.|The inner ring's resources should be enough to build basic units and expand.|
+|2026-12-23|The map must give every player room for 4 farms near their starting towns and a stone, ore or gold deposit near their outer towns, and must have separate stone, ore and gold deposits near at least 2 players (3 with 8 players). The inner ring leans towards what basic units and expansion need, the outer ring towards what improves an established military or economy. Forest is not guaranteed, and fish may be near only one player.|Access is uneven on purpose, but nobody has the only source of anything except fish, which only makes food, everyone can get some food and expanding is always worth it.|
+|2026-12-23|Every player starts with one farm and a small stock of wood, and basic Soldiers need no weapons: weapons make them stronger. Partly answers OQ-26 and OQ-17.|The inner ring's resources should be enough to build basic units and expand. The wood lets a player without forest start; after that they trade for it.|
