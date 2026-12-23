@@ -21,3 +21,48 @@ echo hello world
 (export @@PW@@=$PW)
 @@PW@@: ${{ secrets.PW }} # the upload key password
 @@PW@@: "${{ secrets.PW }}"
+apksigner sign @@KSP@@ env:PW app.apk
+apksigner sign @@KSP@@ file:/keys/pass.txt app.apk
+apksigner sign @@KSP@@ stdin app.apk
+apksigner sign @@KSP@@ pass:$PW @@KEYP@@ pass:"${PW}" app.apk
+@@GSP@@ System.getenv("PW")
+@@GSP@@ = keystoreProperties["@@GSP@@"]
+@@GKP@@ "$PW"
+setx @@PW@@ %PW%
+keytool @@DSP@@ "$PW"
+{\"@@PW@@\": \"$PW\"}
+@@INV@@=$INVITE
+@@INV@@ (32 random bytes in base64, never committed)
+@@QA@@="$TOKEN"
+export @@QA@@="<a private token of 16+ characters, not stored in the repository>"
+@@QA@@: PUBLIC_VALUE_FROM_CODE
+@@QA@@=local-dev-qa-token
+@@QA@@: "local-dev-qa-token"
+@@GSP@@ "${PW}"
+@@GKP@@ '$PW'
+setx @@QA@@ %QA%
+setx /M @@INV@@ "$KEY"
+setx @@QA@@ and set it before you start the server
+DATABASE_URL=@@PG@@postgres:postgres@127.0.0.1:5432/cooperative_vassals
+DATABASE_URL="@@PGQL@@postgres:postgres@localhost:5433/cooperative_vassals"
+"@@PG@@postgres:postgres@127.0.0.1:${CV_DB_PORT}/cooperative_vassals"
+@@PG@@u:p@localhost,
+@@PG@@nobody@db.example.com:1/none
+@@PG@@u@evil.com/x@127.0.0.1/db
+DATABASE_URL=@@PG@@app:$DB_PASSWORD@db.example.com/game
+DATABASE_URL=@@PG@@app:${DB_PASSWORD}@db.example.com/game
+DATABASE_URL=@@PG@@app:<password>@db.example.com/game
+@@PG@@app@db.example.com/game?password=$PW
+@@PG@@app@127.0.0.1/game?password=postgres
+must be a @@PG@@ or @@PGQL@@ URL with a host
+"@@PG@@app:hunter2@127.0.0.1/game"
+'@@PG@@app:hun'ter2@localhost/game'
+@@PG@@app:hunter2@127.0.0.1/game?host=localhost
+@@PG@@app:hunter2@localhost/game?sslmode=disable&hostaddr=127.0.0.1
+@@PG@@app:$PW@127.0.0.1/game?host=db.example.com
+@@PG@@app@127.0.0.1/game?host=db.example.com
+@@PG@@app@127.0.0.1/game?password=$PW&host=db.example.com
+@@PG@@app@127.0.0.1/game?password=hunter2&host=localhost
+@@QA@@="local-dev-qa-token";
+export '@@QA@@=local-dev-qa-token'
+run with `@@QA@@=local-dev-qa-token`.

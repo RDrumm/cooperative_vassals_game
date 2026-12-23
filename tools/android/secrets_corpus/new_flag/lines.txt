@@ -1,24 +1,49 @@
-@@PW@@ = hunter2hunter2
-@@PW@@ =hunter2hunter2
-@@PW@@: hunter2hunter2
-@@PW@@: "hunter2hunter2"
-{"@@PW@@": "hunter2hunter2"}
-$env:@@PW@@ = "hunter2hunter2"
-@@PW@@=$3cret-pass
-@@PW@@=(hunter2)
-@@PW@@=~hunter2
-@@USER@@ = upload
-keytool @@SP@@ $3cret-pass
-@@PW@@=$(pass show android)
-@@PW@@="$(pass show android)"
-@@PW@@=${PW:-hunter2hunter2}
-@@PW@@=$PW-hunter2
-@@USER@@=$U @@PW@@=$(pass show android)
-@@PW@@=$X"literal"
-@@PW@@="$X"literal
-@@PW@@=${X}literal
-@@PW@@=$X;literal
-@@PW@@: ${{ secrets.PW }}literal
-@@PW@@: ${{ secrets.A.B }}
-@@PW@@: ${{ secrets.X }} literal
-@@PW@@: ${{ secrets.X }}literal
+# Other spellings and formats (#150).
+apksigner sign @@KSP@@ pass:hunter2hunter2 app.apk
+apksigner sign @@KEYP@@=pass:hunter2hunter2 app.apk
+@@GSP@@ "hunter2hunter2"
+@@GKP@@ = 'hunter2hunter2'
+{"@@GSP@@": "hunter2hunter2"}
+keytool @@SPU@@ hunter2hunter2
+keytool @@DSP@@ hunter2hunter2
+keytool @@DKP@@ hunter2hunter2
+$env:@@LPW@@ = "hunter2hunter2"
+{\"@@PW@@\": \"hunter2hunter2\"}
+@@PW@@=.hunter2hunter2
+@@PW@@=/hunter2hunter2
+@@PW@@=?hunter2hunter2
+@@PW@@=:hunter2hunter2
+@@PW@@=\hunter2hunter2
+setx @@PW@@ hunter2hunter2
+setx /M @@PW@@ "hunter2hunter2"
+# The server secrets.
+@@INV@@=A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2xyz=
+@@INV@@: "A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2xyz="
+@@QA@@=abcdefghijklmnopqrstu
+@@QA@@: "abcdefghijklmnopqrstu"
+# A token only gitleaks' default rules know.
+@@GHP@@9fK2mQ7xR4vT8wZ1bN6cL3dH5jP0sA7gY2eU
+@@GSP@@ '$3cretpass'
+@@GKP@@ = "$X-literal"
+# Server secrets in other forms (security review row 5).
+setx @@QA@@ abcdefghijklmnopqrstu
+setx /M @@QA@@ "abcdefghijklmnopqrstu"
+setx @@INV@@ A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2xyz=
+setx /M @@INV@@ "A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2xyz="
+DATABASE_URL=@@PG@@app:hunter2hunter2@db.example.com:5432/game
+DATABASE_URL="@@PGQL@@app:hunter2hunter2@10.0.0.5/game?sslmode=require"
+url: @@PG@@:hunter2hunter2@db.example.com
+@@PG@@app:p@ss@db.example.com/game
+@@PG@@app:ab/cd@db.example.com/game
+@@PG@@app:hunter2hunter2@127.0.0.1.example.com/game
+@@PG@@app:hunter2hunter2@localhost.example.com/game
+@@PG@@app@db.example.com/game?password=hunter2hunter2
+# Rare forms (security re-check row 8).
+DATABASE_URL=@@PG@@app:hun'ter2@db.example.com/game
+DATABASE_URL=@@PG@@app:hun"ter2@db.example.com/game
+DATABASE_URL=@@PG@@app:hun`ter2@db.example.com/game
+@@PG@@app:hunter2@127.0.0.1/game?host=db.example.com
+@@PG@@app:hunter2@localhost:5432/game?sslmode=require&host=db.example.com
+@@PG@@app:hunter2@127.0.0.1/game?hostaddr=10.0.0.5
+@@PG@@app@127.0.0.1/game?password=hunter2&host=db.example.com
+@@PG@@app@localhost/game?host=db.example.com&password=hunter2

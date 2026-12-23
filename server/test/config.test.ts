@@ -69,7 +69,7 @@ describe("parseConfig", () => {
       assert.match(problemsFor({ ...GOOD, ...qa, LISTEN_HOST: host })[0] ?? "", /public local QA token/, host);
     }
     // A private token, or QA switched off, is fine on the network.
-    assert.equal(parseConfig({ ...GOOD, LISTEN_HOST: "0.0.0.0", QA_ENABLED: "true", QA_TOKEN: "a-private-token-123" }).qaEnabled, true);
+    assert.equal(parseConfig({ ...GOOD, LISTEN_HOST: "0.0.0.0", QA_ENABLED: "true", QA_TOKEN: "p".repeat(19) }).qaEnabled, true);
     assert.equal(parseConfig({ ...GOOD, LISTEN_HOST: "0.0.0.0", QA_ENABLED: "false", QA_TOKEN: PUBLIC_DEV_QA_TOKEN }).qaEnabled, false);
   });
 
@@ -81,7 +81,7 @@ describe("parseConfig", () => {
       BUILD_VERSION: "abc123",
       CLIENT_IP_HEADER: "Fly-Client-IP",
       QA_ENABLED: "true",
-      QA_TOKEN: "0123456789abcdef",
+      QA_TOKEN: "t".repeat(16),
       RATE_LIMIT_ENABLED: "false",
       RATE_LIMIT_MAX: "5",
       REGISTRATION_RATE_LIMIT_PER_HOUR: "3",
@@ -93,7 +93,7 @@ describe("parseConfig", () => {
     assert.equal(config.buildVersion, "abc123");
     assert.equal(config.clientIpHeader, "fly-client-ip");
     assert.equal(config.qaEnabled, true);
-    assert.equal(config.qaToken, "0123456789abcdef");
+    assert.equal(config.qaToken, "t".repeat(16));
     assert.equal(config.rateLimitEnabled, false);
     assert.equal(config.rateLimitMax, 5);
     assert.equal(config.registrationRateLimitPerHour, 3);
@@ -130,11 +130,11 @@ describe("parseConfig", () => {
 
   /** Guards that a QA token under 16 characters is refused at startup, while a short one is harmless when QA is off. */
   it("requires a QA_TOKEN of at least 16 characters", () => {
-    assert.deepEqual(problemsFor({ ...GOOD, QA_ENABLED: "true", QA_TOKEN: "123456789012345" }), [
+    assert.deepEqual(problemsFor({ ...GOOD, QA_ENABLED: "true", QA_TOKEN: "1".repeat(15) }), [
       "QA_TOKEN must be at least 16 characters",
     ]);
     assert.equal(parseConfig({ ...GOOD, QA_ENABLED: "false", QA_TOKEN: "short" }).qaEnabled, false);
-    assert.equal(parseConfig({ ...GOOD, QA_ENABLED: "true", QA_TOKEN: "1234567890123456" }).qaEnabled, true);
+    assert.equal(parseConfig({ ...GOOD, QA_ENABLED: "true", QA_TOKEN: "1".repeat(16) }).qaEnabled, true);
   });
 
   /** Guards that QA_TOKEN is trimmed, and that an empty, whitespace-only or whitespace-containing token is refused when QA is on. */

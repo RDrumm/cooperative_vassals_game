@@ -639,7 +639,7 @@ describe("QA API", () => {
     const failed = await run(["pause", "not-a-uuid"]);
     assert.equal(failed.code, 1);
     assert.equal((JSON.parse(failed.err) as { error: { code: string } }).error.code, "game_not_found");
-    const badToken = await run(["list"], { QA_URL: "http://qa.test", QA_TOKEN: "wrong-wrong-wrong-wrong" });
+    const badToken = await run(["list"], { QA_URL: "http://qa.test", QA_TOKEN: "wrong-".repeat(4) });
     assert.equal(badToken.code, 1);
     assert.ok(!badToken.err.includes("wrong-wrong"));
     assert.equal((await run(["list"], {})).code, 2);
