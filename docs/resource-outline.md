@@ -1,0 +1,73 @@
+# Resource outline
+
+**Status: draft, waiting for the designer to call it settled (2026-12-23).** It says what the map generator needs to
+know to place resources (Milestone 7). `docs/design.md` has not been updated to match. All numbers are placeholders.
+
+Marks: **[D]** already in `docs/design.md`, **[You]** said or agreed to by the designer, **[S]** a suggestion the
+designer has seen but not specifically confirmed.
+
+## Resources
+
+Raw resources come from the map, refined ones are made from raw and open to everyone, and advanced ones need a special
+building that only some players have [You].
+
+| Tier | Resource | What spends it | Made by | Where on the map | Who gets it |
+| --- | --- | --- | --- | --- | --- |
+| Raw | Grain | Food; Horses [S] | Farm [You] | Open ground, mostly inner [S] | Room for 4 farms across both starting towns, guaranteed; everyone starts with 1 farm [You] |
+| Raw | Fish | Food [S] | Fishery [S] | Beside a river or lake [You], inner or outer [S] | Common, not guaranteed [S] |
+| Raw | Logs | Wood [S] | Lumber camp [S] | Forest, inner and outer [S] | Common, not guaranteed: a player without forest trades for wood [You] |
+| Raw | Stone | Cut stone [S] | Quarry [You] | Deposits on hills, mostly outer [S] | Several players, never just one [You] |
+| Raw | Ore | Metal [S] | Mine [S] | Deposits on hills beside mountains, mostly outer [S] | Several players, never just one [You] |
+| Raw | Gold | Unit upkeep, maybe off-map goods at the market [You, not final] | Population of holds and towns, automatically; maybe also gold mines [You] | Mines: rare deposits on outer hills [S] | Population gold: everyone. Mines: some players [You] |
+| Refined | Food | Stored for sieges [D]; unit upkeep [S] | Grain or fish [S] | - | Everyone can refine it [You] |
+| Refined | Wood | Buildings [S] | Logs [S] | - | Everyone can refine it [You] |
+| Refined | Cut stone | Stronger buildings [S] | Stone [S] | - | Everyone can refine it [You] |
+| Refined | Metal | Advanced goods [S] | Ore [S] | - | Everyone can refine it [You] |
+| Advanced | Weapons | Makes Soldiers stronger; one-time or lasting cost undecided [You] | Smithy: metal and wood [S] | - | 1 maker per 4 players [You] |
+| Advanced | Horses | Faster bearers, later cavalry [You] | Stable: grain [S] | - | 1 maker per 4 players [You] |
+| Advanced | Tools | Faster repairs, better production [You] | Workshop: metal and wood [S] | - | 1 maker per 4 players [You] |
+| Advanced | Fortifications | Stronger hold in a siege [You] | Mason's yard: cut stone and metal [S] | - | 1 maker per 4 players [You] |
+
+"Inner" is the ring with the holds and starting towns; "outer" is the ring with the outer towns.
+
+## Rules for the map generator
+
+1. Place deposits of stone, ore and gold. Grain, fish and logs come from the terrain itself.
+2. Deposits go on hills. Nothing is built on mountains, rivers or lakes, only beside them [You].
+3. The inner ring leans towards what basic units and expansion need; the outer ring towards what improves an
+   established military or economy [You].
+4. Every player has room for 4 farms in total near their two starting towns [You].
+5. Stone and ore each have at least 2 separate deposits, near different players (3 with 8 players) [You].
+6. At least 2 players (3 with 8 players) have forest near their towns, so wood can always be traded for [S, from the
+   same access rule].
+7. Every player has at least one stone, ore or gold deposit near their outer towns, not the same kind for everyone
+   [You].
+8. "Near" means a Wagon can get from the source to one of that player's starting or reserved outer towns within a set
+   time [S]. This only checks maps; it never limits where players build.
+
+## How resources move
+
+- Goods go by Wagon from the building to the nearest town its owner holds, then on to the hold. There is no maximum
+  range; a longer route is more dangerous [You].
+- A building shows the route its Wagons will take. Wagons leave a path that is very slightly faster than the ground
+  under it, so later routes tend to share it [You, as an idea].
+- Anyone may build on any source. Revisit this if racing for sources becomes a problem [You].
+- Sources never run out [You].
+
+## Buildings and archetypes
+
+- Special buildings are assigned at the start, probably through player archetypes that give unique schematics,
+  bonuses or both [You, not final].
+- Advanced buildings have an on/off toggle for now; basic refining needs no action [You].
+- Basic Soldiers need no weapons: they cost food, wood and gold [You].
+
+## Differs from `docs/design.md` today
+
+- Wagons deliver only to holds (MH-22); here they also deliver to towns.
+- Armies cost weapons as upkeep (section 5); here basic Soldiers need none.
+- Section 5 and WL-09 list iron; here it is split into ore and metal.
+
+## Left for later (the map does not depend on it)
+
+Archetype details, off-map goods at the market, whether weapons are a lasting cost, path details, and all costs,
+amounts and rates.
