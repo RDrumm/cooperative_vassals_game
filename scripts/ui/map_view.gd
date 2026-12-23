@@ -95,6 +95,11 @@ var clock: ServerClock = null
 ## The order being put together, for the selection highlights; may be null.
 var order: OrderDraft = null
 var camera := MapCamera.new()
+## The pixels at the bottom of the map that the order row covers (see `MapCamera.covered_bottom`).
+var covered_bottom: float = 0.0:
+	set(value):
+		covered_bottom = value
+		camera.covered_bottom = value
 ## The route of the selected unit, and the view and unit it was worked out for.
 var _route: Array[String] = []
 var _route_key: Array = []

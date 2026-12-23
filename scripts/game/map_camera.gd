@@ -17,6 +17,9 @@ var bounds := Rect2()
 var hex_size: float = 0.0
 ## The unit point shown at the middle of `area`.
 var center := Vector2.ZERO
+## The pixels at the bottom of `area` that something is drawn over (the order row): the map can be
+## dragged that much past its lower edge, so the hexes under it can be brought into view.
+var covered_bottom: float = 0.0
 
 
 ## Starts zoomed out, with the whole map in view.
@@ -45,10 +48,11 @@ func max_size() -> float:
 ## the limits allow.
 func set_area(pixel_area: Rect2) -> void:
 	var was_fit := is_zero_approx(hex_size - fit_size())
+	var kept := _past_lower_edge()
 	area = pixel_area
 	if was_fit:
 		hex_size = fit_size()
-	_limit()
+	_limit(kept)
 
 
 func is_valid() -> bool:
@@ -79,8 +83,9 @@ func visible_unit_rect() -> Rect2:
 func pan_by(pixels: Vector2) -> void:
 	if hex_size <= 0.0:
 		return
+	var kept := _past_lower_edge()
 	center -= pixels / hex_size
-	_limit()
+	_limit(kept)
 
 
 ## Zooms by `factor` (above 1 closer) keeping the unit point under `pixel` where it is.
@@ -88,9 +93,10 @@ func zoom_about(pixel: Vector2, factor: float) -> void:
 	if hex_size <= 0.0 or factor <= 0.0:
 		return
 	var anchor := to_unit(pixel)
+	var kept := _past_lower_edge()
 	hex_size = clampf(hex_size * factor, fit_size(), max_size())
 	center = anchor - (pixel - area.get_center()) / hex_size
-	_limit()
+	_limit(kept)
 
 
 ## Zooms so that about `hexes_across` hexes fit across the shorter side of the area and puts `point`
@@ -108,16 +114,37 @@ func center_on(point: Vector2) -> void:
 
 
 ## Keeps the view on the map: along an axis where the map is smaller than the area the map is
-## centred, otherwise the area's edges stay inside the map's bounds.
-func _limit() -> void:
+## centred, otherwise the area's edges stay inside the map's bounds. A covered bottom moves the
+## lower limit down by its height, and so does `kept` (see `_past_lower_edge`).
+func _limit(kept: float = 0.0) -> void:
 	hex_size = clampf(hex_size, fit_size(), max_size())
 	if hex_size <= 0.0:
 		return
-	var half := area.size / hex_size / 2.0
 	for axis in 2:
-		var low := bounds.position[axis] + half[axis]
-		var high := bounds.end[axis] - half[axis]
-		if low > high:
-			center[axis] = bounds.get_center()[axis]
-		else:
-			center[axis] = clampf(center[axis], low, high)
+		var limits := _axis_limits(axis)
+		if axis == Vector2.AXIS_Y:
+			# The lower edge may come up to the top of the cover.
+			var half := area.size.y / hex_size / 2.0
+			var under := bounds.end.y - half + maxf(covered_bottom, kept) / hex_size
+			limits.y = maxf(limits.y, under)
+		center[axis] = clampf(center[axis], limits.x, limits.y)
+
+
+## The lowest and highest centre along an axis with nothing covered.
+func _axis_limits(axis: int) -> Vector2:
+	var half := area.size[axis] / hex_size / 2.0
+	var low := bounds.position[axis] + half
+	var high := bounds.end[axis] - half
+	if low > high:
+		var middle := bounds.get_center()[axis]
+		return Vector2(middle, middle)
+	return Vector2(low, high)
+
+
+## How many pixels the view is past its uncovered lower limit, from a drag under a cover. Moving,
+## zooming and resizing keep that much, so the view does not jump when the cover goes away, and it
+## can only be dragged back, not farther.
+func _past_lower_edge() -> float:
+	if hex_size <= 0.0:
+		return 0.0
+	return maxf(0.0, (center.y - _axis_limits(Vector2.AXIS_Y).y) * hex_size)

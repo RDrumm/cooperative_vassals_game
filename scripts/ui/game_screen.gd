@@ -16,7 +16,8 @@ extends Control
 ## shrink and only the header and composer keep their height. Buttons, the text box and the
 ## recipient list are touch-sized.
 ## Collapsible inbox (#369): a badge button in the map's top-left corner hides or shows the message
-## lists with one tap. Collapsed, the map takes the freed height, the order row stays, and the badge
+## lists with one tap. Collapsed, the map takes the freed height, the order row stays, shown over
+## the bottom of the map so the map never moves (#384), and the badge
 ## counts received messages not yet seen with the inbox open (`InboxSeen`); a new message never
 ## expands the inbox. The screen always opens collapsed, so nothing is marked seen until the player
 ## opens the inbox (#370); only a tapped notification opens it expanded (`start_inbox_expanded`).
@@ -44,6 +45,8 @@ const MAP_STRETCH := 2.0
 const INBOX_HIDE_TEXT := "Hide inbox"
 const INBOX_BADGE_MARGIN := 8.0
 const INBOX_SHOW_TEXT := "Inbox"
+const ORDER_OVERLAY_COLOR := Color(0.11, 0.11, 0.13, 0.95)
+const ORDER_OVERLAY_PADDING := 8.0
 
 var service: GameService
 var entry: GameEntry
@@ -64,6 +67,7 @@ var _status_label: Label
 var _banner: ConnectionBanner
 var _orders := OrderDraft.new()
 var _order_bar: OrderBar
+var _order_overlay: PanelContainer
 var _recentre_button: Button
 var _poll_error_shown: bool = false
 var _notice_label: Label
@@ -189,8 +193,9 @@ func _build() -> void:
 	_recentre_button.pressed.connect(_map.recentre_on_hold)
 	_map.add_child(_recentre_button)
 
-	# The order row shares the lists' part of the screen, so while the inbox is open, showing it does
-	# not resize the map under the player's finger.
+	# While the inbox is open the order row shares the lists' part of the screen, and while it is
+	# collapsed it lies over the map (`_place_order_bar`): showing it never resizes the map under the
+	# player's finger.
 	_below = VBoxContainer.new()
 	_below.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(_below)
@@ -220,6 +225,7 @@ func _build() -> void:
 	_order_bar.send_pressed.connect(send_order)
 	_order_bar.cancel_pressed.connect(_on_order_cancelled)
 	_below.add_child(_order_bar)
+	_build_order_overlay()
 
 	var composer := HBoxContainer.new()
 	root.add_child(composer)
@@ -238,6 +244,51 @@ func _build() -> void:
 	_send_button.disabled = true
 	_send_button.pressed.connect(send)
 	composer.add_child(TouchLayout.touch_sized(_send_button))
+
+
+## The panel over the bottom of the map that holds the order row while the inbox is collapsed. It
+## stops taps, drags and the mouse wheel, so none of them reaches the map under it, and it is under
+## the map's two buttons, which stay tappable when the keyboard leaves the map very short.
+func _build_order_overlay() -> void:
+	var overlay := PanelContainer.new()
+	_order_overlay = overlay
+	overlay.name = "OrderOverlay"
+	overlay.visible = false
+	overlay.mouse_force_pass_scroll_events = false
+	var background := StyleBoxFlat.new()
+	background.bg_color = ORDER_OVERLAY_COLOR
+	background.set_content_margin_all(ORDER_OVERLAY_PADDING)
+	overlay.add_theme_stylebox_override("panel", background)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	overlay.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	# A touchpad pinch is not stopped by the mouse filter.
+	overlay.gui_input.connect(
+		func(event: InputEvent) -> void:
+			if event is InputEventGesture:
+				overlay.accept_event()
+	)
+	overlay.resized.connect(_update_covered_bottom)
+	overlay.visibility_changed.connect(_update_covered_bottom)
+	_order_bar.visibility_changed.connect(_update_order_overlay)
+	_map.add_child(overlay)
+	_map.move_child(overlay, 0)
+
+
+## Puts the order row over the map while the inbox is collapsed and under the lists while it is
+## open.
+func _place_order_bar() -> void:
+	var parent: Control = _order_overlay if _inbox_collapsed else _below
+	if _order_bar.get_parent() != parent:
+		_order_bar.reparent(parent, false)
+	_update_order_overlay()
+
+
+func _update_order_overlay() -> void:
+	_order_overlay.visible = _order_bar.visible and _order_bar.get_parent() == _order_overlay
+
+
+func _update_covered_bottom() -> void:
+	_map.covered_bottom = _order_overlay.size.y if _order_overlay.visible else 0.0
 
 
 ## Header labels are as tall as the touch-sized buttons beside them and centred on them.
@@ -301,7 +352,8 @@ func toggle_inbox() -> void:
 	set_inbox_collapsed(not _inbox_collapsed)
 
 
-## Hides or shows the message lists. The map takes the height the lists leave; the order row stays.
+## Hides or shows the message lists. The map takes the height the lists leave; the order row stays,
+## over the bottom of the map while they are hidden.
 func set_inbox_collapsed(collapsed: bool) -> void:
 	_inbox_collapsed = collapsed
 	_lists_scroll.visible = not collapsed
@@ -309,6 +361,7 @@ func set_inbox_collapsed(collapsed: bool) -> void:
 		# The Seats panel is hidden with the lists, so its button must not stay pressed over nothing.
 		_seats_button.button_pressed = false
 	_below.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if collapsed else Control.SIZE_EXPAND_FILL
+	_place_order_bar()
 	_mark_shown_seen()
 	_update_inbox_badge()
 

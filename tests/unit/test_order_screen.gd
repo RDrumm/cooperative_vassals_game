@@ -332,10 +332,12 @@ func test_selection_ends_when_the_unit_is_gone() -> void:
 	assert_eq(_map(screen).order.unit_id, "")
 
 
-## With the inbox open, showing the order row, with a button for each of several units, leaves
-## the map's size alone, so hexes do not move under the player's finger, and the unit buttons sit
-## side by side.
-func test_order_row_does_not_resize_the_map() -> void:
+## Showing the order row, with a button for each of several units, picking a destination and hiding
+## it again leave the map's size and view alone, with the inbox open and collapsed, so hexes do not
+## move under the player's finger; the unit buttons sit side by side.
+func test_order_row_does_not_resize_the_map(
+		collapsed: bool = use_parameters([false, true]),
+) -> void:
 	var api := FakeApiClient.new()
 	var result := _view_result(1)
 	var units: Dictionary = result.body["units"]
@@ -345,18 +347,25 @@ func test_order_row_does_not_resize_the_map() -> void:
 	var screen := _screen(api)
 	screen.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	screen.size = Vector2(411, 860)
-	screen.set_inbox_collapsed(false)
+	screen.set_inbox_collapsed(collapsed)
 	await wait_process_frames(3)
 	var map := _map(screen)
 	var before := map.get_global_rect()
+	var view := [map.camera.center, map.camera.hex_size]
 	_tap(screen, "3,-3")
 	await wait_process_frames(2)
 	assert_eq(map.get_global_rect(), before)
+	assert_eq([map.camera.center, map.camera.hex_size], view)
 	var buttons := _bar(screen).unit_buttons()
 	assert_eq(buttons[0].global_position.y, buttons[1].global_position.y)
 	_tap(screen, "2,-2")
 	await wait_process_frames(2)
 	assert_eq(map.get_global_rect(), before)
+	assert_eq([map.camera.center, map.camera.hex_size], view)
+	_bar(screen).cancel_button().pressed.emit()
+	await wait_process_frames(2)
+	assert_eq(map.get_global_rect(), before)
+	assert_eq([map.camera.center, map.camera.hex_size], view)
 
 
 ## The map draws the golden view, with its units, fog, intel and bearers, and a selection, without
