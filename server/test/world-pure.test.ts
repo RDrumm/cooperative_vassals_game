@@ -1,4 +1,4 @@
-/** Covers the database-free parts of the world core: GameClock (pause, speed, advance, jump), the seeded Rng, the ruleset snapshot validation, the fixed map data, and `WorldMap.reachable`. */
+/** Covers the database-free parts of the world core: GameClock (pause, speed, advance, jump), the seeded Rng, the ruleset snapshot validation, the fixed map data, `WorldMap.reachable` and its `version` tag. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { FakeWallClock, GameClock } from "../src/world/clock.ts";
@@ -223,6 +223,21 @@ describe("reachable", () => {
       ["ridge", "east", 100],
     ] as const;
     assert.equal(new WorldMap(storedMapOf(hexes, terrain, roads)).reachable("west", "east"), true);
+  });
+});
+
+describe("map version", () => {
+  /**
+   * Guards that the version names the terrain: clients that send it back are spared the spaces and terrain, so a changed
+   * terrain with the old version would leave them drawing the old map, and a version that differs for the same map
+   * would make them fetch it every time.
+   */
+  it("changes with the terrain alone and is the same for the same map", () => {
+    const hexes = { west: { q: 0, r: 0 }, east: { q: 1, r: 0 } };
+    const version = (terrain: Parameters<typeof storedMapOf>[1]): string =>
+      new WorldMap(storedMapOf(hexes, terrain)).version;
+    assert.equal(version({ east: "forest" }), version({ east: "forest" }));
+    assert.notEqual(version({ east: "forest" }), version({ east: "hills" }));
   });
 });
 
