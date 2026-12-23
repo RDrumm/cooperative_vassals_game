@@ -31,7 +31,7 @@ again then.
 | Resources | The rules in `docs/resource-outline.md` |
 
 * A player's two starting towns count as one average trip, and so do their two outer towns. So one near and one far town can
-  equal two middling ones. The designer has not confirmed the averaging yet.
+  equal two middling ones (designer, 2026-12-23).
 * "Near" in the resource rules is a trip of at most 30 minutes from the source to one of that player's starting or reserved
   outer towns, a placeholder. Wagons do not exist yet, so the speed of units stands in for theirs.
 * The shortest and longest trip to an outer town (`map_outer_town_*_minutes`) stay as they are.
