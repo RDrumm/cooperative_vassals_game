@@ -19,8 +19,9 @@ extends Control
 ## lists with one tap. Collapsed, the map takes the freed height and the badge counts received
 ## messages not yet seen with the inbox open (`InboxSeen`); a new message never expands the inbox.
 ## The order row stays, over the bottom of the map, so that showing, hiding or changing it never
-## changes the map's size or position (#384). The screen always opens collapsed, so nothing is
-## marked seen until the player opens the inbox (#370); only a tapped notification opens it expanded
+## changes the map's size or position (#384). While the on-screen keyboard is open that row is
+## hidden; the selection is kept. The screen always opens collapsed, so nothing is marked seen until
+## the player opens the inbox (#370); only a tapped notification opens it expanded
 ## (`start_inbox_expanded`). Whether it is collapsed is kept only while this screen is open; the
 ## seen ids are saved on the device. The Seats button expands it.
 ## Network loss (#42): a `ConnectionBanner` at the top shows while polls cannot reach the server.
@@ -68,6 +69,7 @@ var _banner: ConnectionBanner
 var _orders := OrderDraft.new()
 var _order_bar: OrderBar
 var _order_overlay: PanelContainer
+var _keyboard_open: bool = false
 var _recentre_button: Button
 var _poll_error_shown: bool = false
 var _notice_label: Label
@@ -122,6 +124,10 @@ func _forget_selected_order() -> void:
 
 func _process(delta: float) -> void:
 	_poller.tick(delta)
+	var keyboard_open: bool = read_keyboard_height.call() > 0
+	if keyboard_open != _keyboard_open:
+		_keyboard_open = keyboard_open
+		_update_order_overlay()
 	if _poller.clock.synced:
 		var now := _poller.clock.now_ms(ServerClock.device_now_ms())
 		_time_label.text = "Game time %s" % ServerClock.format_game_time(now)
@@ -283,12 +289,21 @@ func _place_order_bar() -> void:
 	_update_order_overlay()
 
 
+## The panel shows when the row is in it, except while the on-screen keyboard is open: the map is
+## short then, and the row would cover most of it.
 func _update_order_overlay() -> void:
-	_order_overlay.visible = _order_bar.visible and _order_bar.get_parent() == _order_overlay
+	_order_overlay.visible = _has_row_over_map() and not _keyboard_open
+	_update_covered_bottom()
 
 
+func _has_row_over_map() -> bool:
+	return _order_bar.visible and _order_bar.get_parent() == _order_overlay
+
+
+## Counts the row as covering the map while the keyboard hides it too, so the map's height changing
+## with the keyboard does not move a view that was dragged out from under the row.
 func _update_covered_bottom() -> void:
-	_map.covered_bottom = _order_overlay.size.y if _order_overlay.visible else 0.0
+	_map.covered_bottom = _order_overlay.size.y if _has_row_over_map() else 0.0
 
 
 ## Header labels are as tall as the touch-sized buttons beside them and centred on them.

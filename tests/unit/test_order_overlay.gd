@@ -2,8 +2,9 @@ extends GutTest
 ## Covers the order row over the bottom of the map while the inbox is collapsed (#384): where it
 ## lies, that real taps, drags, the wheel and a pinch on it never reach the map while input beside
 ## it does, that the map's buttons stay on top, that the lowest hexes can be panned out from under
-## it without the view jumping later, and that it moves under the lists while the inbox is open.
-## The screen sits in its own viewport, so events are delivered by the engine as a player's are.
+## it without the view jumping later, and that it moves under the lists while the inbox is open and
+## hides while the keyboard is open. The screen sits in its own viewport, so events are delivered by
+## the engine as a player's are.
 
 const STORE_PATH := "user://test_order_overlay.json"
 const GOLDEN := "res://tests/contract/view_seat0.json"
@@ -226,3 +227,61 @@ func test_map_buttons_stay_on_top_of_the_row() -> void:
 	assert_signal_emitted(recentre, "pressed")
 	_click(badge.get_global_rect().get_center())
 	assert_signal_emitted(badge, "pressed")
+
+
+## While the on-screen keyboard is open the row is hidden; it comes back with the same unit and
+## destination, and the view, dragged out from under it, stays put as the map shrinks and grows.
+func test_row_hides_while_the_keyboard_is_open() -> void:
+	await _open()
+	var keyboard := { "px": 0 }
+	_screen.read_keyboard_height = func() -> int: return keyboard["px"]
+	await _select()
+	_map.space_tapped.emit("2,-2", "")
+	await wait_process_frames(3)
+	var from := _map.get_global_rect().get_center()
+	for count in 40:
+		_drag(from, Vector2(0, -200))
+	var prompt := _bar().prompt_text()
+	var center := _map.camera.center
+	keyboard["px"] = 300
+	await wait_process_frames(2)
+	assert_false(_overlay().visible)
+	_viewport.size = Vector2i(SIZE.x, SIZE.y - 300)
+	await wait_process_frames(3)
+	assert_eq(_map.camera.center, center, "keyboard open")
+	# The keyboard closes in steps: the map grows while it is still reported open.
+	_viewport.size = SIZE
+	await wait_process_frames(3)
+	assert_false(_overlay().visible)
+	keyboard["px"] = 0
+	await wait_process_frames(3)
+	assert_eq(_map.camera.center, center, "keyboard closed")
+	assert_true(_overlay().is_visible_in_tree())
+	assert_eq(_bar().prompt_text(), prompt)
+	assert_eq(_map.order.destination, "2,-2")
+	assert_true(_bar().send_button().visible)
+
+
+## A selection that ends while the keyboard is open does not bring the row back.
+func test_row_stays_hidden_if_the_selection_ended() -> void:
+	await _open()
+	var keyboard := { "px": 0 }
+	_screen.read_keyboard_height = func() -> int: return keyboard["px"]
+	await _select()
+	keyboard["px"] = 300
+	await wait_process_frames(2)
+	_bar().cancel_button().pressed.emit()
+	keyboard["px"] = 0
+	await wait_process_frames(3)
+	assert_false(_overlay().visible)
+	assert_eq(_map.covered_bottom, 0.0)
+
+
+## With the inbox open the keyboard leaves the row under the lists as it was.
+func test_keyboard_leaves_the_row_under_an_open_inbox() -> void:
+	await _open()
+	_screen.set_inbox_collapsed(false)
+	await _select()
+	_screen.read_keyboard_height = func() -> int: return 300
+	await wait_process_frames(2)
+	assert_true(_bar().is_visible_in_tree())
