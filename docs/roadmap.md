@@ -326,14 +326,15 @@ Milestone 7 economy. One farm each was decided on 2026-12-23 but is not built ye
 10. Moved here at the Milestone 4 close-out: movement display (#233), one-step phone test setup (#231) and a contract
     test for the vote freeze reason (#328). Done already: #293, #247.
 11. *Must* – M5-T7-M1: forest clumps, rivers, lakes and mountain ranges (#346).
-12. *Later* (no issue) – map variety; terrain limiting buildings (farms on open ground, ore in mountains). Not decided.
+12. *Later* (no issue) – map variety, not decided. Terrain limiting buildings was decided on 2026-12-23
+    (`docs/resource-outline.md`) and comes with Milestone 7.
 
 **You click through.** Create sandbox games for 4 and 8 players. Confirm every domain has roads to the capital,
 the edge and its own towns, the outer ring is rougher, each seat starts with a Scout, a Soldier and a Builder, and the
 map pans and zooms smoothly on the phone.
 
 **Out of scope.** Raiders and NPC patrols (Milestone 6), the economy and what towns do (Milestone 7), lobbies and
-host-created games (Milestone 10), terrain limiting buildings (Later).
+host-created games (Milestone 10), terrain limiting buildings (Milestone 7).
 
 ---
 
@@ -451,10 +452,10 @@ cost justifies it.
 
 ## Later and stretch (not scheduled)
 
-Yearly council (WL-01), diplomats (WL-02), random events (WL-03), towns producing by terrain (WL-04), refineries
-(WL-05), core plus specialty resources (WL-06), difficulty scaling (WL-07), layered asymmetry (WL-08), cavalry
+Yearly council (WL-01), diplomats (WL-02), random events (WL-03), difficulty scaling (WL-07), layered asymmetry (WL-08), cavalry
 (SG-01), magic (SG-02), scheduled starts (SG-04), 12-player games (SG-05), QA debug panel in the client, bots (stretch goal, very low
-priority), iOS.
+priority), iOS. (WL-04 to WL-06 were partly
+replaced or taken up by the resource outline and belong to Milestone 7.)
 
 ## Rules for implementation sessions
 

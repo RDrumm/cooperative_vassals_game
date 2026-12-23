@@ -17,13 +17,13 @@ building that only some players have [You].
 | Raw | Grain | Food; Horses [S] | Farm [You] | Open ground, mostly inner [S] | Room for 4 farms across both starting towns, guaranteed; everyone starts with 1 farm [You] |
 | Raw | Fish | Food [S] | Fishery [S] | Beside a river or lake [You], inner or outer [S] | Common, not guaranteed [S] |
 | Raw | Logs | Wood [S] | Lumber camp [S] | Forest, inner and outer [S] | Common, not guaranteed: a player without forest trades for wood [You] |
-| Raw | Stone | Cut stone [S] | Quarry [You] | Deposits on hills, mostly outer [S] | Several players, never just one [You] |
-| Raw | Ore | Metal [S] | Mine [S] | Deposits on hills beside mountains, mostly outer [S] | Several players, never just one [You] |
-| Raw | Gold | Unit upkeep, maybe off-map goods at the market [You, not final] | Population of holds and towns, automatically; maybe also gold mines [You] | Mines: rare deposits on outer hills [S] | Population gold: everyone. Mines: some players [You] |
-| Refined | Food | Stored for sieges [D]; unit upkeep [S] | Grain or fish [S] | - | Everyone can refine it [You] |
-| Refined | Wood | Buildings [S] | Logs [S] | - | Everyone can refine it [You] |
-| Refined | Cut stone | Stronger buildings [S] | Stone [S] | - | Everyone can refine it [You] |
-| Refined | Metal | Advanced goods [S] | Ore [S] | - | Everyone can refine it [You] |
+| Raw | Stone | Cut stone [S] | Quarry [You] | Deposits on hills [S], mostly outer [S] | Several players, never just one [You] |
+| Raw | Ore | Metal [S] | Mine [S] | Deposits on hills beside mountains [You], mostly outer [S] | Several players, never just one [You] |
+| Raw | Gold | Training basic Soldiers [You]; unit upkeep, maybe off-map goods at the market [You, not final] | Population of holds and towns, automatically; maybe also gold mines [You] | Mines: rare deposits on outer hills [S] | Population gold: everyone. Mines: some players [You] |
+| Refined | Food | Stored for sieges [D]; training basic Soldiers [You]; unit upkeep [S] | Grain or fish [S] | - | Everyone can refine it [You] |
+| Refined | Wood | Training basic Soldiers [You]; buildings, weapons, tools [S] | Logs [S] | - | Everyone can refine it [You] |
+| Refined | Cut stone | Stronger buildings, fortifications [S] | Stone [S] | - | Everyone can refine it [You] |
+| Refined | Metal | Weapons, tools, fortifications [S] | Ore [S] | - | Everyone can refine it [You] |
 | Advanced | Weapons | Makes Soldiers stronger; one-time or lasting cost undecided [You] | Smithy: metal and wood [S] | - | 1 maker per 4 players [You] |
 | Advanced | Horses | Faster bearers, later cavalry [You] | Stable: grain [S] | - | 1 maker per 4 players [You] |
 | Advanced | Tools | Faster repairs, better production [You] | Workshop: metal and wood [S] | - | 1 maker per 4 players [You] |
@@ -34,7 +34,8 @@ building that only some players have [You].
 ## Rules for the map generator
 
 1. Place deposits of stone, ore and gold. Grain, fish and logs come from the terrain itself.
-2. Deposits go on hills. Nothing is built on mountains, rivers or lakes, only beside them [You].
+2. Nothing is built on mountains, rivers or lakes, only beside them; ore lies in hills beside mountains [You]. Stone and
+   gold deposits also go on hills [S].
 3. The inner ring leans towards what basic units and expansion need; the outer ring towards what improves an
    established military or economy [You].
 4. Every player has room for 4 farms in total near their two starting towns [You].
@@ -45,6 +46,7 @@ building that only some players have [You].
    [You].
 8. "Near" means a Wagon can get from the source to one of that player's starting or reserved outer towns within a set
    time [S]. This only checks maps; it never limits where players build.
+9. Every player starts with one farm [You], placed near a starting town [S].
 
 ## How resources move
 
@@ -64,5 +66,5 @@ building that only some players have [You].
 
 ## Left for later (the map does not depend on it)
 
-Archetype details, off-map goods at the market, whether weapons are a lasting cost, path details, and all costs,
+Where refining happens, how often Wagons leave, how much can wait at a town, archetype details, off-map goods at the market, whether weapons are a lasting cost, path details, and all costs,
 amounts and rates.
