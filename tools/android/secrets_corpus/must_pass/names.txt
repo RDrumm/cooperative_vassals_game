@@ -18,3 +18,4 @@ i.yml	- name: @@INV@@\n  value: $KEY\n
 docs/service_account.md	x
 docs/google-services (1).md	x
 crlf-refs.sh	@@PW@@=$PW\r\n@@USER@@="${U}"\r\necho done\r\r\n@@PW@@=$PW\r
+q3.yml	@@QA@@: local-dev-qa-token # the public local token\n

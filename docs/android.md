@@ -168,7 +168,7 @@ service-account JSON as `*service-account*` or `*service_account*`, `.env`) and 
 - The only literal token allowed is the public local dev token `local-dev-qa-token`; tests build fake tokens at run time.
   `gitleaks:allow` comments and `.gitleaksignore` do not work here.
 - A `postgres://` URL may hold a literal password only for `127.0.0.1` or `localhost` (the local and CI throwaway
-  databases). For another host use a reference or a `<placeholder>`.
+  databases), and a `host=` or `hostaddr=` parameter must not redirect it elsewhere. For another host use a reference or a `<placeholder>`.
 - Regression cases are data files in `tools/android/secrets_corpus/` (see the README there), run by `android_test.sh`.
 - CI runs after the push, and this repository is public. To stop a leak before the commit, opt in to the pre-commit
   hook once per clone: `bash tools/secrets/install_hook.sh`.

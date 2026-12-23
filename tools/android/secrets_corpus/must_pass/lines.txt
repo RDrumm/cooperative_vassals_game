@@ -55,3 +55,14 @@ DATABASE_URL=@@PG@@app:<password>@db.example.com/game
 @@PG@@app@db.example.com/game?password=$PW
 @@PG@@app@127.0.0.1/game?password=postgres
 must be a @@PG@@ or @@PGQL@@ URL with a host
+"@@PG@@app:hunter2@127.0.0.1/game"
+'@@PG@@app:hun'ter2@localhost/game'
+@@PG@@app:hunter2@127.0.0.1/game?host=localhost
+@@PG@@app:hunter2@localhost/game?sslmode=disable&hostaddr=127.0.0.1
+@@PG@@app:$PW@127.0.0.1/game?host=db.example.com
+@@PG@@app@127.0.0.1/game?host=db.example.com
+@@PG@@app@127.0.0.1/game?password=$PW&host=db.example.com
+@@PG@@app@127.0.0.1/game?password=hunter2&host=localhost
+@@QA@@="local-dev-qa-token";
+export '@@QA@@=local-dev-qa-token'
+run with `@@QA@@=local-dev-qa-token`.

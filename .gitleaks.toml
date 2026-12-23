@@ -99,7 +99,7 @@ regex = '''INVITE_CODE_KEY(?:\\?["'])?[ \t]*[=:][ \t]*(?:\\?["'])?[A-Za-z0-9+/_-
 [[rules]]
 id = "qa-token"
 description = "a literal QA_TOKEN"
-regex = '''QA_TOKEN(?:\\?["'])?(?:[ \t]*=[ \t]*(?:\\?["'])?|[ \t]*:[ \t]*\\?["'])[A-Za-z0-9!@#%^&*_+=~.\/-]{16,}[^\s"'`]*'''
+regex = '''QA_TOKEN(?:\\?["'])?(?:[ \t]*=[ \t]*(?:\\?["'])?|[ \t]*:[ \t]*\\?["'])[A-Za-z0-9!@#%^&*_+=~.\/-]{16,}[^\s"'`]*(?:["'`][^\s,;)\]}.:|<>&\\][^\s"'`]*)*'''
 [[rules.allowlists]]
 regexTarget = "match"
 regexes = ['''^QA_TOKEN(?:\\?["'])?(?:[ \t]*=[ \t]*(?:\\?["'])?|[ \t]*:[ \t]*\\?["'])local-dev-qa-token$''']
@@ -109,7 +109,7 @@ regexes = ['''^QA_TOKEN(?:\\?["'])?(?:[ \t]*=[ \t]*(?:\\?["'])?|[ \t]*:[ \t]*\\?
 id = "qa-token-yaml"
 description = "a literal QA_TOKEN in YAML"
 path = '''(?i)\.ya?ml$'''
-regex = '''QA_TOKEN["']?[ \t]*:[ \t]+[A-Za-z0-9!@#%^&*_+=~.\/-]{16,}[^\s"'`]*'''
+regex = '''QA_TOKEN["']?[ \t]*:[ \t]+[A-Za-z0-9!@#%^&*_+=~.\/-]{16,}[^\s"'`]*(?:["'`][^\s,;)\]}.:|<>&\\][^\s"'`]*)*'''
 [[rules.allowlists]]
 regexTarget = "match"
 regexes = ['''^QA_TOKEN["']?[ \t]*:[ \t]+local-dev-qa-token$''']
@@ -117,12 +117,12 @@ regexes = ['''^QA_TOKEN["']?[ \t]*:[ \t]+local-dev-qa-token$''']
 [[rules]]
 id = "qa-token-setx"
 description = "a literal QA_TOKEN set with setx"
-regex = '''(?i)setx[ \t]+(?:/m[ \t]+)?["']?QA_TOKEN["']?[ \t]+["']?[A-Za-z0-9!@#%^&*_+=~./-]{16,}[^\s"'`]*'''
+regex = '''(?i)setx[ \t]+(?:/m[ \t]+)?["']?QA_TOKEN["']?[ \t]+["']?[A-Za-z0-9!@#%^&*_+=~./-]{16,}[^\s"'`]*(?:["'`][^\s,;)\]}.:|<>&\\][^\s"'`]*)*'''
 
 [[rules]]
 id = "qa-token-name-value"
 description = "a literal QA_TOKEN in a name/value pair"
-regex = '''QA_TOKEN(?:\\?["'])?[ \t]*,?[ \t]*\r?\n[ \t]*(?:\\?["'])?value(?:\\?["'])?[ \t]*[:=][ \t]*(?:\\?["'])?[A-Za-z0-9!@#%^&*_+=~./-]{16,}[^\s"'`]*'''
+regex = '''QA_TOKEN(?:\\?["'])?[ \t]*,?[ \t]*\r?\n[ \t]*(?:\\?["'])?value(?:\\?["'])?[ \t]*[:=][ \t]*(?:\\?["'])?[A-Za-z0-9!@#%^&*_+=~./-]{16,}[^\s"'`]*(?:["'`][^\s,;)\]}.:|<>&\\][^\s"'`]*)*'''
 
 [[rules]]
 id = "invite-code-key-setx"
@@ -139,7 +139,7 @@ regex = '''INVITE_CODE_KEY(?:\\?["'])?[ \t]*,?[ \t]*\r?\n[ \t]*(?:\\?["'])?value
 [[rules]]
 id = "database-url-password"
 description = "a database URL with a literal password for a remote host"
-regex = '''(?i)postgres(?:ql)?://[^\s"'`/?#:@]*:[^\s"'`@]+(?:@[^\s"'`@/?#]*)+'''
+regex = '''(?i)postgres(?:ql)?://[^\s"'`/?#:@]*:[^\s@]+(?:@[^\s"'`@/?#]*)+'''
 [[rules.allowlists]]
 regexTarget = "match"
 regexes = [
@@ -156,4 +156,28 @@ regexTarget = "match"
 regexes = [
   '''(?i)^postgres(?:ql)?://(?:[^\s/@]*@)?(?:127\.0\.0\.1|localhost)(?::[0-9]+)?[/?]''',
   '''(?i)[?&]password=(?:(?:\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9]|env:[A-Za-z_][A-Za-z0-9_]*)|\$\{\{[ \t]*secrets\.[A-Za-z_][A-Za-z0-9_]*[ \t]*\}\})|<[^<>]*>)$''',
+]
+
+# "host" and "hostaddr" parameters override the host before the path, so a loopback URL can point anywhere.
+# With a literal password, each such parameter must name a loopback host too.
+[[rules]]
+id = "database-url-redirect"
+description = "a database URL with a literal password, redirected to another host"
+regex = '''(?i)postgres(?:ql)?://[^\s"'`/?#:@]*:[^\s@]+@[^\s"'`]*[?&]host(?:addr)?=[^&\s"'`]*'''
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = [
+  '''(?i)[?&]host(?:addr)?=(?:127\.0\.0\.1|localhost)$''',
+  '''(?i)^postgres(?:ql)?://[^\s/:@]*:(?:\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9]|env:[A-Za-z_][A-Za-z0-9_]*)|<[^<>@&]*>)@''',
+]
+
+[[rules]]
+id = "database-url-query-redirect"
+description = "a database URL with a literal password parameter, redirected to another host"
+regex = '''(?i)postgres(?:ql)?://[^\s"'`]*(?:[?&]password=[^&\s"'`]+[^\s"'`]*[?&]host(?:addr)?=[^&\s"'`]*|[?&]host(?:addr)?=[^&\s"'`]*[^\s"'`]*[?&]password=[^&\s"'`]+)'''
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = [
+  '''(?i)[?&]host(?:addr)?=(?:127\.0\.0\.1|localhost)(?:$|&)''',
+  '''(?i)[?&]password=(?:\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9]|env:[A-Za-z_][A-Za-z0-9_]*)|<[^<>@&]*>)(?:$|&)''',
 ]

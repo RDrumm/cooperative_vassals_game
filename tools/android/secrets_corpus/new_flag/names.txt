@@ -31,3 +31,6 @@ keys/service_account-prod.json	{}
 My_Service_Account.json	{}
 google-services (1).json	{}
 app/google-services-2.json	{}
+q.yml	@@QA@@: local-dev-qa-token'Zk39fjQpL2\n
+q2.yml	@@QA@@: local-dev-qa-token"Zk39fjQpL2\n
+q.sh	@@QA@@=local-dev-qa-token'Zk39fjQpL2'\n
