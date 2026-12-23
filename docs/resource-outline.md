@@ -1,10 +1,10 @@
 # Resource outline
 
-**Status: draft, waiting for the designer to call it settled (2026-12-23).** It says what the map generator needs to
+**Status: settled by the designer on 2026-12-23.** It says what the map generator needs to
 know to place resources (Milestone 7). `docs/design.md` has not been updated to match. All numbers are placeholders.
 
 Marks: **[D]** already in `docs/design.md`, **[You]** said or agreed to by the designer, **[S]** a suggestion the
-designer has seen but not specifically confirmed.
+designer accepted as a starting point when settling the outline, without confirming it item by item.
 
 ## Resources
 
