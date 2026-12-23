@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Self-test of the Android checks. It copies the real files the checks read into a temporary git repository, expects the
 # checks to pass on the untouched copy, then breaks one thing at a time and expects the matching check to FAIL. A check
-# that cannot fail guards nothing, so this is what proves the cleartext and keystore checks work. Needs bash and git only
-# (the APK-manifest check runs against a stub aapt2, so no Android SDK is needed). Exits 1 on any mismatch.
+# that cannot fail guards nothing, so this is what proves the cleartext and keystore checks work. Needs bash, git, perl
+# and the pinned gitleaks, which the secrets check installs on first use (network, curl, and unzip or tar); the
+# APK-manifest check runs against a stub aapt2, so no Android SDK is needed. Exits 1 on any mismatch.
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,7 +17,7 @@ fixture() {
 	mkdir -p "$1/tools/android"
 	cp -r "$here/overlay" "$1/tools/android/overlay"
 	cp "$repo/export_presets.cfg" "$repo/.gitignore" "$1/"
-	cp "$here"/*.sh "$1/tools/android/"
+	cp "$here"/*.sh "$here"/*.pl "$1/tools/android/"
 	git -C "$1" init -q
 	git -C "$1" add -A
 }
@@ -186,13 +187,14 @@ mutate "a keystore password in the presets" secrets 'sed -i "s/^keystore\/releas
 mutate "a literal password in a script" secrets 'printf "%s%s\n" "export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD" "=hunter2hunter2" > tools/android/leak.sh'
 mutate "a literal storepass in a doc" secrets 'printf "%s %s\n" "keytool -storepass" "hunter2hunter2" > notes.md'
 # The password, key-file-name and magic-byte rules are tested from data: tools/android/secrets_corpus/ (see its README).
-# Old script = main before PR 139, frozen there. The old cases must pass against BOTH scripts, the new cases only
+# Old script = the hand-written check from before gitleaks (#147), frozen there. The old cases must pass against BOTH scripts, the new cases only
 # against the new one and must be MISSED by the old one (that is the proof that each new case guards something).
 corpus="$here/secrets_corpus"
 for set in must_flag:flag must_pass:pass; do
 	expect "the new script handles the corpus set ${set%%:*}" 0 bash "$here/corpus_check.sh" "$here/check_secrets.sh" "$corpus/${set%%:*}" "${set##*:}"
 	expect "the OLD script handles the corpus set ${set%%:*} (nothing weakened)" 0 bash "$here/corpus_check.sh" "$corpus/old_check_secrets.sh" "$corpus/${set%%:*}" "${set##*:}"
 done
+
 expect "the new script flags every new_flag case" 0 bash "$here/corpus_check.sh" "$here/check_secrets.sh" "$corpus/new_flag" flag
 expect "the old script misses every new_flag case" 0 bash "$here/corpus_check.sh" "$corpus/old_check_secrets.sh" "$corpus/new_flag" pass
 
@@ -242,6 +244,140 @@ mutate ".gitignore without the pem, key and p8 patterns" secrets 'grep -vxF -e "
 mutate ".gitignore without the extensionless keystore" secrets 'grep -vx "keystore" .gitignore > .g && mv .g .gitignore'
 mutate ".gitignore without the keystore patterns" secrets 'grep -v "keystore" .gitignore > .g && mv .g .gitignore'
 mutate ".gitignore without the baked config" secrets 'grep -v "build_config" .gitignore > .g && mv .g .gitignore'
+
+# What would let gitleaks itself be talked out of a finding: an ignore file and config files inside the scanned tree.
+mutate "a gitleaks ignore file and config cannot hide a leak" secrets 'printf -- "-----BEGIN PRIVATE KEY-----\n" > k.txt && printf "k.txt:pem-private-key:1\n" > .gitleaksignore && printf "[allowlist]\npaths = [\".*\"]\n" > .gitleaks.toml'
+mutate "a credentials file git already tracks although ignored" secrets 'echo "{}" > google-services.json'
+# A scanner that cannot run must not report success.
+broken_scanner() {
+	local dir="$tmp/broken" status=0
+	fixture "$dir"
+	mkdir -p "$dir/tools/secrets" "$dir/.gitleaks/0"
+	cp "$repo/tools/android/scan_copy.pl" "$dir/tools/android/"
+	printf '#!/usr/bin/env bash\necho "%s"\n' "$dir/.gitleaks/0/gitleaks" >"$dir/tools/secrets/ensure.sh"
+	printf '#!/usr/bin/env bash\nexit 1\n' >"$dir/.gitleaks/0/gitleaks"
+	chmod +x "$dir/.gitleaks/0/gitleaks"
+	bash "$dir/tools/android/check_secrets.sh" >/dev/null 2>&1 || status=$?
+	[[ "$status" -eq 2 ]] || { echo "expected exit 2, got $status"; return 1; }
+}
+expect "a scanner that fails to run fails the check" 0 broken_scanner
+
+# --- The opt-in pre-commit hook --------------------------------------------------------------------------------------------
+hooked="$tmp/hooked"
+fixture "$hooked"
+mkdir -p "$hooked/tools/secrets"
+cp "$repo"/tools/secrets/* "$hooked/tools/secrets/"
+cp "$repo/.gitleaks.toml" "$hooked/"
+cp -r "$repo/.gitleaks" "$hooked/"
+git -C "$hooked" config user.email test@example.invalid
+git -C "$hooked" config user.name test
+git -C "$hooked" add -A
+commit() { git -C "$hooked" commit -q -m x; }
+expect "the hook installs" 0 bash -c 'cd "$1" && bash tools/secrets/install_hook.sh' _ "$hooked"
+expect "installing the hook twice is fine" 0 bash -c 'cd "$1" && bash tools/secrets/install_hook.sh' _ "$hooked"
+expect "the hook lets a clean commit through" 0 commit
+printf '%s=%s\n' GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD hunter2hunter2 >"$hooked/leak.sh"
+git -C "$hooked" add leak.sh
+expect "the hook stops a staged leak" 1 commit
+echo ok >"$hooked/leak.sh"
+expect "the hook checks what is staged, not the working copy" 1 commit
+git -C "$hooked" add leak.sh
+expect "the hook lets the fixed file through" 0 commit
+printf '#!/bin/sh\nexit 0\n' >"$hooked/.git/hooks/pre-commit"
+expect "the hook installer keeps someone else's hook" 1 bash -c 'cd "$1" && bash tools/secrets/install_hook.sh' _ "$hooked"
+
+# --- What a scanner may silently not read (PR 381 review) ----------------------------------------------------------------
+# Passes when the given check flags every one of these generated files: large files without blank lines, with the
+# password at and around the places a reader cuts a file (every 1,000 bytes, and byte by byte near 125,000).
+large_files() {
+	local script="$1" dir="$tmp/large-${2}" out missed=0 n=0 at
+	mkdir -p "$dir"
+	cp "$repo/.gitignore" "$dir/"
+	for at in $(seq 58000 1000 62000) $(seq 99990 5 100010) $(seq 124940 6 125010) 180000 250000; do
+		n=$((n + 1))
+		{
+			head -c "$at" /dev/zero | tr '\0' 'a' | fold -w 60
+			printf '\nGODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=hunter2hunter2\n'
+			head -c 40000 /dev/zero | tr '\0' 'b' | fold -w 60
+		} >"$dir/big$n.sh"
+		# The same without any line break before the password.
+		{
+			head -c "$at" /dev/zero | tr '\0' 'a'
+			printf ' GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=hunter2hunter2 '
+			head -c 40000 /dev/zero | tr '\0' 'b'
+		} >"$dir/oneline$n.sh"
+	done
+	out="$(bash "$script" --root "$dir" 2>&1)"
+	for f in "$dir"/*.sh; do
+		grep -qF "${f##*/}" <<<"$out" || { echo "not flagged: ${f##*/}"; missed=1; }
+	done
+	return "$missed"
+}
+expect "the old script flags the password anywhere in a large file" 0 large_files "$corpus/old_check_secrets.sh" old
+expect "the new script flags the password anywhere in a large file" 0 large_files "$here/check_secrets.sh" new
+# The message names the line of the original file, though the scanned copy is padded and cut into pieces.
+line_numbers() {
+	local dir="$tmp/lines" out
+	mkdir -p "$dir"
+	cp "$repo/.gitignore" "$dir/"
+	{
+		seq 1 40000
+		echo 'GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=hunter2hunter2'
+	} >"$dir/numbers.sh"
+	printf 'one\ntwo\nGODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=hunter2hunter2\n' >"$dir/short.branch.sh"
+	out="$(bash "$here/check_secrets.sh" --root "$dir" 2>&1)" && return 1
+	[[ "$out" == *"numbers.sh line 40001:"* && "$out" == *"short.branch.sh line 3:"* ]] || { echo "$out"; return 1; }
+}
+expect "a finding names the original file and line" 0 line_numbers
+# The copier fails the check when it cannot read a file whole, rather than scanning less than the file.
+# copy_of <path...>: runs the copier on the paths, into a new folder.
+copy_of() {
+	local out
+	out="$(mktemp -d "$tmp/copy.XXXXXX")" || return 9
+	printf '%s\0' "$@" | perl "$here/scan_copy.pl" "$out" "$out.map"
+}
+mkdir -p "$tmp/a-folder"
+copier_fails() { ! copy_of "$1" 2>/dev/null; }
+expect "the copier fails on a folder given as a file" 0 copier_fails "$tmp/a-folder"
+expect "the copier fails on a missing file" 0 copier_fails "$tmp/no-such-file"
+# /proc/version says it is empty but holds text: the same mismatch as a short read.
+expect "the copier fails when it reads another size than the file has" 0 copier_fails /proc/version
+# Names that end in a dot: no piece may, and the leak in each is found.
+dot_names() {
+	local dir="$tmp/dots" out f
+	mkdir -p "$dir/copy"
+	cp "$repo/.gitignore" "$dir/"
+	for f in 'dot.' 'x..'; do
+		printf '%s=%s\n' GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD hunter2hunter2 >"$dir/$f"
+	done
+	(cd "$dir" && printf '%s\0' 'dot.' 'x..' | perl "$here/scan_copy.pl" copy map) || return 1
+	[[ -z "$(find "$dir/copy" -name '*.')" ]] || { echo "a piece name ends in a dot"; return 1; }
+	rm -rf "$dir/copy" "$dir/map"
+	out="$(bash "$here/check_secrets.sh" --root "$dir" 2>&1)"
+	[[ "$(grep -c '^FAIL: .*keystore-assignment' <<<"$out")" -eq 2 ]] || { echo "$out"; return 1; }
+}
+expect "files with names ending in a dot are scanned" 0 dot_names
+# Old's grep on Git Bash joined what follows a lone CR in a CRLF file to the text before it.
+mutate "a literal after a lone carriage return" secrets 'printf "%s=\$PW\rhunter2hunter2\r\necho\r\n" GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD > cr.sh'
+
+# A file that looks like the scanner's ignore file must not push another file out of the scan.
+mutate "a password behind a gitleaks ignore file" secrets 'echo x > .gitleaksignore && printf "%s=%s\n" GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD hunter2hunter2 > gitleaksignore.scanned'
+# A stand-in binary is never trusted: the pinned one is put back (or the check fails), so the leak is still found.
+stub_binary() {
+	local dir="$tmp/stub" bin status=0
+	fixture "$dir"
+	mkdir -p "$dir/tools/secrets"
+	cp "$repo"/tools/secrets/* "$dir/tools/secrets/"
+	cp "$repo/.gitleaks.toml" "$dir/"
+	cp -r "$repo/.gitleaks" "$dir/"
+	mkdir -p "$dir/.gitleaks/0.0.1" && printf 'x\n' >"$dir/.gitleaks/0.0.1/gitleaks"
+	bin="$(bash "$dir/tools/secrets/ensure.sh")" || return 1
+	printf '#!/usr/bin/env bash\nexit 0\n' >"$bin"
+	printf '%s=%s\n' GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD hunter2hunter2 >"$dir/leak.sh"
+	bash "$dir/tools/android/check_secrets.sh" >/dev/null 2>&1 || status=$?
+	[[ "$status" -eq 1 ]] || { echo "expected exit 1, got $status"; return 1; }
+}
+expect "a replaced scanner binary and an old version folder are dealt with" 0 stub_binary
 
 # An env reference and an ignored key file are fine (more good cases are in the corpus).
 ok="$tmp/ok"

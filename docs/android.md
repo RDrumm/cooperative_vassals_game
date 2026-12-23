@@ -144,5 +144,34 @@ click-through: see [Upgrade Godot or the plugin](push.md#upgrade-godot-or-the-pl
 never enters the repository: set these environment variables (Windows user environment or the current shell), which
 Godot reads itself: `GODOT_ANDROID_KEYSTORE_RELEASE_PATH` (the keystore file, kept outside the repository),
 `GODOT_ANDROID_KEYSTORE_RELEASE_USER` (the key alias) and `GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD`. The preset's
-`keystore/*` fields in `export_presets.cfg` must stay empty; `tools/android/check_secrets.sh` fails if a keystore file
-or password is committed, and `.gitignore` lists `*.keystore`, `*.jks`, `*.p12`, `*.pfx`, `*.pem`, `*.key`, `*.p8` and `keystore`. The check is a stopgap (remove when a pinned scanner replaces it, #147); its regression cases are data files in `tools/android/secrets_corpus/` (see the README there), run by `android_test.sh`; the data is stored encoded, so no folder is exempt from the scan. A keystore password or user may only be a pure reference (`$VAR`, `${VAR}`, `$env:VAR`, `$1` or a GitHub Actions `${{ secrets.NAME }}`); anything glued to it, `$(...)` and `${VAR:-default}` are flagged, and the failure message never prints the value.
+`keystore/*` fields in `export_presets.cfg` must stay empty.
+
+## Secrets check
+
+`tools/android/check_secrets.sh` (run by `check.sh`, so by CI) fails if a secret is committed or about to be. It scans
+the contents of every file git tracks or would add with [gitleaks](https://github.com/gitleaks/gitleaks), pinned by
+version and SHA256 and installed into the git-ignored `.gitleaks/` folder (`tools/secrets/ensure.sh`, which checks the
+binary's own SHA256 on every run), twice: with this
+project's rules (`.gitleaks.toml`: signing passwords and users, `keystore/*` in the export presets, PEM private keys,
+`INVITE_CODE_KEY` and `QA_TOKEN`, also set with `setx` or as a name/value pair, and database URLs with a password) and with
+gitleaks' default rules. The script itself fails key and credential files by
+name (keystores and key files, `export_credentials.cfg`, `keystore.properties`, `google-services*.json`,
+service-account JSON as `*service-account*` or `*service_account*`, `.env`) and by JKS/JCEKS magic bytes, and requires `.gitignore` to list `*.keystore`, `*.jks`,
+`*.p12`, `*.pfx`, `*.pem`, `*.key`, `*.p8` and `keystore`.
+
+- gitleaks is never left to choose what it reads: it silently skips files by name and by first bytes and cuts large
+  ones, so `tools/android/scan_copy.pl` gives it every file in neutrally named, padded, overlapping pieces (perl, which
+  Git Bash and Ubuntu have). In those copies a byte that is not valid UTF-8 and a lone carriage return become `?`, and a
+  file that cannot be read whole fails the check.
+- A password or user may only be a pure reference (`$VAR`, `${VAR}`, `$env:VAR`, `$1` or a GitHub Actions
+  `${{ secrets.NAME }}`). The failure message names the file, line, rule and variable, never the value.
+- The only literal token allowed is the public local dev token `local-dev-qa-token`; tests build fake tokens at run time.
+  `gitleaks:allow` comments and `.gitleaksignore` do not work here.
+- A `postgres://` URL may hold a literal password only for `127.0.0.1` or `localhost` (the local and CI throwaway
+  databases), and a `host=` or `hostaddr=` parameter must not redirect it elsewhere. For another host use a reference or a `<placeholder>`.
+- Regression cases are data files in `tools/android/secrets_corpus/` (see the README there), run by `android_test.sh`.
+- CI runs after the push, and this repository is public. To stop a leak before the commit, opt in to the pre-commit
+  hook once per clone: `bash tools/secrets/install_hook.sh`.
+- Not covered: git history, the contents of APKs and other compressed files (they are read as they are, never
+  unpacked), a secret longer than 8,000 bytes beyond its start, secrets no rule recognises, anything outside the
+  repository, and the contents of `addons/`, `server/package-lock.json`, `check_secrets.sh` and `android_test.sh`.

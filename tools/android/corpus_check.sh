@@ -36,6 +36,19 @@ decode() {
 	s="${s//@@SP@@/-storepass}"
 	s="${s//@@KP@@/-keypass}"
 	s="${s//@@BEGIN@@/-----BEGIN}"
+	s="${s//@@LPW@@/godot_android_keystore_release_password}"
+	s="${s//@@SPU@@/-STOREPASS}"
+	s="${s//@@DSP@@/-deststorepass}"
+	s="${s//@@DKP@@/-destkeypass}"
+	s="${s//@@KSP@@/--ks-pass}"
+	s="${s//@@KEYP@@/--key-pass}"
+	s="${s//@@GSP@@/storePassword}"
+	s="${s//@@GKP@@/keyPassword}"
+	s="${s//@@INV@@/INVITE_CODE_KEY}"
+	s="${s//@@QA@@/QA_TOKEN}"
+	s="${s//@@GHP@@/ghp_}"
+	s="${s//@@PG@@/postgres:\/\/}"
+	s="${s//@@PGQL@@/postgresql:\/\/}"
 	printf '%s' "$s"
 }
 
@@ -90,18 +103,28 @@ all_cases() {
 }
 put_all_line() { put_line "$tmp/all" "$1" "$2"; }
 put_all_name() { put_name "$tmp/all/n$1" "$2" "$3"; }
-single_line() {
+# Each case is its own run of the script; several run at once. A failing one leaves a file behind.
+jobs_at_once="$(nproc 2>/dev/null || echo 4)"
+mkdir "$tmp/failed"
+# start <function> <args...>: runs it in the background, waiting first when enough are running.
+start() {
+	while (($(jobs -rp | wc -l) >= jobs_at_once)); do wait -n || true; done
+	"$@" &
+}
+check_line() {
 	local d="$tmp/c_l$1"
 	mkdir -p "$d"
 	put_line "$d" "$1" "$2"
-	run_dir "$d" || { echo "FAIL: ($want) line case '$2'"; bad=1; }
+	run_dir "$d" || echo "FAIL: ($want) line case '$2'" >"$tmp/failed/l$1"
 }
-single_name() {
+check_name() {
 	local d="$tmp/c_n$1"
 	mkdir -p "$d"
 	put_name "$d" "$2" "$3"
-	run_dir "$d" || { echo "FAIL: ($want) file case '$2'"; bad=1; }
+	run_dir "$d" || echo "FAIL: ($want) file case '$2'" >"$tmp/failed/n$1"
 }
+single_line() { start check_line "$@"; }
+single_name() { start check_name "$@"; }
 
 if [[ "$want" == pass ]]; then
 	mkdir -p "$tmp/all"
@@ -110,4 +133,10 @@ if [[ "$want" == pass ]]; then
 fi
 each_line "$set_dir/lines.txt" single_line
 each_name "$set_dir/names.txt" single_name
+wait
+for f in "$tmp/failed"/*; do
+	[[ -f "$f" ]] || continue
+	cat "$f"
+	bad=1
+done
 exit "$bad"

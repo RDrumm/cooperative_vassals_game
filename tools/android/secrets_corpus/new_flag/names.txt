@@ -1,17 +1,36 @@
-upload.pem	x
-k/release.key	x
-AuthKey_ABC.p8	x
-keystore	x
-k/upload-keystore	x
-UPLOAD.JKS	x
-X.PEM	x
-k/release.KEY	x
-Release.Keystore	x
-store.bin	\xfe\xed\xfe\xed\x00\x00
-store2.bin	\xce\xce\xce\xce\x00\x00
-notes.txt	@@BEGIN@@ RSA PRIVATE KEY-----\nMIIfake\n-----END RSA PRIVATE KEY-----\n
-notes2.txt	@@BEGIN@@ PRIVATE KEY-----\nMIIfake\n
--leak.txt	@@PW@@=hunter2hunter2\n
-tools/android/secrets_corpus/key.txt	@@BEGIN@@ RSA PRIVATE KEY-----\nMIIfake\n
-secrets_corpus_x/key.txt	@@BEGIN@@ PRIVATE KEY-----\nMIIfake\n
--key.txt	@@BEGIN@@ RSA PRIVATE KEY-----\nMIIfake\n
+k.yml	- name: @@PW@@\n  value: hunter2hunter2\n
+k.json	{"name": "@@PW@@",\n "value": "hunter2hunter2"}\n
+n.yml	@@PW@@:\n  hunter2hunter2\n
+b.yml	@@PW@@: >-\n  hunter2hunter2\n
+c.sh	keytool @@SP@@ \\\n  hunter2hunter2\n
+keystore.properties	storeFile=upload\n
+app/signing.properties	@@GSP@@=hunter2hunter2\n
+app/build.gradle	signingConfigs { release { @@GSP@@ "hunter2hunter2" } }\n
+utf16le.txt	\xff\xfe\x47\x00\x4f\x00\x44\x00\x4f\x00\x54\x00\x5f\x00\x41\x00\x4e\x00\x44\x00\x52\x00\x4f\x00\x49\x00\x44\x00\x5f\x00\x4b\x00\x45\x00\x59\x00\x53\x00\x54\x00\x4f\x00\x52\x00\x45\x00\x5f\x00\x52\x00\x45\x00\x4c\x00\x45\x00\x41\x00\x53\x00\x45\x00\x5f\x00\x50\x00\x41\x00\x53\x00\x53\x00\x57\x00\x4f\x00\x52\x00\x44\x00\x3d\x00\x68\x00\x75\x00\x6e\x00\x74\x00\x65\x00\x72\x00\x32\x00\x68\x00\x75\x00\x6e\x00\x74\x00\x65\x00\x72\x00\x32\x00\x0d\x00\x0a\x00
+utf16be.txt	\xfe\xff\x00\x47\x00\x4f\x00\x44\x00\x4f\x00\x54\x00\x5f\x00\x41\x00\x4e\x00\x44\x00\x52\x00\x4f\x00\x49\x00\x44\x00\x5f\x00\x4b\x00\x45\x00\x59\x00\x53\x00\x54\x00\x4f\x00\x52\x00\x45\x00\x5f\x00\x52\x00\x45\x00\x4c\x00\x45\x00\x41\x00\x53\x00\x45\x00\x5f\x00\x50\x00\x41\x00\x53\x00\x53\x00\x57\x00\x4f\x00\x52\x00\x44\x00\x3d\x00\x68\x00\x75\x00\x6e\x00\x74\x00\x65\x00\x72\x00\x32\x00\x68\x00\x75\x00\x6e\x00\x74\x00\x65\x00\x72\x00\x32\x00\x0d\x00\x0a
+nul.sh	\x00@@PW@@=hunter2hunter2\n
+google-services.json	{}
+android/app/google-services.json	{}
+keys/my-service-account.json	{}
+x-firebase-adminsdk-ab12.json	{}
+Google-Services.JSON	{}
+.env	A=1
+server/.env.production	A=1
+server/src/config.ts	export const PUBLIC_DEV_@@QA@@ = "some-other-private-token";\n
+server/src/config.ts	export const PUBLIC_DEV_@@QA@@ = "local-dev-qa-token-prod-9f3a";\n
+tools/local/common.sh	@@QA@@="my-local-dev-qa-token"\n
+a.env.sh	export @@QA@@=local-dev-qa-token$SUFFIXED\n
+b.sh	@@QA@@=local-dev-qa-token:x9\n
+k2.yml	- name: @@PW@@\n  value: hunter2:$X\n
+.github/workflows/qa.yml	env:\n  @@QA@@: abcdefghijklmnopqrstu\n
+q.yml	- name: @@QA@@\n  value: abcdefghijklmnopqrstu\n
+i.yml	- name: @@INV@@\n  value: A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2A1b2xyz=\n
+q.json	{"name": "@@QA@@",\n "value": "abcdefghijklmnopqrstu"}\n
+service_account.json	{}
+keys/service_account-prod.json	{}
+My_Service_Account.json	{}
+google-services (1).json	{}
+app/google-services-2.json	{}
+q.yml	@@QA@@: local-dev-qa-token'Zk39fjQpL2\n
+q2.yml	@@QA@@: local-dev-qa-token"Zk39fjQpL2\n
+q.sh	@@QA@@=local-dev-qa-token'Zk39fjQpL2'\n
