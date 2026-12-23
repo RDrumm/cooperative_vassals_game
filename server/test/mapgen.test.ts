@@ -3,15 +3,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { sharesSide } from "./fixtures/map.ts";
 import { WorldMap } from "../src/world/game-map.ts";
-import {
-  generateMap,
-  hexDistance,
-  isPassable,
-  isRough,
-  neighbourIds,
-  parseSpaceId,
-  spaceId,
-} from "../src/world/mapgen.ts";
+import { generateMap } from "../src/world/map-pick.ts";
+import { hexDistance, isPassable, isRough, neighbourIds, parseSpaceId, spaceId } from "../src/world/mapgen.ts";
 import type { GameMap, MapTerrain } from "../src/world/mapgen.ts";
 import { fastestRoute, hopTimeMs, unitPace } from "../src/world/movement.ts";
 import {

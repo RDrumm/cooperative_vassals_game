@@ -7,7 +7,7 @@ import { AppError } from "../errors.ts";
 import { WorldMap, saveMap } from "./game-map.ts";
 import type { StoredMap } from "./game-map.ts";
 import { refreshIntel } from "./intel.ts";
-import { generateMap } from "./mapgen.ts";
+import { generateMap } from "./map-pick.ts";
 import {
   DEFAULT_PLAYER_COUNT,
   PLAYER_COUNTS_TEXT,

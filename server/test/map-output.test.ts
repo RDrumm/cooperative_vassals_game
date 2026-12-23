@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
-import { generateMap } from "../src/world/mapgen.ts";
+import { generateMap } from "../src/world/map-pick.ts";
 import { resolveRuleset } from "../src/world/ruleset.ts";
 import type { Ruleset } from "../src/world/ruleset.ts";
 

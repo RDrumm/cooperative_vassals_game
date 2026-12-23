@@ -14,14 +14,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  MAP_GENERATOR_VERSION,
-  generateMap,
-  hexDistance,
-  isPassable,
-  isRough,
-  parseSpaceId,
-} from "../src/world/mapgen.ts";
+import { generateMap } from "../src/world/map-pick.ts";
+import { MAP_GENERATOR_VERSION, hexDistance, isPassable, isRough, parseSpaceId } from "../src/world/mapgen.ts";
 import type { GameMap, MapTerrain } from "../src/world/mapgen.ts";
 import {
   DEFAULT_RULESET,
