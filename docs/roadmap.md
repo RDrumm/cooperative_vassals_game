@@ -371,8 +371,12 @@ written.
 **Tasks (outline).** *Must* – resource production, caps, upkeep with random disbanding on shortfall; *Must* –
 training queue at the hold; *Must* – one Wagon system for trades and town supply (MH-22, MH-25); *Must* – market
 offers, accept by bearer, cancellation, recurring trades; *Must* – starting asymmetry; *Should* – market page polish.
-Not in this list yet: resource placement in the map generator, resource buildings, refining and advanced goods, all from
+Not in this list yet: resource buildings (with each player's starting farm), refining and advanced goods, all from
 `docs/resource-outline.md`.
+
+**Map tasks.** Both follow `docs/map-generation-plan.md` and need none of the questions above answered.
+1. *Must* – M7-T1-M1: fair town placement and the best of many maps (#394). It needs nothing from the economy, so it can come first.
+2. *Must* – M7-T2-M1: deposits of stone, ore and gold on the map (#395), after T1.
 
 **You click through.** Two realms with different starts trade a resource, watch the Wagons travel, break a road
 and see the trade slow. Watch a town's Wagon reach its hold, then lose one to a raider on the road. Let upkeep fail and
