@@ -70,9 +70,10 @@ visible.
      files whose file name and `class_name` nothing else uses. Tracked scenes and `project.godot` count as users.
      The commands can miss a file loaded only through a path built at runtime. A file name shared by two files
      (for example `run.sh`) is matched on its full path, so the other one does not hide it. The snapshots in
-     `docs/stats/` are skipped: they are named only by the pattern `milestone-<N>.md`. Nothing is expected:
+     `docs/stats/` are skipped: they are named only by the pattern `milestone-<N>.md`, and the saved map settings in
+     `docs/map-settings/` are skipped too: the map workbench loads them by name. Nothing is expected:
      ```bash
-     for f in $(git ls-files tools docs tests/contract | grep -E '\.(sh|py|md|json)$' | grep -v '^docs/stats/'); do b=$(basename "$f")
+     for f in $(git ls-files tools docs tests/contract | grep -E '\.(sh|py|md|json)$' | grep -vE '^docs/(stats|map-settings)/'); do b=$(basename "$f")
        [ "$(git ls-files | grep -c "/$b\$")" -gt 1 ] && p="$f" || p="$b"
        [ "$(git grep -l -F "$p" -- . ":!$f" | wc -l)" -eq 0 ] && echo "unreferenced: $f"; done
      for f in $(git ls-files 'scripts/*.gd'); do c=$(grep -oP '^class_name \K\w+' "$f")
