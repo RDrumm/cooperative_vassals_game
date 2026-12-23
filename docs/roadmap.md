@@ -311,7 +311,7 @@ game, the sandbox and `dev.sh`; tests may keep small hand-made maps as fixtures 
 always creates a 4-seat game and opens windows for 1 to 3 players.
 
 **Still open.** Random starting buildings beyond the hold and the 2 towns (OQ-26): a question for later, with the
-Milestone 7 economy. The generator (#333) builds none.
+Milestone 7 economy. One farm each was decided on 2026-12-23 but is not built yet; the generator (#333) builds none.
 
 **Tasks.** Suggested order: DOC1, then T1, then T2 and T3 (both build on T1's map shape), then T4.
 1. *Must* – M5-DOC1: record the design answers (docs only; first) (#332).
@@ -326,14 +326,15 @@ Milestone 7 economy. The generator (#333) builds none.
 10. Moved here at the Milestone 4 close-out: movement display (#233), one-step phone test setup (#231) and a contract
     test for the vote freeze reason (#328). Done already: #293, #247.
 11. *Must* – M5-T7-M1: forest clumps, rivers, lakes and mountain ranges (#346).
-12. *Later* (no issue) – map variety; terrain limiting buildings (farms on open ground, ore in mountains). Not decided.
+12. *Later* (no issue) – map variety, not decided. Terrain limiting buildings was decided on 2026-12-23
+    (`docs/resource-outline.md`) and comes with Milestone 7.
 
 **You click through.** Create sandbox games for 4 and 8 players. Confirm every domain has roads to the capital,
 the edge and its own towns, the outer ring is rougher, each seat starts with a Scout, a Soldier and a Builder, and the
 map pans and zooms smoothly on the phone.
 
 **Out of scope.** Raiders and NPC patrols (Milestone 6), the economy and what towns do (Milestone 7), lobbies and
-host-created games (Milestone 10), terrain limiting buildings (Later).
+host-created games (Milestone 10), terrain limiting buildings (Milestone 7).
 
 ---
 
@@ -360,16 +361,18 @@ Watch a road slow a bearer after a raid, then repair it.
 **Slice.** Realms produce capped resources, towns send theirs to the hold by Wagon, units cost upkeep, training takes
 time, and players trade through the market using bearers and Wagons, including recurring trades.
 
-**Design questions first.** **OQ-07 final resource list and refineries** and **OQ-27 how towns are claimed and gather
-resources** must be answered, and so must two effects of lost or late Wagons: whether they can cost a unit through
-unpaid upkeep (OQ-17) and when recurring trades run (OQ-20). Also OQ-09, how starting asymmetry works. The numbers in
+**Design questions first.** The resource list, refining and how towns get resources were mostly answered on 2026-12-23
+(OQ-07, OQ-27; `docs/resource-outline.md`). **OQ-27 how towns are claimed** must still be answered, and so must two
+effects of lost or late Wagons: whether they can cost a unit through unpaid upkeep (OQ-17) and when recurring trades run
+(OQ-20). Also the rest of OQ-09: how advanced buildings and any archetypes are given to players. The numbers in
 OQ-17 and OQ-21 can be placeholders. These are real design decisions, so the designer is asked before the issues are
 written.
 
 **Tasks (outline).** *Must* – resource production, caps, upkeep with random disbanding on shortfall; *Must* –
 training queue at the hold; *Must* – one Wagon system for trades and town supply (MH-22, MH-25); *Must* – market
-offers, accept by bearer, cancellation, recurring trades; *Must* – starting asymmetry; *Should* – market page polish;
-*Later* – refining chains.
+offers, accept by bearer, cancellation, recurring trades; *Must* – starting asymmetry; *Should* – market page polish.
+Not in this list yet: resource placement in the map generator, resource buildings, refining and advanced goods, all from
+`docs/resource-outline.md`.
 
 **You click through.** Two realms with different starts trade a resource, watch the Wagons travel, break a road
 and see the trade slow. Watch a town's Wagon reach its hold, then lose one to a raider on the road. Let upkeep fail and
@@ -449,10 +452,10 @@ cost justifies it.
 
 ## Later and stretch (not scheduled)
 
-Yearly council (WL-01), diplomats (WL-02), random events (WL-03), towns producing by terrain (WL-04), refineries
-(WL-05), core plus specialty resources (WL-06), difficulty scaling (WL-07), layered asymmetry (WL-08), cavalry
+Yearly council (WL-01), diplomats (WL-02), random events (WL-03), difficulty scaling (WL-07), layered asymmetry (WL-08), cavalry
 (SG-01), magic (SG-02), scheduled starts (SG-04), 12-player games (SG-05), QA debug panel in the client, bots (stretch goal, very low
-priority), iOS.
+priority), iOS. (WL-04 to WL-06 were partly
+replaced or taken up by the resource outline and belong to Milestone 7.)
 
 ## Rules for implementation sessions
 
