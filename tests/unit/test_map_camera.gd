@@ -130,7 +130,28 @@ func test_covered_bottom_moves_the_lower_limit() -> void:
 	camera.covered_bottom = 0.0
 	camera.zoom_about(AREA.get_center(), 1.1)
 	assert_lt(camera.to_screen(BOUNDS.end).y, AREA.end.y - 50.0, "zooming does not jump back")
+	var past := camera.area.end.y - camera.to_screen(BOUNDS.end).y
+	camera.set_area(Rect2(4, 4, 400, 340))
+	assert_almost_eq(camera.area.end.y - camera.to_screen(BOUNDS.end).y, past, 0.001, "nor resizing")
 	camera.pan_by(Vector2(0, 30))
 	var back := camera.to_screen(BOUNDS.end).y
 	camera.pan_by(Vector2(0, -30))
 	assert_almost_eq(camera.to_screen(BOUNDS.end).y, back, 0.001, "no farther than it was")
+
+
+## On a map shorter than its area, a view dragged under the cover stays where it is when it is next
+## moved without the cover, and can only be dragged back.
+func test_covered_bottom_on_a_map_shorter_than_the_area() -> void:
+	var camera := MapCamera.new()
+	camera.setup(Rect2(-20, -5, 40, 10), AREA)
+	camera.covered_bottom = 150.0
+	camera.pan_by(Vector2(0, -10000))
+	var under := camera.center.y
+	assert_gt(under, 0.0, "dragged under the cover")
+	camera.covered_bottom = 0.0
+	camera.pan_by(Vector2(5, 0))
+	assert_almost_eq(camera.center.y, under, 0.001, "no jump")
+	camera.pan_by(Vector2(0, -20))
+	assert_almost_eq(camera.center.y, under, 0.001, "no farther")
+	camera.pan_by(Vector2(0, 10000))
+	assert_almost_eq(camera.center.y, 0.0, 0.001, "back in the middle")

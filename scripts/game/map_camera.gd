@@ -125,8 +125,10 @@ func _limit(kept: float = 0.0) -> void:
 		if axis == Vector2.AXIS_Y:
 			# The lower edge may come up to the top of the cover.
 			var half := area.size.y / hex_size / 2.0
-			var under := bounds.end.y - half + maxf(covered_bottom, kept) / hex_size
-			limits.y = maxf(limits.y, under)
+			var under := bounds.end.y - half + covered_bottom / hex_size
+			# `kept` was measured from the uncovered limit, so it is added to that one: on a map
+			# shorter than the area the limit is its middle, not its lower edge.
+			limits.y = maxf(under, limits.y + kept / hex_size)
 		center[axis] = clampf(center[axis], limits.x, limits.y)
 
 

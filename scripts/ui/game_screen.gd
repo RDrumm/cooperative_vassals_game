@@ -16,13 +16,13 @@ extends Control
 ## shrink and only the header and composer keep their height. Buttons, the text box and the
 ## recipient list are touch-sized.
 ## Collapsible inbox (#369): a badge button in the map's top-left corner hides or shows the message
-## lists with one tap. Collapsed, the map takes the freed height, the order row stays, shown over
-## the bottom of the map so the map never moves (#384), and the badge
-## counts received messages not yet seen with the inbox open (`InboxSeen`); a new message never
-## expands the inbox. The screen always opens collapsed, so nothing is marked seen until the player
-## opens the inbox (#370); only a tapped notification opens it expanded (`start_inbox_expanded`).
-## Whether it is collapsed is kept only while this screen is open; the seen ids are saved on the
-## device. The Seats button expands it.
+## lists with one tap. Collapsed, the map takes the freed height and the badge counts received
+## messages not yet seen with the inbox open (`InboxSeen`); a new message never expands the inbox.
+## The order row stays, over the bottom of the map, so that showing, hiding or changing it never
+## changes the map's size or position (#384). The screen always opens collapsed, so nothing is
+## marked seen until the player opens the inbox (#370); only a tapped notification opens it expanded
+## (`start_inbox_expanded`). Whether it is collapsed is kept only while this screen is open; the
+## seen ids are saved on the device. The Seats button expands it.
 ## Network loss (#42): a `ConnectionBanner` at the top shows while polls cannot reach the server.
 ## The poller keeps polling at its normal interval, and the next answer from the server hides it. A
 ## send is never resent by itself, so a send that cannot get through says so in the status line
