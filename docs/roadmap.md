@@ -137,14 +137,17 @@ milestone together.
 | 6 | Raiders, combat and repair | Core enemy loop |
 | 7 | Economy and market | Interdependence and trade |
 | 8 | Sieges, holds and the final battle | The whole game can be won or lost |
+| 8B | Visuals and UI | A final look and a UI that works on phone and PC |
 | 9 | First deployment | A real host, HTTPS from Godot, backups and a restore, real cost |
 | 10 | Game lifecycle and community | Lobbies, countdown, admin pause, required email, public exposure |
+| 10B | Tutorial | New players can learn the whole game by playing it |
 | 11 | Playtest readiness | Onboarding, balance pass, operations |
 
-After milestone 8 the whole game is playable in a sandbox with QA time control ("a month in minutes"). Milestone
-10 lets real groups start games on their own. Milestone 11 makes outside playtests safe. **Nothing is hosted until
-Milestone 9**, and that milestone can be pulled earlier if you want someone else to play sooner (decided 2026-10-31:
-no paid hosting before it is needed).
+After milestone 8 the whole game is playable in a sandbox with QA time control ("a month in minutes"), and milestone
+8B gives it its final look and UI layout. Milestone 10 lets real groups start games on their own, and milestone 10B
+teaches new players. Milestone 11 makes outside playtests safe. **Nothing is hosted until Milestone 9**, and that
+milestone can be pulled earlier if you want someone else to play sooner (decided 2026-10-31: no paid hosting before it
+is needed).
 
 ---
 
@@ -368,14 +371,15 @@ effects of lost or late Wagons: whether they can cost a unit through unpaid upke
 OQ-17 and OQ-21 can be placeholders. These are real design decisions, so the designer is asked before the issues are
 written.
 
-**Tasks (outline).** *Must* – resource production, caps, upkeep with random disbanding on shortfall; *Must* –
-training queue at the hold; *Must* – one Wagon system for trades and town supply (MH-22, MH-25); *Must* – market
-offers, accept by bearer, cancellation, recurring trades; *Must* – starting asymmetry; *Should* – market page polish.
+**Tasks (outline).** *Must*, first and before any new screen – choose the visual style and build one shared theme
+(#391); *Must* – resource production, caps, upkeep with random disbanding on shortfall; *Must* – training queue at the
+hold; *Must* – one Wagon system for trades and town supply (MH-22, MH-25); *Must* – market offers, accept by bearer,
+cancellation, recurring trades; *Must* – starting asymmetry; *Should* – market page polish.
 Not in this list yet: resource buildings (with each player's starting farm), refining and advanced goods, all from
 `docs/resource-outline.md`.
 
 **Map tasks.** Both follow `docs/map-generation-plan.md` and need none of the questions above answered.
-1. *Must* – M7-T1-M1: fair town placement and the best of many maps (#394). It needs nothing from the economy, so it can come first.
+1. *Must* – M7-T1-M1: fair town placement and the best of many maps (#394). It needs nothing from the economy, so it can start before the economy tasks.
 2. *Must* – M7-T2-M1: deposits of stone, ore and gold on the map (#395), after T1.
 
 **You click through.** Two realms with different starts trade a resource, watch the Wagons travel, break a road
@@ -398,6 +402,17 @@ hold destruction; final battle and results; *Must* – QA: force a siege, jump t
 results summary screen; *Later* – extra loss conditions.
 
 **You click through.** Run a whole sandbox game at high speed, once winning and once losing.
+
+---
+
+## Milestone 8B – Visuals and UI
+
+**Slice.** The whole game, by then playable in a sandbox, gets its final look and a UI laid out for phone and PC.
+
+**Tasks (outline).** *Must* – review every screen with the designer and decide where UI items belong; *Must* – phone and
+PC layout; *Must* – final map, unit and icon art in the style chosen in #391; *Later* – sound and animation.
+
+**You click through.** Every screen on the phone and the PC.
 
 ---
 
@@ -443,11 +458,25 @@ see the notice, then sign up a new account with an email and sign in on a second
 
 ---
 
+## Milestone 10B – Tutorial
+
+**Slice.** A new player learns the whole game from short playable scenarios with time sped up.
+
+**Design questions first.** Is the tutorial required before a first real game, or optional? Must it work offline (much
+more work, because the rules run on the server)? Which scenarios, in what order, and can they be replayed? Are videos or
+a written rulebook wanted as well?
+
+**Tasks.** Outline in #397; the task issues are written when the milestone starts.
+
+**You click through.** Every scenario, on the phone and the PC.
+
+---
+
 ## Milestone 11 – Playtest readiness
 
 **Slice.** An outside group can play a real game safely.
 
-**Tasks (outline).** *Must* – onboarding and a short tutorial; first balance pass on config; client version check
+**Tasks (outline).** *Must* – onboarding; first balance pass on config; client version check
 and forced update; automated nightly backups with a monitored restore drill; uptime check; a playtest runbook and
 tester instructions; *Should* – notification preferences; log search; *Later* – managed database if the measured
 cost justifies it.
