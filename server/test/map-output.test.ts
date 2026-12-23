@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import { generateMap } from "../src/world/map-pick.ts";
+import { buildMap } from "../src/world/mapgen.ts";
 import { resolveRuleset } from "../src/world/ruleset.ts";
 import type { Ruleset } from "../src/world/ruleset.ts";
 
@@ -42,21 +43,45 @@ const SETTINGS: Partial<Ruleset> = {
   map_starting_scouts: 1,
   map_starting_soldiers: 1,
   map_starting_builders: 1,
+  map_fair_market_percent: 35,
+  map_fair_town_percent: 35,
+  map_fair_outer_percent: 50,
+  map_fair_edge_percent: 80,
+  map_near_minutes: 30,
+  map_farm_room: 4,
+  map_candidates: 10,
 };
 
 const LAYOUTS = {
-  4: { map_hold_spacing_hexes: 9, map_capital_radius_hexes: 2, map_outer_width_hexes: 7, map_river_width: 2 },
-  8: { map_hold_spacing_hexes: 6, map_capital_radius_hexes: 3, map_outer_width_hexes: 10, map_river_width: 3 },
+  4: {
+    map_hold_spacing_hexes: 9,
+    map_capital_radius_hexes: 2,
+    map_outer_width_hexes: 7,
+    map_river_width: 2,
+    map_access_seats: 2,
+  },
+  8: {
+    map_hold_spacing_hexes: 6,
+    map_capital_radius_hexes: 3,
+    map_outer_width_hexes: 10,
+    map_river_width: 3,
+    map_access_seats: 3,
+  },
 } as const;
 
 /** One digest of what each seed gives: its whole map, or why it was refused. */
-function digest(players: 4 | 8, overrides: Partial<Ruleset>, seeds: readonly number[]): string {
+function digest(
+  players: 4 | 8,
+  overrides: Partial<Ruleset>,
+  seeds: readonly number[],
+  make: (seed: number, players: number, config: Ruleset) => unknown,
+): string {
   const config = resolveRuleset({ ...SETTINGS, ...LAYOUTS[players], ...overrides }, players);
   const hash = createHash("sha256");
   for (const seed of seeds) {
     let outcome: string;
     try {
-      outcome = JSON.stringify(generateMap(seed, players, config));
+      outcome = JSON.stringify(make(seed, players, config));
     } catch (error) {
       assert.ok(error instanceof RangeError);
       outcome = `refused: ${error.message}`;
@@ -79,8 +104,8 @@ const CASES: readonly {
     overrides: {},
     seeds: [...upTo(60), 1234, 99_999, 4_294_967_295],
     expected: {
-      4: "fd501109a474eee2a0ac2d8cf57a158d401d14c91a284cf95ff21c1ed31c6bf5",
-      8: "08f6b974888a5897602fc14d1cb9996dcbceeb280e5fe04731680f5fe4e4b45f",
+      4: "13ae1f2a0145ef3ef479f35482d727f8cda9b1d5057284f37ae8c75e5decd835",
+      8: "08cbb7b4f9e180fe695c7332c7eb923da524382a2ee7015bf6cdfb7dc534ff12",
     },
   },
   {
@@ -89,8 +114,8 @@ const CASES: readonly {
     overrides: { map_outer_towns_per_domain: 3, map_outer_town_min_minutes: 55, map_outer_town_max_minutes: 75 },
     seeds: upTo(30),
     expected: {
-      4: "0308c0fbf1f3ac3942ec388d7ecb3f1201eccb7c43ae1ad0fe84df86e21063b8",
-      8: "d9fbe34cbf9b1f10548724d57e20081048586ec3695c65d660d76cde5c24d99c",
+      4: "01ba474abca7c8e87ba4809b945bdb1852afd5ed9fc8762ae7a66de950400331",
+      8: "a5d63494e7de9519d1ef94a1ca9e9836cc14ccd37bb48bb431bfe341ef581522",
     },
   },
   {
@@ -99,8 +124,8 @@ const CASES: readonly {
     overrides: { map_lake_percent: 100, map_rivers_per_1000_edge_hexes: 100, map_bridge_max_hexes: 1 },
     seeds: [...upTo(20), 519, 618],
     expected: {
-      4: "31ddc95e72e610a47b9c6b1c0a61dea9fa03f599720780caa32374da20f15157",
-      8: "63551767024bd380a60ef47d3d2b3ae40990df0971105b274fab82b82339701b",
+      4: "86df1d9293ee4c303ca1bf70c79911e341b7def6e32dbab8e0e488254acf00c4",
+      8: "211c26221bdf0ddf0aea112d736e3df624b1b78fc3b74a2ba95c5844ca3e619a",
     },
   },
   {
@@ -115,8 +140,8 @@ const CASES: readonly {
     },
     seeds: [519, 618],
     expected: {
-      4: "35a2a37a47acaf717217e98ffb6fc2a40d89cbd24a87974dbcff728f465ac3b3",
-      8: "ddcd8240d38bc3eb9c538fa1601bc73ba4a37b11889f7652f7eb774a9c3f5bbf",
+      4: "112ee25fa4864b834c5c14fb2849389f9b993be590fd36ed459fb4be4ce473f5",
+      8: "49cebd57dbf2e7b790239a6c37dbaa4a8fcef1dd8f46d2910f6b9ca22928443d",
     },
   },
   {
@@ -133,19 +158,31 @@ const CASES: readonly {
     },
     seeds: upTo(20),
     expected: {
-      4: "da0022e17efdf64d80b923237859fae9a7c39d3cb43f552786e35a23cce73409",
-      8: "0d9bdb61522e1fb603a4e84504bc5654d766ed46e259272fd3ffe7191c447cc7",
+      4: "9dbb5229e0cb781331202f6f9da96be6cae2984defc06e873b940806e669abf5",
+      8: "6feb30d8cb269d008a35e54d7d4453ffcacf9d974c6a6a868fc63543471eb0de",
     },
   },
 ];
 
+const PICKED: Record<4 | 8, string> = {
+  4: "d6cf2737c21c749ee11b5fde2597574b4b33c749eef97b5d35a10f0724a026bf",
+  8: "4f77db4cc982d4c9bc1d2f15ad8534595566cea0de0f7564d0561d4d257ba5b9",
+};
+
 describe("map generator output", () => {
   for (const { name, overrides, seeds, expected } of CASES) {
     for (const players of [4, 8] as const) {
-      /** Guards that every seed gives the map, or the refusal, it gave before the generator was made faster. */
+      /** Guards that every seed gives the candidate, or the refusal, it gave when this generator version was recorded. */
       it(`is unchanged for ${name}, ${String(players)} players`, () => {
-        assert.equal(digest(players, overrides, seeds), expected[players]);
+        assert.equal(digest(players, overrides, seeds, buildMap), expected[players]);
       });
     }
+  }
+
+  for (const players of [4, 8] as const) {
+    /** Guards the choice among the candidates: which one a game gets for a seed. */
+    it(`picks the same map for a seed, ${String(players)} players`, () => {
+      assert.equal(digest(players, {}, [1, 2, 3], generateMap), PICKED[players]);
+    });
   }
 });

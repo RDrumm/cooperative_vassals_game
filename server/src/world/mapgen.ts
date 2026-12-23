@@ -769,14 +769,15 @@ function evenBand(sets: readonly (readonly TownSet[])[]): [number, number] {
 
 /**
  * One set of towns for each seat, so that the seats' trips to them are as even as `limit` (percent) asks. Within half
- * the limit of the narrowest band the choice is at random. A set next to another seat's town is left alone, and while
- * too few seats have forest or ore hills near a town, a set that brings them is taken first.
+ * the limit of the narrowest band the choice is at random. A set next to another seat's town is left alone (unless
+ * `mayTouch` and there is no other), and while too few seats have forest or ore hills near a town, a set that brings them is taken first.
  */
 function chooseTowns(
   rng: Rng,
   sets: readonly (readonly TownSet[])[],
   limit: number,
   taken: Hex[],
+  mayTouch: boolean,
   needs: { forest: Set<number>; oreHills: Set<number>; seats: number },
   refusal: string,
 ): Site[][] {
@@ -786,9 +787,11 @@ function chooseTowns(
   const [low, high] = evenBand(sets);
   const top = Math.max(high, Math.floor((low * (200 + limit)) / 200));
   return sets.map((own, seat) => {
-    const free = own.filter((set) =>
+    const apart = own.filter((set) =>
       set.sites.every((site) => taken.every((town) => hexDistance(town, site.hex) > 1)),
     );
+    // Two seats' starting towns may touch when there is no other way.
+    const free = apart.length === 0 && mayTouch ? own : apart;
     if (free.length === 0) {
       throw new RangeError(refusal);
     }
@@ -994,6 +997,7 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
     startSets,
     config.map_fair_town_percent,
     taken,
+    true,
     needs,
     "there is no room for every town: raise the spacing or lower the town count",
   );
@@ -1081,6 +1085,7 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
     outerSets,
     config.map_fair_outer_percent,
     taken,
+    false,
     needs,
     "there is no room for every outer town: widen the outer ring, lower their count or widen their travel time limits",
   ).forEach((own, seat) => {

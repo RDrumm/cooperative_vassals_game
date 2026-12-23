@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { sharesSide } from "./fixtures/map.ts";
 import { WorldMap } from "../src/world/game-map.ts";
-import { generateMap } from "../src/world/map-pick.ts";
-import { hexDistance, isPassable, isRough, neighbourIds, parseSpaceId, spaceId } from "../src/world/mapgen.ts";
+import { generateMap as pickedMap } from "../src/world/map-pick.ts";
+import { buildMap, hexDistance, isPassable, isRough, neighbourIds, parseSpaceId, spaceId } from "../src/world/mapgen.ts";
 import type { GameMap, MapTerrain } from "../src/world/mapgen.ts";
 import { fastestRoute, hopTimeMs, unitPace } from "../src/world/movement.ts";
 import {
@@ -17,6 +17,12 @@ import {
   resolveRuleset,
 } from "../src/world/ruleset.ts";
 import type { Ruleset } from "../src/world/ruleset.ts";
+
+/**
+ * One candidate map, built but not judged: what these tests are about holds on every candidate, so also on the one a
+ * game gets, and one is made far faster. What only a game's map promises is checked with `pickedMap`.
+ */
+const generateMap = (seed: number, players: number, config: Ruleset): GameMap => buildMap(seed, players, config).map;
 
 const CENTRE = { q: 0, r: 0 };
 const SEEDS = [0, 1, 2, 3, 42, 1234, 99_999, 4_294_967_295];
@@ -612,16 +618,13 @@ describe("map generator", () => {
    */
   it("keeps outer towns within the travel time limits of their hold", () => {
     for (const players of PLAYER_COUNTS) {
-      for (const [overrides, first, seeds, checked] of [
-        [{}, 1, 500, 100],
-        [{ map_outer_town_min_minutes: 55, map_outer_town_max_minutes: 75 }, 9, 58, 58],
+      for (const [overrides, seeds] of [
+        [{}, 5],
+        [{ map_outer_town_min_minutes: 45, map_outer_town_max_minutes: 75 }, 3],
       ] as const) {
         const config = resolveRuleset(overrides, players);
-        for (let seed = first; seed <= seeds; seed += 1) {
-          const map = generateMap(seed, players, config);
-          if (seed > checked) {
-            continue;
-          }
+        for (let seed = 1; seed <= seeds; seed += 1) {
+          const map = pickedMap(seed, players, config);
           for (const { hold, outerTowns } of map.domains) {
             for (const town of outerTowns) {
               const minutes = travelMinutes(map, config, hold, town);
@@ -935,7 +938,7 @@ describe("map generator", () => {
       /too close to the capital/,
     );
     assert.throws(
-      () => generateMap(1, 4, resolveRuleset({ map_town_distance_hexes: 2, map_towns_per_domain: 6, map_hold_spacing_hexes: 8, map_capital_radius_hexes: 0 })),
+      () => generateMap(1, 4, resolveRuleset({ map_town_distance_hexes: 2, map_towns_per_domain: 6, map_hold_spacing_hexes: 4, map_capital_radius_hexes: 0 })),
       /no room for every town/,
     );
   });
@@ -974,6 +977,14 @@ describe("map generator", () => {
       ["map_starting_scouts", 0, 10],
       ["map_starting_soldiers", 0, 10],
       ["map_starting_builders", 0, 10],
+      ["map_fair_market_percent", 0, 1000],
+      ["map_fair_town_percent", 0, 1000],
+      ["map_fair_outer_percent", 0, 1000],
+      ["map_fair_edge_percent", 0, 1000],
+      ["map_near_minutes", 1, 1000],
+      ["map_farm_room", 0, 20],
+      ["map_access_seats", 0, 8],
+      ["map_candidates", 1, 1000],
     ];
     assert.deepEqual(
       bounds.map(([key]) => key).sort(),

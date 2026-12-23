@@ -7,7 +7,7 @@ import { AppError } from "../errors.ts";
 import { WorldMap, saveMap } from "./game-map.ts";
 import type { StoredMap } from "./game-map.ts";
 import { refreshIntel } from "./intel.ts";
-import { generateMap } from "./map-pick.ts";
+import { generateMapOffThread } from "./map-thread.ts";
 import {
   DEFAULT_PLAYER_COUNT,
   PLAYER_COUNTS_TEXT,
@@ -117,9 +117,9 @@ export function toGameRow(row: GameDbRow): GameRow {
 }
 
 /** The map a new game gets. Settings the generator cannot build from are refused, before anything is stored. */
-function mapFor(seed: number, seats: number, config: Ruleset): StoredMap {
+async function mapFor(seed: number, seats: number, config: Ruleset): Promise<StoredMap> {
   try {
-    return generateMap(seed, seats, config);
+    return await generateMapOffThread(seed, seats, config);
   } catch (error) {
     // The seed and the seat count are checked first, so what the generator still refuses is the map settings.
     if (error instanceof RangeError) {
@@ -147,7 +147,7 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
   }
   // A hand-made map may have any number of seats; it has no use for the map settings.
   const config = resolveRuleset(options.ruleset, isPlayerCount(seatCount) ? seatCount : DEFAULT_PLAYER_COUNT);
-  const stored = fixture ?? mapFor(options.seed, seatCount, config);
+  const stored = fixture ?? (await mapFor(options.seed, seatCount, config));
 
   const client = await pool.connect();
   let discard = false;
