@@ -1,4 +1,4 @@
-/** Covers the database-free parts of the world core: GameClock (pause, speed, advance, jump), the seeded Rng, the ruleset snapshot validation, and the fixed map data. */
+/** Covers the database-free parts of the world core: GameClock (pause, speed, advance, jump), the seeded Rng, the ruleset snapshot validation, the fixed map data, and `WorldMap.reachable`. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { FakeWallClock, GameClock } from "../src/world/clock.ts";

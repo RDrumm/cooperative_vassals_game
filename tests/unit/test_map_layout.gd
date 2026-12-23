@@ -35,6 +35,22 @@ func test_space_ids_are_hex_coordinates() -> void:
 		assert_eq(MapLayout.hex_of(bad), Vector2i.ZERO, "'%s'" % bad)
 
 
+## The tests' own neighbour check says yes to exactly the six hexes around one: not the hex itself,
+## and none two steps away. Other tests use it to judge map geometry and golden roads.
+func test_hex_sides_are_the_six_neighbours() -> void:
+	var from := Vector2i(2, -1)
+	var near: Array[Vector2i] = [
+		Vector2i(1, 0), Vector2i(1, -1), Vector2i(0, -1),
+		Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(0, 1),
+	]
+	assert_false(HexSides.share(from, from), "itself")
+	for q in range(-2, 3):
+		for r in range(-2, 3):
+			var step := Vector2i(q, r)
+			if step != Vector2i.ZERO:
+				assert_eq(HexSides.share(from, from + step), near.has(step), str(step))
+
+
 ## At the fit zoom every hex lies wholly inside the area, hexes that share a side are one hex width
 ## apart and all others farther, and the map touches the area's edges along its tighter direction.
 func test_map_fits_the_area() -> void:
