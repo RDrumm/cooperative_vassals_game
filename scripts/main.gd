@@ -138,7 +138,7 @@ func _open_inbox(game_id: String) -> void:
 	var games: Array[GameEntry] = answer["games"]
 	for entry in games:
 		if entry.game_id == game_id:
-			_show_game(entry)
+			_show_game(entry, true)
 			return
 	_show_picker()
 
@@ -164,10 +164,12 @@ func _sign_out() -> void:
 	await _session.sign_out(_push.device_token())
 
 
-func _show_game(entry: GameEntry) -> void:
+## `inbox_expanded` is true when the player came for the messages (a tapped notification).
+func _show_game(entry: GameEntry, inbox_expanded: bool = false) -> void:
 	var screen := GameScreen.new()
 	screen.service = _service
 	screen.entry = entry
+	screen.start_inbox_expanded = inbox_expanded
 	screen.inbox_seen = InboxSeen.new(_seen_path(), _session.account_id, entry.game_id)
 	screen.back_requested.connect(_show_picker)
 	_swap_to(screen)

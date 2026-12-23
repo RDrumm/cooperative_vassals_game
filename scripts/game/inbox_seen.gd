@@ -1,9 +1,9 @@
 class_name InboxSeen
 extends RefCounted
 ## Which received messages the player has seen, for the unread count on the collapsed inbox (#369).
-## A message is seen once the message lists were on screen with it. The inbox opens expanded, so
-## the first poll marks what is there as seen; only messages that arrive while the inbox is
-## collapsed or the Seats panel is open count as unseen.
+## A message is seen once the message lists were on screen with it. The game screen opens with the
+## inbox collapsed, so messages stay unseen until the player opens it; while the Seats panel stands
+## in for the lists nothing is marked either.
 ## The seen ids are saved on this device (#370), per account and game, in a JSON file:
 ## `{"version": 1, "accounts": {account_id: {game_id: [message_id, ...]}}}`. Only ids are stored,
 ## never message text. A missing, corrupt or differently versioned file reads as nothing seen.

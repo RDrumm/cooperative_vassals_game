@@ -3,7 +3,7 @@ extends GutTest
 ## the first-run screen with the rejection notice. Runs the real `Main` with the fake transport, a
 ## test-only server address and test identity and seen-message files in place of this device's own
 ## (#247); answers arrive at once, so nothing waits on a timer or a frame. It also covers how `Main`
-## wires the saved seen message ids (#370).
+## wires the saved seen message ids and which way the inbox opens (#370).
 
 const MainScript := preload("res://scripts/main.gd")
 const STORE_PATH := "user://test_main_unauthorized.json"
@@ -174,6 +174,7 @@ func test_unauthorized_notification_tap_returns_to_first_run() -> void:
 func test_game_screen_saves_seen_ids_for_the_account() -> void:
 	var main := _signed_in_main()
 	var screen := _open_loaded_game(main)
+	screen.set_inbox_collapsed(false)
 	var shown := Inbox.received(screen._poller.view)
 	assert_gt(shown.size(), 0, "the golden view has a received message")
 	assert_eq(InboxSeen.new(SEEN_PATH, "acc-1", GAME_ID).unseen_count(shown), 0)
@@ -204,3 +205,13 @@ func test_answer_without_a_game_list_prunes_nothing() -> void:
 	_queue(200, "{}")
 	main._show_picker()
 	assert_eq(InboxSeen.new(SEEN_PATH, "acc-1", GAME_ID).unseen_count(list), 0)
+
+
+## A tapped notification opens the game with its inbox expanded; picking the game from the list
+## opens it collapsed.
+func test_only_a_tapped_notification_opens_the_inbox_expanded() -> void:
+	var main := _signed_in_main()
+	_queue(200, '{"games":[{"gameId":"%s","seat":0,"seatCount":3}],"removed":[]}' % GAME_ID)
+	main._open_inbox(GAME_ID)
+	assert_false((main._current as GameScreen).is_inbox_collapsed())
+	assert_true(_open_game(main).is_inbox_collapsed())
