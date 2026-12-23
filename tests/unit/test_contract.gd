@@ -262,7 +262,7 @@ func test_golden_map_is_readable_as_hexes() -> void:
 		var label := "%s-%s" % [edge.from_space, edge.to_space]
 		var from_hex := MapLayout.hex_of(edge.from_space)
 		var to_hex := MapLayout.hex_of(edge.to_space)
-		assert_true(MapLayout.shares_side(from_hex, to_hex), label)
+		assert_true(HexSides.share(from_hex, to_hex), label)
 	assert_true(view.market in view.spaces, "the market is a space")
 	assert_gt(view.capital.size(), 0)
 	for space in view.capital:

@@ -28,12 +28,6 @@ static func space_of_hex(hex: Vector2i) -> String:
 	return "%d,%d" % [hex.x, hex.y]
 
 
-## Whether two hexes share a side (each hex has up to six such neighbours).
-static func shares_side(a: Vector2i, b: Vector2i) -> bool:
-	var d := a - b
-	return maxi(maxi(absi(d.x), absi(d.y)), absi(d.x + d.y)) == 1
-
-
 ## A hex's centre when the hex size is 1 and hex (0, 0) is at the origin.
 static func unit_center(hex: Vector2i) -> Vector2:
 	return Vector2(SQRT3 * (hex.x + hex.y / 2.0), 1.5 * hex.y)

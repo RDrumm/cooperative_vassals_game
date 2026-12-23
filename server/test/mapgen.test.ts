@@ -569,6 +569,49 @@ describe("map generator", () => {
   });
 
   /**
+   * Guards that an outer town's road joins its seat's main road on dry land, so that two bridges never add up to one
+   * longer than set: no such road ends on a main road's water. With no detour, a road takes the nearest place to join,
+   * and on some of these maps that is water, which the last assertion checks. A road that only crosses a bridge of the
+   * main road and goes on is not an end.
+   */
+  it("joins an outer town's road to the main road on dry land", () => {
+    const wet = {
+      map_lake_percent: 0,
+      map_rivers_per_1000_edge_hexes: 20,
+      map_towns_per_domain: 0,
+      map_capital_radius_hexes: 0,
+      map_bridge_detour_hexes: 0,
+      map_outer_town_max_minutes: 1000,
+    };
+    let offered = 0;
+    for (const players of PLAYER_COUNTS) {
+      for (let seed = 0; seed < 100; seed += 1) {
+        const map = generateMap(seed, players, resolveRuleset(wet, players));
+        // Outer towns come last, so without them the map is the same but for their roads.
+        const bare = generateMap(seed, players, resolveRuleset({ ...wet, map_outer_towns_per_domain: 0 }, players));
+        const before = new Set(bare.roads.map(({ from, to }) => `${from} ${to}`));
+        const added = map.roads.filter(({ from, to }) => !before.has(`${from} ${to}`));
+        for (const domain of map.domains) {
+          const ring = fromCentre(domain.hold);
+          const main = [...byRoad(bare, domain.hold, (id) => fromCentre(id) < ring)];
+          for (const id of main.filter((each) => isWater(map, each))) {
+            const arriving = added.filter(({ from, to }) => from === id || to === id);
+            assert.notEqual(arriving.length, 1, `${String(players)} players, seed ${String(seed)}: a road ends in water at ${id}`);
+          }
+          for (const town of domain.outerTowns) {
+            const nearest = (ids: string[]): number =>
+              Math.min(...ids.map((id) => hexDistance(parseSpaceId(id), parseSpaceId(town))));
+            if (nearest(main.filter((id) => isWater(map, id))) < nearest(main.filter((id) => !isWater(map, id)))) {
+              offered += 1;
+            }
+          }
+        }
+      }
+    }
+    assert.ok(offered > 0, "no map offers a wet place to join");
+  });
+
+  /**
    * Guards the travel time limits (#345, designer 2026-12-20): every seed from 1 to 500 builds at both sizes with the
    * defaults, and on the finished map a unit's fastest way from a hold to each of its outer towns takes no less than the
    * shortest and no more than the longest time set, also with other limits. Narrow limits may refuse a map, so they are

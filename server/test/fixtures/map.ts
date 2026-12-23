@@ -3,11 +3,16 @@
  * that no game route can select). `createGame` takes `FIXTURE_MAP` as its `map` option. The lookups here are kept
  * apart from the server's, so tests can compare the two.
  */
-import { WorldMap, sharesSide } from "../../src/world/game-map.ts";
+import { WorldMap } from "../../src/world/game-map.ts";
 import type { StoredMap } from "../../src/world/game-map.ts";
 import type { Hex, MapTerrain } from "../../src/world/mapgen.ts";
 
-export { sharesSide };
+/** Whether two hexes share a side (each hex has up to six such neighbours). */
+export function sharesSide(a: Hex, b: Hex): boolean {
+  const q = a.q - b.q;
+  const r = a.r - b.r;
+  return Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) === 1;
+}
 
 export const SPACES = ["A_hold", "a1", "a2", "hub", "b2", "b1", "B_hold", "c1", "C_hold"] as const;
 export type SpaceId = (typeof SPACES)[number];

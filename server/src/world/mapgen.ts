@@ -101,7 +101,7 @@ export interface GameMap {
   domains: Domain[];
 }
 
-const DIRECTIONS: readonly (readonly [number, number])[] = [
+export const DIRECTIONS: readonly (readonly [number, number])[] = [
   [-1, 1],
   [-1, 0],
   [0, -1],

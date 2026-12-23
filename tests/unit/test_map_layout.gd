@@ -35,21 +35,20 @@ func test_space_ids_are_hex_coordinates() -> void:
 		assert_eq(MapLayout.hex_of(bad), Vector2i.ZERO, "'%s'" % bad)
 
 
-## Each of a hex's six neighbours shares a side with it; the hex itself and hexes two steps away
-## do not.
-func test_shares_side() -> void:
-	var center := Vector2i(2, -1)
+## The tests' own neighbour check says yes to exactly the six hexes around one: not the hex itself,
+## and none two steps away. Other tests use it to judge map geometry and golden roads.
+func test_hex_sides_are_the_six_neighbours() -> void:
+	var from := Vector2i(2, -1)
 	var near: Array[Vector2i] = [
-		Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1),
-		Vector2i(0, -1), Vector2i(1, -1), Vector2i(-1, 1),
+		Vector2i(1, 0), Vector2i(1, -1), Vector2i(0, -1),
+		Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(0, 1),
 	]
-	for step in near:
-		assert_true(MapLayout.shares_side(center, center + step), "neighbour %s" % step)
-	var far: Array[Vector2i] = [
-		Vector2i(0, 0), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(2, 0), Vector2i(2, -1),
-	]
-	for step in far:
-		assert_false(MapLayout.shares_side(center, center + step), "not a neighbour %s" % step)
+	assert_false(HexSides.share(from, from), "itself")
+	for q in range(-2, 3):
+		for r in range(-2, 3):
+			var step := Vector2i(q, r)
+			if step != Vector2i.ZERO:
+				assert_eq(HexSides.share(from, from + step), near.has(step), str(step))
 
 
 ## At the fit zoom every hex lies wholly inside the area, hexes that share a side are one hex width
@@ -69,7 +68,7 @@ func test_map_fits_the_area() -> void:
 				var from := MapLayout.center_of(space, camera)
 				var gap := from.distance_to(MapLayout.center_of(other, camera))
 				var width := MapLayout.SQRT3 * camera.hex_size
-				var sides := MapLayout.shares_side(MapLayout.hex_of(space), MapLayout.hex_of(other))
+				var sides := HexSides.share(MapLayout.hex_of(space), MapLayout.hex_of(other))
 				if sides:
 					assert_almost_eq(gap, width, 0.001, "%s-%s in %s" % [space, other, area])
 				else:
