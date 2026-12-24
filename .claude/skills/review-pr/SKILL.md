@@ -34,7 +34,7 @@ CI cannot tell you. Report what you ran and the output.
   `TEST_DATABASE_URL`; say so if you could not run them).
 - Any script the PR adds or changes: run it with its documented arguments, and with bad arguments
   (missing, empty, malformed, hostile). Do not run anything that deploys, deletes data or spends money. SLOW RUNS
-  below says when a run CI already made counts.
+  below says when a self-test CI already ran is run again here (a self-test the PR changes is run once).
 - Security-control work: the regression check stays as it is. Break the rule (mutate or revert the change), run the
   tests that cover it and see them fail (see "SECURITY-CONTROL WORK" in `.claude/skills/auto-implement/SKILL.md`).
 - If the PR touches build, packaging or deployment files, reason about it carefully and say what
@@ -46,7 +46,8 @@ SLOW RUNS
 - Run a slow script once per change you are testing, save its output to a file, and read everything you need from that
   file.
 - If CI already ran a script's self-test on this commit, do not run it again unchanged (`.github/workflows/` says what CI
-  runs; STEP 4 reads the result). That holds for a self-test the PR changes too.
+  runs; STEP 4 reads the result). The exception is a self-test script that the PR itself changes: run it once here too,
+  because CI runs on Linux and the designer's PC is Windows.
 - A run against something different is a new run and stays allowed: other or bad arguments, or a rule you broke on
   purpose to see whether its test notices. No run listed above is dropped.
 

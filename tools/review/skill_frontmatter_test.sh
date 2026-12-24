@@ -271,6 +271,7 @@ rules=(
 	'review~$ARGUMENTS'
 	'review~Run a slow script once per change you are testing, save its output to a file'
 	'review~do not run it again unchanged'
+	'review~The exception is a self-test script that the PR itself changes: run it once here too'
 )
 # Text that belongs to one route only and must not turn up in the other (a session never has to combine them).
 forbidden=(
