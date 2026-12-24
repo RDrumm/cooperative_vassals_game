@@ -81,7 +81,13 @@ export async function gameTransaction<T>(
 ): Promise<T> {
   const leave = await gateOf(pool).enter(gameId);
   try {
-    const client = await pool.connect();
+    let client: pg.PoolClient;
+    try {
+      client = await pool.connect();
+    } catch (error) {
+      const limit = timeLimitOf(error);
+      throw limit === null ? error : new GameBusyError(limit, gameId, error);
+    }
     let discard = false;
     try {
       await client.query(begin);

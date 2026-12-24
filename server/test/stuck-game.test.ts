@@ -320,6 +320,37 @@ describe("a stuck game (#387)", () => {
   });
 
   /**
+   * Guards a full pool (several stuck games at once): waiting too long for a connection is the same retryable 503, on
+   * a request and on a settle, logged with the game and its own limit name.
+   */
+  it("answers game_busy when every connection stays in use", async () => {
+    const player = await newPlayer(1);
+    const taken = await Promise.all(Array.from({ length: 10 }, () => pool.connect()));
+    try {
+      const [reply] = await Promise.all([
+        viewReply(player),
+        assert.rejects(
+          settle(deps(), player.gameId),
+          (error) => error instanceof GameBusyError && error.limit === "connection" && error.gameId === player.gameId,
+        ),
+      ]);
+      assert.deepEqual(reply, {
+        status: 503,
+        body: { error: { code: "game_busy", message: "The game is busy. Try again." } },
+      });
+      assert.deepEqual(
+        limitLines().map((line) => [line["gameId"], line["limit"]]),
+        [[player.gameId, "connection"]],
+      );
+    } finally {
+      for (const client of taken) {
+        client.release();
+      }
+    }
+    assert.equal(await view(player), 200);
+  });
+
+  /**
    * Guards the start of the server: a game locked from outside makes the downtime catch-up wait past every limit
    * instead of failing, and the connection that had no limits is not pooled again.
    */

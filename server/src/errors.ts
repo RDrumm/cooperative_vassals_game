@@ -19,7 +19,7 @@ export class AppError extends Error {
 }
 
 /** Which limit of #387 was reached. */
-export type TimeLimit = "game_queue" | "lock" | "statement" | "idle_in_transaction";
+export type TimeLimit = "game_queue" | "connection" | "lock" | "statement" | "idle_in_transaction";
 
 /** The one error for a time limit reached: nothing was changed and the request may be repeated. */
 export class GameBusyError extends AppError {
@@ -36,15 +36,24 @@ export class GameBusyError extends AppError {
   }
 }
 
-/** The Postgres error codes of the limits `createPool` sets. */
+/** The Postgres error codes of the time limits `createPool` sets. */
 const LIMIT_CODES: Readonly<Record<string, TimeLimit>> = {
   "55P03": "lock",
   "57014": "statement",
   "25P03": "idle_in_transaction",
 };
 
-/** The limit a database error reports, or null when it is some other failure. */
+/**
+ * What `pg-pool` says, with no code, when every connection stayed in use for the whole connection timeout. A database
+ * that does not answer a new connection says something else and stays a server error.
+ */
+const POOL_FULL = "timeout exceeded when trying to connect";
+
+/** The limit a database or pool error reports, or null when it is some other failure. */
 export function timeLimitOf(error: unknown): TimeLimit | null {
+  if (error instanceof Error && error.message === POOL_FULL) {
+    return "connection";
+  }
   if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string") {
     return LIMIT_CODES[error.code] ?? null;
   }
