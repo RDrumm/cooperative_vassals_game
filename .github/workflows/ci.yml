@@ -20,6 +20,7 @@ jobs:
       - run: bash tools/lint/run.sh
       - run: bash tools/test/check_doc_comments_test.sh
       - run: bash tools/test/check_doc_comments.sh
+      - run: bash tools/test/ci_server_gate_test.sh
       - run: bash tools/git/guard_main_test.sh
       - run: bash tools/git/main_folder_check_test.sh
       - run: bash tools/git/main_folder_warn_test.sh
@@ -58,7 +59,32 @@ jobs:
         with:
           files: test-results/*.xml
 
-  server:
+  # The server checks are four jobs, run side by side (#422). Together with the `server` job below they replace one
+  # job that ran every step in turn. A new server check goes in one of the `server-*` jobs; a new `server-*` job must
+  # be listed in the `needs` of `server`, which tools/test/ci_server_gate_test.sh checks.
+  server-checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - name: Self-test the server test wrapper
+        run: bash ../tools/test/server_test_check_test.sh
+      - name: Self-test the server doc-comment check
+        run: bash ../tools/test/server_doc_check_test.sh
+      - run: npm run check:test-docs
+
+  # `test:coverage` and `test:maps` together run every server test file once (#405): the many-map files run without
+  # coverage, the rest with it. Only the files with coverage need Postgres.
+  server-coverage:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -85,14 +111,53 @@ jobs:
           cache: npm
           cache-dependency-path: server/package-lock.json
       - run: npm ci
-      - run: npm run lint
+      - run: npm run test:coverage
+
+  server-maps:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm run test:maps
+
+  server-mutation:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
       - name: Self-test the mutation runner
         run: bash ../tools/mutation/mutation_test.sh
-      - name: Self-test the server test wrapper
-        run: bash ../tools/test/server_test_check_test.sh
-      - name: Self-test the server doc-comment check
-        run: bash ../tools/test/server_doc_check_test.sh
-      - run: npm run check:test-docs
-      # Together these run every server test file once (#405): the many-map files run without coverage, the rest with it.
-      - run: npm run test:coverage
-      - run: npm run test:maps
+
+  # The ruleset on `main` requires a check named `server`, and /review-pr looks for it by that name: it is this job, so
+  # do not give it a `name:`. It is green only when every server part succeeded. `always()` makes it run when a part
+  # failed or was cancelled: without it the job would be skipped, and GitHub counts a skipped required check as passed.
+  server:
+    needs: [server-checks, server-coverage, server-maps, server-mutation]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every server part passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results of the server parts: $RESULTS"
+          [[ -n "$RESULTS" ]] || exit 1
+          for result in $RESULTS; do
+            [[ "$result" == success ]] || exit 1
+          done
