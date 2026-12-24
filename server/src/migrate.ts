@@ -35,6 +35,8 @@ export async function runMigrations(pool: pg.Pool, dir: string): Promise<string[
   const client = await pool.connect();
   const applied: string[] = [];
   try {
+    // A migration, or the wait for another runner's, may rightly take longer than a request's limits (#387).
+    await client.query("SET statement_timeout = 0; SET lock_timeout = 0; SET idle_in_transaction_session_timeout = 0");
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock($1)", [MIGRATION_LOCK_KEY]);
     await client.query(
@@ -63,7 +65,8 @@ export async function runMigrations(pool: pg.Pool, dir: string): Promise<string[
       }
     }
   } finally {
-    client.release();
+    // Closed, not pooled: it has no time limits.
+    client.release(true);
   }
   return applied;
 }

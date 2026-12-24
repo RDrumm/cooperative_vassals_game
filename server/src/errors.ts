@@ -18,6 +18,39 @@ export class AppError extends Error {
   }
 }
 
+/** Which limit of #387 was reached. */
+export type TimeLimit = "game_queue" | "lock" | "statement" | "idle_in_transaction";
+
+/** The one error for a time limit reached: nothing was changed and the request may be repeated. */
+export class GameBusyError extends AppError {
+  readonly limit: TimeLimit;
+  /** For the log only; never sent to the client. */
+  readonly gameId: string | null;
+
+  constructor(limit: TimeLimit, gameId: string | null, cause?: unknown) {
+    super(503, "game_busy", "The game is busy. Try again.");
+    this.name = "GameBusyError";
+    this.limit = limit;
+    this.gameId = gameId;
+    this.cause = cause;
+  }
+}
+
+/** The Postgres error codes of the limits `createPool` sets. */
+const LIMIT_CODES: Readonly<Record<string, TimeLimit>> = {
+  "55P03": "lock",
+  "57014": "statement",
+  "25P03": "idle_in_transaction",
+};
+
+/** The limit a database error reports, or null when it is some other failure. */
+export function timeLimitOf(error: unknown): TimeLimit | null {
+  if (typeof error === "object" && error !== null && "code" in error && typeof error.code === "string") {
+    return LIMIT_CODES[error.code] ?? null;
+  }
+  return null;
+}
+
 /** One response for an unknown game and for a game the caller holds no seat in, so existence is not revealed. */
 export function gameNotFound(): AppError {
   return new AppError(404, "game_not_found", "That game does not exist.");
@@ -51,6 +84,13 @@ function statusOf(error: unknown): number {
   return 500;
 }
 
+/** The game a route names in its path, if it names one. */
+function gameIdOf(params: unknown): string | null {
+  return typeof params === "object" && params !== null && "id" in params && typeof params.id === "string"
+    ? params.id
+    : null;
+}
+
 /**
  * Routes every thrown error and every unknown route through the one error shape. Call it after the rate limit
  * plugin is registered so unknown routes are rate limited too.
@@ -58,6 +98,14 @@ function statusOf(error: unknown): number {
 export function installErrorHandling(app: FastifyInstance, rateLimited: boolean): void {
   app.setErrorHandler((error, request, reply) => {
     const status = statusOf(error);
+    // A limit reached outside a game's transaction (a plain query) arrives as the database's own error.
+    const limit = timeLimitOf(error);
+    const busy = error instanceof GameBusyError ? error : limit === null ? null : new GameBusyError(limit, null, error);
+    if (busy !== null) {
+      const gameId = busy.gameId ?? gameIdOf(request.params);
+      request.log.warn({ gameId, limit: busy.limit, err: busy.cause }, "time limit reached");
+      return reply.code(busy.statusCode).send(errorBody(busy.code, busy.message));
+    }
     if (error instanceof AppError) {
       return reply.code(error.statusCode).send(errorBody(error.code, error.message));
     }

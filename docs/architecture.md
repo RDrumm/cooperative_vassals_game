@@ -84,6 +84,24 @@ or when a battle starts there. There is no need to predict intersections on cont
 
 **Concurrency.** One writer per game, enforced with a Postgres advisory lock on the game id taken inside the settle transaction. Different games can proceed independently. A settle loads that game's rows, processes events and commits; nothing authoritative is cached between settles, so a live edit made in a database client is picked up at the next settle.
 
+**One stuck game must not hold up the others (#387).** Games share the pool of 10 connections and the settle timer,
+so both are limited (`server/src/db.ts`, `server/src/world/game-gate.ts`, `server/src/world/timer.ts`):
+
+| Limit | Value |
+|-------|-------|
+| Wait for a lock | 5 s |
+| One database statement, its lock wait included | 10 s |
+| Pause between two statements of an open transaction (server code that stalls) | 10 s |
+| Connections one game's transactions use at once; more wait in line, without one, for up to 5 s | 3 |
+| Due games the settle timer works on at once, one settle each | 4 |
+
+The first three are set on every pooled connection; startup migrations switch them off for their own connection. A
+pooled database endpoint would have to accept them, or they move to the database role. A request that reaches any limit
+is rolled back and answered 503 `game_busy` ("The game is busy. Try again."), which the client may repeat, and the
+server logs the game's id and which limit. The timer logs the same and retries that game with its usual back-off. A
+request can wait in line and then for the lock, 10 s at most, under the client's 15 s. A long QA `advance` (#51) is
+many short statements, so no limit cuts it off, but other requests for its game give up while it runs.
+
 **Rejected:** fixed ticks (decided against), because events are sparse and a tick loop does nothing for hours.
 Per-request-only simulation with no timer (cannot send pushes or run events at all while nobody is online).
 
