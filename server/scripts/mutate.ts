@@ -17,11 +17,11 @@
  * `tools/mutation/gut_stop_hook.gd` (GUT) report it from the test framework's own events, not from printed text. A
  * `*.sh` test script runs to its own end; a failure in one still skips the mutant's later test files.
  *
- * `--jobs <n>` sets how many mutants run side by side; the default is a quarter of the processors, at most 6, and 1
- * when no selected mutant has a node test (a GUT or script mutant gains nothing from copies, see below). With
- * `--jobs 1`, or when only one mutant is selected, mutants run one at a time in the folder itself. With more, each
+ * `--jobs <n>` sets how many mutants run side by side; the default is a quarter of the processors, at most 6. Only
+ * mutants with a node test are run side by side: a GUT or script mutant gains nothing from it (see below). With
+ * `--jobs 1`, or fewer than two such mutants selected, mutants run one at a time in the folder itself. With more, each
  * runs in a copy of the folder as it is (uncommitted and ignored files too; not `.git`, `.claude/worktrees` or build
- * output) under the system temp folder, with its own temp and Godot user folders, and the folder itself is never
+ * output, and no key or credential file) under the system temp folder, with its own temp and Godot user folders, and the folder itself is never
  * mutated. All copies use the one TEST_DATABASE_URL server, where each test has its own schema. A copy has no git
  * repository; a test that needs one fails the baseline, so run it with `--jobs 1`.
  *
@@ -31,6 +31,14 @@
  *   must pass alone. Both make CAUGHT.
  * - Everything else (no failure side by side, a timeout, a GUT or script failure, a failure that did not repeat)
  *   runs the mutant's test files alone, exactly as `--jobs 1` does, and that result is the verdict.
+ * Mutants not tried side by side are decided the same way, in the first copy.
+ *
+ * Every run, also on unchanged code, uses the same reporter or hook, so a broken one fails the run.
+ *
+ * One run at a time on the whole PC: a second run, from any folder, says which run it waits for and starts when that
+ * one ends. A killed run does not block it. `--list` never waits. The lock is a local TCP port (47408).
+ * Test processes, and the runner, run below normal priority; on a busy PC they are slower, which the timeout check
+ * below allows for.
  *
  * `--since <ref>` keeps the mutants whose file differs between <ref> and HEAD (committed changes only). `--only` keeps
  * the named ids. `--list` prints the selection and runs nothing.
@@ -39,7 +47,8 @@
  * so a broken environment cannot pass for a list of caught mutants. With copies, both checks run in the first copy.
  *
  * Copies are removed when the run ends, also when it is interrupted. `.mutation-copies` (git-ignored) names the copy
- * folder; the next run removes what a killed run left.
+ * folder; the next run removes what a killed run left, and any copy folder in the system temp folder whose runner
+ * process is gone.
  *
  * Restoring (runs in the folder itself): the original bytes are written to `.mutation-restore.json` (git-ignored) before a file is changed.
  * The file is restored after its tests, on SIGINT / SIGTERM / SIGHUP, and on any error. If the runner is killed
@@ -60,6 +69,7 @@
  *
  * Environment (the self-test tools/mutation/mutation_test.sh uses the first two):
  * MUTATION_ROOT (repo root), MUTATION_LIST (list file), MUTATION_BASH (bash used for test scripts),
+ * MUTATION_PC_LOCK_PORT (the self-test takes a lock of its own),
  * MUTATION_TIMEOUT_SECONDS (per test file, default 600). Test processes see MUTATION_RUNNER_PID; during a mutant they
  * also see MUTATION_FAIL_MARKER, and GUT tests GUT_PRE_RUN_SCRIPT.
  */
@@ -69,16 +79,19 @@ import {
   closeSync,
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { availableParallelism, tmpdir } from "node:os";
+import { connect, createServer } from "node:net";
+import { availableParallelism, constants, getPriority, setPriority, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -117,13 +130,6 @@ interface Trial {
   killer: { test: string; result: TestResult; names: string[] | null } | null;
 }
 
-interface RunOptions {
-  /** Stop at the first failing test. Off for the checks on unchanged code, whose logs should be whole. */
-  stopEarly?: boolean;
-  /** Run only the node tests whose full name matches. */
-  pattern?: string;
-}
-
 /** A problem with the arguments or the list: exit code 2. */
 class UsageError extends Error {}
 
@@ -135,6 +141,8 @@ const copiesRecordPath = join(root, ".mutation-copies");
 const TMP_SUFFIX = ".mutation-tmp";
 const COPIES_PREFIX = "cv-mutation-copies-";
 const MAX_DEFAULT_JOBS = 6;
+/** The one-run-on-this-PC lock is a port only one process can listen on, so the system frees it when a runner dies. */
+const pcLockPort = Number(process.env["MUTATION_PC_LOCK_PORT"] ?? "47408");
 const reporterUrl = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), "mutate-reporter.ts")).href;
 const RERUN_ADVICE = "run it again (--list is enough) before any git stash, commit or branch switch";
 const bash = process.env["MUTATION_BASH"] ?? "bash";
@@ -154,8 +162,7 @@ function say(text: string): void {
 interface Options {
   since: string | null;
   only: string[] | null;
-  /** Null: not given, so it depends on the selection. */
-  jobs: number | null;
+  jobs: number;
   list: boolean;
 }
 
@@ -163,7 +170,7 @@ function parseArgs(argv: string[]): Options {
   const options: Options = {
     since: null,
     only: null,
-    jobs: null,
+    jobs: Math.min(MAX_DEFAULT_JOBS, Math.max(1, Math.floor(availableParallelism() / 4))),
     list: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -362,6 +369,77 @@ function unlock(): void {
   rmSync(lockPath, { force: true });
 }
 
+/** Takes the port; false when another process has it. It stays taken until this process ends. */
+function listenOnPcLock(): Promise<boolean> {
+  return new Promise((done, failed) => {
+    const server = createServer((socket) => {
+      socket.on("error", () => undefined);
+      socket.end(JSON.stringify({ pid: process.pid, root }));
+    });
+    server.once("error", (error: NodeJS.ErrnoException) => {
+      if (error.code === "EADDRINUSE") done(false);
+      else failed(error);
+    });
+    server.listen({ port: pcLockPort, host: "127.0.0.1", exclusive: true }, () => {
+      server.unref();
+      done(true);
+    });
+  });
+}
+
+/** Who holds the PC lock, in words; null when it does not say. */
+function pcLockHolder(): Promise<string | null> {
+  return new Promise((done) => {
+    let text = "";
+    const socket = connect({ port: pcLockPort, host: "127.0.0.1" });
+    socket.setEncoding("utf8");
+    socket.setTimeout(3000, () => socket.destroy());
+    socket.on("data", (chunk) => (text += String(chunk)));
+    socket.on("error", () => undefined);
+    socket.on("close", () => {
+      try {
+        const { pid, root: folder } = JSON.parse(text) as { pid?: unknown; root?: unknown };
+        if (typeof pid === "number" && typeof folder === "string") {
+          done(`the mutation run of process ${String(pid)} in ${folder}`);
+          return;
+        }
+      } catch {
+        // Not a runner, or one too busy to answer.
+      }
+      done(null);
+    });
+  });
+}
+
+/**
+ * Waits until no other run is going on this PC, saying for which run it waits. A run started by a test of the run that
+ * holds the lock goes ahead (MUTATION_PC_LOCK_HELD names that lock).
+ */
+async function takePcLock(): Promise<void> {
+  if (process.env["MUTATION_PC_LOCK_HELD"] === String(pcLockPort)) return;
+  let said = "";
+  while (!(await listenOnPcLock())) {
+    const holder =
+      (await pcLockHolder()) ??
+      `what listens on 127.0.0.1:${String(pcLockPort)} (if that is no mutation run, set MUTATION_PC_LOCK_PORT)`;
+    if (said === "" || (holder !== said && holder.startsWith("the mutation run"))) {
+      say(`Waiting for ${holder} to end; this run then starts by itself.`);
+      said = holder;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+}
+
+/**
+ * Lowers this process below normal programs. Every process started from here inherits it, on Windows too (a child of a
+ * below-normal process starts below normal), so test processes and theirs need nothing of their own.
+ */
+function lowerPriority(): void {
+  if (getPriority() < constants.priority.PRIORITY_BELOW_NORMAL) {
+    setPriority(constants.priority.PRIORITY_BELOW_NORMAL);
+  }
+}
+
 /** Replaces a file in one step: writes beside it, then renames over it. A kill leaves the old or the new bytes. */
 function writeWhole(path: string, bytes: Buffer): void {
   const temp = `${path}${TMP_SUFFIX}`;
@@ -507,15 +585,25 @@ function markerNames(marker: string): string[] | null {
   }
 }
 
-function runTest(at: Workspace, test: string, log: string, options: RunOptions = {}): Promise<Outcome> {
+/**
+ * Runs one test file, or with `pattern` only the node tests whose full name matches. Every run, on mutated and on
+ * unchanged code, uses the same reporter or hook: a broken one then fails a check on unchanged code, instead of making
+ * mutants look caught.
+ */
+function runTest(at: Workspace, test: string, log: string, pattern?: string): Promise<Outcome> {
   const kind = testKind(test);
   if (kind === null) throw new UsageError(`unsupported test file ${test}.`);
-  const env: NodeJS.ProcessEnv = { ...process.env, ...at.env, MUTATION_RUNNER_PID: String(process.pid) };
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    ...at.env,
+    MUTATION_RUNNER_PID: String(process.pid),
+    MUTATION_PC_LOCK_HELD: String(pcLockPort),
+  };
   delete env["GUT_JUNIT_XML"];
   delete env["GUT_PRE_RUN_SCRIPT"];
   delete env["MUTATION_FAIL_MARKER"];
   // A script has no tests the runner knows of. It may also run these frameworks itself and expect them to fail.
-  const marker = options.stopEarly === true && kind !== "script" ? `${log}.failed` : null;
+  const marker = kind !== "script" ? `${log}.failed` : null;
   if (marker !== null) {
     rmSync(marker, { force: true });
     env["MUTATION_FAIL_MARKER"] = marker;
@@ -527,11 +615,9 @@ function runTest(at: Workspace, test: string, log: string, options: RunOptions =
   if (kind === "node") {
     command = process.execPath;
     args = ["--test"];
-    if (marker !== null) {
-      args.push("--test-reporter=spec", "--test-reporter-destination=stdout");
-      args.push(`--test-reporter=${reporterUrl}`, "--test-reporter-destination=stderr");
-    }
-    if (options.pattern !== undefined) args.push(`--test-name-pattern=${options.pattern}`);
+    args.push("--test-reporter=spec", "--test-reporter-destination=stdout");
+    args.push(`--test-reporter=${reporterUrl}`, "--test-reporter-destination=stderr");
+    if (pattern !== undefined) args.push(`--test-name-pattern=${pattern}`);
     args.push(test.slice("server/".length));
     cwd = join(at.dir, "server");
   }
@@ -598,22 +684,30 @@ async function baseline(at: Workspace, tests: string[], logs: string, label: str
   return ok;
 }
 
-/**
- * How many at once when `--jobs` is not given: a quarter of the processors, at most 6. One, when no selected mutant has
- * a node test: a GUT or script mutant is decided by a run of its own test files anyway, so copies only add time.
- */
-function defaultJobs(ready: Mutant[]): number {
-  if (!ready.some((m) => m.tests.some((t) => testKind(t) === "node"))) return 1;
-  return Math.min(MAX_DEFAULT_JOBS, Math.max(1, Math.floor(availableParallelism() / 4)));
-}
-
 /** Runs a mutant's test files in order until one does not pass. The mutant must already be applied. */
 async function runTests(at: Workspace, mutant: Mutant, logs: string, prefix: string): Promise<Trial> {
   for (const test of mutant.tests) {
-    const { result, names } = await runTest(at, test, logFile(logs, prefix, test), { stopEarly: true });
+    const { result, names } = await runTest(at, test, logFile(logs, prefix, test));
     if (result !== "pass") return { killer: { test, result, names } };
   }
   return { killer: null };
+}
+
+/**
+ * Removes the copy folders of runners that are gone, wherever they were started from: the record in a folder is lost
+ * with the folder. The name holds the runner's process id; a folder whose id is in use is left alone.
+ */
+function removeOrphanedCopies(): void {
+  for (const name of readdirSync(tmpdir())) {
+    if (!name.startsWith(COPIES_PREFIX)) continue;
+    const pid = Number(/^([0-9]+)-[0-9]+$/.exec(name.slice(COPIES_PREFIX.length))?.[1] ?? "0");
+    if (pid <= 0 || isAlive(pid)) continue;
+    try {
+      rmSync(join(tmpdir(), name), { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+    } catch {
+      // Still held by a test process the killed runner left; a later run tries again.
+    }
+  }
 }
 
 /** Removes the copy folders an earlier or this run made. One that cannot be removed stays recorded. */
@@ -634,6 +728,18 @@ function removeCopies(): void {
     });
   if (left.length === 0) rmSync(copiesRecordPath, { force: true });
   else writeFileSync(copiesRecordPath, `${left.join("\n")}\n`);
+}
+
+/** Key and credential files by name, as tools/android/check_secrets.sh knows them; they stay out of copies. */
+function isSecretFile(name: string): boolean {
+  const lower = name.toLowerCase();
+  if (lower.endsWith(".example")) return false;
+  return (
+    /\.(keystore|jks|p12|pfx|pem|key|p8)$/.test(lower) ||
+    /^(google-services.*\.json|.*(service[-_]account|firebase-adminsdk).*\.json|\.env(\..*)?)$/.test(lower) ||
+    ["export_credentials.cfg", "keystore.properties"].includes(lower) ||
+    (!lower.includes(".") && lower.includes("keystore"))
+  );
 }
 
 /** Whether a path of the folder, relative to it with "/" separators, belongs in a copy. */
@@ -667,7 +773,10 @@ function makeCopies(count: number, tests: string[]): Workspace[] {
       recursive: true,
       // Links inside the folder (node_modules/.bin) must keep pointing inside the copy.
       verbatimSymlinks: true,
-      filter: (source) => source === root || isCopied(relative(root, source).split(sep).join("/"), engine),
+      filter: (source) =>
+        source === root ||
+        (isCopied(relative(root, source).split(sep).join("/"), engine) &&
+          (lstatSync(source).isDirectory() || !isSecretFile(basename(source)))),
     });
     // Godot keeps user:// under APPDATA (Windows) or XDG_DATA_HOME, shared by every checkout of a project.
     made.push({ dir, env: { TMPDIR: temp, TMP: temp, TEMP: temp, APPDATA: user, XDG_DATA_HOME: user } });
@@ -743,7 +852,7 @@ async function decide(
   if (killer?.names && killer.names.length > 0) {
     const pattern = namePattern(killer.names);
     const run = (log: string): Promise<Outcome> =>
-      runTest(at, killer.test, logFile(logs, log, killer.test), { stopEarly: true, pattern });
+      runTest(at, killer.test, logFile(logs, log, killer.test), pattern);
     const onMutant = await inCopy(at, mutant, () => run(`${mutant.id}-again`));
     if ("stale" in onMutant) return onMutant;
     if (onMutant.result === "fail") {
@@ -798,6 +907,7 @@ async function main(): Promise<number> {
   }
   if (!lock() || !recover()) return 1;
   removeCopies();
+  removeOrphanedCopies();
   const all = loadList();
   const chosen = select(all, options.since, options.only);
   say(`Selected ${String(chosen.length)} of ${String(all.length)} mutants.`);
@@ -820,10 +930,15 @@ async function main(): Promise<number> {
   if (tests.some((t) => t.startsWith("server/")) && (process.env["TEST_DATABASE_URL"] ?? "") === "") {
     throw new UsageError("Server mutants are selected: set TEST_DATABASE_URL to a throwaway Postgres.");
   }
+  await takePcLock();
+  lowerPriority();
   const logs = mkdtempSync(join(tmpdir(), "cv-mutation-"));
   say(`Logs (deleted if the run succeeds): ${logs}`);
   say(`If this run is cut short, ${RERUN_ADVICE}.`);
-  const jobs = Math.min(options.jobs ?? defaultJobs(ready), ready.length);
+  // Only a node test run side by side tells anything (which test to run again); a GUT or script mutant is decided by a
+  // run of its own test files either way.
+  const tried = ready.filter((m) => m.tests.some((t) => testKind(t) === "node"));
+  const jobs = Math.max(1, Math.min(options.jobs, tried.length));
   const copies = jobs > 1 ? makeCopies(jobs, tests) : [];
   const first = copies[0] ?? here;
   if (!(await baseline(first, tests, logs, "Baseline"))) {
@@ -833,8 +948,8 @@ async function main(): Promise<number> {
 
   let trials = new Map<string, Trial>();
   if (copies.length > 0) {
-    say(`Trying ${String(ready.length)} mutants, ${String(jobs)} at a time...`);
-    trials = await tryAll(copies, ready, logs);
+    say(`Trying ${String(tried.length)} mutants, ${String(jobs)} at a time...`);
+    trials = await tryAll(copies, tried, logs);
     say("Deciding each verdict with nothing else running...");
   }
 
@@ -875,7 +990,8 @@ async function main(): Promise<number> {
   say("");
   say(
     `Summary: ${String(chosen.length)} selected, ${String(caught.length)} caught, ${String(gaps.length)} survived, ` +
-      `${String(equivalent.length)} equivalent survived, ${String(stale.length)} stale.`,
+      `${String(equivalent.length)} equivalent survived, ${String(stale.length)} stale, ` +
+      `${String(undecided.length)} undecided.`,
   );
   if (gaps.length > 0) {
     say("Survivors (add a test for each, or mark it equivalent with the reason):");
