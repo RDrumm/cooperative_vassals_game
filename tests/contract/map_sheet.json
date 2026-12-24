@@ -50,6 +50,12 @@
             "condition": 100
           }
         ],
+        "roadExits": [
+          {
+            "space": "-1,0",
+            "from": "0,0"
+          }
+        ],
         "domains": [
           {
             "seat": 0,

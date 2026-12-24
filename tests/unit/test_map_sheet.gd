@@ -65,6 +65,7 @@ func test_view_of_a_map() -> void:
 	assert_eq(view.town_reserved, { "1,0": 0, "2,-1": 0 } as Dictionary[String, int])
 	assert_eq(view.edges.size(), 1)
 	assert_eq(view.edges[0].road_condition, 100.0)
+	assert_eq(view.road_exits, { "-1,0": "0,0" } as Dictionary[String, String])
 	assert_eq(view.ally_units.size(), 1)
 	assert_eq(view.ally_units[0].kind, "scout")
 	assert_eq(view.hold_of(view.seat), "", "no hold is outlined as the viewer's own")

@@ -4,6 +4,7 @@ extends GutTest
 ## input (a tap on a hex still works while zoomed or panned and a drag is never a tap), the ground
 ## colours of every terrain, and that a generated 12-player map builds its meshes.
 
+
 const SIZE := Vector2(360, 300)
 ## Hexes of a small map: a row from the hold of seat 0 ("-3,0") to the hold of seat 1 ("3,-3").
 const SPACES: Array[String] = ["-3,0", "-2,0", "-1,0", "0,0", "1,-1", "2,-2", "3,-3", "0,1", "0,2"]
@@ -378,7 +379,8 @@ func test_roads_and_places_follow_the_view() -> void:
 
 ## A road that ends in a hex at the edge of the map is carried on, straight ahead, to the middle of
 ## that hex's outer side (designer, 2026-12-19). One that ends inside the map, at a hold or a town,
-## or in a hex where roads meet is not.
+## or in a hex where roads meet is not. This view names no road exits, as for a game made before
+## they were sent (#402).
 func test_roads_run_out_to_the_map_edge() -> void:
 	var view := GameView.new()
 	for q in range(-2, 3):

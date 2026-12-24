@@ -350,5 +350,7 @@
   {"id": "client-M126-poller-forgets-view", "area": "poller", "file": "scripts/game/view_poller.gd", "find": "fetch_view(_game_id, since, view)", "replace": "fetch_view(_game_id, since)", "tests": ["tests/unit/test_view_map_version.gd"]},
   {"id": "client-M127-unclaimed-owned-by-seat0", "area": "parser", "file": "scripts/game/game_view.gd", "find": "UNCLAIMED if holder == null else int(holder)", "replace": "0 if holder == null else int(holder)", "tests": ["tests/unit/test_view_parse.gd"]},
   {"id": "client-M128-recentre-does-nothing", "area": "screens", "file": "scripts/ui/map_view.gd", "find": "camera.center_on(MapLayout.unit_center(MapLayout.hex_of(hold)))", "replace": "pass", "tests": ["tests/unit/test_map_view_recentre.gd"]},
-  {"id": "client-M129-vision-change-not-redrawn", "area": "screens", "file": "scripts/ui/map_view.gd", "find": "view.capital.hash(), view.vision.hash()]", "replace": "view.capital.hash()]", "tests": ["tests/unit/test_map_view.gd"]}
+  {"id": "client-M129-vision-change-not-redrawn", "area": "screens", "file": "scripts/ui/map_view.gd", "find": "view.capital.hash(), view.vision.hash()]", "replace": "view.capital.hash()]", "tests": ["tests/unit/test_map_view.gd"]},
+  {"id": "client-M130-road-exits-ignored", "area": "screens", "file": "scripts/ui/map_view.gd", "find": "var ends := view.road_exits if not view.road_exits.is_empty() else _lone_road_ends()", "replace": "var ends := _lone_road_ends()", "tests": ["tests/unit/test_map_view_exits.gd"]},
+  {"id": "server-M402-road-exits-not-sent", "area": "movement", "file": "server/src/world/game-map.ts", "find": "...(stored.roadExits === undefined ? {} : { roadExits: stored.roadExits }),", "replace": "", "tests": ["server/test/mapgen.test.ts"]}
 ]

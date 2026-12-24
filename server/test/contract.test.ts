@@ -458,6 +458,7 @@ describe("golden contract fixtures", () => {
         "2,-1": "lake",
       } as const,
       roads: [{ from: "-1,0", to: "0,0", condition: 100 }],
+      roadExits: [{ space: "-1,0", from: "0,0" }],
       domains: [{ seat: 0, hold: "-1,0", towns: ["1,0"], outerTowns: ["2,-1"], units: [{ kind: "scout" as const, space: "0,0" }] }],
     };
     const options = parseArgs(["--players", "4", "--seeds", "5"]);

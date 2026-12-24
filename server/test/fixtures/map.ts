@@ -234,6 +234,8 @@ function hexIdMap(): StoredMap {
       towns: domain.seat === 0 ? [id("a1"), id("a2")] : [],
       outerTowns: domain.seat === 1 ? [id("b1")] : [],
     })),
+    // One exit, on the map's first road, so the golden views carry the field.
+    roadExits: FIXTURE_MAP.roads.slice(0, 1).map((road) => ({ space: id(road.to), from: id(road.from) })),
   };
 }
 
