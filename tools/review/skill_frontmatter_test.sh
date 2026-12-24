@@ -397,7 +397,9 @@ ROUTE A~wait about 30 seconds with one sleep and run it once more) and reports
 ROUTE A~before you read any project file, run `bash tools/git/main_folder_check.sh`
 ROUTE A~You take over branch `<branch>`; create no new branch
 ROUTE B~After the PR is open, run `gh pr checks <pr> --watch` once
-ROUTE B~wait about 30 seconds with one sleep and run it once more, and report'
+ROUTE B~wait about 30 seconds with one sleep and run it once more, and report
+ROUTE B~APPROACH NOTE FIRST. Before writing any code
+ROUTE B~NEVER WEAKEN. Everything the old version flagged or refused must still be flagged or refused'
 
 check_kept() { # check_kept <auto-implement file>
 	local lines line where want
@@ -427,11 +429,13 @@ expect_kept "the real skill keeps its texts" pass "$auto"
 broken_kept "a PR already open is no longer refused" '/^- a PR for it is already open or merged;$/d' 'already open or merged'
 broken_kept "a queue accepts a security-sensitive issue" 's/refuse a `security-sensitive` issue/accept a `security-sensitive` issue/' 'refuse a `security-sensitive`'
 broken_kept "the confirmation step is gone" 's/Only a clear yes continues\.//' 'Only a clear yes'
-broken_kept "Route A's fix step without the CI watch" 's/After its fixes it runs `gh pr checks <pr> --watch` once/After its fixes it looks at CI/' 'ROUTE A lacks'
+broken_kept "Route A's fix step without the CI watch" 's/its fixes it runs `gh pr checks <pr> --watch` once/its fixes it looks at CI/' 'ROUTE A lacks'
 broken_kept "Route A's fix step without the retry" 's/wait about 30 seconds with one sleep and run it once more) and/wait) and/' 'ROUTE A lacks'
 broken_kept "the orchestrator reads before the freshness check" 's/before you read any project file, run/run/' 'before you read any project file'
 broken_kept "no rule for a replacement implementer" 's/You take over branch `<branch>`; create no new branch/Carry on/' 'You take over branch'
 broken_kept "Route B's brief without the CI watch" 's/After the PR is open, run `gh pr checks <pr> --watch` once/After the PR is open, look at CI/' 'ROUTE B lacks'
 broken_kept "Route B's brief without the no-checks retry" 's/no timer; if it reports no checks, wait about 30 seconds/no timer; wait/' 'ROUTE B lacks'
+broken_kept "the approach note rule is gone" 's/APPROACH NOTE FIRST\. Before writing any code/Before writing code/' 'APPROACH NOTE FIRST'
+broken_kept "the never-weaken rule is gone" 's/NEVER WEAKEN\. Everything the old version/Everything the old version/' 'NEVER WEAKEN'
 
 exit $fail

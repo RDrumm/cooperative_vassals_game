@@ -313,12 +313,13 @@ one waiting for the designer's merge): if starting would make a third, wait as u
 7. Sort every finding: fix in this PR, or candidate review item (out of scope, needs a design decision, or low value to
    fix now). Ask the designer about every finding you would defer or drop, and about anything you disagree with, one at
    a time. Send the fixes to the same implementer with `SendMessage`; if it is gone, start a new one on the same branch
-   (see "Replacing a lost implementer" under A5) and say so. A red CI goes to it too, with the fixes or alone. After its fixes it runs `gh pr checks <pr> --watch` once (one blocking call;
-   if it reports no checks, wait about 30 seconds with one sleep and run it once more) and reports the result with the
-   commit. It sets the `Fixed` rows (what changed plus the short commit) and the summary line. You set the `Deferred`
-   and `Dropped` rows, with the issue number or reason, marked "(designer)" when they decided. For each deferred one,
-   create the review-item issue as AGENTS.md describes, give it the source issue's GitHub milestone, and link it in the
-   PR body.
+   (see "Replacing a lost implementer" under A5) and say so. A red CI goes to it too, with the fixes or alone. After
+   its fixes it runs `gh pr checks <pr> --watch` once (one blocking call, with the longest tool timeout or in the
+   background; if it reports no checks, wait about 30 seconds with one sleep and run it once more) and reports the
+   result with the commit. A red `review-note` check is expected until the review is recorded: tell it so. It sets the
+   `Fixed` rows (what changed plus the short commit) and the summary line. You set the `Deferred` and `Dropped` rows,
+   with the issue number or reason, marked "(designer)" when they decided. For each deferred one, create the
+   review-item issue as AGENTS.md describes, give it the source issue's GitHub milestone, and link it in the PR body.
 
 ## A3. Ready for merge
 Read the PR body's review block with `gh pr view` (do not just search for the word "review"): no row is `Open`, every
