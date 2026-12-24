@@ -359,27 +359,25 @@ func _rebuild_overlays() -> void:
 				_place_name_fogged[space] = not seen.has(space)
 
 
-## Carries each road that ends in a hex at the edge of the map on to the edge itself, through the
-## outer side most nearly straight ahead. A road that ends at a hold or town there stops at it.
+## Carries each road built to the edge of the map on to the edge itself, through the outer side
+## most nearly straight ahead. A road that ends at a hold or town there stops at it.
 func _add_road_exits(seen: Dictionary[String, bool]) -> void:
-	# The space before each road end; "" where more than one road meets.
-	var before: Dictionary[String, String] = { }
-	var solid: Dictionary[String, bool] = { }
+	var conditions: Dictionary[String, float] = { }
 	for edge in view.edges:
-		if edge.road_condition < 0.0:
+		if edge.road_condition >= 0.0:
+			conditions[edge.from_space + " " + edge.to_space] = edge.road_condition
+			conditions[edge.to_space + " " + edge.from_space] = edge.road_condition
+	for space in view.road_exits:
+		var from := view.road_exits[space]
+		if not conditions.has(from + " " + space):
 			continue
-		for pair: Array in [[edge.from_space, edge.to_space], [edge.to_space, edge.from_space]]:
-			var space: String = pair[0]
-			before[space] = "" if before.has(space) else str(pair[1])
-			solid[space] = edge.road_condition >= 100.0
-	for space in before:
-		if not (MapLayout.has_space(space) and MapLayout.has_space(before[space])):
+		if not (MapLayout.has_space(space) and MapLayout.has_space(from)):
 			continue
 		if view.holds.values().has(space) or view.towns.has(space):
 			continue
 		var hex := MapLayout.hex_of(space)
 		var center := MapLayout.unit_center(hex)
-		var ahead := center - MapLayout.unit_center(MapLayout.hex_of(before[space]))
+		var ahead := center - MapLayout.unit_center(MapLayout.hex_of(from))
 		var exit := Vector2.ZERO
 		for step in RouteFinder.DIRECTIONS:
 			var outward := MapLayout.unit_center(step)
@@ -388,7 +386,8 @@ func _add_road_exits(seen: Dictionary[String, bool]) -> void:
 			if not view.spaces.has(MapLayout.space_of_hex(hex + step)):
 				exit = outward
 		if exit != Vector2.ZERO:
-			_add_road_part(center, center + exit / 2.0, solid[space], not seen.has(space))
+			var solid := conditions[from + " " + space] >= 100.0
+			_add_road_part(center, center + exit / 2.0, solid, not seen.has(space))
 
 
 func _add_road_part(start: Vector2, end: Vector2, solid: bool, fogged: bool) -> void:

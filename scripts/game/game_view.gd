@@ -148,6 +148,8 @@ var towns: Dictionary[String, int] = { }
 ## Each town's space and the seat that may claim it, which for a starting town is its owner.
 ## Nothing in the game reads it yet: it is kept for claiming (OQ-27).
 var town_reserved: Dictionary[String, int] = { }
+## Each hex where a road built to the map edge ends, and the hex that road comes from.
+var road_exits: Dictionary[String, String] = { }
 ## The spaces in this seat's vision; everything else is fogged.
 var vision: Array[String] = []
 var own_units: Array[Unit] = []
@@ -174,7 +176,7 @@ func hold_of(seat_index: int) -> String:
 	return holds.get(seat_index, "")
 
 
-## Reads `map.places` (market, capital, holds, towns) into `view`; false when it is malformed.
+## Reads `map.places` into `view`; false when it is malformed.
 static func _parse_places(view: GameView, value: Variant) -> bool:
 	if not value is Dictionary:
 		return false
@@ -203,6 +205,21 @@ static func _parse_places(view: GameView, value: Variant) -> bool:
 	for entry: Variant in towns_list:
 		if not _parse_town(view, entry):
 			return false
+	return _parse_road_exits(view, places.get("roadExits"))
+
+
+## Reads `[{ space, from }]` into `view`; false when it is not that.
+static func _parse_road_exits(view: GameView, value: Variant) -> bool:
+	if not value is Array:
+		return false
+	var list: Array = value
+	for entry: Variant in list:
+		if not entry is Dictionary:
+			return false
+		var dict: Dictionary = entry
+		if not dict.get("space") is String or not dict.get("from") is String:
+			return false
+		view.road_exits[str(dict["space"])] = str(dict["from"])
 	return true
 
 

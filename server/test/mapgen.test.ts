@@ -224,6 +224,36 @@ describe("map generator", () => {
     }
   });
 
+  /**
+   * Guards that the map names each seat's main road end, on the map edge and with the road into it (#402), also where
+   * another road goes on from that hex, which the roads alone cannot tell from a road passing through.
+   */
+  it("names where each road built to the map edge ends", () => {
+    let goneOn = 0;
+    for (const players of PLAYER_COUNTS) {
+      for (const seed of [8, 3]) {
+        const { map, mainRoads } = buildMap(seed, players, defaultRuleset(players));
+        const expected = mainRoads.map((road) => ({ space: road.at(-1), from: road.at(-2) }));
+        assert.deepEqual(map.roadExits, expected);
+        assert.equal(map.roadExits.length, players);
+        for (const { space, from } of map.roadExits) {
+          assert.equal(fromCentre(space), map.radius, space);
+          const joined = map.roads.filter((road) => road.from === space || road.to === space);
+          assert.ok(joined.some((road) => road.from === from || road.to === from), space);
+          goneOn += joined.length > 1 ? 1 : 0;
+        }
+      }
+    }
+    assert.ok(goneOn > 0, "no seed has a road going on from an exit");
+  });
+
+  /** Guards that a map stored before exits were recorded still loads, and sends an empty list (#402). */
+  it("sends an empty exit list for a map stored without one", () => {
+    const { roadExits, ...older } = generateMap(8, 4, defaultRuleset(4));
+    assert.deepEqual(new WorldMap({ ...older, roadExits }).places.roadExits, roadExits);
+    assert.deepEqual(new WorldMap(older as GameMap).places.roadExits, []);
+  });
+
   /** Guards the grid: a full hexagon around the market, with neighbours exactly where hexes share a side. */
   it("is a hexagon of spaces around the market", () => {
     const map = generateMap(3, 8, defaultRuleset(8));

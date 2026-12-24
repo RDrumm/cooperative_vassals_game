@@ -42,6 +42,8 @@ export interface MapPlaces {
   holds: { seat: number; space: SpaceId }[];
   /** `seat` owns the town, null while unclaimed; only `reservedFor` may claim it (designer, 2026-12-20). */
   towns: { seat: number | null; space: SpaceId; reservedFor: number }[];
+  /** Where the roads built to the map edge end (#402). */
+  roadExits: GameMap["roadExits"];
 }
 
 export class WorldMap {
@@ -84,6 +86,9 @@ export class WorldMap {
         ...towns.map((space) => ({ seat, space, reservedFor: seat })),
         ...outerTowns.map((space) => ({ seat: null, space, reservedFor: seat })),
       ]),
+      // A game stored before generator version 8 has no list, whatever the type says, and the client requires one.
+      // Remove when: no game made before map generator version 8 is left (#402).
+      roadExits: "roadExits" in stored ? stored.roadExits : [],
     };
     this.order = new Map(stored.spaces.map((space, index) => [space, index]));
     this.roads = stored.roads.map(({ from, to, condition }) => ({ from, to, road: { condition } }));

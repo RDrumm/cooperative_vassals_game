@@ -188,7 +188,7 @@ describe("games on generated maps", () => {
     }
   });
 
-  /** Guards what `map.places` holds: the market, the capital, and every seat's hold, towns and unclaimed outer towns, in the same view for every seat, and nothing else. */
+  /** Guards what `map.places` holds: the market, the capital, every seat's hold, towns and unclaimed outer towns, and the road exits, in the same view for every seat, and nothing else. */
   it("sends the public map places to every seat", async () => {
     for (const seats of [4, 8] as const) {
       const id = await create({ seats });
@@ -201,12 +201,13 @@ describe("games on generated maps", () => {
           ...towns.map((space) => ({ seat, space, reservedFor: seat })),
           ...outerTowns.map((space) => ({ seat: null, space, reservedFor: seat })),
         ]),
+        roadExits: map.roadExits,
       };
       for (const { seat } of map.domains) {
         const view = await loadView(world, id, seat, NO_PLAYER);
         assert.ok(view !== null);
         assert.deepEqual(view.map.places, places, `seat ${String(seat)}`);
-        assert.deepEqual(Object.keys(view.map.places).sort(), ["capital", "holds", "market", "towns"]);
+        assert.deepEqual(Object.keys(view.map.places).sort(), ["capital", "holds", "market", "roadExits", "towns"]);
       }
       assert.equal(places.holds.length, seats);
       assert.equal(places.towns.filter((town) => town.seat === null).length, 2 * seats, "2 unclaimed towns for each seat");
