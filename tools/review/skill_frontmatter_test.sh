@@ -269,6 +269,8 @@ rules=(
 	'review~do not raise `--jobs`'
 	'review~Never switch the branch of the folder you start in'
 	'review~$ARGUMENTS'
+	'review~Run a slow script once per change you are testing, save its output to a file'
+	'review~do not run it again unchanged'
 )
 # Text that belongs to one route only and must not turn up in the other (a session never has to combine them).
 forbidden=(
@@ -278,70 +280,115 @@ forbidden=(
 	'ROUTE B~WAITING #<issue>'
 )
 
-# One awk pass reads review-pr and auto-implement, folds each top-level part ("# <name> ..." up to the next "# ") and
-# review-pr once, and matches every rule against those texts.
+# The checks below start no program: files are read and folded by bash itself.
+
+# Sets text[part] to the folded text of each top-level part of auto-implement ("# <name> ..." up to the next "# ").
+declare -A text
+load_parts() { # load_parts <auto-implement file>
+	local lines line name=""
+	local -A raw=()
+	mapfile -t lines < "$1"
+	for line in "${lines[@]}"; do
+		line="${line%$'\r'}"
+		case "$line" in
+			'# SHARED RULES'*) name='SHARED RULES' ;;
+			'# STARTING '*) name='STARTING' ;;
+			'# ROUTE A '*) name='ROUTE A' ;;
+			'# ROUTE B '*) name='ROUTE B' ;;
+			'# '*) name="" ;;
+		esac
+		[[ -z "$name" ]] || raw[$name]+="$line "
+	done
+	text=()
+	for name in "${!raw[@]}"; do fold "${raw[$name]}"; text[$name]="$folded_text"; done
+}
+
+# Sets folded_text to the argument with line breaks and repeated blanks folded to one space.
+# Splits into words and joins them again: no program and no `read`, which is slow on long text.
+fold() { # fold <text>
+	local words IFS=$' \t\r\n'
+	set -f
+	words=($1)
+	set +f
+	IFS=' '
+	folded_text="${words[*]}"
+}
+
+# Sets folded_text to a whole file, folded.
+fold_file() { # fold_file <file>
+	local lines
+	mapfile -t lines < "$1"
+	fold "${lines[*]}"
+}
+
+# Returns 0 when every rule holds; otherwise sets `why`.
 check_routes() { # check_routes <review-pr file> <auto-implement file>
-	RULES="$(printf '%s\n' "${rules[@]}" "${forbidden[@]/#/!}")" awk '
-		{ sub(/\r$/, "") }
-		FNR == 1 { file++ }
-		file == 1 { body["review"] = body["review"] " " $0; next }
-		/^# / { name = ""; if (/^# SHARED RULES/) name = "SHARED RULES"; if (/^# ROUTE A /) name = "ROUTE A"
-			if (/^# ROUTE B /) name = "ROUTE B" }
-		name != "" { body[name] = body[name] " " $0 }
-		END {
-			for (p in body) gsub(/[ \t]+/, " ", body[p])
-			n = split(ENVIRON["RULES"], rule, "\n")
-			for (i = 1; i <= n; i++) {
-				split(rule[i], r, "~")
-				where = r[1]; text = substr(rule[i], length(where) + 2)
-				banned = sub(/^!/, "", where)
-				if (body[where] == "") { print "  no part \047" where "\047"; exit 1 }
-				found = index(body[where], text)
-				if (banned && found) { print "  " where " mentions \047" text "\047, which belongs to the other route"; exit 1 }
-				if (!banned && !found) { print "  " where " lacks \047" text "\047"; exit 1 }
-			}
-		}' "$1" "$2"
+	local rule where want banned
+	load_parts "$2"
+	fold_file "$1"; text[review]="$folded_text"
+	why=""
+	for rule in "${rules[@]}" "${forbidden[@]/#/!}"; do
+		where="${rule%%~*}" want="${rule#*~}" banned=0
+		[[ "$where" != '!'* ]] || { banned=1; where="${where#!}"; }
+		[[ -n "${text[$where]:-}" ]] || { why="no part '$where'"; return 1; }
+		if ((banned)); then
+			[[ "${text[$where]}" != *"$want"* ]] || { why="$where mentions '$want', which belongs to the other route"; return 1; }
+		else
+			[[ "${text[$where]}" == *"$want"* ]] || { why="$where lacks '$want'"; return 1; }
+		fi
+	done
+	return 0
 }
 
 expect_routes() { # expect_routes <description> <pass|fail> <review-pr file> <auto-implement file> [text of the failure]
-	local out
-	if out="$(check_routes "$3" "$4")"; then got=pass; else got=fail; fi
-	if [[ "$got" == "$2" && "$out" == *"${5:-}"* ]]; then echo "ok: $1"; else echo "FAIL: $1 (expected $2, got $got)$out"; fail=1; fi
+	if check_routes "$3" "$4"; then got=pass; else got=fail; fi
+	if [[ "$got" == "$2" && "$why" == *"${5:-}"* ]]; then echo "ok: $1"; else echo "FAIL: $1 (expected $2, got $got) $why"; fail=1; fi
 }
 
 expect_routes "the real skills' routes and limits" pass "$skill" "$auto"
 # One broken copy per rule: the text is taken out of its own part (or review-pr) only, and the check must name it.
 # Each part is folded to one line, so a rule whose text is wrapped can be removed too. That is done once per part:
 # `folded` is the part itself and `others` the rest of auto-implement, unchanged.
-fold() { tr -d '\r' | tr '\n\t' '  ' | tr -s ' '; }
 declare -A folded others
-folded[review]="$(fold < "$skill")"
+fold_file "$skill"; folded[review]="$folded_text"
+load_parts "$auto"
+mapfile -t auto_lines < "$auto"
 for where in 'SHARED RULES' 'ROUTE A' 'ROUTE B'; do
-	folded[$where]="$(tr -d '\r' < "$auto" | awk -v h="# $where" '/^# / { s = (index($0, h) == 1) } s' | fold)"
-	others[$where]="$(tr -d '\r' < "$auto" | awk -v h="# $where" '/^# / { s = (index($0, h) == 1) } !s')"
+	folded[$where]="${text[$where]}"
+	rest="" inside=0
+	for line in "${auto_lines[@]}"; do
+		line="${line%$'\r'}"
+		[[ "$line" != '# '* ]] || { inside=0; [[ "$line" != "# $where"* ]] || inside=1; }
+		((inside)) || rest+="$line"$'\n'
+	done
+	others[$where]="$rest"
 done
 for rule in "${rules[@]}"; do
-	where="${rule%%~*}" text="${rule#*~}"
+	where="${rule%%~*}" want="${rule#*~}"
 	body="${folded[$where]}"
 	if [[ "$where" == review ]]; then
-		printf '%s\n' "${body//"$text"/}" > "$tmp/broken.md"
-		expect_routes "review-pr without '$text'" fail "$tmp/broken.md" "$auto" "lacks '$text'"
+		printf '%s\n' "${body//"$want"/}" > "$tmp/broken.md"
+		expect_routes "review-pr without '$want'" fail "$tmp/broken.md" "$auto" "lacks '$want'"
 	else
-		printf '%s\n' "${body//"$text"/}" "${others[$where]}" > "$tmp/broken.md"
-		expect_routes "$where without '$text'" fail "$skill" "$tmp/broken.md" "lacks '$text'"
+		printf '%s\n' "${body//"$want"/}" "${others[$where]}" > "$tmp/broken.md"
+		expect_routes "$where without '$want'" fail "$skill" "$tmp/broken.md" "lacks '$want'"
 	fi
 done
 for rule in "${forbidden[@]}"; do
-	where="${rule%%~*}" text="${rule#*~}"
-	TEXT="$text" awk -v h="# $where" '{ sub(/\r$/, ""); print } index($0, h) == 1 { print ENVIRON["TEXT"] }' "$auto" > "$tmp/mixed.md"
-	expect_routes "$where mentions '$text'" fail "$skill" "$tmp/mixed.md" "belongs to the other route"
+	where="${rule%%~*}" want="${rule#*~}"
+	for line in "${auto_lines[@]}"; do
+		line="${line%$'\r'}"
+		printf '%s\n' "$line"
+		[[ "$line" != "# $where"* ]] || printf '%s\n' "$want"
+	done > "$tmp/mixed.md"
+	expect_routes "$where mentions '$want'" fail "$skill" "$tmp/mixed.md" "belongs to the other route"
 done
 sed 's/^# ROUTE A /# PART A /' "$auto" > "$tmp/nopart.md"
 expect_routes "Route A heading gone" fail "$skill" "$tmp/nopart.md" "no part 'ROUTE A'"
 
 # --- texts that must stay in one part of auto-implement (#411) ---
 # "<part>~<text>". Each text occurs once in its part, so losing that one place fails; a text both routes use is listed
-# for each. All rules are matched in one awk pass, with line breaks and repeated spaces folded to one space.
+# for each. Matching is on the folded text of the part, like the rules above.
 kept='STARTING~a PR for it is already open or merged
 STARTING~refuse a `security-sensitive` issue with a one-line reason
 STARTING~Only a clear yes continues
@@ -353,24 +400,20 @@ ROUTE B~After the PR is open, run `gh pr checks <pr> --watch` once
 ROUTE B~wait about 30 seconds with one sleep and run it once more, and report'
 
 check_kept() { # check_kept <auto-implement file>
-	tr -d '\r' < "$1" | KEPT="$kept" awk '
-		/^# / { name = ""; if (/^# STARTING /) name = "STARTING"; if (/^# ROUTE A /) name = "ROUTE A"
-			if (/^# ROUTE B /) name = "ROUTE B" }
-		name != "" { body[name] = body[name] " " $0 }
-		END {
-			for (p in body) gsub(/[ \t]+/, " ", body[p])
-			n = split(ENVIRON["KEPT"], rule, "\n")
-			for (i = 1; i <= n; i++) {
-				split(rule[i], r, "~")
-				if (!index(body[r[1]], r[2])) { print "  " r[1] " lacks \047" r[2] "\047"; exit 1 }
-			}
-		}'
+	local lines line where want
+	load_parts "$1"
+	why=""
+	mapfile -t lines <<< "$kept"
+	for line in "${lines[@]}"; do
+		where="${line%%~*}" want="${line#*~}"
+		[[ "${text[$where]:-}" == *"$want"* ]] || { why="$where lacks '$want'"; return 1; }
+	done
+	return 0
 }
 
 expect_kept() { # expect_kept <description> <pass|fail> <file> [text of the failure]
-	local out
-	if out="$(check_kept "$3")"; then got=pass; else got=fail; fi
-	if [[ "$got" == "$2" && "$out" == *"${4:-}"* ]]; then echo "ok: $1"; else echo "FAIL: $1 (expected $2, got $got)$out"; fail=1; fi
+	if check_kept "$3"; then got=pass; else got=fail; fi
+	if [[ "$got" == "$2" && "$why" == *"${4:-}"* ]]; then echo "ok: $1"; else echo "FAIL: $1 (expected $2, got $got) $why"; fail=1; fi
 }
 
 # broken_kept <description> <sed script> <text of the failure>: the script must change the file and fail the check.

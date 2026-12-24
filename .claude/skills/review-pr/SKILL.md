@@ -33,13 +33,22 @@ CI cannot tell you. Report what you ran and the output.
 - The saved mutants for the changed files: `bash tools/mutation/run.sh --since origin/main` (server mutants need
   `TEST_DATABASE_URL`; say so if you could not run them).
 - Any script the PR adds or changes: run it with its documented arguments, and with bad arguments
-  (missing, empty, malformed, hostile). Do not run anything that deploys, deletes data or spends money.
+  (missing, empty, malformed, hostile). Do not run anything that deploys, deletes data or spends money. SLOW RUNS
+  below says when a run CI already made counts.
 - Security-control work: the regression check stays as it is. Break the rule (mutate or revert the change), run the
   tests that cover it and see them fail (see "SECURITY-CONTROL WORK" in `.claude/skills/auto-implement/SKILL.md`).
 - If the PR touches build, packaging or deployment files, reason about it carefully and say what
   you could not run.
 If you could not run something, say so. Never write "this fails" or "this works" for code you did
 not run, unless you name the line that proves it.
+
+SLOW RUNS
+- Run a slow script once per change you are testing, save its output to a file, and read everything you need from that
+  file.
+- If CI already ran a script's self-test on this commit, do not run it again unchanged (`.github/workflows/` says what CI
+  runs; STEP 4 reads the result). That holds for a self-test the PR changes too.
+- A run against something different is a new run and stays allowed: other or bad arguments, or a rule you broke on
+  purpose to see whether its test notices. No run listed above is dropped.
 
 MUTANT RUNS. A review makes these and no others:
 1. The saved mutants for the changed files, once: the `--since origin/main` run above.
