@@ -7,6 +7,7 @@
 import type pg from "pg";
 import { gameNotFound } from "../errors.ts";
 import { GameClock } from "./clock.ts";
+import { gameTransaction } from "./game-gate.ts";
 import { loadGame, loadSeats } from "./game.ts";
 import type { GameStatus } from "./game.ts";
 import { loadMap } from "./game-map.ts";
@@ -189,21 +190,7 @@ async function read(client: pg.PoolClient, deps: WorldDeps, gameId: string): Pro
 export async function loadRevealView(deps: WorldDeps, gameId: string): Promise<RevealView> {
   await requireSandbox(deps.pool, gameId);
   await settle(deps, gameId);
-  const client = await deps.pool.connect();
-  let discard = false;
-  try {
-    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-    const view = await read(client, deps, gameId);
-    await client.query("COMMIT");
-    return view;
-  } catch (error) {
-    try {
-      await client.query("ROLLBACK");
-    } catch {
-      discard = true;
-    }
-    throw error;
-  } finally {
-    client.release(discard);
-  }
+  return gameTransaction(deps.pool, gameId, "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY", (client) =>
+    read(client, deps, gameId),
+  );
 }

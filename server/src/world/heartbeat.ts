@@ -12,6 +12,7 @@ import type pg from "pg";
 import { GameClock } from "./clock.ts";
 import type { WallClock } from "./clock.ts";
 import { CLOCK_COLUMNS, toClockState } from "./game.ts";
+import { NO_TIME_LIMITS_SQL } from "../db.ts";
 import type { ClockDbRow } from "./game.ts";
 import { lockGame, logAction } from "./settle.ts";
 
@@ -77,13 +78,14 @@ async function skipDowntime(
 
 /**
  * Call once at start, after the migrations and before the first settle or request. Returns how many games had their
- * clock moved. Also marks the server alive, with the margin, in the same transaction: the same downtime is never
+ * clock moved. It runs without the time limits (#387): a game locked from outside makes the start wait, as giving up
+ * would take every game down. Also marks the server alive, with the margin, in the same transaction: the same downtime is never
  * skipped twice, and game time cannot go back even if the process dies before its first beat.
  */
 export async function recoverDowntime(pool: pg.Pool, wall: WallClock): Promise<number> {
   const client = await pool.connect();
-  let discard = false;
   try {
+    await client.query(NO_TIME_LIMITS_SQL);
     await client.query("BEGIN");
     const last = await client.query<{ alive_until: string }>("SELECT alive_until FROM server_heartbeat FOR UPDATE");
     let moved = 0;
@@ -102,15 +104,12 @@ export async function recoverDowntime(pool: pg.Pool, wall: WallClock): Promise<n
     await client.query("COMMIT");
     return moved;
   } catch (error) {
-    try {
-      await client.query("ROLLBACK");
-    } catch {
-      // The connection is broken: keep the original error and do not return this client to the pool.
-      discard = true;
-    }
+    // Keep the original error if the connection is broken too.
+    await client.query("ROLLBACK").catch(() => undefined);
     throw error;
   } finally {
-    client.release(discard);
+    // Closed, not pooled: it has no time limits.
+    client.release(true);
   }
 }
 
