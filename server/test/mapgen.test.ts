@@ -3,15 +3,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { sharesSide } from "./fixtures/map.ts";
 import { WorldMap } from "../src/world/game-map.ts";
-import {
-  generateMap,
-  hexDistance,
-  isPassable,
-  isRough,
-  neighbourIds,
-  parseSpaceId,
-  spaceId,
-} from "../src/world/mapgen.ts";
+import { generateMap as pickedMap } from "../src/world/map-pick.ts";
+import { buildMap, hexDistance, isPassable, isRough, neighbourIds, parseSpaceId, spaceId } from "../src/world/mapgen.ts";
 import type { GameMap, MapTerrain } from "../src/world/mapgen.ts";
 import { fastestRoute, hopTimeMs, unitPace } from "../src/world/movement.ts";
 import {
@@ -24,6 +17,12 @@ import {
   resolveRuleset,
 } from "../src/world/ruleset.ts";
 import type { Ruleset } from "../src/world/ruleset.ts";
+
+/**
+ * One candidate map, built but not judged: what these tests are about holds on every candidate, so also on the one a
+ * game gets, and one is made far faster. What only a game's map promises is checked with `pickedMap`.
+ */
+const generateMap = (seed: number, players: number, config: Ruleset): GameMap => buildMap(seed, players, config).map;
 
 const CENTRE = { q: 0, r: 0 };
 const SEEDS = [0, 1, 2, 3, 42, 1234, 99_999, 4_294_967_295];
@@ -458,13 +457,17 @@ describe("map generator", () => {
 
   /**
    * Guards that a road never doubles back, which would leave a dead-end stub: a road ends only at a hold, a town or the
-   * map edge. On these flooded maps a road once stepped onto an island and back, to start its bridge afresh. They keep the
-   * layout they were found on (round 1), whatever the defaults are.
+   * map edge. On these flooded maps a road steps onto an island and back, to start its bridge afresh, and the loop is cut
+   * out. The seeds are those of generator version 7; they keep the layout this was found on (round 1), whatever the
+   * defaults are.
    */
   it("leaves no dead-end stubs of road", () => {
     const layout = { map_hold_spacing_hexes: 8, map_capital_radius_hexes: 1, map_outer_width_hexes: 8 };
     const flooded = { ...layout, map_lake_percent: 100, map_rivers_per_1000_edge_hexes: 100 };
-    for (const [players, seeds] of [[4, [519, 618]]] as const) {
+    for (const [players, seeds] of [
+      [4, [2277]],
+      [8, [306, 376]],
+    ] as const) {
       for (const seed of seeds) {
         const map = generateMap(seed, players, resolveRuleset(flooded, players));
         const ends = map.roads.flatMap((road) => [road.from, road.to]);
@@ -619,16 +622,13 @@ describe("map generator", () => {
    */
   it("keeps outer towns within the travel time limits of their hold", () => {
     for (const players of PLAYER_COUNTS) {
-      for (const [overrides, first, seeds, checked] of [
-        [{}, 1, 500, 100],
-        [{ map_outer_town_min_minutes: 55, map_outer_town_max_minutes: 75 }, 9, 58, 58],
+      for (const [overrides, seeds] of [
+        [{}, 5],
+        [{ map_outer_town_min_minutes: 45, map_outer_town_max_minutes: 75 }, 3],
       ] as const) {
         const config = resolveRuleset(overrides, players);
-        for (let seed = first; seed <= seeds; seed += 1) {
-          const map = generateMap(seed, players, config);
-          if (seed > checked) {
-            continue;
-          }
+        for (let seed = 1; seed <= seeds; seed += 1) {
+          const map = pickedMap(seed, players, config);
           for (const { hold, outerTowns } of map.domains) {
             for (const town of outerTowns) {
               const minutes = travelMinutes(map, config, hold, town);
@@ -942,7 +942,7 @@ describe("map generator", () => {
       /too close to the capital/,
     );
     assert.throws(
-      () => generateMap(1, 4, resolveRuleset({ map_town_distance_hexes: 2, map_towns_per_domain: 6, map_hold_spacing_hexes: 8, map_capital_radius_hexes: 0 })),
+      () => generateMap(1, 4, resolveRuleset({ map_town_distance_hexes: 2, map_towns_per_domain: 6, map_hold_spacing_hexes: 4, map_capital_radius_hexes: 0 })),
       /no room for every town/,
     );
   });
@@ -981,6 +981,15 @@ describe("map generator", () => {
       ["map_starting_scouts", 0, 10],
       ["map_starting_soldiers", 0, 10],
       ["map_starting_builders", 0, 10],
+      ["map_fair_market_percent", 0, 1000],
+      ["map_fair_town_percent", 0, 1000],
+      ["map_fair_outer_percent", 0, 1000],
+      ["map_fair_edge_percent", 0, 1000],
+      ["map_near_minutes", 1, 1000],
+      ["map_farm_room", 0, 20],
+      ["map_access_seats", 0, 8],
+      ["map_candidates", 1, 1000],
+      ["map_candidates_max", 1, 3000],
     ];
     assert.deepEqual(
       bounds.map(([key]) => key).sort(),

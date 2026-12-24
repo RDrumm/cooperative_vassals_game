@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { WorldMap } from "../src/world/game-map.ts";
 import { HexGrid, TravelTimes } from "../src/world/map-grid.ts";
-import { canCross, generateMap, groundUnder, hexDistance, parseSpaceId } from "../src/world/mapgen.ts";
+import { generateMap } from "../src/world/map-pick.ts";
+import { canCross, groundUnder, hexDistance, parseSpaceId } from "../src/world/mapgen.ts";
 import type { GameMap, MapTerrain } from "../src/world/mapgen.ts";
 import { hopTimeMs, travelTimesMs, unitPace } from "../src/world/movement.ts";
 import { PLAYER_COUNTS, defaultRuleset } from "../src/world/ruleset.ts";
@@ -42,8 +43,7 @@ describe("map grid", () => {
 
   /**
    * Guards that the search takes exactly the time the game's movement does, from a hold to places all over generated
-   * maps, with their mountains and water: it accepts that time and refuses a limit one millisecond to either side. A
-   * place movement cannot reach is refused at any limit.
+   * maps and back, with their mountains and water. A place movement cannot reach, or past the limit, is Infinity.
    */
   it("takes as long as the game's movement does", () => {
     for (const players of PLAYER_COUNTS) {
@@ -66,22 +66,21 @@ describe("map grid", () => {
         });
         const hold = map.domains[0]?.hold as string;
         const targets = map.spaces.filter((_, at) => at % 17 === 0);
-        const expected = travelTimesMs(pace, new WorldMap(map), hold, targets, Number.MAX_SAFE_INTEGER);
+        const world = new WorldMap(map);
+        const expected = travelTimesMs(pace, world, hold, targets, Number.MAX_SAFE_INTEGER);
+        const found = [...times.from(map.spaces.indexOf(hold))];
         let unreached = 0;
         for (const target of targets) {
           const ms = expected.get(target);
+          const at = map.spaces.indexOf(target);
           const label = `${String(players)} players, seed ${String(seed)}: ${target}`;
-          if (ms === undefined) {
-            unreached += 1;
-            assert.equal(times.allWithin(hold, [target], 0, 1e12), false, label);
-            continue;
-          }
-          assert.equal(times.allWithin(hold, [target], ms, ms), true, label);
-          assert.equal(times.allWithin(hold, [target], ms + 1, 1e12), false, label);
-          assert.equal(times.allWithin(hold, [target], 0, ms - 1), false, label);
+          unreached += ms === undefined ? 1 : 0;
+          assert.equal(found[at], ms ?? Infinity, label);
+          const back = travelTimesMs(pace, world, target, [hold], Number.MAX_SAFE_INTEGER).get(hold);
+          assert.equal(times.from(map.spaces.indexOf(hold), Infinity, true)[at], back ?? Infinity, `${label}, back`);
+          assert.equal(times.from(map.spaces.indexOf(hold), (ms ?? 1) - 1)[at], Infinity, `${label}, past the limit`);
         }
         assert.ok(unreached < targets.length / 2);
-        assert.equal(times.allWithin(hold, [], 1, 0), true);
       }
     }
   });

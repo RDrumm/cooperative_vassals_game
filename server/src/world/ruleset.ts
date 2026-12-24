@@ -58,6 +58,25 @@ export interface Ruleset {
   map_outer_town_min_minutes: number;
   map_outer_town_max_minutes: number;
   /**
+   * Fairness between players (#394): how much longer, in percent, the slowest seat's trip may be than the fastest's,
+   * from its hold to the market, to its starting towns and its outer towns (each the average of its towns), and from the
+   * map edge along its main road to its hold.
+   */
+  map_fair_market_percent: number;
+  map_fair_town_percent: number;
+  map_fair_outer_percent: number;
+  map_fair_edge_percent: number;
+  /** A source is near a town when a unit takes at most these game minutes from it to the town. */
+  map_near_minutes: number;
+  /** Open ground for this many farms is needed near each seat's starting towns. */
+  map_farm_room: number;
+  /** How many seats need forest near their towns, and how many hills beside mountains. */
+  map_access_seats: number;
+  /** How many maps are made for a game; the most even one that meets every rule is kept. */
+  map_candidates: number;
+  /** When none of those meets every rule, more are made until one does, up to this many in all. */
+  map_candidates_max: number;
+  /**
    * How strongly terrain is pulled towards the map edge: the odds that a feature starts on a hex rise with its distance
    * beyond the capital to this power. 0 spreads features evenly.
    */
@@ -98,8 +117,8 @@ export interface Ruleset {
 
 /** The map settings that differ between the game sizes, tuned by the designer (2026-12-18 and 2026-12-19, `docs/map-tuning.md`). */
 const MAP_LAYOUTS = {
-  4: { map_hold_spacing_hexes: 9, map_capital_radius_hexes: 2, map_outer_width_hexes: 7, map_river_width: 2 },
-  8: { map_hold_spacing_hexes: 6, map_capital_radius_hexes: 3, map_outer_width_hexes: 10, map_river_width: 3 },
+  4: { map_hold_spacing_hexes: 9, map_capital_radius_hexes: 2, map_outer_width_hexes: 7, map_river_width: 2, map_access_seats: 2 },
+  8: { map_hold_spacing_hexes: 6, map_capital_radius_hexes: 3, map_outer_width_hexes: 10, map_river_width: 3, map_access_seats: 3 },
 } as const satisfies Record<PlayerCount, Partial<Ruleset>>;
 
 /**
@@ -109,7 +128,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 13,
+  version: 14,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   message_max_length: 280,
@@ -134,6 +153,17 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   // Remove when: the designer sets the outer town travel times in a tuning round.
   map_outer_town_min_minutes: 30,
   map_outer_town_max_minutes: 90,
+  // Not placeholders: the four limits, the 4 farms and the 2 of 4 and 3 of 8 seats are the designer's (2026-12-23).
+  map_fair_market_percent: 35,
+  map_fair_town_percent: 35,
+  map_fair_outer_percent: 50,
+  map_fair_edge_percent: 80,
+  map_farm_room: 4,
+  // Placeholders. Remove when: the designer sets them in a tuning round.
+  map_near_minutes: 30,
+  map_candidates: 30,
+  // Not a placeholder: the designer chose 300 (2026-12-23).
+  map_candidates_max: 300,
   map_starting_scouts: 1,
   map_starting_soldiers: 1,
   map_starting_builders: 1,
@@ -176,6 +206,15 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
   map_outer_towns_per_domain: [0, 6],
   map_outer_town_min_minutes: [1, 1000],
   map_outer_town_max_minutes: [1, 1000],
+  map_fair_market_percent: [0, 1000],
+  map_fair_town_percent: [0, 1000],
+  map_fair_outer_percent: [0, 1000],
+  map_fair_edge_percent: [0, 1000],
+  map_near_minutes: [1, 1000],
+  map_farm_room: [0, 20],
+  map_access_seats: [0, 8],
+  map_candidates: [1, 1000],
+  map_candidates_max: [1, 3000],
   map_outward_pull: [0, 3],
   map_forest_percent: [0, 100],
   map_forest_min_hexes: [1, 200],
@@ -204,6 +243,7 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
 /** The smallest and largest of a size: the first may not be above the second. */
 const SIZES: readonly (readonly [keyof Ruleset, keyof Ruleset])[] = [
   ["map_outer_town_min_minutes", "map_outer_town_max_minutes"],
+  ["map_candidates", "map_candidates_max"],
   ["map_forest_min_hexes", "map_forest_max_hexes"],
   ["map_range_min_length", "map_range_max_length"],
   ["map_hill_group_min_hexes", "map_hill_group_max_hexes"],

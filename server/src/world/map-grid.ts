@@ -126,7 +126,6 @@ export class TravelTimes {
   /** The hop times, at `2 * rough + road`. */
   private readonly hops: readonly number[];
   private readonly best: Float64Array;
-  private readonly wanted: Uint8Array;
   private readonly queue = new Heap();
 
   constructor(grid: HexGrid, hopTimes: HopTimes, canCross: Crossing) {
@@ -137,7 +136,6 @@ export class TravelTimes {
     this.road = new Uint8Array(grid.around.length);
     this.hops = [hopTimes(false, false), hopTimes(false, true), hopTimes(true, false), hopTimes(true, true)];
     this.best = new Float64Array(grid.hexes.length);
-    this.wanted = new Uint8Array(grid.hexes.length);
   }
 
   clearRoads(): void {
@@ -156,39 +154,23 @@ export class TravelTimes {
     }
   }
 
-  /** Whether the fastest way from `from` to every one of `targets` takes from `shortest` to `longest` milliseconds. */
-  allWithin(from: string, targets: readonly string[], shortest: number, longest: number): boolean {
+  /**
+   * The milliseconds of the fastest way from the hex `start` to every hex, Infinity where there is none or it takes
+   * more than `limit`. With `toStart` they are the times of the ways to `start` instead, which differ by what it costs
+   * to enter each end. Hexes are numbered as in the grid. The array is overwritten by the next call.
+   */
+  from(start: number, limit = Infinity, toStart = false): Float64Array {
     const size = this.grid.hexes.length;
-    let left = targets.length;
-    this.wanted.fill(0);
-    for (const target of targets) {
-      this.wanted[this.grid.numberOf(target)] = 1;
-    }
-    const start = this.grid.numberOf(from);
     this.best.fill(Infinity);
     this.best[start] = 0;
     this.queue.clear();
     // An entry is its total time times the number of hexes, plus its hex.
     this.queue.push(start);
-    while (left > 0) {
-      const entry = this.queue.pop();
-      if (entry === undefined) {
-        return false;
-      }
+    for (let entry = this.queue.pop(); entry !== undefined; entry = this.queue.pop()) {
       const at = entry % size;
       const total = (entry - at) / size;
-      if (total > longest) {
-        return false;
-      }
       if (total > (this.best[at] as number)) {
         continue;
-      }
-      if (this.wanted[at] === 1) {
-        if (total < shortest) {
-          return false;
-        }
-        this.wanted[at] = 0;
-        left -= 1;
       }
       for (let way = 6 * at; way < 6 * at + 6; way += 1) {
         const next = this.grid.around[way] as number;
@@ -196,13 +178,14 @@ export class TravelTimes {
         if (next < 0 || !this.canCross(road === 1, this.terrain[at] as MapTerrain, this.terrain[next] as MapTerrain)) {
           continue;
         }
-        const reached = total + (this.hops[2 * (this.rough[next] as number) + road] as number);
-        if (reached < (this.best[next] as number)) {
+        const entered = toStart ? at : next;
+        const reached = total + (this.hops[2 * (this.rough[entered] as number) + road] as number);
+        if (reached <= limit && reached < (this.best[next] as number)) {
           this.best[next] = reached;
           this.queue.push(reached * size + next);
         }
       }
     }
-    return true;
+    return this.best;
   }
 }

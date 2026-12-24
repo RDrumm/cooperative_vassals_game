@@ -16,7 +16,8 @@ import {
   terrainAmounts,
 } from "../scripts/map-workbench.ts";
 import type { Sheet } from "../scripts/map-workbench.ts";
-import { generateMap, hexDistance, parseSpaceId } from "../src/world/mapgen.ts";
+import { generateMap } from "../src/world/map-pick.ts";
+import { hexDistance, parseSpaceId } from "../src/world/mapgen.ts";
 import type { MapTerrain } from "../src/world/mapgen.ts";
 import { DEFAULT_RULESET, defaultRuleset, resolveRuleset } from "../src/world/ruleset.ts";
 
