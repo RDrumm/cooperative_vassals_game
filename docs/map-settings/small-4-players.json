@@ -1,5 +1,5 @@
 {
-  "generatorVersion": 6,
+  "generatorVersion": 7,
   "players": 4,
   "settings": {
     "map_hold_spacing_hexes": 9,
@@ -32,6 +32,15 @@
     "map_river_max_length_percent": 94,
     "map_river_width": 2,
     "map_bridge_max_hexes": 3,
-    "map_bridge_detour_hexes": 2
+    "map_bridge_detour_hexes": 2,
+    "map_fair_market_percent": 35,
+    "map_fair_town_percent": 35,
+    "map_fair_outer_percent": 50,
+    "map_fair_edge_percent": 80,
+    "map_near_minutes": 30,
+    "map_farm_room": 4,
+    "map_access_seats": 2,
+    "map_candidates": 30,
+    "map_candidates_max": 300
   }
 }

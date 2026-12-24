@@ -15,7 +15,8 @@ import type { Edge, WorldMap } from "../src/world/game-map.ts";
 import { createGame, loadGame } from "../src/world/game.ts";
 import type { CreateGameOptions } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
-import { MAP_GENERATOR_VERSION, generateMap, hexDistance, parseSpaceId } from "../src/world/mapgen.ts";
+import { generateMap } from "../src/world/map-pick.ts";
+import { MAP_GENERATOR_VERSION, hexDistance, parseSpaceId } from "../src/world/mapgen.ts";
 import type { MapTerrain } from "../src/world/mapgen.ts";
 import { fastestRoute, hopTimeMs, nextHop, unitPace } from "../src/world/movement.ts";
 import { sendOrder } from "../src/world/orders.ts";
@@ -146,10 +147,21 @@ describe("games on generated maps", () => {
     for (const ruleset of [
       { map_hold_spacing_hexes: 2 },
       { map_capital_radius_hexes: 20 },
-      { map_towns_per_domain: 6, map_town_distance_hexes: 2 },
+      { map_towns_per_domain: 6, map_town_distance_hexes: 2, map_hold_spacing_hexes: 4, map_capital_radius_hexes: 0 },
     ]) {
       await assert.rejects(create({ ruleset }), refusedWith(400, "invalid_map_settings"), JSON.stringify(ruleset));
     }
+    for (const table of ["games", "game_maps", "seats", "units", "events"]) {
+      assert.equal(await count(table), 0, table);
+    }
+  });
+
+  /** Guards that a game no fair map is found for is refused, saying so, with nothing stored. */
+  it("creates no game when no fair map is found", async () => {
+    const ruleset = { map_candidates: 1, map_candidates_max: 2, map_fair_edge_percent: 0 };
+    await assert.rejects(create({ seats: 8, ruleset }), (error: unknown) => {
+      return refusedWith(400, "invalid_map_settings")(error) && /no fair map was found/.test((error as Error).message);
+    });
     for (const table of ["games", "game_maps", "seats", "units", "events"]) {
       assert.equal(await count(table), 0, table);
     }
