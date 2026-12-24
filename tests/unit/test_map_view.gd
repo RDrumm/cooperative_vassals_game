@@ -4,7 +4,6 @@ extends GutTest
 ## input (a tap on a hex still works while zoomed or panned and a drag is never a tap), the ground
 ## colours of every terrain, and that a generated 12-player map builds its meshes.
 
-
 const SIZE := Vector2(360, 300)
 ## Hexes of a small map: a row from the hold of seat 0 ("-3,0") to the hold of seat 1 ("3,-3").
 const SPACES: Array[String] = ["-3,0", "-2,0", "-1,0", "0,0", "1,-1", "2,-2", "3,-3", "0,1", "0,2"]

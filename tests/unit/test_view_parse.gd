@@ -235,6 +235,38 @@ func test_town_seat_is_required_and_nullable() -> void:
 		assert_null(GameView.parse(_with(path, bad)), "seat %s" % var_to_str(bad))
 
 
+## `map.places.roadExits` may be absent, as for a map stored before the exits were recorded
+## (#402). When it is sent it must be a list of `{ space, from }` strings, or the body is rejected.
+func test_road_exits_are_optional_but_checked() -> void:
+	if not _golden_shape_ok():
+		return
+	var path: Array = ["map", "places", "roadExits"]
+	var view := GameView.parse(_without(path))
+	assert_not_null(view, "no road exits")
+	if view != null:
+		assert_eq(view.road_exits.size(), 0)
+	var exit: Dictionary = _parent(_golden(), path + [0, "space"])
+	var expected: Dictionary[String, String] = { str(exit["space"]): str(exit["from"]) }
+	view = GameView.parse(_golden())
+	assert_not_null(view)
+	if view != null:
+		assert_eq(view.road_exits, expected)
+	for bad: Variant in [null, "x", 5, true, { }]:
+		assert_null(GameView.parse(_with(path, bad)), "exits %s" % var_to_str(bad))
+	for bad: Variant in [null, 5, true, "x", [], { }]:
+		var body := _golden()
+		var parent: Dictionary = _parent(body, path)
+		var list: Array = parent["roadExits"]
+		list.append(bad)
+		assert_null(GameView.parse(body), "exit %s" % var_to_str(bad))
+	for key: String in ["space", "from"]:
+		var field: Array = path + [0, key]
+		assert_null(GameView.parse(_without(field)), "missing %s" % key)
+		for bad: Variant in [null, 5, true, [], { }]:
+			var label := "%s = %s" % [key, var_to_str(bad)]
+			assert_null(GameView.parse(_with(field, bad)), label)
+
+
 ## An own bearer's travel may be absent or null (it waits at the hold); anything else there must
 ## be a complete travel.
 func test_own_travel_is_optional_but_checked() -> void:

@@ -32,8 +32,7 @@ export interface Neighbour {
 /**
  * What is stored. A generated map's ids are its hex coordinates. `hexes` gives the coordinates of a hand-made map
  * with other ids, which only tests make (`createGame`'s `map` option).
- */
-/**
+ *
  * A map made before generator version 8, or a hand-made one, has no `roadExits` (#402).
  * Remove the `?` when: no game made before version 8 is left and every hand-made map lists its exits.
  */
