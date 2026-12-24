@@ -4,7 +4,7 @@
 # auto-implement skill keeps its SESSION MODELS table complete and names no model id outside it (#179), and that the
 # pr-reviewer agent stays on the Opus family (#360), that review-pr sets no `model:` (#361), and that the skills keep
 # the CI wording (#372). Neither the table nor the agent may name a model version (#379). Checks the two routes of
-# auto-implement and review-pr's limits on what it runs (#411). Also checks the checks themselves by feeding them broken
+# auto-implement and review-pr's limits on what it runs (#411), and that each route pushes a fix round once (#422). Also checks the checks themselves by feeding them broken
 # copies, which must fail.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -258,10 +258,19 @@ rules=(
 	'ROUTE A~WAITING #<issue> local_<id> | after #<other> is <ready | merged>'
 	'ROUTE A~Ask the designer about every finding you would defer or drop'
 	'ROUTE A~Never merge and never enable auto-merge'
+	'ROUTE A~A fix round is pushed once'
+	'ROUTE A~Collect every finding to fix, the designer'\''s answers and any CI failure you already know of first'
+	'ROUTE A~Tell it to make every fix first and then push once'
+	'ROUTE A~A failed CI run may still need another push'
 	'ROUTE B~Remove when: the designer has approved a trial'
 	'ROUTE B~never in a queue'
 	'ROUTE B~secreview-$issue'
 	'ROUTE B~SECURITY-CONTROL WORK'
+	'ROUTE B~Wait for both reviews'
+	'ROUTE B~A fix round is pushed once'
+	'ROUTE B~Collect the findings to fix from both reviews and the designer'\''s answers first'
+	'ROUTE B~makes every fix first and then pushes once'
+	'ROUTE B~A failed CI run may still need another push'
 	'review~MUTANT RUNS. A review makes these and no others'
 	'review~does NOT run the whole saved list'
 	'review~does NOT sweep the diff with new mutants'

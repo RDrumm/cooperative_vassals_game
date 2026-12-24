@@ -72,7 +72,7 @@ QUESTIONS TO THE DESIGNER (both routes; designer's rules, 2026-12-23)
   the essentials.
 - Options for a finding: "Fix in this PR", "Defer", "Drop". For a design question: its real choices. Mark one as
   recommended and say why. The designer can always answer in their own words.
-- Plain fixes that need no decision go straight to the implementer.
+- Plain fixes that need no decision are not asked about. They go to the implementer with the rest of the fix round.
 - Post each design question and its answer as a comment on the issue (nothing private).
 - If the designer wants more detail, pass their question word for word to whoever raised the item and paste the whole
   answer. If that one cannot be resumed, say so.
@@ -312,10 +312,13 @@ one waiting for the designer's merge): if starting would make a third, wait as u
    severities. The `Ran:` line starts with "`/review-pr` (forked pr-reviewer)".
 7. Sort every finding: fix in this PR, or candidate review item (out of scope, needs a design decision, or low value to
    fix now). Ask the designer about every finding you would defer or drop, and about anything you disagree with, one at
-   a time. Send the fixes to the same implementer with `SendMessage`; if it is gone, start a new one on the same branch
-   (see "Replacing a lost implementer" under A5) and say so. A red CI goes to it too, with the fixes or alone. After
-   its fixes it runs `gh pr checks <pr> --watch` once (one blocking call, with the longest tool timeout or in the
-   background; if it reports no checks, wait about 30 seconds with one sleep and run it once more) and reports the
+   a time.
+   A fix round is pushed once, because every push waits for CI. Collect every finding to fix, the designer's answers and
+   any CI failure you already know of first. Then send them all to the same implementer with `SendMessage`, in one
+   message; if it is gone, start a new one on the same branch (see "Replacing a lost implementer" under A5) and say so.
+   Tell it to make every fix first and then push once. A failed CI run may still need another push: a red CI goes to it
+   too. After its fixes it runs `gh pr checks <pr> --watch` once (one blocking call, with the longest tool timeout or in
+   the background; if it reports no checks, wait about 30 seconds with one sleep and run it once more) and reports the
    result with the commit. A red `review-note` check is expected until the review is recorded: tell it so. It sets the
    `Fixed` rows (what changed plus the short commit) and the summary line. You set the `Deferred` and `Dropped` rows,
    with the issue number or reason, marked "(designer)" when they decided. For each deferred one, create the
@@ -514,17 +517,19 @@ Check its report says the skill ran, as for the code review; on a refusal, ask t
 Announce "ready for merge" only after you have read the PR body's review block yourself (step 6 lists what to confirm).
 
 STEP 5 - FIX FINDINGS
-Read each reviewer's full report. Sort every finding into: fix in this PR; or candidate review item (out of scope for
-the PR, needs a design decision, or low value to fix now). Forward the "fix" findings to the implementer session to
-fix in the same PR. The reviewer has already recorded the review in the PR body. Never tell the implementer to leave
+Wait for both reviews, then read each reviewer's full report. Sort every finding into: fix in this PR; or candidate
+review item (out of scope for the PR, needs a design decision, or low value to fix now). Put the candidate review items
+and anything you disagree with to the designer, one at a time (QUESTIONS in SHARED RULES), to fix, defer or drop.
+A fix round is pushed once, because every push waits for CI. Collect the findings to fix from both reviews and the
+designer's answers first. Then forward them all to the implementer session in one message, to fix in the same PR: it
+makes every fix first and then pushes once. A failed CI run may still need another push.
+The reviewer has already recorded the review in the PR body. Never tell the implementer to leave
 the reviewer's block alone. Every forwarding message carries this instruction: "update the Handling, Outcome and
 summary-line cells in the PR body's review block for every row you fix, defer or drop; I set Deferred rows after the
 review-item issue exists". Who updates which row: the implementer sets `Fixed` rows (Outcome: what changed plus the
 short commit). The master chat sets `Deferred` and `Dropped` rows with the issue number or the reason, by telling the
 implementer the text or, if the implementer is gone, by editing only those cells itself, and marks "(designer)" when
-the designer decided. No separate "Review fixes" paragraph. Put the
-candidate review items and anything you disagree with to the designer, one at a time (QUESTIONS in SHARED RULES), to fix,
-defer or drop. For each one the designer defers, create the `M1-Tn-RI<k>` issue as AGENTS.md
+the designer decided. No separate "Review fixes" paragraph. For each one the designer defers, create the `M1-Tn-RI<k>` issue as AGENTS.md
 describes ("Review findings that are not fixed become review items"), give it the source issue's GitHub milestone (`gh
 issue edit <n> --milestone "<title>"`), and have the implementer link it in the PR body.
 After the fixes, the implementer runs `gh pr checks <pr> --watch` once more and reports the result with the commit.
