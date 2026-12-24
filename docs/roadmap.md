@@ -1,6 +1,6 @@
 # Roadmap – Co-op Siege Game (working title)
 
-Last updated: 2026-12-23 | Status: draft for approval (step 4). Milestone 0 (tooling and workflow) is done.
+Last updated: 2026-12-24 | Status: draft for approval (step 4). Milestone 0 (tooling and workflow) is done.
 Design: `docs/design.md`. Architecture: `docs/architecture.md`. Reuse: `docs/reuse-inventory.md`.
 
 ## How milestones work
@@ -345,19 +345,21 @@ host-created games (Milestone 10), terrain limiting buildings (Milestone 7).
 
 ## Milestone 6 – Raiders, combat and repair
 
-**Slice.** Raiders spawn where scouting and patrols are missing, raid adjacent tiles, can be found by Scouts and
-killed by Soldiers, damaged infrastructure slows output and travel, and Builders repair it. Bearers, Wagons and
+**Slice.** Raiders appear where scouting and patrols are missing, stay put, raid adjacent spaces, can be found by
+Scouts and killed by Soldiers, a raided road gives no speed-up, and Builders repair it. Bearers, Wagons and
 Builders are destroyed under the non-combatant rules.
 
-**Design questions first.** Placeholders are enough for the numbers (OQ-14, OQ-15, OQ-16). Confirm the repair
-rules (how long, where Builders must stand).
+**Design questions (answered 2026-12-24; see MH-06, MH-10, MH-15 and MH-16 in `docs/design.md`).** Raiders stay put
+and damage roads only. The enemy pool is set aside (OQ-28). All numbers are config. MH-06 and MH-16 also list
+assumptions the designer has not decided.
 
-**Tasks (outline).** *Must* – raider spawn, lifetime and raid events; patrol aura; time-based combat with dice per
-unit; damage, healing; Builder repair and respawn; bearer destruction and replacement; *Must* – QA: force a raider,
-force a fight; *Should* – combat log in the event history; *Later* – raider movement.
+**Tasks (outline).** *Must* – raider spawn, lifetime and daily raids on roads; patrol aura and protection with full
+intel; time-based combat with dice per unit; damage and once-a-day healing; Builder repair and respawn; bearer
+destruction and replacement; *Must* – QA: force a raider, force a fight; *Should* – combat log in the event history;
+*Later* – raider movement (OQ-29).
 
 **You click through.** Force a raider, find it with a Scout, send a Soldier, watch the fight resolve over time.
-Watch a road slow a bearer after a raid, then repair it.
+Watch a raid take away a road's speed-up so a bearer is slower, then repair it.
 
 ---
 
@@ -377,8 +379,13 @@ written.
 (#391); *Must* – resource production, caps, upkeep with random disbanding on shortfall; *Must* – training queue at the
 hold; *Must* – one Wagon system for trades and town supply (MH-22, MH-25); *Must* – market offers, accept by bearer,
 cancellation, recurring trades; *Must* – starting asymmetry; *Should* – market page polish.
-Not in this list yet: resource buildings (with each player's starting farm), refining and advanced goods, all from
-`docs/resource-outline.md`.
+Added 2026-12-24 (tags are set when the issues are cut):
+- Building and running resource buildings, with each player's starting farm (`docs/resource-outline.md`).
+- Raids damaging towns and buildings (MH-15).
+
+Still open until this milestone is planned: costs, where refining happens, how special buildings are assigned and
+random starting buildings (`docs/resource-outline.md`, OQ-07, OQ-09, OQ-26).
+Not in this list yet: refining and advanced goods, from `docs/resource-outline.md`.
 
 **Map tasks.** Both follow `docs/map-generation-plan.md` and need none of the questions above answered.
 1. *Must* – M7-T1-M1: fair town placement and the best of many maps (#394). It needs nothing from the economy, so it can start before the economy tasks.
@@ -392,16 +399,17 @@ watch a unit disband.
 
 ## Milestone 8 – Sieges, holds and the final battle
 
-**Slice.** The whole game can be won or lost in a sandbox: the enemy pool grows, sieges arrive unannounced on the road
+**Slice.** The whole game can be won or lost in a sandbox: sieges arrive unannounced on the road
 to a random target, holds bolster defenders, a destroyed hold ends the game, and the final battle teleports the
 gathered Soldiers at the known time.
 
-**Design questions first.** OQ-18 (hold details) and OQ-14 (pool scaling, siege shifts). OQ-02 (other win and loss
-conditions).
+**Design questions first.** OQ-18 (hold details), OQ-14 (siege shifts), OQ-28 (whether the enemy pool returns, and if
+not what scales sieges and the final battle), OQ-29 (raider camps) and OQ-02 (other win and loss conditions).
 
-**Tasks (outline).** *Must* – enemy pool; siege schedule, target and warriors; hold benefits and food store;
-hold destruction; final battle and results; *Must* – QA: force a siege, jump to the final battle; *Should* – a
-results summary screen; *Later* – extra loss conditions.
+**Tasks (outline).** *Must* – siege and final battle scaling (enemy pool undecided, OQ-28); siege schedule, target and
+warriors; hold benefits and food store; hold destruction; final battle and results; *Must* – QA: force a siege, jump
+to the final battle; *Should* – a results summary screen; *Later* – extra loss conditions.
+Added 2026-12-24: raider camps (MH-06; rules not settled, tag set when the issues are cut).
 
 **You click through.** Run a whole sandbox game at high speed, once winning and once losing.
 
