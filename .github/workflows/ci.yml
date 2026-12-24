@@ -46,6 +46,8 @@ jobs:
       - run: bash tools/godot/ensure.sh
       - name: Self-test the test runner
         run: bash tools/test/run_test.sh
+      - name: Self-test the mutation runner's GUT stop hook
+        run: bash tools/mutation/gut_stop_hook_test.sh
       - name: Run GUT suite
         run: bash tools/test/run.sh
         env:
