@@ -249,6 +249,27 @@ refuse '^(CAUGHT|SURVIVED)' "a timeout under load is not a catch"
 expect_restored "timeout under load"
 rm -f "$repo/busy.txt" "$repo/waited.txt"
 
+# A stall that happens once is not a catch: the timed-out file is run on the mutant a second time.
+cat > "$repo/stall.sh" << 'EOF'
+grep -qx 'limit=5' target.txt && exit 0
+[ -e stalled.txt ] || { touch stalled.txt; sleep 30; }
+EOF
+list "$(mutant stall target.txt 'limit=5' 'limit=6' stall.sh)"
+rm -f "$repo/stalled.txt"
+MUTATION_TIMEOUT_SECONDS=5 run
+expect_status 0 "stall once"
+expect '^SURVIVED +\[1/1\] stall ' "a timeout that does not repeat is not a catch"
+expect_restored "stall once"
+# The test files after the stalled one still decide.
+printf '[%s]\n' "$(mutant stall target.txt 'limit=5' 'limit=6' stall.sh | sed 's/"stall.sh"/"stall.sh", "check.sh"/')" \
+	> "$work/list.json"
+rm -f "$repo/stalled.txt"
+MUTATION_TIMEOUT_SECONDS=5 run
+expect_status 0 "stall once, a later file"
+expect '^CAUGHT .* stall .* by check.sh \(' "a later test file still catches after a stall"
+expect_restored "stall once, a later file"
+rm -f "$repo/stalled.txt"
+
 # Restore on failure: the runner is killed while the target is mutated, so no handler can run.
 list "$(mutant killed target.txt 'limit=5' 'limit=6' kill.sh)"
 rm -f "$repo/seen.txt"
@@ -770,6 +791,11 @@ for value in "$own_priority" "$child_priority" "$(cat "$SHARED/priority.sh")"; d
 done
 
 list "$caught"
+for port in 0 abc 70000 -5; do
+	MUTATION_PC_LOCK_PORT="$port" run
+	expect_status 2 "lock port $port"
+	expect '^MUTATION_PC_LOCK_PORT must be ' "lock port $port: clear message"
+done
 run --jobs 0
 expect_status 2 "--jobs 0"
 run --jobs two

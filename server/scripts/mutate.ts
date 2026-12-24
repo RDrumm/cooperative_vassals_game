@@ -5,8 +5,11 @@
  * For each mutant in `tools/mutation/mutants.json` it replaces one piece of text in one file, runs the mutant's test
  * files, records CAUGHT (a test failed or timed out) or SURVIVED (all passed), and puts the file back.
  *
- * A timeout counts as CAUGHT only when the same test file then passes on the unchanged code in under half the limit.
- * Otherwise the machine is too busy to tell: the mutant is UNDECIDED, gets no verdict, and the run fails.
+ * A timeout counts as CAUGHT only when the same test file then passes on the unchanged code in under half the limit,
+ * and then fails or times out on the mutant once more. A slow unchanged run means the machine is too busy to tell: the
+ * mutant is UNDECIDED, gets no verdict, and the run fails. If the second run on the mutant passes, its later test files
+ * decide. What remains: load can still give a false CAUGHT by failing a test (not timing it out) in a run made alone,
+ * or by stalling both runs of the mutant but not the unchanged run between them.
  *
  * A mutant has `id`, `area`, `file`, `find` (literal text that must occur exactly once in the file), `replace`,
  * `tests` (run in order until one fails) and optionally `equivalent` (why no test can catch it). Paths are relative
@@ -151,7 +154,6 @@ const timeoutSeconds = Number(process.env["MUTATION_TIMEOUT_SECONDS"] ?? "600");
 let applied: Applied | null = null;
 let ownsLock = false;
 const running = new Map<ChildProcess, boolean>();
-let copiesDir: string | null = null;
 let stopping = false;
 const here: Workspace = { dir: root, env: {} };
 
@@ -754,7 +756,7 @@ function isCopied(path: string, engine: string | null): boolean {
 
 function makeCopies(count: number, tests: string[]): Workspace[] {
   say(`Copying the folder ${String(count)} times...`);
-  copiesDir = join(tmpdir(), `${COPIES_PREFIX}${String(process.pid)}-${String(Date.now())}`);
+  const copiesDir = join(tmpdir(), `${COPIES_PREFIX}${String(process.pid)}-${String(Date.now())}`);
   // Recorded before anything is made, so that a kill at any point leaves the next run the name.
   const earlier = existsSync(copiesRecordPath) ? readFileSync(copiesRecordPath, "utf8") : "";
   writeFileSync(copiesRecordPath, `${earlier}${copiesDir}\n`);
@@ -884,16 +886,41 @@ async function timeoutIsReal(at: Workspace, mutant: Mutant, test: string, logs: 
   return false;
 }
 
-/** One mutant in the folder itself, with the journal that restores it after a kill. */
-async function inPlace(mutant: Mutant, logs: string): Promise<Trial | { stale: string }> {
+/** Applies a mutant where it runs, runs `use`, and puts the file back; in the folder itself, with the journal. */
+async function withMutant<T>(at: Workspace, mutant: Mutant, use: () => Promise<T>): Promise<T | { stale: string }> {
+  if (at !== here) return inCopy(at, mutant, use);
   const change = mutate(mutant, root);
   if ("stale" in change) return change;
   try {
     apply(mutant, change.original, change.mutated);
-    return await runTests(here, mutant, logs, mutant.id);
+    return await use();
   } finally {
     if (!restore()) process.exit(1);
   }
+}
+
+/**
+ * Settles a timeout from a run made alone, which may be a stall of the machine rather than the mutant. It stands only
+ * if the unchanged code is quick right after (else null: undecided) and the same test file then fails or times out on
+ * the mutant a second time. If it passes, the mutant's later test files decide, a timeout there handled the same way.
+ */
+async function settleTimeouts(at: Workspace, mutant: Mutant, verdict: Trial, logs: string): Promise<Trial | { stale: string } | null> {
+  let trial = verdict;
+  while (trial.killer?.result === "timeout") {
+    const { test } = trial.killer;
+    if (!(await timeoutIsReal(at, mutant, test, logs))) return null;
+    const again = await withMutant(at, mutant, async (): Promise<Trial> => {
+      const { result, names } = await runTest(at, test, logFile(logs, `${mutant.id}-retry`, test));
+      if (result !== "pass") return { killer: { test, result, names } };
+      const rest = { ...mutant, tests: mutant.tests.slice(mutant.tests.indexOf(test) + 1) };
+      return runTests(at, rest, logs, `${mutant.id}-retry`);
+    });
+    if ("stale" in again) return again;
+    // The same file again: that was the second time.
+    if (again.killer?.test === test) return again;
+    trial = again;
+  }
+  return trial;
 }
 
 function seconds(started: number): string {
@@ -904,6 +931,10 @@ async function main(): Promise<number> {
   const options = parseArgs(process.argv.slice(2));
   if (!Number.isFinite(timeoutSeconds) || timeoutSeconds <= 0) {
     throw new UsageError("MUTATION_TIMEOUT_SECONDS must be a positive number.");
+  }
+  // Port 0 would listen on any free port and so lock out nothing.
+  if (!Number.isInteger(pcLockPort) || pcLockPort < 1 || pcLockPort > 65535) {
+    throw new UsageError("MUTATION_PC_LOCK_PORT must be a whole number from 1 to 65535.");
   }
   if (!lock() || !recover()) return 1;
   removeCopies();
@@ -959,10 +990,15 @@ async function main(): Promise<number> {
   const passesUnchanged = new Map<string, boolean>();
   for (const [index, mutant] of ready.entries()) {
     const started = Date.now();
-    const verdict =
+    const run =
       copies.length > 0
         ? await decide(first, mutant, trials.get(mutant.id), logs, passesUnchanged)
-        : await inPlace(mutant, logs);
+        : await withMutant(here, mutant, () => runTests(here, mutant, logs, mutant.id));
+    const verdict = "stale" in run ? run : await settleTimeouts(first, mutant, run, logs);
+    if (verdict === null) {
+      undecided.push(mutant.id);
+      continue;
+    }
     if ("stale" in verdict) {
       stale.push(mutant.id);
       say(`STALE     ${mutant.id}: ${verdict.stale}`);
@@ -970,10 +1006,6 @@ async function main(): Promise<number> {
     }
     const where = `[${String(index + 1)}/${String(ready.length)}] ${mutant.id} [${mutant.area}] ${mutant.file}`;
     const { killer } = verdict;
-    if (killer?.result === "timeout" && !(await timeoutIsReal(first, mutant, killer.test, logs))) {
-      undecided.push(mutant.id);
-      continue;
-    }
     if (killer === null) {
       survived.push(mutant);
       say(`SURVIVED  ${where} (${seconds(started)})`);
