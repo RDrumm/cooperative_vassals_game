@@ -227,6 +227,21 @@ expect_status 0 "timeout"
 expect '^CAUGHT .* hang .* by hang.sh, timeout' "a hanging test counts as caught"
 expect_restored "timeout"
 
+# A timeout while the unchanged code is slow too is load, not a catch: no verdict.
+cat > "$repo/busy.sh" << 'EOF'
+if ! grep -qx 'limit=5' target.txt; then touch busy.txt; sleep 30; fi
+[ ! -e busy.txt ] || [ -e waited.txt ] || { touch waited.txt; sleep 30; }
+EOF
+list "$(mutant busy target.txt 'limit=5' 'limit=6' busy.sh)"
+rm -f "$repo/busy.txt" "$repo/waited.txt"
+MUTATION_TIMEOUT_SECONDS=5 run
+expect_status 1 "timeout under load"
+expect '^UNDECIDED busy: busy.sh timed out' "timeout under load"
+expect '^FAIL: no verdict.*--only busy' "timeout under load: says what to run again"
+refuse '^(CAUGHT|SURVIVED)' "a timeout under load is not a catch"
+expect_restored "timeout under load"
+rm -f "$repo/busy.txt" "$repo/waited.txt"
+
 # Restore on failure: the runner is killed while the target is mutated, so no handler can run.
 list "$(mutant killed target.txt 'limit=5' 'limit=6' kill.sh)"
 rm -f "$repo/seen.txt"

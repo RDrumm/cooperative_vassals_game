@@ -5,6 +5,9 @@
  * For each mutant in `tools/mutation/mutants.json` it replaces one piece of text in one file, runs the mutant's test
  * files, records CAUGHT (a test failed or timed out) or SURVIVED (all passed), and puts the file back.
  *
+ * A timeout counts as CAUGHT only when the same test file then passes on the unchanged code in under half the limit.
+ * Otherwise the machine is too busy to tell: the mutant is UNDECIDED, gets no verdict, and the run fails.
+ *
  * A mutant has `id`, `area`, `file`, `find` (literal text that must occur exactly once in the file), `replace`,
  * `tests` (run in order until one fails) and optionally `equivalent` (why no test can catch it). Paths are relative
  * to the repo root. A test file is `server/test/*.test.ts` (node --test, needs TEST_DATABASE_URL),
@@ -53,7 +56,7 @@
  * kept when it fails or is interrupted.
  *
  * Exit codes: 0 the run completed (survivors are listed, they do not fail it); 1 a stale mutant, a test failing on
- * unchanged code, or a file that could not be restored; 2 wrong usage or a bad list; 130 interrupted.
+ * unchanged code, an undecided mutant, or a file that could not be restored; 2 wrong usage or a bad list; 130 interrupted.
  *
  * Environment (the self-test tools/mutation/mutation_test.sh uses the first two):
  * MUTATION_ROOT (repo root), MUTATION_LIST (list file), MUTATION_BASH (bash used for test scripts),
@@ -702,7 +705,8 @@ async function tryAll(copies: Workspace[], ready: Mutant[], logs: string): Promi
       if ("stale" in trial) continue;
       trials.set(mutant.id, trial);
       const { killer } = trial;
-      const what = killer === null ? "no test failed" : `${killer.test} failed`;
+      const how = killer?.result === "timeout" ? "timed out" : "failed";
+      const what = killer === null ? "no test failed" : `${killer.test} ${how}`;
       say(`tried     [${String(done)}/${String(ready.length)}] ${mutant.id}: ${what} (${seconds(started)})`);
     }
   };
@@ -753,6 +757,22 @@ async function decide(
     }
   }
   return inCopy(at, mutant, () => runTests(at, mutant, logs, `${mutant.id}-alone`));
+}
+
+/**
+ * Whether a timeout in a run made alone is the mutant's doing: the same test file must pass on the unchanged code, run
+ * right after, in under half the time limit. Otherwise the machine is too busy for the timeout to mean anything.
+ * The mutant must already be undone.
+ */
+async function timeoutIsReal(at: Workspace, mutant: Mutant, test: string, logs: string): Promise<boolean> {
+  const started = Date.now();
+  const { result } = await runTest(at, test, logFile(logs, `${mutant.id}-timeout-check`, test));
+  if (result === "pass" && Date.now() - started < (timeoutSeconds * 1000) / 2) return true;
+  say(
+    `UNDECIDED ${mutant.id}: ${test} timed out, and on the unchanged code it took ${seconds(started)} (${result}), ` +
+      `not under half of the ${String(timeoutSeconds)} s limit.`,
+  );
+  return false;
 }
 
 /** One mutant in the folder itself, with the journal that restores it after a kill. */
@@ -819,6 +839,7 @@ async function main(): Promise<number> {
   }
 
   const caught: string[] = [];
+  const undecided: string[] = [];
   const survived: Mutant[] = [];
   const passesUnchanged = new Map<string, boolean>();
   for (const [index, mutant] of ready.entries()) {
@@ -834,6 +855,10 @@ async function main(): Promise<number> {
     }
     const where = `[${String(index + 1)}/${String(ready.length)}] ${mutant.id} [${mutant.area}] ${mutant.file}`;
     const { killer } = verdict;
+    if (killer?.result === "timeout" && !(await timeoutIsReal(first, mutant, killer.test, logs))) {
+      undecided.push(mutant.id);
+      continue;
+    }
     if (killer === null) {
       survived.push(mutant);
       say(`SURVIVED  ${where} (${seconds(started)})`);
@@ -866,7 +891,10 @@ async function main(): Promise<number> {
   }
   if (stale.length > 0) say(`FAIL: stale mutants, update tools/mutation/mutants.json: ${stale.join(", ")}`);
   if (!trusted) say("FAIL: tests fail on the unchanged code after the run, so the results above cannot be trusted.");
-  if (stale.length > 0 || !trusted) {
+  if (undecided.length > 0) {
+    say(`FAIL: no verdict, the machine was too busy; run these again: --only ${undecided.join(",")}`);
+  }
+  if (stale.length > 0 || undecided.length > 0 || !trusted) {
     say(`Logs kept: ${logs}`);
     return 1;
   }
