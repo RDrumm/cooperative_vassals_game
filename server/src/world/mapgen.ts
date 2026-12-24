@@ -18,7 +18,7 @@ import { PLAYER_COUNTS_TEXT, isPlayerCount } from "./ruleset.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { UnitKind } from "./units.ts";
 
-export const MAP_GENERATOR_VERSION = 7;
+export const MAP_GENERATOR_VERSION = 8;
 
 /** How many places are tried for each feature's start; more spreads features more evenly. */
 const SPREAD_TRIES = 3;
@@ -81,6 +81,12 @@ export interface MapRoad {
   condition: number;
 }
 
+/** Where a road built to the map edge ends: its last hex, and the hex it comes from. */
+export interface RoadExit {
+  space: string;
+  from: string;
+}
+
 export interface Domain {
   seat: number;
   hold: string;
@@ -102,6 +108,11 @@ export interface GameMap {
   spaces: string[];
   terrain: Record<string, MapTerrain>;
   roads: MapRoad[];
+  /**
+   * Each seat's main road at the map edge, in seat order (#402). Other roads may run on from that hex, so the roads
+   * alone do not tell an exit from a road passing through.
+   */
+  roadExits: RoadExit[];
   /** One per seat, in seat order, going round the middle ring. */
   domains: Domain[];
 }
@@ -1117,6 +1128,10 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
       spaces,
       terrain,
       roads: [...roads.values()],
+      roadExits: fromHolds.map(({ toEdge }) => ({
+        space: spaceId(toEdge.at(-1) as Hex),
+        from: spaceId(toEdge.at(-2) as Hex),
+      })),
       domains,
     },
     mainRoads: fromHolds.map(({ toEdge }) => toEdge.map(spaceId)),

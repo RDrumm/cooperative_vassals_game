@@ -112,6 +112,18 @@ describe("startup files", () => {
     return { child, output: () => output, printed, exited };
   }
 
+  /** Guards the timer's log line in the running server: a game that fails to settle is named in it. */
+  it("index.ts logs the game whose timed settle failed", { timeout: 60_000 }, async () => {
+    const migrate = run("src/migrate-cli.ts", { DATABASE_URL: schemaUrl(db.schema) });
+    assert.equal(await migrate.exited, 0, migrate.output());
+    const gameId = await createGame(db.pool, systemWallClock, { map: FIXTURE_MAP, seed: 1 });
+    await scheduleEvent(db.pool, gameId, "no_such_kind", 0);
+    const server = run("src/index.ts", { DATABASE_URL: schemaUrl(db.schema), PORT: String(await freePort()) });
+    await server.printed(/settle timer failed[^\n]*\n/);
+    const line = server.output().split("\n").find((text) => text.includes("settle timer failed"));
+    assert.equal((JSON.parse(line ?? "") as { gameId?: string }).gameId, gameId);
+  });
+
   /** Guards the server's whole life: started on an empty schema it migrates before listening, answers /health on the configured port, runs the settle timer with the world's event handlers (a due event is settled with nobody calling), and on SIGTERM shuts down and exits 0. */
   it("index.ts starts, serves, settles due events and stops cleanly", { timeout: 60_000 }, async () => {
     // The event is queued before the server starts, so the schema has to exist already for it.

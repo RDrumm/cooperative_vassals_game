@@ -48,6 +48,7 @@ import { GameClock } from "./clock.ts";
 import { queryVisibleMessages } from "./bearers.ts";
 import type { MessageView } from "./bearers.ts";
 import { loadGame } from "./game.ts";
+import { gameTransaction } from "./game-gate.ts";
 import { recordOpened } from "./inactivity.ts";
 import { ensureCode, loadInvite } from "./invites.ts";
 import type { Invite } from "./invites.ts";
@@ -488,14 +489,10 @@ export async function loadView(
   } else if (!(await openAsViewer(deps, gameId, seat, viewer))) {
     return null;
   }
-  const client = await deps.pool.connect();
-  let discard = false;
-  try {
-    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  return gameTransaction(deps.pool, gameId, "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY", async (client) => {
     const game = await loadGame(client, gameId);
     // The seat is checked again in the snapshot the view is read from: a kick may have committed since.
     if (game === null || (viewer !== NO_PLAYER && !(await holdsSeat(client, gameId, seat, viewer)))) {
-      await client.query("ROLLBACK");
       return null;
     }
     const bearerRows = await client.query<BearerDbRow>(
@@ -523,7 +520,6 @@ export async function loadView(
     const kickVotes = await loadKickVotes(client, gameId, seat);
     const messages = await queryVisibleMessages(client, gameId, seat);
     const invite = await loadInvite(client, deps.inviteKey ?? null, gameId, seat);
-    await client.query("COMMIT");
     return buildView(
       {
         serverTime: new GameClock(game.clock, deps.wall).now(),
@@ -545,14 +541,5 @@ export async function loadView(
       },
       seat,
     );
-  } catch (error) {
-    try {
-      await client.query("ROLLBACK");
-    } catch {
-      discard = true;
-    }
-    throw error;
-  } finally {
-    client.release(discard);
-  }
+  });
 }

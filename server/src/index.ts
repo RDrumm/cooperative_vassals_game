@@ -45,6 +45,10 @@ try {
     onSettled: (): void => {
       push.notify();
     },
+  }, {
+    onError: (error, gameId): void => {
+      app.log.warn({ err: error, gameId }, "settle timer failed");
+    },
   });
   const heartbeat = new Heartbeat(pool, systemWallClock, (error) => {
     app.log.warn({ err: error }, "server heartbeat failed");

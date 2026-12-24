@@ -178,6 +178,7 @@ describe("map rules", () => {
     const spaces = places.map(spaceId);
     const map: GameMap = {
       generatorVersion: 0,
+      roadExits: [],
       players: 4,
       radius: 8,
       market: "4,0",

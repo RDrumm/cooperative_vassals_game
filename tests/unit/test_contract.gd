@@ -289,6 +289,8 @@ func test_places_are_the_same_in_every_seat_view() -> void:
 	assert_eq(first.capital, second.capital)
 	assert_eq(first.holds, second.holds)
 	assert_eq(first.towns, second.towns)
+	assert_gt(first.road_exits.size(), 0, "the road exits are read")
+	assert_eq(first.road_exits, second.road_exits)
 	assert_eq(first.hold_of(0), "-3,0")
 	assert_eq(second.hold_of(1), "3,-3")
 	assert_eq(second.hold_of(9), "", "no hold for an unknown seat")
