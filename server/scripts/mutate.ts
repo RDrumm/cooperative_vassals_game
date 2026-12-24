@@ -14,7 +14,8 @@
  * `tools/mutation/gut_stop_hook.gd` (GUT) report it from the test framework's own events, not from printed text. A
  * `*.sh` test script runs to its own end; a failure in one still skips the mutant's later test files.
  *
- * `--jobs <n>` sets how many mutants run side by side; the default is a quarter of the processors, at most 6. With
+ * `--jobs <n>` sets how many mutants run side by side; the default is a quarter of the processors, at most 6, and 1
+ * when no selected mutant has a node test (a GUT or script mutant gains nothing from copies, see below). With
  * `--jobs 1`, or when only one mutant is selected, mutants run one at a time in the folder itself. With more, each
  * runs in a copy of the folder as it is (uncommitted and ignored files too; not `.git`, `.claude/worktrees` or build
  * output) under the system temp folder, with its own temp and Godot user folders, and the folder itself is never
@@ -150,7 +151,8 @@ function say(text: string): void {
 interface Options {
   since: string | null;
   only: string[] | null;
-  jobs: number;
+  /** Null: not given, so it depends on the selection. */
+  jobs: number | null;
   list: boolean;
 }
 
@@ -158,7 +160,7 @@ function parseArgs(argv: string[]): Options {
   const options: Options = {
     since: null,
     only: null,
-    jobs: Math.min(MAX_DEFAULT_JOBS, Math.max(1, Math.floor(availableParallelism() / 4))),
+    jobs: null,
     list: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -177,7 +179,7 @@ function parseArgs(argv: string[]): Options {
     }
     if (arg === "--jobs") {
       options.jobs = Number(value);
-      if (!/^[0-9]+$/.test(value) || options.jobs < 1) throw new UsageError("--jobs needs a positive whole number.");
+      if (!/^[0-9]+$/.test(value) || Number(value) < 1) throw new UsageError("--jobs needs a positive whole number.");
       continue;
     }
     options.only = value.split(",").filter((id) => id !== "");
@@ -593,6 +595,15 @@ async function baseline(at: Workspace, tests: string[], logs: string, label: str
   return ok;
 }
 
+/**
+ * How many at once when `--jobs` is not given: a quarter of the processors, at most 6. One, when no selected mutant has
+ * a node test: a GUT or script mutant is decided by a run of its own test files anyway, so copies only add time.
+ */
+function defaultJobs(ready: Mutant[]): number {
+  if (!ready.some((m) => m.tests.some((t) => testKind(t) === "node"))) return 1;
+  return Math.min(MAX_DEFAULT_JOBS, Math.max(1, Math.floor(availableParallelism() / 4)));
+}
+
 /** Runs a mutant's test files in order until one does not pass. The mutant must already be applied. */
 async function runTests(at: Workspace, mutant: Mutant, logs: string, prefix: string): Promise<Trial> {
   for (const test of mutant.tests) {
@@ -792,7 +803,7 @@ async function main(): Promise<number> {
   const logs = mkdtempSync(join(tmpdir(), "cv-mutation-"));
   say(`Logs (deleted if the run succeeds): ${logs}`);
   say(`If this run is cut short, ${RERUN_ADVICE}.`);
-  const jobs = Math.min(options.jobs, ready.length);
+  const jobs = Math.min(options.jobs ?? defaultJobs(ready), ready.length);
   const copies = jobs > 1 ? makeCopies(jobs, tests) : [];
   const first = copies[0] ?? here;
   if (!(await baseline(first, tests, logs, "Baseline"))) {
