@@ -21,6 +21,7 @@
 # GUT_TEST_DIR (default tests, relative to the repo root) picks the directory for the run-everything
 # mode; the self-test tools/test/run_test.sh uses it.
 # Set GUT_JUNIT_XML to a path to also write a JUnit report.
+# GUT_PRE_RUN_SCRIPT (a res:// path) adds a GUT pre-run hook; the mutation runner uses it to stop at the first failure.
 set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/../godot/common.sh"
@@ -48,6 +49,10 @@ fi
 if [[ -n "${GUT_JUNIT_XML:-}" ]]; then
 	mkdir -p "$(dirname "$GUT_JUNIT_XML")"
 	args+=("-gjunit_xml_file=$(cd "$(dirname "$GUT_JUNIT_XML")" && pwd)/$(basename "$GUT_JUNIT_XML")")
+fi
+
+if [[ -n "${GUT_PRE_RUN_SCRIPT:-}" ]]; then
+	args+=("-gpre_run_script=$GUT_PRE_RUN_SCRIPT")
 fi
 
 log="$(mktemp)"

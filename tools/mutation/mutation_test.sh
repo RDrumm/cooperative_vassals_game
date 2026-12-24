@@ -2,7 +2,10 @@
 # Self-test for tools/mutation/run.sh, on a tiny fake target in a temporary git repo: a caught
 # mutant, a survivor, stale and equivalent mutants, the selection flags, the final check, the
 # one-run lock, damaged journals, and that the file is restored after a timeout, an interrupt and a
-# killed runner, without ever being written in place. Needs only Node and git.
+# killed runner, without ever being written in place. Side by side (--jobs): copies do not see each
+# other's mutant and hold the folder as it is, a node test run stops at the first failing test, a
+# failure that only happens under load is not a catch, and a killed run's copies are cleaned up.
+# Needs only Node and git.
 # On Windows the interrupt (SIGINT / SIGTERM) cases are skipped, because Git Bash cannot signal a
 # native Node process; CI runs them on Linux.
 # Usage: bash tools/mutation/mutation_test.sh
@@ -358,6 +361,206 @@ TMPDIR="$work/logs" TMP="$work/logs" TEMP="$work/logs" run
 expect_status 1 "logs of a failed run"
 [[ -n "$(ls "$work/logs" | grep cv-mutation || true)" ]] || fail "logs of a failed run were deleted"
 
+# Side by side. SHARED is where the fake tests leave notes; it is outside the folder and its copies.
+export SHARED="$work/shared"
+# The test files under server/ need it to be set; nothing here connects to it.
+export TEST_DATABASE_URL="${TEST_DATABASE_URL:-postgres://unused}"
+copies_tmp="$work/copies-tmp"
+mkdir -p "$copies_tmp"
+# run_in_tmp <args>...: like run, with the copies made under a folder the test can look into.
+run_in_tmp() {
+	TMPDIR="$copies_tmp" TMP="$copies_tmp" TEMP="$copies_tmp" run "$@"
+}
+fresh_shared() {
+	rm -rf "$SHARED"
+	mkdir -p "$SHARED"
+}
+expect_no_copies() {
+	[[ -z "$(ls "$copies_tmp" | grep cv-mutation-copies || true)" ]] || fail "$1: copies were left behind"
+	[[ ! -e "$repo/.mutation-copies" ]] || fail "$1: the record of copies was left behind"
+}
+
+# Waits until both mutants' tests are running, then notes what each copy and the folder hold.
+cat > "$repo/isolated.sh" << 'EOF'
+if grep -qx 'limit=5' target.txt && grep -qx 'color=red' target.txt; then exit 0; fi
+if [ ! -e "$SHARED/together" ]; then
+	touch "$SHARED/in.$$"
+	for _ in $(seq 100); do
+		[ "$(ls "$SHARED" | grep -c '^in\.')" -ge 2 ] && touch "$SHARED/together" && break
+		sleep 0.1
+	done
+fi
+tr '\n' ' ' < target.txt > "$SHARED/seen.$$"
+[ -e untracked.txt ] && grep -qx 'name=uncommitted' other.txt && touch "$SHARED/as-is"
+cmp -s "$ORIGINAL_DIR/target.txt" "$ORIGINAL_COPY" || touch "$SHARED/folder-mutated"
+exit 1
+EOF
+export ORIGINAL_DIR="$repo" ORIGINAL_COPY="$work/target.orig"
+printf 'name=uncommitted\n' > "$repo/other.txt"
+printf 'new\n' > "$repo/untracked.txt"
+list "$(mutant first target.txt 'limit=5' 'limit=6' isolated.sh)" \
+	"$(mutant second target.txt 'color=red' 'color=blue' isolated.sh)"
+fresh_shared
+run_in_tmp --jobs 2
+expect_status 0 "side by side"
+expect '^Trying 2 mutants, 2 at a time' "side by side"
+expect '^CAUGHT +\[1/2\] first ' "side by side: first"
+expect '^CAUGHT +\[2/2\] second ' "side by side: second"
+[[ -e "$SHARED/together" ]] || fail "side by side: the two mutants never ran at the same time"
+[[ -e "$SHARED/as-is" ]] || fail "side by side: the copy lacks uncommitted or untracked files"
+[[ ! -e "$SHARED/folder-mutated" ]] || fail "side by side: the folder itself was mutated"
+seen="$(cat "$SHARED"/seen.*)"
+if grep -q 'limit=6 color=blue' <<< "$seen"; then fail "side by side: a copy saw both mutants"; fi
+grep -q 'limit=6 color=red' <<< "$seen" || fail "side by side: the first mutant was never seen"
+grep -q 'limit=5 color=blue' <<< "$seen" || fail "side by side: the second mutant was never seen"
+expect_restored "side by side"
+expect_no_copies "side by side"
+git -C "$repo" checkout -q -- other.txt
+rm -f "$repo/untracked.txt"
+
+# Stop at the first failing test, read from node's events. Each test notes that it ran.
+mkdir -p "$repo/server/test"
+printf '{"type": "module"}\n' > "$repo/server/package.json"
+cat > "$repo/server/test/stop.test.ts" << 'EOF'
+import assert from "node:assert/strict";
+import { appendFileSync, readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+
+const text = readFileSync("../target.txt", "utf8");
+const note = (name: string): void => appendFileSync(`${process.env["SHARED"] ?? ""}/ran`, `${name}\n`);
+
+describe("outer (1)", () => {
+  /** Printing what looks like a failure, and a failing todo, are not failures. */
+  it("not ok ✖ failed", () => {
+    console.log("not ok 1 - outer\n✖ failing tests:");
+  });
+  it("later", { todo: true }, () => assert.fail("todo"));
+  it("sees the limit [a|b]", () => {
+    note("limit");
+    assert.match(text, /limit=5/);
+  });
+  it("is slow once the limit is wrong", async () => {
+    if (text.includes("limit=5")) return;
+    await new Promise((resolve) => setTimeout(resolve, 20_000));
+    note("late");
+  });
+});
+EOF
+list "$(mutant early target.txt 'limit=5' 'limit=6' server/test/stop.test.ts)" \
+	"$(mutant quiet target.txt 'color=red' 'color=blue' server/test/stop.test.ts)"
+for jobs in 1 2; do
+	fresh_shared
+	run_in_tmp --jobs "$jobs"
+	expect_status 0 "stop early, $jobs at a time"
+	expect '^CAUGHT +\[1/2\] early .* by server/test/stop.test.ts \(' "stop early, $jobs at a time"
+	expect '^SURVIVED +\[2/2\] quiet ' "todo and look-alike output, $jobs at a time"
+	if grep -qx late "$SHARED/ran"; then fail "stop early, $jobs at a time: the run went on after the failure"; fi
+	expect_restored "stop early, $jobs at a time"
+	expect_no_copies "stop early, $jobs at a time"
+done
+
+# Fails only while another mutant's test runs beside it, as an overloaded machine would make it.
+cat > "$repo/server/test/load.test.ts" << 'EOF'
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { it } from "node:test";
+
+const shared = process.env["SHARED"] ?? "";
+const text = readFileSync("../target.txt", "utf8");
+
+it("is too slow on a busy machine", async () => {
+  if (text.includes("limit=5") && text.includes("color=red")) return;
+  const mine = `${shared}/busy.${String(process.pid)}`;
+  writeFileSync(mine, "");
+  const crowded = `${shared}/crowded`;
+  for (let i = 0; i < 100 && !existsSync(crowded); i += 1) {
+    if (readdirSync(shared).filter((name) => name.startsWith("busy.")).length > 1) writeFileSync(crowded, "");
+    else await new Promise((resolve) => setTimeout(resolve, 50));
+    // Alone, there is nothing to wait for after a moment.
+    if (existsSync(`${shared}/alone-now`)) break;
+  }
+  // Only the first run of each mutant is beside another.
+  const first = `${shared}/first.${text.includes("limit=6") ? "a" : "b"}`;
+  const beside = !existsSync(first) && existsSync(crowded);
+  writeFileSync(first, "");
+  if (existsSync(`${shared}/first.a`) && existsSync(`${shared}/first.b`)) writeFileSync(`${shared}/alone-now`, "");
+  assert.ok(!beside, "timed out under load");
+  rmSync(mine, { force: true });
+});
+EOF
+list "$(mutant loaded-a target.txt 'limit=5' 'limit=6' server/test/load.test.ts)" \
+	"$(mutant loaded-b target.txt 'color=red' 'color=blue' server/test/load.test.ts)"
+fresh_shared
+run_in_tmp --jobs 2
+expect_status 0 "load"
+expect '^tried .* loaded-a: server/test/load.test.ts failed' "load: the failure happened side by side"
+expect '^tried .* loaded-b: server/test/load.test.ts failed' "load: the failure happened side by side"
+expect '^SURVIVED +\[1/2\] loaded-a ' "a failure under load is not a catch"
+expect '^SURVIVED +\[2/2\] loaded-b ' "a failure under load is not a catch"
+refuse '^CAUGHT' "load"
+expect_no_copies "load"
+
+# A test that fails by name on any code (it needs an earlier one) does not make a catch either.
+cat > "$repo/server/test/order.test.ts" << 'EOF'
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { it } from "node:test";
+
+const text = readFileSync("../target.txt", "utf8");
+const changed = !text.includes("limit=5") || !text.includes("color=red");
+const seen = `${process.env["SHARED"] ?? ""}/once.${text.includes("limit=6") ? "a" : "b"}`;
+let ready = false;
+
+it("sets up", () => {
+  ready = true;
+});
+
+it("needs the set up", () => {
+  const first = changed && !existsSync(seen);
+  if (first) writeFileSync(seen, "");
+  assert.ok(ready && !first);
+});
+EOF
+list "$(mutant order-a target.txt 'limit=5' 'limit=6' server/test/order.test.ts)" \
+	"$(mutant order-b target.txt 'color=red' 'color=blue' server/test/order.test.ts)"
+fresh_shared
+run_in_tmp --jobs 2
+expect_status 0 "order-dependent test"
+expect '^tried .* order-a: server/test/order.test.ts failed' "order-dependent test: it failed side by side"
+expect '^SURVIVED +\[1/2\] order-a ' "a test that fails by name on unchanged code is not a catch"
+expect '^SURVIVED +\[2/2\] order-b ' "a test that fails by name on unchanged code is not a catch"
+
+# Side by side, the runner is killed: the folder is untouched and the next run removes the copies.
+cat > "$repo/kill_copies.sh" << 'EOF'
+grep -qx 'limit=5' target.txt && grep -qx 'color=red' target.txt && exit 0
+if command -v taskkill > /dev/null 2>&1; then
+	taskkill //F //PID "$MUTATION_RUNNER_PID" > /dev/null
+else
+	kill -KILL "$MUTATION_RUNNER_PID"
+fi
+EOF
+list "$(mutant kill-a target.txt 'limit=5' 'limit=6' kill_copies.sh)" \
+	"$(mutant kill-b target.txt 'color=red' 'color=blue' kill_copies.sh)"
+run_in_tmp --jobs 2
+[[ "$status" -ne 0 ]] || fail "killed side by side: exit 0"
+[[ -n "$(ls "$copies_tmp" | grep cv-mutation-copies || true)" ]] || fail "killed side by side: no copies were made"
+[[ -e "$repo/.mutation-copies" ]] || fail "killed side by side: the copies were not recorded"
+expect_restored "killed side by side"
+# A line naming anything else is never deleted.
+mkdir -p "$work/keep"
+printf '%s\n' "$work/keep" >> "$repo/.mutation-copies"
+sleep 2
+run_in_tmp --list
+expect_status 0 "run after a kill side by side"
+expect_no_copies "run after a kill side by side"
+[[ -d "$work/keep" ]] || fail "run after a kill side by side: it deleted a folder that is not a copy"
+
+list "$caught"
+run --jobs 0
+expect_status 2 "--jobs 0"
+run --jobs two
+expect_status 2 "--jobs not a number"
+
 if [[ "$windows" -eq 1 ]]; then
 	echo "SKIP: interrupt cases (Git Bash cannot signal a native Node process); CI runs them on Linux."
 else
@@ -370,6 +573,17 @@ else
 		grep -qx 'limit=6' "$repo/seen.txt" 2> /dev/null || fail "SIG$signal: the mutant was never applied"
 		expect_restored "SIG$signal"
 	done
+	cat > "$repo/signal_copies.sh" << 'EOF'
+grep -qx 'limit=5' target.txt && grep -qx 'color=red' target.txt && exit 0
+grep -qx 'limit=6' target.txt && { sleep 1; kill -INT "$MUTATION_RUNNER_PID"; }
+sleep 30
+EOF
+	list "$(mutant stop-a target.txt 'limit=5' 'limit=6' signal_copies.sh)" \
+		"$(mutant stop-b target.txt 'color=red' 'color=blue' signal_copies.sh)"
+	run_in_tmp --jobs 2
+	expect_status 130 "interrupted side by side"
+	expect_restored "interrupted side by side"
+	expect_no_copies "interrupted side by side"
 fi
 
 if [[ "$failures" -ne 0 ]]; then

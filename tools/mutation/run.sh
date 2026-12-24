@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs the saved mutation list, tools/mutation/mutants.json (issue #194; step 3 of the milestone
-# close-out in docs/roadmap.md). Each mutant is applied, its tests are run, and the file is restored.
-# Usage: bash tools/mutation/run.sh [--since <ref>] [--only <id,...>] [--list]
+# close-out in docs/roadmap.md). Each mutant is applied, its tests are run, and the file is restored;
+# several run side by side, each in its own copy of the folder.
+# Usage: bash tools/mutation/run.sh [--since <ref>] [--only <id,...>] [--jobs <n>] [--list]
 # Needs Node (.node-version). Server mutants need `npm ci` in server/ and TEST_DATABASE_URL; client
 # mutants need Godot (bash tools/godot/ensure.sh).
 # The list format, restore rules and exit codes are in the header of server/scripts/mutate.ts, which
