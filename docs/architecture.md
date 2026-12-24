@@ -113,7 +113,8 @@ least-time path under the roads as they are then, going out and coming home. A b
 first on the way home), replaced at every hop.
 
 **As built (M5-T1, map generator).** `buildMap(seed, players, ruleset)` (`server/src/world/mapgen.ts`) returns a
-three-ring map for 4 or 8 players as plain JSON data; `createGame` uses it (#334). The map is a hexagon around the
+three-ring map for 4 or 8 players as plain JSON data, one candidate; a game gets the one `generateMap` picks (#394,
+below; `createGame`, #334). The map is a hexagon around the
 market at `0,0`, with space ids of axial coordinates (`q,r`). The capital is every hex within its radius (open but for rivers, #358).
 Holds sit on one hex ring, so all are equally far from the centre, and the ring is the one whose evenly spread holds
 come closest to `map_hold_spacing_hexes` (within 1 hex at the defaults). Seats go round it in order. Each hold gets

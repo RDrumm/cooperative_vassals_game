@@ -980,10 +980,10 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
   survey();
   const startSets = holdHexes.map((hold, seat) => {
     const places = hexes.filter(
-        (hex) =>
-          hexDistance(hold, hex) === config.map_town_distance_hexes &&
-          hexDistance(CENTRE, hex) > capitalRadius &&
-          holdHexes.every((other, index) => index === seat || hexDistance(other, hex) > config.map_town_distance_hexes),
+      (hex) =>
+        hexDistance(hold, hex) === config.map_town_distance_hexes &&
+        hexDistance(CENTRE, hex) > capitalRadius &&
+        holdHexes.every((other, index) => index === seat || hexDistance(other, hex) > config.map_town_distance_hexes),
     );
     const roadTo = roadsFrom(
       rng,
@@ -992,9 +992,9 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
       outside,
     );
     const sites = places.flatMap((hex) => {
-        const road = roadTo(grid.of(hex));
-        return road === null ? [] : [siteAt(hex, road, roadTime(road, true))];
-      });
+      const road = roadTo(grid.of(hex));
+      return road === null ? [] : [siteAt(hex, road, roadTime(road, true))];
+    });
     return preferring(
       townSets(rng, sites, config.map_towns_per_domain),
       (set) => new Set(set.sites.flatMap((site) => site.farms)).size >= config.map_farm_room,
@@ -1056,11 +1056,11 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
     // It joins on dry land, so that its bridge and the main road's never add up to a longer one.
     const joins = main.map((hex) => grid.of(hex)).filter((index) => !wet(index));
     const places = (stretches[seat] as Hex[]).filter(
-        // Farther from its hold than the starting towns are.
-        (hex) =>
-          hexDistance(hold, hex) > config.map_town_distance_hexes &&
-          hexDistance(hold, hex) <= farthest &&
-          taken.every((town) => hexDistance(town, hex) > 1),
+      // Farther from its hold than the starting towns are.
+      (hex) =>
+        hexDistance(hold, hex) > config.map_town_distance_hexes &&
+        hexDistance(hold, hex) <= farthest &&
+        taken.every((town) => hexDistance(town, hex) > 1),
     );
     // Nor does it pass over water the main road crosses, which would join it there.
     const wetMain = new Set(main.filter(inWater).map((hex) => grid.of(hex)));
@@ -1071,21 +1071,21 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
       { ...outside, mayEnter: (hex) => outside.mayEnter(hex) && !wetMain.has(grid.of(hex)) },
     );
     const sites = places.flatMap((hex) => {
-        const road = roadTo(grid.of(hex));
-        if (road === null) {
-          return [];
-        }
-        const fromHold = reach[seat] as Float64Array;
-        // From whichever hex of the new road is soonest reached; a town on a road already is reached as it is.
-        const time = Math.min(
-          ...road.map((each, index) =>
-            index < road.length - 1 || road.length === 1
-              ? (fromHold[grid.of(each)] as number) + roadTime(road.slice(index), true)
-              : Infinity,
-          ),
-        );
-        return time < shortest || time > longest ? [] : [siteAt(hex, road, time)];
-      });
+      const road = roadTo(grid.of(hex));
+      if (road === null) {
+        return [];
+      }
+      const fromHold = reach[seat] as Float64Array;
+      // From whichever hex of the new road is soonest reached; a town on a road already is reached as it is.
+      const time = Math.min(
+        ...road.map((each, index) =>
+          index < road.length - 1 || road.length === 1
+            ? (fromHold[grid.of(each)] as number) + roadTime(road.slice(index), true)
+            : Infinity,
+        ),
+      );
+      return time < shortest || time > longest ? [] : [siteAt(hex, road, time)];
+    });
     return preferring(townSets(rng, sites, config.map_outer_towns_per_domain), (set) =>
       set.sites.some((site) => site.hills),
     );

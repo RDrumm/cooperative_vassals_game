@@ -82,8 +82,8 @@ hills near outer towns, and enough players near forest, hills, and hills beside 
 | All resource rules checked | 65% | 50% |
 | Those and the market and town limits | 11% | 1.3% |
 
-So choosing among random maps is not enough with 8 players, and towns have to be placed with the rules in mind. That step
-has not been tried yet. A map takes about 2 ms (4 players) or 5 ms (8 players) to make, without checking it.
+So choosing among random maps is not enough with 8 players, and towns have to be placed with the rules in mind. When this was
+measured that step had not been tried; #394 built it (below). A map took about 2 ms (4 players) or 5 ms (8 players) to make, without checking it.
 
 After #394 (generator version 7, default settings, 1,000 seeds per size, one candidate each):
 

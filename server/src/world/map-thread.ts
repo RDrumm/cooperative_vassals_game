@@ -1,6 +1,6 @@
 /**
- * Makes a game's map on a thread of its own (#394): the many candidates take seconds, which would otherwise stop the
- * server from answering anyone.
+ * Makes a game's map on a thread of its own (#394): the many candidates take from a fraction of a second to several
+ * seconds, during which the server would otherwise answer no one.
  */
 import { Worker } from "node:worker_threads";
 import type { GameMap } from "./mapgen.ts";

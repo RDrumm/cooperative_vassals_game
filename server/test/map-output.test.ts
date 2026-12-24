@@ -139,10 +139,10 @@ const CASES: readonly {
       map_lake_percent: 100,
       map_rivers_per_1000_edge_hexes: 100,
     },
-    seeds: [519, 618],
+    seeds: [306, 376, 2277],
     expected: {
-      4: "e63998b4825ddb5da2c66915fb40dea902a7c1536292d8f3fe40eb58c19d7857",
-      8: "48e616b4d6f84b9d933642e25dca4c4ad428502f7c91509f476648abfe3d39c2",
+      4: "8a85f2abe9c73e4d24e2b3b52799fb0f9c7ecda292edcbcf78cdbe555dd07138",
+      8: "adad7c669bc166b353807825fa3372c9afaeef9302911b6ce623cdde8c814736",
     },
   },
   {

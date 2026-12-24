@@ -61,7 +61,7 @@ describe("map picking", () => {
 
   /** Guards the end of the search: at the most candidates allowed no map is given, and the error says why. */
   it("gives no map when none of the most allowed passes", async () => {
-    // No two seats can be exactly as far from the market as each other on every candidate tried here.
+    // None of these candidates has main roads that take every seat exactly as long from the map edge.
     const config = resolveRuleset({ map_candidates: 2, map_candidates_max: 5, map_fair_edge_percent: 0 }, 8);
     const picked = pickMap(1, 8, config);
     assert.deepEqual([picked.tried, picked.passed, picked.best], [5, 0, null]);
@@ -72,6 +72,32 @@ describe("map picking", () => {
   /** Guards the order of the two numbers: the most candidates may not be fewer than the first ones. */
   it("refuses fewer candidates at most than at first", () => {
     assert.throws(() => resolveRuleset({ map_candidates: 31, map_candidates_max: 30 }), /map_candidates must be at most/);
+  });
+
+  /** Guards a tie: of candidates that score alike, the first made is kept, so a later change of order shows. */
+  it("keeps the first of equally even candidates", () => {
+    // Flat ground, where many candidates compare exactly alike.
+    const config = resolveRuleset({
+      map_candidates: CANDIDATES,
+      map_forest_percent: 0,
+      map_mountain_percent: 0,
+      map_hill_group_percent: 0,
+      map_lake_percent: 0,
+      map_rivers_per_1000_edge_hexes: 0,
+      map_outer_towns_per_domain: 0,
+      map_access_seats: 0,
+    });
+    const tied = Array.from({ length: 20 }, (_, seed) => {
+      const numbers = new Rng(seed);
+      const passing = Array.from({ length: CANDIDATES }, () => buildMap(numbers.nextInt(2 ** 32), 4, config))
+        .map((built) => ({ built, measures: measureMap(built, config) }))
+        .filter(({ measures }) => brokenRules(measures, config).length === 0)
+        .map(({ built, measures }) => ({ built, score: unevenness(measures, config) }));
+      const lowest = Math.min(...passing.map((each) => each.score));
+      return { seed, best: passing.filter((each) => each.score === lowest) };
+    }).find(({ best }) => new Set(best.map((each) => JSON.stringify(each.built))).size > 1);
+    assert.ok(tied !== undefined, "no seed gives two best candidates that differ");
+    assert.deepEqual(pickMap(tied.seed, 4, config).best, tied.best[0]?.built);
   });
 
   /** Guards determinism: the same seed, players and settings give the same map, and the number of candidates counts. */

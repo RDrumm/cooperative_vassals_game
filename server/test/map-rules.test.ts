@@ -8,8 +8,8 @@ import { WorldMap } from "../src/world/game-map.ts";
 import { pickMap } from "../src/world/map-pick.ts";
 import { MAP_RULES, brokenRules, measureMap, unevenness } from "../src/world/map-rules.ts";
 import type { MapMeasures } from "../src/world/map-rules.ts";
-import { buildMap, neighbourIds } from "../src/world/mapgen.ts";
-import type { BuiltMap, MapTerrain } from "../src/world/mapgen.ts";
+import { buildMap, hexDistance, neighbourIds, parseSpaceId, spaceId } from "../src/world/mapgen.ts";
+import type { BuiltMap, GameMap, MapTerrain } from "../src/world/mapgen.ts";
 import { hopTimeMs, travelTimesMs, unitPace } from "../src/world/movement.ts";
 import { PLAYER_COUNTS, defaultRuleset, resolveRuleset } from "../src/world/ruleset.ts";
 import type { PlayerCount } from "../src/world/ruleset.ts";
@@ -39,11 +39,15 @@ function assertRules({ map, mainRoads }: BuiltMap, players: PlayerCount, label: 
     ...map.roads.flatMap((road) => [road.from, road.to]),
     ...map.domains.flatMap((domain) => [domain.hold, ...domain.towns, ...domain.outerTowns]),
   ]);
+  const limit = config.map_near_minutes * MINUTE;
+  // No hop is faster than open ground along a road, so no hex more hops than this from a town can be in time of it.
+  const reach = Math.floor(limit / hopTimeMs(pace, "open", { condition: 100 }));
+  const close = (id: string, town: string): boolean =>
+    hexDistance(parseSpaceId(id), parseSpaceId(town)) <= reach &&
+    travelTimesMs(pace, world, id, [town], limit).has(town);
   /** The free hexes of a kind from which a unit reaches one of the towns in time. */
   const near = (towns: readonly string[], wanted: (id: string) => boolean): string[] =>
-    map.spaces.filter(
-      (id) => !used.has(id) && wanted(id) && towns.some((town) => trip(id, town) <= config.map_near_minutes * MINUTE),
-    );
+    map.spaces.filter((id) => !used.has(id) && wanted(id) && towns.some((town) => close(id, town)));
   const is =
     (kind: MapTerrain) =>
     (id: string): boolean =>
@@ -119,7 +123,13 @@ describe("map rules", () => {
           broken.set(name, (broken.get(name) ?? 0) + 1);
         }
       }
-      for (const name of ["even trips: towns", "even trips: outer", "farm room", "hills near outer towns"]) {
+      for (const name of [
+        "even trips: towns",
+        "even trips: outer",
+        "outer town travel times",
+        "farm room",
+        "hills near outer towns",
+      ]) {
         assert.ok((broken.get(name) ?? 0) <= 9, `${String(players)} players, ${name}: ${String(broken.get(name))} of 60`);
       }
     }
@@ -158,15 +168,52 @@ describe("map rules", () => {
     assert.ok(names.every((name) => name.startsWith("even trips: ")), names.join(", "));
   });
 
+  /**
+   * Guards what the measures count, on a row of hexes with known answers: the trips, the edge trip along the main road,
+   * farm room near the starting towns only, the outer towns' hills, and forest and ore hills, none on a used hex.
+   */
+  it("measures a small map as worked out by hand", () => {
+    const places = Array.from({ length: 14 }, (_, index) => ({ q: index - 8, r: 0 }));
+    const kinds: Partial<Record<number, MapTerrain>> = { [-6]: "mountains", [-5]: "hills", [-4]: "forest" };
+    const spaces = places.map(spaceId);
+    const map: GameMap = {
+      generatorVersion: 0,
+      players: 4,
+      radius: 8,
+      market: "4,0",
+      capital: [],
+      spaces,
+      terrain: Object.fromEntries(places.map(({ q }) => [`${String(q)},0`, kinds[q] ?? "open"])),
+      roads: [{ from: "4,0", to: "5,0", condition: 100 }],
+      domains: [{ seat: 0, hold: "0,0", towns: ["2,0"], outerTowns: ["-3,0"], units: [] }],
+    };
+    const measures = measureMap({ map, mainRoads: [["0,0", "1,0", "2,0", "3,0"]] }, defaultRuleset(4));
+    assert.deepEqual(measures, {
+      market: [40 * MINUTE],
+      towns: [20 * MINUTE],
+      outer: [30 * MINUTE],
+      edge: [15 * MINUTE],
+      outerTrips: [[30 * MINUTE]],
+      // -1, 1 and 3: the hold and the town are used, 4 and 5 carry a road, and -2 is too far from the starting town.
+      farmRoom: [3],
+      outerHills: [true],
+      forest: [true],
+      oreHills: [true],
+    });
+  });
+
   /** Guards the score: nothing for a map with equal trips, and more the further a seat is behind, each by its limit. */
   it("scores a more even map lower", () => {
     const config = defaultRuleset(4);
     assert.equal(unevenness(evenMeasures(), config), 0);
-    const behind = (measure: "market" | "edge", by: number): number => {
+    const behind = (measure: "market" | "towns" | "outer" | "edge", by: number): number => {
       const measures = evenMeasures();
       measures[measure][0] = (measures[measure][0] as number) * by;
       return unevenness(measures, config);
     };
+    for (const measure of ["market", "towns", "outer", "edge"] as const) {
+      assert.ok(behind(measure, 1.2) > 0, `${measure} counts`);
+    }
     assert.ok(behind("market", 1.1) > 0);
     assert.ok(behind("market", 1.2) > behind("market", 1.1));
     assert.ok(behind("market", 1.2) > behind("edge", 1.2), "the tighter limit weighs more");

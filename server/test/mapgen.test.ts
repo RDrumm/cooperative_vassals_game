@@ -457,13 +457,17 @@ describe("map generator", () => {
 
   /**
    * Guards that a road never doubles back, which would leave a dead-end stub: a road ends only at a hold, a town or the
-   * map edge. On these flooded maps a road once stepped onto an island and back, to start its bridge afresh. They keep the
-   * layout they were found on (round 1), whatever the defaults are.
+   * map edge. On these flooded maps a road steps onto an island and back, to start its bridge afresh, and the loop is cut
+   * out. The seeds are those of generator version 7; they keep the layout this was found on (round 1), whatever the
+   * defaults are.
    */
   it("leaves no dead-end stubs of road", () => {
     const layout = { map_hold_spacing_hexes: 8, map_capital_radius_hexes: 1, map_outer_width_hexes: 8 };
     const flooded = { ...layout, map_lake_percent: 100, map_rivers_per_1000_edge_hexes: 100 };
-    for (const [players, seeds] of [[4, [519, 618]]] as const) {
+    for (const [players, seeds] of [
+      [4, [2277]],
+      [8, [306, 376]],
+    ] as const) {
       for (const seed of seeds) {
         const map = generateMap(seed, players, resolveRuleset(flooded, players));
         const ends = map.roads.flatMap((road) => [road.from, road.to]);
