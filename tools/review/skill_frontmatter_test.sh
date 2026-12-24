@@ -3,8 +3,9 @@
 # disable-model-invocation, and must keep the fork into the read-only pr-reviewer agent. Also checks that the
 # auto-implement skill keeps its SESSION MODELS table complete and names no model id outside it (#179), and that the
 # pr-reviewer agent stays on the Opus family (#360), that review-pr sets no `model:` (#361), and that the skills keep
-# the CI wording (#372). Neither the table nor the agent may name a model version (#379). Also checks the checks
-# themselves by feeding them broken copies, which must fail.
+# the CI wording (#372). Neither the table nor the agent may name a model version (#379). Checks the two routes of
+# auto-implement and review-pr's limits on what it runs (#411). Also checks the checks themselves by feeding them broken
+# copies, which must fail.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 skill="$here/../../.claude/skills/review-pr/SKILL.md"
@@ -86,7 +87,7 @@ models_table() { # models_table <in|out> <file>
 # else in the file (including in other tables).
 check_models() {
 	local f="$1" role val
-	for role in implementer 'code review' 'security review'; do
+	for role in orchestrator implementer 'code review' 'security review'; do
 		val="$(models_table in "$f" | awk -F'|' -v r="$role" '
 			{ k = $2; gsub(/^ +| +$/, "", k) }
 			k == r { v = $3; gsub(/[ `]/, "", v); print v; exit }')"
@@ -113,6 +114,8 @@ expect_models "the real auto-implement skill" pass "$auto"
 grep -q '^| implementer |' "$auto" || { echo "FAIL: fixture: no implementer row"; fail=1; }
 sed '/^| security review |/d' "$auto" > "$tmp/norole.md"
 expect_models "security review row removed" fail "$tmp/norole.md"
+sed '/^| orchestrator |/d' "$auto" > "$tmp/noorch.md"
+expect_models "orchestrator row removed" fail "$tmp/noorch.md" "role 'orchestrator' missing"
 sed 's/^| code review | .*$/| code review |  |/' "$auto" > "$tmp/blank.md"
 expect_models "blank model value" fail "$tmp/blank.md"
 sed 's/^| implementer | .*$/| implementer | `` |/' "$auto" > "$tmp/empty.md"
@@ -133,7 +136,7 @@ sed 's/^| code review | .*$/| code review | `TBD` |/' "$auto" > "$tmp/tbd.md"
 expect_models "model value TBD" fail "$tmp/tbd.md"
 sed 's/^| security review | .*$/| security review | `inheirt` |/' "$auto" > "$tmp/typo.md"
 expect_models "misspelled inherit" fail "$tmp/typo.md"
-for role in implementer 'code review' 'security review'; do
+for role in orchestrator implementer 'code review' 'security review'; do
 	sed "s/^| $role | .*\$/| $role | \`claude-sonnet-5-6\` |/" "$auto" > "$tmp/versioned.md"
 	grep -q "^| $role | \`claude-sonnet-5-6\` |" "$tmp/versioned.md" || { echo "FAIL: fixture versioned.md"; fail=1; }
 	expect_models "versioned id in the $role row" fail "$tmp/versioned.md" "role '$role' has an invalid model"
@@ -228,5 +231,107 @@ sed 's/wait about 30 seconds/wait/' "$skill" > "$tmp/noretry.md"
 expect_ci "reviewer without the no-checks retry" fail "$tmp/noretry.md" "$auto"
 sed 's/wait about 30 seconds/wait/' "$auto" > "$tmp/noretrybrief.md"
 expect_ci "implementer brief without the no-checks retry" fail "$skill" "$tmp/noretrybrief.md"
+
+# --- the two routes and the limits on a review (#411) ---
+# Prints one top-level part of auto-implement: from the "# <name>..." heading to the next "# " heading. CRs stripped.
+part() { # part <heading prefix> <file>
+	tr -d '\r' < "$2" | awk -v h="# $1" '
+		/^# / { s = (index($0, h) == 1) }
+		s { print }'
+}
+
+# Each rule is "<where>~<text that must be there>". <where> is a part of auto-implement or `review` (review-pr).
+# Matching is on the text with line breaks and repeated spaces folded to one space, so rewrapping does not matter.
+rules=(
+	'SHARED RULES~never offer "accept all"'
+	'SHARED RULES~One item at a time'
+	'SHARED RULES~At most 8 test processes at once in one issue'
+	'SHARED RULES~Do not raise `--jobs`'
+	'SHARED RULES~No full server suite locally'
+	'ROUTE A~`use_worktree` false, name `orch-<N>`'
+	'ROUTE A~mcp__ccd_session_mgmt__detach_session'
+	'ROUTE A~You relay nothing after that'
+	'ROUTE A~Never call `start_session`'
+	'ROUTE A~`isolation: worktree`'
+	'ROUTE A~invoke the `review-pr` skill with the Skill tool'
+	'ROUTE A~and the HEAVY RUNS rules'
+	'ROUTE A~Never change its findings or severities'
+	'ROUTE A~### Code review (forked pr-reviewer subagent, at <commit>)'
+	'ROUTE A~to the same implementer with `SendMessage`'
+	'ROUTE A~without waiting for CI'
+	'ROUTE A~Read CI once yourself'
+	'ROUTE A~Nothing is ready for merge on red or pending CI'
+	'ROUTE A~WHO SENDS GO: the orchestrator of the issue being waited FOR'
+	'ROUTE A~WAITING #<issue> local_<id> | after #<other> is <ready | merged>'
+	'ROUTE A~Ask the designer about every finding you would defer or drop'
+	'ROUTE A~Never merge and never enable auto-merge'
+	'ROUTE B~Remove when: the designer has approved a trial'
+	'ROUTE B~never in a queue'
+	'ROUTE B~secreview-$issue'
+	'ROUTE B~SECURITY-CONTROL WORK'
+	'review~MUTANT RUNS. A review makes these and no others'
+	'review~does NOT run the whole saved list'
+	'review~does NOT sweep the diff with new mutants'
+	'review~at most 8 test processes at once'
+	'review~do not raise `--jobs`'
+	'review~Never switch the branch of the folder you start in'
+	'review~$ARGUMENTS'
+)
+# Text that belongs to one route only and must not turn up in the other (a session never has to combine them).
+forbidden=(
+	'ROUTE A~secreview-'
+	'ROUTE A~impl-$issue'
+	'ROUTE B~orch-<N>'
+	'ROUTE B~WAITING #<issue>'
+)
+
+fold() { tr -d '\r' | tr '\n\t' '  ' | tr -s ' '; }
+
+check_routes() { # check_routes <review-pr file> <auto-implement file>
+	local rule where text body
+	for rule in "${rules[@]}" "${forbidden[@]/#/!}"; do
+		where="${rule%%~*}" text="${rule#*~}"
+		if [[ "${where#!}" == review ]]; then body="$(fold < "$1")"; else body="$(part "${where#!}" "$2" | fold)"; fi
+		[[ -n "$body" ]] || { echo "  no part '${where#!}'"; return 1; }
+		if [[ "$where" == '!'* ]]; then
+			[[ "$body" != *"$text"* ]] || { echo "  ${where#!} mentions '$text', which belongs to the other route"; return 1; }
+		else
+			[[ "$body" == *"$text"* ]] || { echo "  $where lacks '$text'"; return 1; }
+		fi
+	done
+	return 0
+}
+
+expect_routes() { # expect_routes <description> <pass|fail> <review-pr file> <auto-implement file> [text of the failure]
+	local out
+	if out="$(check_routes "$3" "$4")"; then got=pass; else got=fail; fi
+	if [[ "$got" == "$2" && "$out" == *"${5:-}"* ]]; then echo "ok: $1"; else echo "FAIL: $1 (expected $2, got $got)$out"; fail=1; fi
+}
+
+expect_routes "the real skills' routes and limits" pass "$skill" "$auto"
+# One broken copy per rule: the text is taken out of its own part (or review-pr) only, and the check must name it.
+for rule in "${rules[@]}"; do
+	where="${rule%%~*}" text="${rule#*~}"
+	src="$auto"; [[ "$where" == review ]] && src="$skill"
+	# Folded to one line per part, so a rule whose text is wrapped can be removed too.
+	if [[ "$where" == review ]]; then
+		body="$(fold < "$skill")"
+		printf '%s\n' "${body//"$text"/}" > "$tmp/broken.md"
+		expect_routes "review-pr without '$text'" fail "$tmp/broken.md" "$auto" "lacks '$text'"
+	else
+		body="$(part "$where" "$src" | fold)"
+		printf '# %s\n%s\n' "$where" "${body//"$text"/}" > "$tmp/broken.md"
+		# The other parts stay as they are.
+		tr -d '\r' < "$src" | awk -v h="# $where" '/^# / { s = (index($0, h) == 1) } !s { print }' >> "$tmp/broken.md"
+		expect_routes "$where without '$text'" fail "$skill" "$tmp/broken.md" "lacks '$text'"
+	fi
+done
+for rule in "${forbidden[@]}"; do
+	where="${rule%%~*}" text="${rule#*~}"
+	TEXT="$text" awk -v h="# $where" '{ sub(/\r$/, ""); print } index($0, h) == 1 { print ENVIRON["TEXT"] }' "$auto" > "$tmp/mixed.md"
+	expect_routes "$where mentions '$text'" fail "$skill" "$tmp/mixed.md" "belongs to the other route"
+done
+sed 's/^# ROUTE A /# PART A /' "$auto" > "$tmp/nopart.md"
+expect_routes "Route A heading gone" fail "$skill" "$tmp/nopart.md" "no part 'ROUTE A'"
 
 exit $fail
