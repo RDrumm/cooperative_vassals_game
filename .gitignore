@@ -30,9 +30,11 @@ google-services.json
 *service-account*.json
 *firebase-adminsdk*.json
 
-# Mutation runner: the one-run lock, the original bytes of the file being mutated, and half-written files
+# Mutation runner: the one-run lock, the original bytes of the file being mutated, the record of copy folders, and
+# half-written files
 .mutation-run.lock
 .mutation-restore.json
+.mutation-copies
 *.mutation-tmp
 
 # Pinned gitleaks binary (tools/secrets/ensure.sh)
