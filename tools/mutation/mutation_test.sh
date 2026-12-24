@@ -13,6 +13,8 @@
 # native Node process; CI runs them on Linux.
 # Usage: bash tools/mutation/mutation_test.sh
 set -euo pipefail
+# TEMPORARY (#422 Must 4): break the mutation part to show that `server` goes red. Reverted in the next commit.
+exit 1
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 work="$(mktemp -d)"
