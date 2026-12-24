@@ -30,6 +30,8 @@ export interface TimerOptions {
   /** Default 60 s. */
   maxBackoffMs?: number;
   scheduler?: Scheduler;
+  /** Games settled at once, leaving the rest of the pool to requests. Default 4. */
+  concurrency?: number;
   onError?: (error: unknown, gameId: string | null) => void;
 }
 
@@ -41,6 +43,10 @@ export class SettleTimer {
   private readonly maxBackoffMs: number;
   private readonly onError: (error: unknown, gameId: string | null) => void;
   private handle: unknown = null;
+  private readonly concurrency: number;
+  /** The settles under way, by game: a game in here is not started again. */
+  private readonly settling = new Map<string, Promise<void>>();
+  /** The run that lists the due games and starts their settles. */
   private inFlight: Promise<void> | null = null;
   private rerun = false;
   private stopped = true;
@@ -52,6 +58,7 @@ export class SettleTimer {
   constructor(deps: WorldDeps, options: TimerOptions = {}) {
     this.deps = deps;
     this.scheduler = options.scheduler ?? systemScheduler;
+    this.concurrency = options.concurrency ?? 4;
     this.maxSleepMs = options.maxSleepMs ?? 30_000;
     this.initialBackoffMs = options.initialBackoffMs ?? 1_000;
     this.maxBackoffMs = options.maxBackoffMs ?? 60_000;
@@ -71,19 +78,17 @@ export class SettleTimer {
     this.trigger();
   }
 
-  /** Stops scheduling and waits for a run in flight to finish. */
+  /** Stops scheduling and waits for a run and the settles in flight to finish. */
   async stop(): Promise<void> {
     this.stopped = true;
     this.clear();
-    if (this.inFlight !== null) {
-      await this.inFlight;
-    }
+    await this.whenIdle();
   }
 
-  /** Resolves when no run is in flight (for tests). */
+  /** Resolves when no run and no settle is in flight (for tests). */
   async whenIdle(): Promise<void> {
-    while (this.inFlight !== null) {
-      await this.inFlight;
+    while (this.inFlight !== null || this.settling.size > 0) {
+      await Promise.all([this.inFlight, ...this.settling.values()]);
     }
   }
 
@@ -135,6 +140,21 @@ export class SettleTimer {
     return Math.min(this.maxBackoffMs, this.initialBackoffMs * 2 ** (failures - 1));
   }
 
+  /** Settles one game beside the others, then runs again: for its next event, and for a game waiting for a place. */
+  private async settleGame(gameId: string): Promise<void> {
+    try {
+      await settle(this.deps, gameId);
+      this.retries.delete(gameId);
+    } catch (error) {
+      const failures = (this.retries.get(gameId)?.failures ?? 0) + 1;
+      this.retries.set(gameId, { failures, retryAtMs: this.deps.wall.nowMs() + this.backoffMs(failures) });
+      this.onError(error, gameId);
+    } finally {
+      this.settling.delete(gameId);
+      this.trigger();
+    }
+  }
+
   private async runOnce(): Promise<void> {
     let nextDelay = this.maxSleepMs;
     let queryFailed = false;
@@ -146,8 +166,12 @@ export class SettleTimer {
       );
       const wallNow = this.deps.wall.nowMs();
       const listed = new Set<string>();
+      const due: { id: string; wakeAt: number }[] = [];
       for (const row of games.rows) {
         listed.add(row.id);
+        if (this.settling.has(row.id)) {
+          continue;
+        }
         if (row.next_due === null) {
           this.retries.delete(row.id);
           continue;
@@ -157,8 +181,7 @@ export class SettleTimer {
           nextDelay = Math.min(nextDelay, retry.retryAtMs - wallNow);
           continue;
         }
-        const clockState = toClockState(row);
-        const wakeAt = new GameClock(clockState, this.deps.wall).wallTimeAt(Number(row.next_due));
+        const wakeAt = new GameClock(toClockState(row), this.deps.wall).wallTimeAt(Number(row.next_due));
         if (wakeAt === null) {
           continue;
         }
@@ -166,28 +189,15 @@ export class SettleTimer {
           nextDelay = Math.min(nextDelay, wakeAt - wallNow);
           continue;
         }
-        try {
-          await settle(this.deps, row.id);
-          this.retries.delete(row.id);
-          // The settle may have queued follow-up events in the future; wake for the earliest of them.
-          const remaining = await this.deps.pool.query<{ next_due: string | null }>(
-            "SELECT min(due_at) AS next_due FROM events WHERE game_id = $1",
-            [row.id],
-          );
-          const following = remaining.rows[0]?.next_due ?? null;
-          if (following !== null) {
-            const followAt = new GameClock(clockState, this.deps.wall).wallTimeAt(Number(following));
-            if (followAt !== null) {
-              nextDelay = Math.min(nextDelay, Math.max(0, followAt - this.deps.wall.nowMs()));
-            }
-          }
-        } catch (error) {
-          const failures = (retry?.failures ?? 0) + 1;
-          const delay = this.backoffMs(failures);
-          this.retries.set(row.id, { failures, retryAtMs: this.deps.wall.nowMs() + delay });
-          nextDelay = Math.min(nextDelay, delay);
-          this.onError(error, row.id);
+        due.push({ id: row.id, wakeAt });
+      }
+      // Longest overdue first. A game left over for want of a place is picked up when a settle ends.
+      due.sort((a, b) => a.wakeAt - b.wakeAt);
+      for (const { id } of due) {
+        if (this.stopped || this.settling.size >= this.concurrency) {
+          break;
         }
+        this.settling.set(id, this.settleGame(id));
       }
       for (const id of this.retries.keys()) {
         if (!listed.has(id)) {

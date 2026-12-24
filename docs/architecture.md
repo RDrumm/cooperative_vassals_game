@@ -84,6 +84,32 @@ or when a battle starts there. There is no need to predict intersections on cont
 
 **Concurrency.** One writer per game, enforced with a Postgres advisory lock on the game id taken inside the settle transaction. Different games can proceed independently. A settle loads that game's rows, processes events and commits; nothing authoritative is cached between settles, so a live edit made in a database client is picked up at the next settle.
 
+**One stuck game must not hold up the others (#387).** Games share the pool of 10 connections and the settle timer,
+so both are limited (`server/src/db.ts`, `server/src/world/game-gate.ts`, `server/src/world/timer.ts`):
+
+| Limit | Value |
+|-------|-------|
+| Wait for a lock | 5 s |
+| One database statement, its lock wait included | 10 s |
+| Pause between two statements of an open transaction (server code that stalls) | 10 s |
+| Connections one game's transactions use at once; more wait in line, without one, for up to 5 s | 3 |
+| Due games the settle timer works on at once, one settle each | 4 |
+
+The first three are set on every pooled connection. Two startup steps switch them off for their own connection and
+wait as long as it takes: migrations, and the downtime catch-up (A3), which locks every running game, so giving up on
+one locked game would keep every game down. A pooled database endpoint would have to accept the settings, or they move
+to the database role. A request that reaches any limit is rolled back and answered 503 `game_busy` ("The game is busy. Try again."), which the client may repeat, and the
+server logs the game's id and which limit. The timer logs the same and retries that game with its usual back-off.
+Waiting for a free connection (5 s) is answered and logged the same way. The protection holds for up to three stuck
+games: at 3 connections each they leave one of the 10, and a fourth fills the pool, after which other games' requests
+wait and may get `game_busy`.
+
+Each limit bounds one wait, not a whole request, which can wait several times: in line, for a connection, then for the
+lock (15 s), and a view then again in line and for a connection for its snapshot (25 s), before its short queries and
+slow statements. So a request on a busy game can pass the client's 15 s, and the player then sees a timeout instead of
+`game_busy`. A long QA `advance` (#51) is many short statements, so no limit cuts it off, but other requests for its
+game give up while it runs.
+
 **Rejected:** fixed ticks (decided against), because events are sparse and a tick loop does nothing for hours.
 Per-request-only simulation with no timer (cannot send pushes or run events at all while nobody is online).
 

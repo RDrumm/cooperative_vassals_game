@@ -6,6 +6,7 @@
 import type pg from "pg";
 import { GameClock } from "./clock.ts";
 import type { WallClock } from "./clock.ts";
+import { gameTransaction } from "./game-gate.ts";
 import { GAME_COLUMNS, toGameRow } from "./game.ts";
 import type { EventActor, GameRow, Json } from "./game.ts";
 import { loadMap } from "./game-map.ts";
@@ -70,7 +71,8 @@ const LOCK_SEED = 7_424_002;
 
 /** Takes the game's lock for the rest of the transaction, waiting if another settle holds it. */
 export async function lockGame(client: pg.PoolClient, gameId: string): Promise<void> {
-  await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, $2))", [gameId, LOCK_SEED]);
+  // Through `uuid`, so one game written in capitals in a URL takes the same lock.
+  await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text, $2))", [gameId, LOCK_SEED]);
 }
 
 /** What a command sees: the settled game inside the settle's transaction, with the game lock held. */
@@ -100,27 +102,6 @@ interface Run<T> {
   record?: { kind: string; payload: Json };
   /** Runs after the settle, in the same transaction. Throwing rolls everything back, including the settle. */
   command?: (context: CommandContext) => Promise<CommandOutcome<T>>;
-}
-
-async function inTransaction<T>(pool: pg.Pool, body: (client: pg.PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
-  let discard = false;
-  try {
-    await client.query("BEGIN");
-    const value = await body(client);
-    await client.query("COMMIT");
-    return value;
-  } catch (error) {
-    try {
-      await client.query("ROLLBACK");
-    } catch {
-      // The connection is broken: keep the original error and do not return this client to the pool.
-      discard = true;
-    }
-    throw error;
-  } finally {
-    client.release(discard);
-  }
 }
 
 /** Processes every event due at or before the clock's current time. Returns the count and the updated rng. */
@@ -209,7 +190,7 @@ async function runWithValue<T>(
   gameId: string,
   options: Run<T>,
 ): Promise<{ result: SettleResult; value: T | undefined }> {
-  const outcome = await inTransaction(deps.pool, async (client) => {
+  const outcome = await gameTransaction(deps.pool, gameId, "BEGIN", async (client) => {
     await lockGame(client, gameId);
     const loaded = await client.query<Parameters<typeof toGameRow>[0]>(
       `SELECT ${GAME_COLUMNS} FROM games WHERE id = $1`,

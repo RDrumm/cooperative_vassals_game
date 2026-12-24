@@ -319,10 +319,14 @@ describe("SettleTimer", () => {
    * second run beginning while one is in flight shows up at once. (Two overlapping settles of one game would not: the
    * game lock serialises them.)
    */
-  function countingDeps(): { counted: WorldDeps; runs: () => number } {
+  function countingDeps(): { counted: WorldDeps; runs: () => number; connections: () => number } {
     let runs = 0;
+    let connections = 0;
     const pool = {
-      connect: () => db.pool.connect(),
+      connect: () => {
+        connections += 1;
+        return db.pool.connect();
+      },
       query: (text: string, values?: unknown[]) => {
         if (text.includes("FROM games WHERE status = 'running'")) {
           runs += 1;
@@ -330,7 +334,7 @@ describe("SettleTimer", () => {
         return db.pool.query(text, values);
       },
     } as unknown as WorldDeps["pool"];
-    return { counted: { ...deps(), pool }, runs: () => runs };
+    return { counted: { ...deps(), pool }, runs: () => runs, connections: () => connections };
   }
 
   /** Guards the real scheduler the server runs on: a cancelled timeout never fires, so stopping or re-arming leaves no stale wake-up behind. */
@@ -360,8 +364,11 @@ describe("SettleTimer", () => {
     await timer.stop();
   });
 
-  /** Guards against overlapping runs: ticks that fire while a run is still in flight start no second run beside it; exactly one follow-up run happens after it finishes. */
-  it("does not run twice at once when a tick fires during a run", async () => {
+  /**
+   * Guards against doubled work: ticks that fire while a game is still settling start no second settle of it, and two
+   * ticks at once start one run that lists the games, with exactly one more after it.
+   */
+  it("does not settle a game twice at once when ticks fire during its settle", async () => {
     const flags = { started: false };
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {
@@ -376,7 +383,7 @@ describe("SettleTimer", () => {
     });
     const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
     await scheduleEvent(db.pool, id, "slow", 5_000);
-    const { counted, runs } = countingDeps();
+    const { counted, runs, connections } = countingDeps();
     const timer = new SettleTimer(counted, { scheduler });
     timer.start();
     await timer.whenIdle();
@@ -393,11 +400,18 @@ describe("SettleTimer", () => {
       assert.equal(runs(), 2);
       tick();
       tick();
-      assert.equal(runs(), 2, "no run starts while one is in flight");
+      // A run makes its query as soon as it starts: the second tick started none beside it.
+      assert.equal(runs(), 3);
+      // The second tick is answered by one run after it, while the game is still settling.
+      while (runs() < 4) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
 
       release();
       await timer.whenIdle();
-      assert.equal(runs(), 3, "the ticks are answered by exactly one follow-up run");
+      // Those, and the one a finished settle always starts.
+      assert.equal(runs(), 5);
+      assert.equal(connections(), 1, "the game was settled once");
     } finally {
       // Also on a failure, so no run is left holding a connection while the database is dropped.
       release();
