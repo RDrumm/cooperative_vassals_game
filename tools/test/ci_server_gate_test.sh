@@ -2,8 +2,9 @@
 # Checks the `server` gate in .github/workflows/ci.yml (#422). The ruleset on `main` requires a check named `server`,
 # and the server checks run side by side in `server-*` jobs, so the `server` job must be red, not skipped, whenever a
 # part failed, was cancelled or was skipped. Checks that it needs every `server-*` job, runs even when one of them
-# failed, that nothing may fail without failing its job, that every server check is in a part, and runs the gate's own
-# shell script on each kind of result. Also checks the check by feeding it broken copies, which must fail.
+# failed, that nothing may fail without failing its job, that no step in them has a condition that could skip it, that
+# every server check is in a part, and runs the gate's own shell script on each kind of result. Also checks the
+# check by feeding it broken copies, which must fail.
 # Needs only bash. It runs in the `lint` job, outside the gate it checks.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -44,12 +45,15 @@ check_gate() { # check_gate <file>
 	[[ -n "$server" ]] || { why="no job 'server'"; return 1; }
 	! grep -q '^    name:' <<< "$server" || { why="'server' has a name, which renames its check"; return 1; }
 	grep -qx '    if: always()' <<< "$server" || { why="'server' lacks 'if: always()'"; return 1; }
-	! grep -Eq '^ {8}(if):' <<< "$server" || { why="a step of 'server' has a condition"; return 1; }
 	! tr -d '\r' < "$file" | grep -Eq '^ *(- )?continue-on-error:' || { why="something sets continue-on-error"; return 1; }
 	parts="$(tr -d '\r' < "$file" | sed -n 's/^  \(server-[a-z0-9-]*\):$/\1/p' | sort)"
 	[[ -n "$parts" ]] || { why="no 'server-*' job"; return 1; }
 	needs="$(sed -n 's/^    needs: \[\(.*\)\]$/\1/p' <<< "$server" | tr -d ' ' | tr ',' '\n' | sort)"
 	[[ "$needs" == "$parts" ]] || { why="'server' needs [${needs//$'\n'/ }], the parts are [${parts//$'\n'/ }]"; return 1; }
+	# GitHub reports a job with a skipped step as success. A job-level `if:` is fine: the gate refuses `skipped`.
+	for part in server $parts; do
+		! job "$part" "$file" | grep -Eq '^ {8}if:|^ {6}- if:' || { why="a step of '$part' has a condition"; return 1; }
+	done
 	for command in "${commands[@]}"; do
 		found=0
 		for part in $parts; do
@@ -92,6 +96,14 @@ broken "a new part is left out of the gate" 's/^  server:$/  server-new:\n    ru
 broken "the gate is renamed" 's/^  server:$/&\n    name: server gate/' "renames its check"
 broken "a part may fail" 's/^  server-maps:$/&\n    continue-on-error: true/' "continue-on-error"
 broken "a step may fail" 's/^      - run: npm run test:maps$/&\n        continue-on-error: true/' "continue-on-error"
+broken "a step of a part is skipped" 's/^      - run: npm run test:maps$/&\n        if: false/' "a step of 'server-maps'"
+broken "a named step of a part is skipped" 's/^      - name: Self-test the mutation runner$/&\n        if: github.event_name == '\''push'\''/' \
+	"a step of 'server-mutation'"
+broken "a part's step starts with a condition" 's/^      - run: npm run test:maps$/      - if: false\n        run: npm run test:maps/' \
+	"a step of 'server-maps'"
+broken "the gate's step is skipped" 's/^      - name: Every server part passed$/&\n        if: false/' "a step of 'server' has"
+broken "the gate's step starts with a condition" 's/^      - name: Every server part passed$/      - if: false\n        name: Every server part passed/' \
+	"a step of 'server' has"
 broken "a server check is gone" '/^      - run: npm run check:test-docs$/d' "npm run check:test-docs"
 broken "the coverage floor is not run" 's/npm run test:coverage$/npm test/' "npm run test:coverage"
 broken "the gate reads other results" "s/join(needs\.\*\.result, ' ')/needs.server-maps.result/" "every needed result"

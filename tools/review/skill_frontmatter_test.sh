@@ -4,8 +4,8 @@
 # auto-implement skill keeps its SESSION MODELS table complete and names no model id outside it (#179), and that the
 # pr-reviewer agent stays on the Opus family (#360), that review-pr sets no `model:` (#361), and that the skills keep
 # the CI wording (#372). Neither the table nor the agent may name a model version (#379). Checks the two routes of
-# auto-implement and review-pr's limits on what it runs (#411), and that each route pushes a fix round once (#422). Also checks the checks themselves by feeding them broken
-# copies, which must fail.
+# auto-implement and review-pr's limits on what it runs (#411), and that each route pushes a fix round once (#422).
+# Also checks the checks themselves by feeding them broken copies, which must fail.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 skill="$here/../../.claude/skills/review-pr/SKILL.md"

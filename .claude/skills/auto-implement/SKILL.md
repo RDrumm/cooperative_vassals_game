@@ -529,9 +529,9 @@ summary-line cells in the PR body's review block for every row you fix, defer or
 review-item issue exists". Who updates which row: the implementer sets `Fixed` rows (Outcome: what changed plus the
 short commit). The master chat sets `Deferred` and `Dropped` rows with the issue number or the reason, by telling the
 implementer the text or, if the implementer is gone, by editing only those cells itself, and marks "(designer)" when
-the designer decided. No separate "Review fixes" paragraph. For each one the designer defers, create the `M1-Tn-RI<k>` issue as AGENTS.md
-describes ("Review findings that are not fixed become review items"), give it the source issue's GitHub milestone (`gh
-issue edit <n> --milestone "<title>"`), and have the implementer link it in the PR body.
+the designer decided. No separate "Review fixes" paragraph. For each one the designer defers, create the `M1-Tn-RI<k>`
+issue as AGENTS.md describes ("Review findings that are not fixed become review items"), give it the source issue's
+GitHub milestone (`gh issue edit <n> --milestone "<title>"`), and have the implementer link it in the PR body.
 After the fixes, the implementer runs `gh pr checks <pr> --watch` once more and reports the result with the commit.
 
 STEP 6 - STOP
