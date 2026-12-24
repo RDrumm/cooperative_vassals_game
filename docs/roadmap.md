@@ -32,7 +32,8 @@ visible.
    looks green.
 2. **Server coverage.** Run `cd server && npm run test:coverage` with `TEST_DATABASE_URL` pointing at a throwaway
    Postgres (for example `postgres://postgres:postgres@127.0.0.1:5432/postgres` from `docker-compose.yml`), and
-   compare with the last milestone. CI already fails below the floor (95% lines, 90% branches, 95% functions).
+   compare with the last milestone. CI already fails below the floor (95% lines, 90% branches, 95% functions). The
+   many-map files (`*.maps.test.ts`) are not part of this run; `npm run test:maps` runs them.
    *Why:* a drop shows code that shipped without a test, even above the floor.
 3. **Mutation list.** Run the saved mutation list (`tools/mutation/mutants.json`: hand-picked fog, auth, QA gating,
    validation, settle, parser and poller points) on the files changed this milestone:
