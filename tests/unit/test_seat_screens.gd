@@ -37,7 +37,7 @@ func _view(revision: int, extra: Dictionary = { }) -> ApiResult:
 			"spaces": [],
 			"terrain": { },
 			"edges": [],
-			"places": { "market": "", "capital": [], "holds": [], "towns": [] },
+			"places": { "market": "", "capital": [], "holds": [], "towns": [], "roadExits": [] },
 		},
 		"units": { "own": [], "allies": [], "enemies": [], "bearers": [], "others": [] },
 		"vision": [],

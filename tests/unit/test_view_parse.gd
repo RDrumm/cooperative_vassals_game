@@ -80,6 +80,8 @@ func _strings() -> Array[Array]:
 	paths.append(["map", "places", "market"])
 	paths.append(["map", "places", "holds", 0, "space"])
 	paths.append(["map", "places", "towns", 0, "space"])
+	paths.append(["map", "places", "roadExits", 0, "space"])
+	paths.append(["map", "places", "roadExits", 0, "from"])
 	paths.append(["frozenSeats", 0, "reason"])
 	paths.append(["kickVotes", 0, "voteId"])
 	return paths
@@ -97,6 +99,7 @@ func _arrays() -> Array[Array]:
 		["map", "places", "capital"],
 		["map", "places", "holds"],
 		["map", "places", "towns"],
+		["map", "places", "roadExits"],
 		["units", "bearers"],
 		["units", "others"],
 		["units", "own"],
@@ -318,6 +321,7 @@ func test_copies_each_checked_field() -> void:
 			"capital": ["s2", "s1"],
 			"holds": [{ "seat": 0, "space": "s1" }, { "seat": 3, "space": "s2" }],
 			"towns": [{ "seat": 3, "space": "s1", "reservedFor": 3 }],
+			"roadExits": [{ "space": "s2", "from": "s1" }],
 		},
 	}
 	body["vision"] = ["s2"]
@@ -359,6 +363,7 @@ func test_copies_each_checked_field() -> void:
 	assert_eq(view.holds, { 0: "s1", 3: "s2" } as Dictionary[int, String])
 	assert_eq(view.towns, { "s1": 3 } as Dictionary[String, int])
 	assert_eq(view.town_reserved, { "s1": 3 } as Dictionary[String, int])
+	assert_eq(view.road_exits, { "s2": "s1" } as Dictionary[String, String])
 	assert_eq([view.edges[0].from_space, view.edges[0].to_space], ["s1", "s2"])
 	var travels: Array[GameView.Travel] = [view.own_bearers[1].travel, view.others[0].travel]
 	var expected: Array[Array] = [["f1", "t1", "d1", 21, 22], ["f2", "t2", "d2", 31, 32]]

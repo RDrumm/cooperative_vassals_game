@@ -378,7 +378,7 @@ func test_roads_and_places_follow_the_view() -> void:
 
 ## A road that ends in a hex at the edge of the map is carried on, straight ahead, to the middle of
 ## that hex's outer side (designer, 2026-12-19). One that ends inside the map, at a hold or a town,
-## or in a hex where roads meet is not.
+## or that the view does not name as a road exit, is not.
 func test_roads_run_out_to_the_map_edge() -> void:
 	var view := GameView.new()
 	for q in range(-2, 3):
@@ -393,12 +393,8 @@ func test_roads_run_out_to_the_map_edge() -> void:
 		road.to_space = way[1]
 		road.road_condition = 40.0
 		view.edges.append(road)
-	# A game's view also lists neighbours that no road joins. They are no junction.
-	var roadless := GameView.Edge.new()
-	roadless.from_space = "2,0"
-	roadless.to_space = "1,1"
-	roadless.road_condition = -1.0
-	view.edges.append(roadless)
+	# The exits at a hold and at a town come first, so that the one carried on is added last.
+	view.road_exits = { "0,2": "0,1", "0,-2": "0,-1", "2,0": "1,0" }
 	view.holds = { 0: "0,2" }
 	view.towns = { "0,-2": 0 }
 	var map: MapView = autofree(MapView.new())
@@ -414,6 +410,10 @@ func test_roads_run_out_to_the_map_edge() -> void:
 	view.towns["2,0"] = 0
 	map.view = view
 	assert_eq(map._road_starts.size(), with_exit - 1, "only that road was carried on")
+	view.towns.erase("2,0")
+	view.road_exits.clear()
+	map.view = view
+	assert_eq(map._road_starts.size(), with_exit - 1, "no exit named, none carried on")
 
 
 ## The visible hexes are worked out again only when the camera moves.

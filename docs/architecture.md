@@ -130,7 +130,7 @@ to leave games and `dev.sh`, #334) gave each space hex coordinates and terrain a
 share an edge exactly when their hexes share a side. A game's changed road conditions are rows in `road_conditions`.
 `spawnUnit`, `setUnitDestination` and `setRoadCondition` are server functions with no route, and they do not check
 ownership (players' orders go through bearers, C2). The view adds `units.own` (`id`, `kind`, `space`, `travel`) for
-the caller's units wherever they are, `map.terrain`, `map.places` (`market`, `capital`, `holds` as `{seat, space}` and `towns` as `{seat, space, reservedFor}`, where `seat` is null while a town is unclaimed and only `reservedFor` will be able to claim it (#345; claiming is not yet built, OQ-27); public to every seat, design 2026-12-16, #335), and `road` (`{condition}` or null) on each edge for every seat.
+the caller's units wherever they are, `map.terrain`, `map.places` (`market`, `capital`, `holds` as `{seat, space}` and `towns` as `{seat, space, reservedFor}`, where `seat` is null while a town is unclaimed and only `reservedFor` will be able to claim it (#345; claiming is not yet built, OQ-27) and `roadExits` as `{space, from}`, the last hex of each road built to the map edge and the hex before it, so the client can draw that road to the edge (empty for a map stored before generator version 8, #402); public to every seat, design 2026-12-16, #335), and `road` (`{condition}` or null) on each edge for every seat.
 (Unit vision, allies and enemies: see M3-T3 under C1. QA spawns and orders units: 10.2.)
 
 **As built (#222).** Bearers are timed and routed like units: a hop takes `bearer_seconds_per_hop`, scaled by the same
