@@ -127,6 +127,7 @@ func _big_map(radius: int) -> Dictionary:
 		"market": "0,0",
 		"capital": ["0,0"],
 		"roads": [],
+		"roadExits": [],
 		"domains": [],
 	}
 

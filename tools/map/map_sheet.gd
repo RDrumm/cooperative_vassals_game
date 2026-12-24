@@ -37,7 +37,7 @@ static func view_of(map: Dictionary) -> GameView:
 		var condition: float = road["condition"]
 		edge.road_condition = condition
 		view.edges.append(edge)
-	for exit: Dictionary in map.get("roadExits", []) as Array:
+	for exit: Dictionary in map["roadExits"] as Array:
 		view.road_exits[str(exit["space"])] = str(exit["from"])
 	for domain: Dictionary in map["domains"] as Array:
 		var seat: int = int(domain["seat"])

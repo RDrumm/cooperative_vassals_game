@@ -247,11 +247,11 @@ describe("map generator", () => {
     assert.ok(goneOn > 0, "no seed has a road going on from an exit");
   });
 
-  /** Guards that a map stored before exits were recorded still loads, and sends none (#402). */
-  it("sends no road exits for a map that has none", () => {
+  /** Guards that a map stored before exits were recorded still loads, and sends an empty list (#402). */
+  it("sends an empty exit list for a map stored without one", () => {
     const { roadExits, ...older } = generateMap(8, 4, defaultRuleset(4));
     assert.deepEqual(new WorldMap({ ...older, roadExits }).places.roadExits, roadExits);
-    assert.equal("roadExits" in new WorldMap(older).places, false);
+    assert.deepEqual(new WorldMap(older as GameMap).places.roadExits, []);
   });
 
   /** Guards the grid: a full hexagon around the market, with neighbours exactly where hexes share a side. */

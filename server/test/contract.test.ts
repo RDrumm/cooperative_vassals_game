@@ -231,6 +231,7 @@ function worldMapOf(map: PathMap): WorldMap {
     spaces: map.spaces,
     terrain: map.terrain,
     roads: map.roads,
+    roadExits: [],
     domains: [],
   };
   return new WorldMap(stored);

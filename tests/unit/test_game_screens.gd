@@ -39,7 +39,7 @@ func _view(revision: int, messages: Array) -> ApiResult:
 				"spaces": ["-3,0", "3,-3"],
 				"terrain": { "-3,0": "open", "3,-3": "open" },
 				"edges": [],
-				"places": { "market": "", "capital": [], "holds": [], "towns": [] },
+				"places": { "market": "", "capital": [], "holds": [], "towns": [], "roadExits": [] },
 			},
 			"units": {
 				"own": [],

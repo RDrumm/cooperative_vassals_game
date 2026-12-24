@@ -148,8 +148,7 @@ var towns: Dictionary[String, int] = { }
 ## Each town's space and the seat that may claim it, which for a starting town is its owner.
 ## Nothing in the game reads it yet: it is kept for claiming (OQ-27).
 var town_reserved: Dictionary[String, int] = { }
-## Each hex where a road built to the map edge ends, and the hex that road comes from. Empty when
-## the server does not say (a map made before generator version 8).
+## Each hex where a road built to the map edge ends, and the hex that road comes from.
 var road_exits: Dictionary[String, String] = { }
 ## The spaces in this seat's vision; everything else is fogged.
 var vision: Array[String] = []
@@ -206,7 +205,7 @@ static func _parse_places(view: GameView, value: Variant) -> bool:
 	for entry: Variant in towns_list:
 		if not _parse_town(view, entry):
 			return false
-	return _parse_road_exits(view, places.get("roadExits", []))
+	return _parse_road_exits(view, places.get("roadExits"))
 
 
 ## Reads `[{ space, from }]` into `view`; false when it is not that.

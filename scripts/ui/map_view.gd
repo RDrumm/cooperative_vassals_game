@@ -367,9 +367,8 @@ func _add_road_exits(seen: Dictionary[String, bool]) -> void:
 		if edge.road_condition >= 0.0:
 			conditions[edge.from_space + " " + edge.to_space] = edge.road_condition
 			conditions[edge.to_space + " " + edge.from_space] = edge.road_condition
-	var ends := view.road_exits if not view.road_exits.is_empty() else _lone_road_ends()
-	for space in ends:
-		var from := ends[space]
+	for space in view.road_exits:
+		var from := view.road_exits[space]
 		if not conditions.has(from + " " + space):
 			continue
 		if not (MapLayout.has_space(space) and MapLayout.has_space(from)):
@@ -389,21 +388,6 @@ func _add_road_exits(seen: Dictionary[String, bool]) -> void:
 		if exit != Vector2.ZERO:
 			var solid := conditions[from + " " + space] >= 100.0
 			_add_road_part(center, center + exit / 2.0, solid, not seen.has(space))
-
-
-## For a view that names no road exits: each hex where just one road ends, and the hex it comes
-## from. An exit that another road goes on from is missed.
-## Remove when: no game made before map generator version 8 is left to keep drawing (#402).
-func _lone_road_ends() -> Dictionary[String, String]:
-	# The space before each road end; "" where more than one road meets.
-	var before: Dictionary[String, String] = { }
-	for edge in view.edges:
-		if edge.road_condition < 0.0:
-			continue
-		for pair: Array in [[edge.from_space, edge.to_space], [edge.to_space, edge.from_space]]:
-			var space: String = pair[0]
-			before[space] = "" if before.has(space) else str(pair[1])
-	return before
 
 
 func _add_road_part(start: Vector2, end: Vector2, solid: bool, fogged: bool) -> void:

@@ -32,14 +32,8 @@ export interface Neighbour {
 /**
  * What is stored. A generated map's ids are its hex coordinates. `hexes` gives the coordinates of a hand-made map
  * with other ids, which only tests make (`createGame`'s `map` option).
- *
- * A map made before generator version 8, or a hand-made one, has no `roadExits` (#402).
- * Remove the `?` when: no game made before version 8 is left and every hand-made map lists its exits.
  */
-export type StoredMap = Omit<GameMap, "roadExits"> & {
-  roadExits?: GameMap["roadExits"];
-  hexes?: Record<SpaceId, Hex>;
-};
+export type StoredMap = GameMap & { hexes?: Record<SpaceId, Hex> };
 
 /** Where the market, the capital, the holds and the towns are. */
 export interface MapPlaces {
@@ -48,8 +42,8 @@ export interface MapPlaces {
   holds: { seat: number; space: SpaceId }[];
   /** `seat` owns the town, null while unclaimed; only `reservedFor` may claim it (designer, 2026-12-20). */
   towns: { seat: number | null; space: SpaceId; reservedFor: number }[];
-  /** Where the roads built to the map edge end; left out when the stored map does not say (#402). */
-  roadExits?: GameMap["roadExits"];
+  /** Where the roads built to the map edge end (#402). */
+  roadExits: GameMap["roadExits"];
 }
 
 export class WorldMap {
@@ -92,7 +86,9 @@ export class WorldMap {
         ...towns.map((space) => ({ seat, space, reservedFor: seat })),
         ...outerTowns.map((space) => ({ seat: null, space, reservedFor: seat })),
       ]),
-      ...(stored.roadExits === undefined ? {} : { roadExits: stored.roadExits }),
+      // A game stored before generator version 8 has no list, whatever the type says, and the client requires one.
+      // Remove when: no game made before map generator version 8 is left (#402).
+      roadExits: "roadExits" in stored ? stored.roadExits : [],
     };
     this.order = new Map(stored.spaces.map((space, index) => [space, index]));
     this.roads = stored.roads.map(({ from, to, condition }) => ({ from, to, road: { condition } }));

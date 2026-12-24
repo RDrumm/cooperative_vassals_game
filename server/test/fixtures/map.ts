@@ -179,6 +179,7 @@ export const FIXTURE_MAP: StoredMap = {
   spaces: [...SPACES],
   terrain: Object.fromEntries(SPACES.map((space) => [space, TERRAIN[space] === "rough" ? "forest" : "open"])),
   roads: EDGES.flatMap(({ from, to, road }) => (road === null ? [] : [{ from, to, condition: road.condition }])),
+  roadExits: [],
   domains: SEAT_HOLDS.map((hold, seat) => ({ seat, hold, towns: [], outerTowns: [], units: [] })),
   hexes: { ...HEXES },
 };
