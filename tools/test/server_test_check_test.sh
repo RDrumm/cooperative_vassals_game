@@ -2,11 +2,16 @@
 # Self-test for server/scripts/run-tests.ts (the `npm test` wrapper): proves it fails when a test
 # file runs zero tests or no file matches, that `--coverage` fails below each part of the coverage floor
 # and enforces the expected value for each (95% lines, 90% branches, 95% functions), and passes on a
-# good run. Needs Node only (no Postgres).
+# good run. Also that `--coverage` and `--maps` between them run every test file once, that a failing or
+# zero-test `*.maps.test.ts` file fails the `--maps` part, and that CI runs both parts (#405). Needs Node
+# only (no Postgres).
 # Exits 1 on any mismatch. Uses a throw-away directory that is removed on exit.
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../../server"
+runner="$PWD/scripts/run-tests.ts"
+# Node on Windows does not read a Git Bash path.
+command -v cygpath > /dev/null && runner="$(cygpath -m "$runner")"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 fail=0
@@ -89,5 +94,69 @@ test("t", () => { a(); });
 ' > "$tmp/full/cov.test.ts"
 check "full coverage passes with --coverage" pass --coverage "$tmp/full/cov.test.ts"
 check "zero-test file still fails with --coverage" fail --coverage "$tmp/zero.test.ts"
+
+# The two parts CI runs (#405), on the default files of a throw-away project. Each test says which file ran.
+split="$tmp/split"
+mkdir -p "$split/test"
+# named <file> <test name> [body]
+named() {
+	printf 'import { test } from "node:test";\ntest("%s", () => { %s });\n' "$2" "${3:-}" > "$split/test/$1"
+}
+# part <label> <expected: pass|fail> <ran: space-separated test names> <wrapper args...>
+part() {
+	local label="$1" want="$2" ran="$3" out got name
+	shift 3
+	out="$(cd "$split" && node "$runner" "$@" 2>&1)"
+	got=$?
+	if [[ "$want" == pass && $got -ne 0 ]] || [[ "$want" == fail && $got -eq 0 ]]; then
+		echo "FAIL: $label: expected $want, exit was $got"
+		echo "$out" | tail -n 15
+		fail=1
+		return
+	fi
+	for name in ran-plain ran-maps; do
+		if [[ " $ran " == *" $name "* && "$out" != *"$name"* ]]; then
+			echo "FAIL: $label: $name did not run"
+			fail=1
+			return
+		elif [[ " $ran " != *" $name "* && "$out" == *"$name"* ]]; then
+			echo "FAIL: $label: $name ran"
+			fail=1
+			return
+		fi
+	done
+	echo "ok: $label"
+}
+
+named a.test.ts ran-plain
+named b.maps.test.ts ran-maps
+part "no flag runs every file" pass "ran-plain ran-maps"
+part "--coverage leaves out the many-map files" pass "ran-plain" --coverage
+part "--maps runs only the many-map files" pass "ran-maps" --maps
+part "--coverage with --maps is refused" fail "" --coverage --maps
+part "a many-map file given by name runs with --coverage" pass "ran-maps" --coverage test/b.maps.test.ts
+named b.maps.test.ts ran-maps 'throw new Error("x");'
+part "a failing many-map test fails --maps" fail "ran-maps" --maps
+printf 'console.log("registers no tests");\n' > "$split/test/b.maps.test.ts"
+part "a zero-test many-map file fails --maps" fail "" --maps
+rm "$split/test/b.maps.test.ts"
+part "--maps with no many-map file fails" fail "" --maps
+
+# CI has to run both parts, or the files of one would run nowhere.
+for script in test:coverage test:maps; do
+	if grep -qE "^ *- run: npm run $script\s*$" ../.github/workflows/ci.yml; then
+		echo "ok: CI runs npm run $script"
+	else
+		echo "FAIL: CI does not run npm run $script"
+		fail=1
+	fi
+done
+if ! grep -qF '"test:coverage": "node scripts/run-tests.ts --coverage",' package.json \
+	|| ! grep -qF '"test:maps": "node scripts/run-tests.ts --maps",' package.json; then
+	echo "FAIL: package.json does not run the two parts as --coverage and --maps"
+	fail=1
+else
+	echo "ok: the package scripts run the two parts"
+fi
 
 exit $fail

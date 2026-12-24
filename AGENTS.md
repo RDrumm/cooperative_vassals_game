@@ -17,7 +17,7 @@ Run these with bash (Git Bash on Windows).
 | Run one test file (fails if it runs zero tests, has no `test_` function, or has a mistyped test name or a Risky no-assertion test) | `bash tools/test/run.sh tests/unit/<file>.gd` |
 | Run the full test suite (also fails on a test script GUT skipped for a parse error, if it ran fewer scripts than there are `test_*.gd` files, and for any `GutTest` script with no `test_` function, mistyped test name (`tets_`, `tset_`, `tes_`, `tst_`, `test` + letter) or Risky test; `GUT_TEST_DIR` overrides the test directory, for the self-test only) | `bash tools/test/run.sh` |
 | Self-test the test runner (breaks temp test files and expects `run.sh` to fail) | `bash tools/test/run_test.sh` |
-| Self-test the server test wrapper (zero-test files and the coverage floor; needs Node only) | `bash tools/test/server_test_check_test.sh` |
+| Self-test the server test wrapper (zero-test files, the coverage floor and the two parts CI runs; needs Node only) | `bash tools/test/server_test_check_test.sh` |
 | Check every GUT test function has a `##` doc comment directly above it (also run in CI) | `bash tools/test/check_doc_comments.sh` |
 | Self-test that check (a good file passes, each kind of missing comment fails) | `bash tools/test/check_doc_comments_test.sh` |
 | Check every server test (`it` / `test` from `node:test`) has a JSDoc comment directly above it (also run in CI; limits are in the script's header) | `cd server && npm run check:test-docs` |
@@ -55,8 +55,9 @@ Run these with bash (Git Bash on Windows).
 | Apply pending database migrations | `cd server && npm run migrate` |
 | Regenerate the golden contract files in `tests/contract/` (server output the client tests also read; never hand-edit; review `tests/unit/test_contract.gd` too) | `cd server && UPDATE_CONTRACT=1 npm test -- test/contract.test.ts` |
 | Lint the server (`tsc --noEmit` for strict types, then ESLint) | `cd server && npm run lint` |
-| Run the server tests (needs a real Postgres in `TEST_DATABASE_URL`; fails if a `server/test/*.test.ts` file runs zero tests) | `cd server && npm test` |
-| Run the server tests with coverage, failing below 95% lines, 90% branches or 95% functions in total (CI runs this; only files a test loads are counted) | `cd server && npm run test:coverage` |
+| Run all the server tests (needs a real Postgres in `TEST_DATABASE_URL`; fails if a `server/test/*.test.ts` file runs zero tests) | `cd server && npm test` |
+| Run the server tests, except the many-map files (`*.maps.test.ts`), with coverage, failing below 95% lines, 90% branches or 95% functions in total (CI runs this; only files a test loads are counted) | `cd server && npm run test:coverage` |
+| Run only the many-map files, without coverage (needs no Postgres; CI runs this too) | `cd server && npm run test:maps` |
 
 A Claude Code SessionStart hook (`.claude/settings.json`) runs both `ensure.sh` scripts, and a second one warns
 when the main folder is off `main` or behind (`tools/git/main_folder_warn.sh`).
@@ -80,7 +81,8 @@ code is shown and claims answer 503. `dev.sh up` makes one.
 - `server/` - TypeScript server (Fastify, `pg`). Node runs the `.ts` files directly (type stripping, no build
   step); `npm run lint` does the strict type-check. Migrations are numbered `.sql` files in
   `server/migrations/`. Tests create an isolated schema per test in the database at `TEST_DATABASE_URL`, for
-  example `postgres://postgres:postgres@127.0.0.1:5432/postgres` for a local Docker Postgres.
+  example `postgres://postgres:postgres@127.0.0.1:5432/postgres` for a local Docker Postgres. A server test that
+  builds many maps goes in a `server/test/*.maps.test.ts` file, which CI runs without coverage.
 - `tests/` - GUT tests. Files are named `test_*.gd`. `tests/contract/` holds golden JSON written by the server test.
 - `tools/` - setup, lint, test and local-run scripts (see Commands). `docker-compose.yml` is the local Postgres.
   `tools/map/` is the GDScript that draws the map workbench's pages (`server/scripts/map-workbench.ts`).
@@ -179,4 +181,5 @@ code is shown and claims answer 503. `dev.sh up` makes one.
 - **Close each milestone with the checklist** in "Milestone close-out" in `docs/roadmap.md` (test health about 30
   minutes, plus a hygiene sweep about 30 more).
 - CI runs on every PR and on every push to `main`: gdlint, the full GUT suite, the server lint, tests and
-  coverage floor, and both doc-comment checks. On a PR it posts the GUT test results as a PR comment.
+  coverage floor (the many-map tests in a second step without coverage), and both doc-comment checks.
+  On a PR it posts the GUT test results as a PR comment.

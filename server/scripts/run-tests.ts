@@ -4,8 +4,12 @@
  * so `node --test` alone exits 0 for it. A JUnit report is written to a temp file alongside the spec
  * output, and the wrapper looks for files whose only entry is that file-level one.
  * With `--coverage` it also prints Node's coverage report and fails when the total is below the floor
- * (`COVERAGE_FLOOR`; CI runs this as `npm run test:coverage`). Only files a test loads are counted.
- * Usage: node scripts/run-tests.ts [--coverage] [glob-or-file ...]  (default: test/**\/*.test.ts)
+ * (`COVERAGE_FLOOR`). Only files a test loads are counted.
+ * The files that build many maps are named `*.maps.test.ts` (`MANY_MAPS`, #405): coverage tracking about doubles their
+ * time. Given no files, `--coverage` runs every test file but those (`npm run test:coverage`) and `--maps` runs only
+ * those (`npm run test:maps`), so CI runs both, and each file in exactly one of them. Given neither flag, all of them
+ * run (`npm test`). Files given on the command line are run as given.
+ * Usage: node scripts/run-tests.ts [--coverage | --maps] [glob-or-file ...]  (default: test/**\/*.test.ts)
  */
 import { spawnSync } from "node:child_process";
 import { globSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -15,11 +19,22 @@ import { join, resolve } from "node:path";
 /** Minimum total coverage in percent (issue #195; set from the Milestone 1 test audit, #101). */
 const COVERAGE_FLOOR = { lines: 95, branches: 90, functions: 95 };
 
+/** Ends the name of a test file that builds many maps, which CI runs without coverage. */
+const MANY_MAPS = ".maps.test.ts";
+
 const args = process.argv.slice(2);
 const coverage = args.includes("--coverage");
-const given = args.filter((a) => a !== "--coverage");
-const patterns = given.length > 0 ? given : ["test/**/*.test.ts"];
-const files = patterns.flatMap((p) => globSync(p)).map((f) => resolve(f));
+const mapsOnly = args.includes("--maps");
+if (coverage && mapsOnly) {
+  console.error("FAIL: --maps runs without coverage; give one of --coverage and --maps.");
+  process.exit(1);
+}
+const given = args.filter((a) => a !== "--coverage" && a !== "--maps");
+const patterns = given.length > 0 ? given : [mapsOnly ? `test/**/*${MANY_MAPS}` : "test/**/*.test.ts"];
+const files = patterns
+  .flatMap((p) => globSync(p))
+  .filter((f) => !(coverage && given.length === 0 && f.endsWith(MANY_MAPS)))
+  .map((f) => resolve(f));
 if (files.length === 0) {
   console.error(`FAIL: no test files match ${patterns.join(" ")}.`);
   process.exit(1);

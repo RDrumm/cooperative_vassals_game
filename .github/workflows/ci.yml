@@ -91,4 +91,6 @@ jobs:
       - name: Self-test the server doc-comment check
         run: bash ../tools/test/server_doc_check_test.sh
       - run: npm run check:test-docs
+      # Together these run every server test file once (#405): the many-map files run without coverage, the rest with it.
       - run: npm run test:coverage
+      - run: npm run test:maps
