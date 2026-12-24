@@ -22,6 +22,13 @@ export const DEFAULT_LIMITS: Readonly<PoolLimits> = {
   connectionsPerGame: 3,
 };
 
+/**
+ * For work at startup that must wait as long as it takes (migrations, the downtime catch-up). It lasts for the
+ * connection's life, so close the connection afterwards instead of returning it to the pool.
+ */
+export const NO_TIME_LIMITS_SQL =
+  "SET statement_timeout = 0; SET lock_timeout = 0; SET idle_in_transaction_session_timeout = 0";
+
 const limitsOfPools = new WeakMap<pg.Pool, Readonly<PoolLimits>>();
 
 /** The limits the pool was created with; the defaults for a pool made elsewhere. */
@@ -38,8 +45,9 @@ export function connectionErrorOf(client: pg.PoolClient): Error | null {
 }
 
 /**
- * Creates the pool. Every connection starts with the time limits. An idle-client error is logged instead of crashing
- * the process, and so is one on a client in use: its next statement fails.
+ * Creates the pool. Every connection starts with the time limits. A connection's error is handed to `onError` instead
+ * of crashing the process, idle or in use; one in use also keeps it for `connectionErrorOf`, as its next statement
+ * fails without saying why.
  */
 export function createPool(
   databaseUrl: string,
@@ -56,10 +64,19 @@ export function createPool(
   });
   pool.on("error", onError);
   // The pool only listens while a client is idle; without this, a connection the database cuts in use stops the process.
+  const inUse = new WeakSet<object>();
+  pool.on("acquire", (client) => {
+    inUse.add(client);
+  });
+  pool.on("release", (_error, client) => {
+    inUse.delete(client);
+  });
   pool.on("connect", (client) => {
     client.on("error", (error) => {
-      if (!cutConnections.has(client)) {
+      // An idle one is the pool's own to report. One cut connection raises more than one error: the first says why.
+      if (inUse.has(client) && !cutConnections.has(client)) {
         cutConnections.set(client, error);
+        onError(error);
       }
     });
   });

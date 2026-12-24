@@ -95,7 +95,9 @@ so both are limited (`server/src/db.ts`, `server/src/world/game-gate.ts`, `serve
 | Connections one game's transactions use at once; more wait in line, without one, for up to 5 s | 3 |
 | Due games the settle timer works on at once, one settle each | 4 |
 
-The first three are set on every pooled connection; startup migrations switch them off for their own connection. A
+The first three are set on every pooled connection. Two startup steps switch them off for their own connection and
+wait as long as it takes: migrations, and the downtime catch-up (A3), which locks every running game, so giving up on
+one locked game would keep every game down. A
 pooled database endpoint would have to accept them, or they move to the database role. A request that reaches any limit
 is rolled back and answered 503 `game_busy` ("The game is busy. Try again."), which the client may repeat, and the
 server logs the game's id and which limit. The timer logs the same and retries that game with its usual back-off. A

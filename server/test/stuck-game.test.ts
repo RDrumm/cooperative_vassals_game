@@ -21,6 +21,7 @@ import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame, scheduleEvent } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
+import { beat, recoverDowntime } from "../src/world/heartbeat.ts";
 import { GameGate } from "../src/world/game-gate.ts";
 import { lockGame, settle } from "../src/world/settle.ts";
 import type { EventHandlers, WorldDeps } from "../src/world/settle.ts";
@@ -91,10 +92,10 @@ describe("a stuck game (#387)", () => {
   });
 
   /** A pool as the server makes it, on the test's schema. */
-  function serverPool(limits: PoolLimits): pg.Pool {
+  function serverPool(limits: PoolLimits, onError: (error: Error) => void = () => undefined): pg.Pool {
     const url = new URL(testDatabaseUrl());
     url.searchParams.set("options", `-c search_path=${db.schema}`);
-    return createPool(url.href, () => undefined, limits);
+    return createPool(url.href, onError, limits);
   }
 
   async function serveWith(limits: PoolLimits): Promise<void> {
@@ -171,9 +172,9 @@ describe("a stuck game (#387)", () => {
    * Sends many view requests for the stuck game and returns once they have piled up: the whole pool waits for its
    * lock, or the number waiting has stopped growing (a server that caps it).
    */
-  async function pileUp(player: Player): Promise<void> {
+  async function pileUp(player: Player, spellings: readonly string[] = [player.gameId]): Promise<void> {
     for (let i = 0; i < STUCK_REQUESTS; i += 1) {
-      requests.push(view(player));
+      requests.push(viewReply(player, spellings[i % spellings.length]).then((reply) => reply.status));
     }
     const deadline = Date.now() + GIVE_UP_MS;
     let last = 0;
@@ -299,14 +300,124 @@ describe("a stuck game (#387)", () => {
     assert.deepEqual(await Promise.all(requests), Array.from({ length: STUCK_REQUESTS }, () => 200));
   });
 
-  /** Guards the lock key: a game id written in capitals takes the same lock and shares the same cap. */
-  it("treats a game id in capitals as the same game", async () => {
+  /** Guards the lock key: a game id written in capitals takes the same lock. */
+  it("takes the same lock for a game id in capitals", async () => {
     const stuck = await newPlayer(1);
     await holdLock(stuck.gameId);
     for (let i = 0; i < 2; i += 1) {
       requests.push(viewReply(stuck, stuck.gameId.toUpperCase()));
     }
     await until(async () => (await lockWaiters(stuck.gameId)) === 2, "the requests did not wait for the game's lock");
+  });
+
+  /** Guards the cap's key: requests spelling one game id both ways share the game's three connections. */
+  it("counts a game id in capitals towards the same cap", async () => {
+    const stuck = await newPlayer(1);
+    await holdLock(stuck.gameId);
+    await pileUp(stuck, [stuck.gameId, stuck.gameId.toUpperCase()]);
+
+    assert.equal(await lockWaiters(stuck.gameId), 3);
+  });
+
+  /**
+   * Guards the start of the server: a game locked from outside makes the downtime catch-up wait past every limit
+   * instead of failing, and the connection that had no limits is not pooled again.
+   */
+  it("waits for a locked game at startup instead of failing", async () => {
+    await restartWith({ lockWaitMs: 500, statementMs: 500, idleInTransactionMs: 500 });
+    const gameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
+    await beat(db.pool, wall);
+    wall.advance(60_000);
+    await holdLock(gameId);
+
+    let done = false;
+    const recovery = recoverDowntime(pool, wall).finally(() => {
+      done = true;
+    });
+    requests.push(recovery);
+    await until(async () => (await lockWaiters(gameId)) === 1, "the catch-up did not wait for the game's lock");
+    await sleep(1_500);
+    assert.equal(done, false);
+    await releaseLock();
+    assert.equal(await recovery, 1);
+    const result = await pool.query<{ lock: string }>("SELECT current_setting('lock_timeout') AS lock");
+    assert.equal(result.rows[0]?.lock, "500ms");
+  });
+
+  /**
+   * Guards what the server's log gets when the database cuts a connection: the reason, once, whether the connection
+   * was in use (where the failing statement does not say it) or idle.
+   */
+  it("reports the error that cut a connection, in use or idle", async () => {
+    const reported: Error[] = [];
+    const watched = serverPool(PATIENT, (error) => reported.push(error));
+    const backendOf = async (client: pg.PoolClient): Promise<number | undefined> =>
+      (await client.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]?.pid;
+    try {
+      const busy = await watched.connect();
+      await db.pool.query("SELECT pg_terminate_backend($1)", [await backendOf(busy)]);
+      await until(() => reported.length > 0, "the error on a connection in use was not reported");
+      await assert.rejects(busy.query("SELECT 1"));
+      busy.release(true);
+      assert.equal(reported.length, 1);
+
+      const idle = await watched.connect();
+      const pid = await backendOf(idle);
+      idle.release();
+      await db.pool.query("SELECT pg_terminate_backend($1)", [pid]);
+      await until(() => reported.length > 1 && watched.totalCount === 0, "the idle connection's error was not reported");
+      assert.equal(reported.length, 2);
+    } finally {
+      await watched.end();
+    }
+  });
+
+  /**
+   * Guards the timer's order: of the due games it settles the longest overdue first, not the one its query lists
+   * first.
+   */
+  it("settles the longest overdue game first", async () => {
+    // Created in the reverse of the order they fall due.
+    for (const [index, dueAt] of [3_000, 2_000, 1_000].entries()) {
+      const gameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: index + 1 });
+      await scheduleEvent(db.pool, gameId, "note", dueAt, String(dueAt));
+    }
+    wall.advance(3_000);
+    const timer = startTimer({ concurrency: 1 });
+    await timer.whenIdle();
+    assert.deepEqual(settled, ["1000", "2000", "3000"]);
+  });
+
+  /** Guards the designer's number: left to itself, the timer works on four games at once and no more. */
+  it("works on four games at once unless told otherwise", async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let started = 0;
+    handlers = defineHandlers({
+      ...worldHandlers,
+      slow: async () => {
+        started += 1;
+        await held;
+        return null;
+      },
+    });
+    for (let seed = 1; seed <= 6; seed += 1) {
+      const gameId = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed });
+      await scheduleEvent(db.pool, gameId, "slow", 1_000);
+    }
+    wall.advance(1_000);
+    const timer = startTimer();
+    try {
+      await until(() => started >= 4, "four games were not settled side by side");
+      // Every settle the run started has asked for its connection by now, so this counts them all.
+      assert.equal(pool.totalCount - pool.idleCount + pool.waitingCount, 4);
+    } finally {
+      release();
+    }
+    await timer.whenIdle();
+    assert.equal(started, 6);
   });
 
   /**
@@ -514,6 +625,24 @@ describe("GameGate", () => {
     (await third)();
     assert.deepEqual(order, [2, 3]);
     (await gate.enter("a"))();
+  });
+
+  /** Guards the cap after a place has passed down the line: the game is still full, so a newcomer waits. */
+  it("stays full after a place is handed over", async () => {
+    const gate = new GameGate(1, 60_000);
+    const first = await gate.enter("a");
+    const second = gate.enter("a");
+    first();
+    const leaveSecond = await second;
+    let entered = false;
+    const third = gate.enter("a").then((leave) => {
+      entered = true;
+      return leave;
+    });
+    await sleep(0);
+    assert.equal(entered, false);
+    leaveSecond();
+    (await third)();
   });
 
   /** Guards the queue's limit: a request that waits too long fails, and gives up its place in line. */

@@ -3,6 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type pg from "pg";
+import { NO_TIME_LIMITS_SQL } from "./db.ts";
 
 export const MIGRATIONS_DIR = fileURLToPath(new URL("../migrations", import.meta.url));
 
@@ -36,7 +37,7 @@ export async function runMigrations(pool: pg.Pool, dir: string): Promise<string[
   const applied: string[] = [];
   try {
     // A migration, or the wait for another runner's, may rightly take longer than a request's limits (#387).
-    await client.query("SET statement_timeout = 0; SET lock_timeout = 0; SET idle_in_transaction_session_timeout = 0");
+    await client.query(NO_TIME_LIMITS_SQL);
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock($1)", [MIGRATION_LOCK_KEY]);
     await client.query(
