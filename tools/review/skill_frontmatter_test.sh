@@ -233,13 +233,6 @@ sed 's/wait about 30 seconds/wait/' "$auto" > "$tmp/noretrybrief.md"
 expect_ci "implementer brief without the no-checks retry" fail "$skill" "$tmp/noretrybrief.md"
 
 # --- the two routes and the limits on a review (#411) ---
-# Prints one top-level part of auto-implement: from the "# <name>..." heading to the next "# " heading. CRs stripped.
-part() { # part <heading prefix> <file>
-	tr -d '\r' < "$2" | awk -v h="# $1" '
-		/^# / { s = (index($0, h) == 1) }
-		s { print }'
-}
-
 # Each rule is "<where>~<text that must be there>". <where> is a part of auto-implement or `review` (review-pr).
 # Matching is on the text with line breaks and repeated spaces folded to one space, so rewrapping does not matter.
 rules=(
@@ -285,21 +278,29 @@ forbidden=(
 	'ROUTE B~WAITING #<issue>'
 )
 
-fold() { tr -d '\r' | tr '\n\t' '  ' | tr -s ' '; }
-
+# One awk pass reads review-pr and auto-implement, folds each top-level part ("# <name> ..." up to the next "# ") and
+# review-pr once, and matches every rule against those texts.
 check_routes() { # check_routes <review-pr file> <auto-implement file>
-	local rule where text body
-	for rule in "${rules[@]}" "${forbidden[@]/#/!}"; do
-		where="${rule%%~*}" text="${rule#*~}"
-		if [[ "${where#!}" == review ]]; then body="$(fold < "$1")"; else body="$(part "${where#!}" "$2" | fold)"; fi
-		[[ -n "$body" ]] || { echo "  no part '${where#!}'"; return 1; }
-		if [[ "$where" == '!'* ]]; then
-			[[ "$body" != *"$text"* ]] || { echo "  ${where#!} mentions '$text', which belongs to the other route"; return 1; }
-		else
-			[[ "$body" == *"$text"* ]] || { echo "  $where lacks '$text'"; return 1; }
-		fi
-	done
-	return 0
+	RULES="$(printf '%s\n' "${rules[@]}" "${forbidden[@]/#/!}")" awk '
+		{ sub(/\r$/, "") }
+		FNR == 1 { file++ }
+		file == 1 { body["review"] = body["review"] " " $0; next }
+		/^# / { name = ""; if (/^# SHARED RULES/) name = "SHARED RULES"; if (/^# ROUTE A /) name = "ROUTE A"
+			if (/^# ROUTE B /) name = "ROUTE B" }
+		name != "" { body[name] = body[name] " " $0 }
+		END {
+			for (p in body) gsub(/[ \t]+/, " ", body[p])
+			n = split(ENVIRON["RULES"], rule, "\n")
+			for (i = 1; i <= n; i++) {
+				split(rule[i], r, "~")
+				where = r[1]; text = substr(rule[i], length(where) + 2)
+				banned = sub(/^!/, "", where)
+				if (body[where] == "") { print "  no part \047" where "\047"; exit 1 }
+				found = index(body[where], text)
+				if (banned && found) { print "  " where " mentions \047" text "\047, which belongs to the other route"; exit 1 }
+				if (!banned && !found) { print "  " where " lacks \047" text "\047"; exit 1 }
+			}
+		}' "$1" "$2"
 }
 
 expect_routes() { # expect_routes <description> <pass|fail> <review-pr file> <auto-implement file> [text of the failure]
@@ -310,19 +311,23 @@ expect_routes() { # expect_routes <description> <pass|fail> <review-pr file> <au
 
 expect_routes "the real skills' routes and limits" pass "$skill" "$auto"
 # One broken copy per rule: the text is taken out of its own part (or review-pr) only, and the check must name it.
+# Each part is folded to one line, so a rule whose text is wrapped can be removed too. That is done once per part:
+# `folded` is the part itself and `others` the rest of auto-implement, unchanged.
+fold() { tr -d '\r' | tr '\n\t' '  ' | tr -s ' '; }
+declare -A folded others
+folded[review]="$(fold < "$skill")"
+for where in 'SHARED RULES' 'ROUTE A' 'ROUTE B'; do
+	folded[$where]="$(tr -d '\r' < "$auto" | awk -v h="# $where" '/^# / { s = (index($0, h) == 1) } s' | fold)"
+	others[$where]="$(tr -d '\r' < "$auto" | awk -v h="# $where" '/^# / { s = (index($0, h) == 1) } !s')"
+done
 for rule in "${rules[@]}"; do
 	where="${rule%%~*}" text="${rule#*~}"
-	src="$auto"; [[ "$where" == review ]] && src="$skill"
-	# Folded to one line per part, so a rule whose text is wrapped can be removed too.
+	body="${folded[$where]}"
 	if [[ "$where" == review ]]; then
-		body="$(fold < "$skill")"
 		printf '%s\n' "${body//"$text"/}" > "$tmp/broken.md"
 		expect_routes "review-pr without '$text'" fail "$tmp/broken.md" "$auto" "lacks '$text'"
 	else
-		body="$(part "$where" "$src" | fold)"
-		printf '# %s\n%s\n' "$where" "${body//"$text"/}" > "$tmp/broken.md"
-		# The other parts stay as they are.
-		tr -d '\r' < "$src" | awk -v h="# $where" '/^# / { s = (index($0, h) == 1) } !s { print }' >> "$tmp/broken.md"
+		printf '%s\n' "${body//"$text"/}" "${others[$where]}" > "$tmp/broken.md"
 		expect_routes "$where without '$text'" fail "$skill" "$tmp/broken.md" "lacks '$text'"
 	fi
 done
@@ -333,5 +338,57 @@ for rule in "${forbidden[@]}"; do
 done
 sed 's/^# ROUTE A /# PART A /' "$auto" > "$tmp/nopart.md"
 expect_routes "Route A heading gone" fail "$skill" "$tmp/nopart.md" "no part 'ROUTE A'"
+
+# --- texts that must stay in one part of auto-implement (#411) ---
+# "<part>~<text>". Each text occurs once in its part, so losing that one place fails; a text both routes use is listed
+# for each. All rules are matched in one awk pass, with line breaks and repeated spaces folded to one space.
+kept='STARTING~a PR for it is already open or merged
+STARTING~refuse a `security-sensitive` issue with a one-line reason
+STARTING~Only a clear yes continues
+ROUTE A~After its fixes it runs `gh pr checks <pr> --watch` once
+ROUTE A~wait about 30 seconds with one sleep and run it once more) and reports
+ROUTE A~before you read any project file, run `bash tools/git/main_folder_check.sh`
+ROUTE A~You take over branch `<branch>`; create no new branch
+ROUTE B~After the PR is open, run `gh pr checks <pr> --watch` once
+ROUTE B~wait about 30 seconds with one sleep and run it once more, and report'
+
+check_kept() { # check_kept <auto-implement file>
+	tr -d '\r' < "$1" | KEPT="$kept" awk '
+		/^# / { name = ""; if (/^# STARTING /) name = "STARTING"; if (/^# ROUTE A /) name = "ROUTE A"
+			if (/^# ROUTE B /) name = "ROUTE B" }
+		name != "" { body[name] = body[name] " " $0 }
+		END {
+			for (p in body) gsub(/[ \t]+/, " ", body[p])
+			n = split(ENVIRON["KEPT"], rule, "\n")
+			for (i = 1; i <= n; i++) {
+				split(rule[i], r, "~")
+				if (!index(body[r[1]], r[2])) { print "  " r[1] " lacks \047" r[2] "\047"; exit 1 }
+			}
+		}'
+}
+
+expect_kept() { # expect_kept <description> <pass|fail> <file> [text of the failure]
+	local out
+	if out="$(check_kept "$3")"; then got=pass; else got=fail; fi
+	if [[ "$got" == "$2" && "$out" == *"${4:-}"* ]]; then echo "ok: $1"; else echo "FAIL: $1 (expected $2, got $got)$out"; fail=1; fi
+}
+
+# broken_kept <description> <sed script> <text of the failure>: the script must change the file and fail the check.
+broken_kept() {
+	sed "$2" "$auto" > "$tmp/kept.md"
+	cmp -s "$auto" "$tmp/kept.md" && { echo "FAIL: fixture: '$1' changes nothing"; fail=1; }
+	expect_kept "$1" fail "$tmp/kept.md" "$3"
+}
+
+expect_kept "the real skill keeps its texts" pass "$auto"
+broken_kept "a PR already open is no longer refused" '/^- a PR for it is already open or merged;$/d' 'already open or merged'
+broken_kept "a queue accepts a security-sensitive issue" 's/refuse a `security-sensitive` issue/accept a `security-sensitive` issue/' 'refuse a `security-sensitive`'
+broken_kept "the confirmation step is gone" 's/Only a clear yes continues\.//' 'Only a clear yes'
+broken_kept "Route A's fix step without the CI watch" 's/After its fixes it runs `gh pr checks <pr> --watch` once/After its fixes it looks at CI/' 'ROUTE A lacks'
+broken_kept "Route A's fix step without the retry" 's/wait about 30 seconds with one sleep and run it once more) and/wait) and/' 'ROUTE A lacks'
+broken_kept "the orchestrator reads before the freshness check" 's/before you read any project file, run/run/' 'before you read any project file'
+broken_kept "no rule for a replacement implementer" 's/You take over branch `<branch>`; create no new branch/Carry on/' 'You take over branch'
+broken_kept "Route B's brief without the CI watch" 's/After the PR is open, run `gh pr checks <pr> --watch` once/After the PR is open, look at CI/' 'ROUTE B lacks'
+broken_kept "Route B's brief without the no-checks retry" 's/no timer; if it reports no checks, wait about 30 seconds/no timer; wait/' 'ROUTE B lacks'
 
 exit $fail

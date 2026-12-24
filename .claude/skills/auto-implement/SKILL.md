@@ -147,9 +147,8 @@ each, about 150 characters. One short plain sentence per table cell. Columns: `#
 `Handling`, `Where` (file:line), `What` and `Outcome`.
 - Handling is one of `Open`, `Fixed`, `Deferred`, `Dropped`. An `Open` row means the review is not finished.
 - Reviewers write `Open` for every row and leave Outcome empty. Their label "fix in this PR" or "candidate review
-  item" goes at the end of the What cell. The implementer and whoever runs the issue (orchestrator or master chat) update
-Handling and Outcome as
-  findings are sorted.
+  item" goes at the end of the What cell. The implementer and whoever runs the issue (orchestrator or master chat)
+  update Handling and Outcome as findings are sorted.
 - Outcome for Fixed: what changed, plus the short commit. For Deferred: the issue number (for example "tracked as
   #126") and why it was not fixed here. For Dropped: the reason. A row deferred or dropped by the designer's
   decision ends with "(designer)".
@@ -263,7 +262,9 @@ On the yes, in that same turn (the app only allows `start_session` on a turn the
 3. Detach it with `mcp__ccd_session_mgmt__detach_session`, so it is a session of its own that does not report here.
 
 The brief says: the issue number; "the designer confirmed this issue on <date> and asked for this setup: you run the
-implementer and the reviewer as your subagents (Agent and Skill tools)"; "read AGENTS.md, then
+implementer and the reviewer as your subagents (Agent and Skill tools)"; "before you read any project file, run
+`bash tools/git/main_folder_check.sh`: on `behind`, run the `git -C <folder> merge --ff-only origin/main` it gives; on
+anything else but `up-to-date`, stop and ask the designer"; "then read AGENTS.md and
 `.claude/skills/auto-implement/SKILL.md` as a file (do not invoke it) and follow SHARED RULES and ROUTE A"; and either
 "start now" or the parked opening "Reply `WAITING` and end your turn. Do nothing (no reads, no commands) until a message
 starting with `GO`."
@@ -312,7 +313,7 @@ one waiting for the designer's merge): if starting would make a third, wait as u
 7. Sort every finding: fix in this PR, or candidate review item (out of scope, needs a design decision, or low value to
    fix now). Ask the designer about every finding you would defer or drop, and about anything you disagree with, one at
    a time. Send the fixes to the same implementer with `SendMessage`; if it is gone, start a new one on the same branch
-   and say so. A red CI goes to it too, with the fixes or alone. After its fixes it runs `gh pr checks <pr> --watch` once (one blocking call;
+   (see "Replacing a lost implementer" under A5) and say so. A red CI goes to it too, with the fixes or alone. After its fixes it runs `gh pr checks <pr> --watch` once (one blocking call;
    if it reports no checks, wait about 30 seconds with one sleep and run it once more) and reports the result with the
    commit. It sets the `Fixed` rows (what changed plus the short commit) and the summary line. You set the `Deferred`
    and `Dropped` rows, with the issue number or reason, marked "(designer)" when they decided. For each deferred one,
@@ -373,7 +374,12 @@ messaging any session.
 - Rename your chat with the PR number once it exists (`mcp__ccd_session_mgmt__set_session_title`); if that fails, say so
   and carry on.
 - After a restart or compaction, rebuild from the issue comments, the queue file, the PR and `git worktree list` before
-  starting anything. A lost implementer is replaced by a new one on the same branch.
+  starting anything.
+- Replacing a lost implementer (at any step, review fixes included): start a new one as in A2 step 2, but in its brief
+  replace the first line of the IMPLEMENTER BRIEF with: "You take over branch `<branch>`; create no new branch. If
+  `git worktree list` shows a folder that has it, work in that folder and keep its uncommitted work. If none does, run
+  `git fetch origin` and `git switch <branch>` in yours." Tell it the PR and what is left. If no branch was made yet,
+  use the usual brief.
 
 # ROUTE B - SEPARATE SESSIONS (security-sensitive only)
 
