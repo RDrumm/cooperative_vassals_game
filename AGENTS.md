@@ -82,7 +82,8 @@ code is shown and claims answer 503. `dev.sh up` makes one.
   step); `npm run lint` does the strict type-check. Migrations are numbered `.sql` files in
   `server/migrations/`. Tests create an isolated schema per test in the database at `TEST_DATABASE_URL`, for
   example `postgres://postgres:postgres@127.0.0.1:5432/postgres` for a local Docker Postgres. A server test that
-  builds many maps goes in a `server/test/*.maps.test.ts` file, which CI runs without coverage.
+  takes more than about 20 seconds in CI's coverage step because it builds many maps goes in a
+  `server/test/*.maps.test.ts` file, which CI runs without coverage; a quicker one can stay in a plain test file.
 - `tests/` - GUT tests. Files are named `test_*.gd`. `tests/contract/` holds golden JSON written by the server test.
 - `tools/` - setup, lint, test and local-run scripts (see Commands). `docker-compose.yml` is the local Postgres.
   `tools/map/` is the GDScript that draws the map workbench's pages (`server/scripts/map-workbench.ts`).
