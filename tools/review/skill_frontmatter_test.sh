@@ -3,8 +3,9 @@
 # disable-model-invocation, and must keep the fork into the read-only pr-reviewer agent. Also checks that the
 # auto-implement skill keeps its SESSION MODELS table complete and names no model id outside it (#179), and that the
 # pr-reviewer agent stays on the Opus family (#360), that review-pr sets no `model:` (#361), and that the skills keep
-# the CI wording (#372). Neither the table nor the agent may name a model version (#379). Also checks the checks
-# themselves by feeding them broken copies, which must fail.
+# the CI wording (#372). Neither the table nor the agent may name a model version (#379). Checks the two routes of
+# auto-implement and review-pr's limits on what it runs (#411). Also checks the checks themselves by feeding them broken
+# copies, which must fail.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 skill="$here/../../.claude/skills/review-pr/SKILL.md"
@@ -86,7 +87,7 @@ models_table() { # models_table <in|out> <file>
 # else in the file (including in other tables).
 check_models() {
 	local f="$1" role val
-	for role in implementer 'code review' 'security review'; do
+	for role in orchestrator implementer 'code review' 'security review'; do
 		val="$(models_table in "$f" | awk -F'|' -v r="$role" '
 			{ k = $2; gsub(/^ +| +$/, "", k) }
 			k == r { v = $3; gsub(/[ `]/, "", v); print v; exit }')"
@@ -113,6 +114,8 @@ expect_models "the real auto-implement skill" pass "$auto"
 grep -q '^| implementer |' "$auto" || { echo "FAIL: fixture: no implementer row"; fail=1; }
 sed '/^| security review |/d' "$auto" > "$tmp/norole.md"
 expect_models "security review row removed" fail "$tmp/norole.md"
+sed '/^| orchestrator |/d' "$auto" > "$tmp/noorch.md"
+expect_models "orchestrator row removed" fail "$tmp/noorch.md" "role 'orchestrator' missing"
 sed 's/^| code review | .*$/| code review |  |/' "$auto" > "$tmp/blank.md"
 expect_models "blank model value" fail "$tmp/blank.md"
 sed 's/^| implementer | .*$/| implementer | `` |/' "$auto" > "$tmp/empty.md"
@@ -133,7 +136,7 @@ sed 's/^| code review | .*$/| code review | `TBD` |/' "$auto" > "$tmp/tbd.md"
 expect_models "model value TBD" fail "$tmp/tbd.md"
 sed 's/^| security review | .*$/| security review | `inheirt` |/' "$auto" > "$tmp/typo.md"
 expect_models "misspelled inherit" fail "$tmp/typo.md"
-for role in implementer 'code review' 'security review'; do
+for role in orchestrator implementer 'code review' 'security review'; do
 	sed "s/^| $role | .*\$/| $role | \`claude-sonnet-5-6\` |/" "$auto" > "$tmp/versioned.md"
 	grep -q "^| $role | \`claude-sonnet-5-6\` |" "$tmp/versioned.md" || { echo "FAIL: fixture versioned.md"; fail=1; }
 	expect_models "versioned id in the $role row" fail "$tmp/versioned.md" "role '$role' has an invalid model"
@@ -228,5 +231,212 @@ sed 's/wait about 30 seconds/wait/' "$skill" > "$tmp/noretry.md"
 expect_ci "reviewer without the no-checks retry" fail "$tmp/noretry.md" "$auto"
 sed 's/wait about 30 seconds/wait/' "$auto" > "$tmp/noretrybrief.md"
 expect_ci "implementer brief without the no-checks retry" fail "$skill" "$tmp/noretrybrief.md"
+
+# --- the two routes and the limits on a review (#411) ---
+# Each rule is "<where>~<text that must be there>". <where> is a part of auto-implement or `review` (review-pr).
+# Matching is on the text with line breaks and repeated spaces folded to one space, so rewrapping does not matter.
+rules=(
+	'SHARED RULES~never offer "accept all"'
+	'SHARED RULES~One item at a time'
+	'SHARED RULES~At most 8 test processes at once in one issue'
+	'SHARED RULES~Do not raise `--jobs`'
+	'SHARED RULES~No full server suite locally'
+	'ROUTE A~`use_worktree` false, name `orch-<N>`'
+	'ROUTE A~mcp__ccd_session_mgmt__detach_session'
+	'ROUTE A~You relay nothing after that'
+	'ROUTE A~Never call `start_session`'
+	'ROUTE A~`isolation: worktree`'
+	'ROUTE A~invoke the `review-pr` skill with the Skill tool'
+	'ROUTE A~and the HEAVY RUNS rules'
+	'ROUTE A~Never change its findings or severities'
+	'ROUTE A~### Code review (forked pr-reviewer subagent, at <commit>)'
+	'ROUTE A~to the same implementer with `SendMessage`'
+	'ROUTE A~without waiting for CI'
+	'ROUTE A~Read CI once yourself'
+	'ROUTE A~Nothing is ready for merge on red or pending CI'
+	'ROUTE A~WHO SENDS GO: the orchestrator of the issue being waited FOR'
+	'ROUTE A~WAITING #<issue> local_<id> | after #<other> is <ready | merged>'
+	'ROUTE A~Ask the designer about every finding you would defer or drop'
+	'ROUTE A~Never merge and never enable auto-merge'
+	'ROUTE B~Remove when: the designer has approved a trial'
+	'ROUTE B~never in a queue'
+	'ROUTE B~secreview-$issue'
+	'ROUTE B~SECURITY-CONTROL WORK'
+	'review~MUTANT RUNS. A review makes these and no others'
+	'review~does NOT run the whole saved list'
+	'review~does NOT sweep the diff with new mutants'
+	'review~at most 8 test processes at once'
+	'review~do not raise `--jobs`'
+	'review~Never switch the branch of the folder you start in'
+	'review~$ARGUMENTS'
+	'review~Run a slow script once per change you are testing, save its output to a file'
+	'review~do not run it again unchanged'
+	'review~The exception is a self-test script that the PR itself changes: run it once here too'
+)
+# Text that belongs to one route only and must not turn up in the other (a session never has to combine them).
+forbidden=(
+	'ROUTE A~secreview-'
+	'ROUTE A~impl-$issue'
+	'ROUTE B~orch-<N>'
+	'ROUTE B~WAITING #<issue>'
+)
+
+# The checks below start no program: files are read and folded by bash itself.
+
+# Sets text[part] to the folded text of each top-level part of auto-implement ("# <name> ..." up to the next "# ").
+declare -A text
+load_parts() { # load_parts <auto-implement file>
+	local lines line name=""
+	local -A raw=()
+	mapfile -t lines < "$1"
+	for line in "${lines[@]}"; do
+		line="${line%$'\r'}"
+		case "$line" in
+			'# SHARED RULES'*) name='SHARED RULES' ;;
+			'# STARTING '*) name='STARTING' ;;
+			'# ROUTE A '*) name='ROUTE A' ;;
+			'# ROUTE B '*) name='ROUTE B' ;;
+			'# '*) name="" ;;
+		esac
+		[[ -z "$name" ]] || raw[$name]+="$line "
+	done
+	text=()
+	for name in "${!raw[@]}"; do fold "${raw[$name]}"; text[$name]="$folded_text"; done
+}
+
+# Sets folded_text to the argument with line breaks and repeated blanks folded to one space.
+# Splits into words and joins them again: no program and no `read`, which is slow on long text.
+fold() { # fold <text>
+	local words IFS=$' \t\r\n'
+	set -f
+	words=($1)
+	set +f
+	IFS=' '
+	folded_text="${words[*]}"
+}
+
+# Sets folded_text to a whole file, folded.
+fold_file() { # fold_file <file>
+	local lines
+	mapfile -t lines < "$1"
+	fold "${lines[*]}"
+}
+
+# Returns 0 when every rule holds; otherwise sets `why`.
+check_routes() { # check_routes <review-pr file> <auto-implement file>
+	local rule where want banned
+	load_parts "$2"
+	fold_file "$1"; text[review]="$folded_text"
+	why=""
+	for rule in "${rules[@]}" "${forbidden[@]/#/!}"; do
+		where="${rule%%~*}" want="${rule#*~}" banned=0
+		[[ "$where" != '!'* ]] || { banned=1; where="${where#!}"; }
+		[[ -n "${text[$where]:-}" ]] || { why="no part '$where'"; return 1; }
+		if ((banned)); then
+			[[ "${text[$where]}" != *"$want"* ]] || { why="$where mentions '$want', which belongs to the other route"; return 1; }
+		else
+			[[ "${text[$where]}" == *"$want"* ]] || { why="$where lacks '$want'"; return 1; }
+		fi
+	done
+	return 0
+}
+
+expect_routes() { # expect_routes <description> <pass|fail> <review-pr file> <auto-implement file> [text of the failure]
+	if check_routes "$3" "$4"; then got=pass; else got=fail; fi
+	if [[ "$got" == "$2" && "$why" == *"${5:-}"* ]]; then echo "ok: $1"; else echo "FAIL: $1 (expected $2, got $got) $why"; fail=1; fi
+}
+
+expect_routes "the real skills' routes and limits" pass "$skill" "$auto"
+# One broken copy per rule: the text is taken out of its own part (or review-pr) only, and the check must name it.
+# Each part is folded to one line, so a rule whose text is wrapped can be removed too. That is done once per part:
+# `folded` is the part itself and `others` the rest of auto-implement, unchanged.
+declare -A folded others
+fold_file "$skill"; folded[review]="$folded_text"
+load_parts "$auto"
+mapfile -t auto_lines < "$auto"
+for where in 'SHARED RULES' 'ROUTE A' 'ROUTE B'; do
+	folded[$where]="${text[$where]}"
+	rest="" inside=0
+	for line in "${auto_lines[@]}"; do
+		line="${line%$'\r'}"
+		[[ "$line" != '# '* ]] || { inside=0; [[ "$line" != "# $where"* ]] || inside=1; }
+		((inside)) || rest+="$line"$'\n'
+	done
+	others[$where]="$rest"
+done
+for rule in "${rules[@]}"; do
+	where="${rule%%~*}" want="${rule#*~}"
+	body="${folded[$where]}"
+	if [[ "$where" == review ]]; then
+		printf '%s\n' "${body//"$want"/}" > "$tmp/broken.md"
+		expect_routes "review-pr without '$want'" fail "$tmp/broken.md" "$auto" "lacks '$want'"
+	else
+		printf '%s\n' "${body//"$want"/}" "${others[$where]}" > "$tmp/broken.md"
+		expect_routes "$where without '$want'" fail "$skill" "$tmp/broken.md" "lacks '$want'"
+	fi
+done
+for rule in "${forbidden[@]}"; do
+	where="${rule%%~*}" want="${rule#*~}"
+	for line in "${auto_lines[@]}"; do
+		line="${line%$'\r'}"
+		printf '%s\n' "$line"
+		[[ "$line" != "# $where"* ]] || printf '%s\n' "$want"
+	done > "$tmp/mixed.md"
+	expect_routes "$where mentions '$want'" fail "$skill" "$tmp/mixed.md" "belongs to the other route"
+done
+sed 's/^# ROUTE A /# PART A /' "$auto" > "$tmp/nopart.md"
+expect_routes "Route A heading gone" fail "$skill" "$tmp/nopart.md" "no part 'ROUTE A'"
+
+# --- texts that must stay in one part of auto-implement (#411) ---
+# "<part>~<text>". Each text occurs once in its part, so losing that one place fails; a text both routes use is listed
+# for each. Matching is on the folded text of the part, like the rules above.
+kept='STARTING~a PR for it is already open or merged
+STARTING~refuse a `security-sensitive` issue with a one-line reason
+STARTING~Only a clear yes continues
+ROUTE A~After its fixes it runs `gh pr checks <pr> --watch` once
+ROUTE A~wait about 30 seconds with one sleep and run it once more) and reports
+ROUTE A~before you read any project file, run `bash tools/git/main_folder_check.sh`
+ROUTE A~You take over branch `<branch>`; create no new branch
+ROUTE B~After the PR is open, run `gh pr checks <pr> --watch` once
+ROUTE B~wait about 30 seconds with one sleep and run it once more, and report
+ROUTE B~APPROACH NOTE FIRST. Before writing any code
+ROUTE B~NEVER WEAKEN. Everything the old version flagged or refused must still be flagged or refused'
+
+check_kept() { # check_kept <auto-implement file>
+	local lines line where want
+	load_parts "$1"
+	why=""
+	mapfile -t lines <<< "$kept"
+	for line in "${lines[@]}"; do
+		where="${line%%~*}" want="${line#*~}"
+		[[ "${text[$where]:-}" == *"$want"* ]] || { why="$where lacks '$want'"; return 1; }
+	done
+	return 0
+}
+
+expect_kept() { # expect_kept <description> <pass|fail> <file> [text of the failure]
+	if check_kept "$3"; then got=pass; else got=fail; fi
+	if [[ "$got" == "$2" && "$why" == *"${4:-}"* ]]; then echo "ok: $1"; else echo "FAIL: $1 (expected $2, got $got) $why"; fail=1; fi
+}
+
+# broken_kept <description> <sed script> <text of the failure>: the script must change the file and fail the check.
+broken_kept() {
+	sed "$2" "$auto" > "$tmp/kept.md"
+	cmp -s "$auto" "$tmp/kept.md" && { echo "FAIL: fixture: '$1' changes nothing"; fail=1; }
+	expect_kept "$1" fail "$tmp/kept.md" "$3"
+}
+
+expect_kept "the real skill keeps its texts" pass "$auto"
+broken_kept "a PR already open is no longer refused" '/^- a PR for it is already open or merged;$/d' 'already open or merged'
+broken_kept "a queue accepts a security-sensitive issue" 's/refuse a `security-sensitive` issue/accept a `security-sensitive` issue/' 'refuse a `security-sensitive`'
+broken_kept "the confirmation step is gone" 's/Only a clear yes continues\.//' 'Only a clear yes'
+broken_kept "Route A's fix step without the CI watch" 's/its fixes it runs `gh pr checks <pr> --watch` once/its fixes it looks at CI/' 'ROUTE A lacks'
+broken_kept "Route A's fix step without the retry" 's/wait about 30 seconds with one sleep and run it once more) and/wait) and/' 'ROUTE A lacks'
+broken_kept "the orchestrator reads before the freshness check" 's/before you read any project file, run/run/' 'before you read any project file'
+broken_kept "no rule for a replacement implementer" 's/You take over branch `<branch>`; create no new branch/Carry on/' 'You take over branch'
+broken_kept "Route B's brief without the CI watch" 's/After the PR is open, run `gh pr checks <pr> --watch` once/After the PR is open, look at CI/' 'ROUTE B lacks'
+broken_kept "Route B's brief without the no-checks retry" 's/no timer; if it reports no checks, wait about 30 seconds/no timer; wait/' 'ROUTE B lacks'
+broken_kept "the approach note rule is gone" 's/APPROACH NOTE FIRST\. Before writing any code/Before writing code/' 'APPROACH NOTE FIRST'
+broken_kept "the never-weaken rule is gone" 's/NEVER WEAKEN\. Everything the old version/Everything the old version/' 'NEVER WEAKEN'
 
 exit $fail
