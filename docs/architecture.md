@@ -136,7 +136,9 @@ pins whole maps over a spread of seeds. `isPassable` and `isRough` classify the 
 
 **As built (#394, fair maps).** `generateMap(seed, players, ruleset)` (`map-pick.ts`) is what a game gets:
 `map_candidates` (30) maps built from seeds drawn from the game's seed; those that break a rule are dropped and the most
-even of the rest is kept, the first of equals, so a seed, player count and settings always give the same map. The rules
+even of the rest is kept, the first of equals, so a seed, player count and settings always give the same map. When none
+passes, more are made until one does, up to `map_candidates_max` (300) in all; after that `createGame` refuses with 400
+`invalid_map_settings`, "no fair map was found". The rules
 and the score are in `map-rules.ts`, apart from the building, so a new rule is one entry in `MAP_RULES`: the four travel
 limits (`map_fair_*_percent`), the outer towns' travel times, open ground for `map_farm_room` farms near the starting
 towns, hills near each seat's outer towns, and forest and hills beside mountains near `map_access_seats` seats. Near is a

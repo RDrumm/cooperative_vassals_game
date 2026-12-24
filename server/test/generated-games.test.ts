@@ -156,6 +156,17 @@ describe("games on generated maps", () => {
     }
   });
 
+  /** Guards that a game no fair map is found for is refused, saying so, with nothing stored. */
+  it("creates no game when no fair map is found", async () => {
+    const ruleset = { map_candidates: 1, map_candidates_max: 2, map_fair_edge_percent: 0 };
+    await assert.rejects(create({ seats: 8, ruleset }), (error: unknown) => {
+      return refusedWith(400, "invalid_map_settings")(error) && /no fair map was found/.test((error as Error).message);
+    });
+    for (const table of ["games", "game_maps", "seats", "units", "events"]) {
+      assert.equal(await count(table), 0, table);
+    }
+  });
+
   /** Guards that a game's map is written once: an update is refused by the database. */
   it("does not let a stored map change", async () => {
     await create();

@@ -49,7 +49,9 @@ travel times, not a goal of their own.
    mountains.
 3. **Resource deposits** (#395): stone, ore and gold are placed on top of the terrain, by the resource rules.
 4. **Check and pick** (#394): many candidate maps are made off the server's main thread, those that break a rule are
-   rejected, and the most even one is kept. What happens when none passes is undecided; #394 asks the designer.
+   rejected, and the most even one is kept. When none of the first ones passes, more are made until one
+   does, up to 300 in all; if none does, the game is not created and the error says no fair map was found (designer,
+   2026-12-23).
 
 A new mechanic adds a rule or a part of the score, and a test over many seeds shows whether it breaks an older one.
 

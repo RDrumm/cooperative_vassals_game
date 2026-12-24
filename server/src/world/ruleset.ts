@@ -74,6 +74,8 @@ export interface Ruleset {
   map_access_seats: number;
   /** How many maps are made for a game; the most even one that meets every rule is kept. */
   map_candidates: number;
+  /** When none of those meets every rule, more are made until one does, up to this many in all. */
+  map_candidates_max: number;
   /**
    * How strongly terrain is pulled towards the map edge: the odds that a feature starts on a hex rise with its distance
    * beyond the capital to this power. 0 spreads features evenly.
@@ -160,6 +162,8 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   // Placeholders. Remove when: the designer sets them in a tuning round.
   map_near_minutes: 30,
   map_candidates: 30,
+  // Not a placeholder: the designer chose 300 (2026-12-23).
+  map_candidates_max: 300,
   map_starting_scouts: 1,
   map_starting_soldiers: 1,
   map_starting_builders: 1,
@@ -210,6 +214,7 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
   map_farm_room: [0, 20],
   map_access_seats: [0, 8],
   map_candidates: [1, 1000],
+  map_candidates_max: [1, 3000],
   map_outward_pull: [0, 3],
   map_forest_percent: [0, 100],
   map_forest_min_hexes: [1, 200],
@@ -238,6 +243,7 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
 /** The smallest and largest of a size: the first may not be above the second. */
 const SIZES: readonly (readonly [keyof Ruleset, keyof Ruleset])[] = [
   ["map_outer_town_min_minutes", "map_outer_town_max_minutes"],
+  ["map_candidates", "map_candidates_max"],
   ["map_forest_min_hexes", "map_forest_max_hexes"],
   ["map_range_min_length", "map_range_max_length"],
   ["map_hill_group_min_hexes", "map_hill_group_max_hexes"],

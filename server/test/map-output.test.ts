@@ -50,6 +50,7 @@ const SETTINGS: Partial<Ruleset> = {
   map_near_minutes: 30,
   map_farm_room: 4,
   map_candidates: 10,
+  map_candidates_max: 300,
 };
 
 const LAYOUTS = {

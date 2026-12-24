@@ -31,6 +31,49 @@ describe("map picking", () => {
     }
   });
 
+  /**
+   * Guards what happens when none of the first candidates passes (designer, 2026-12-23): more are made and the first to
+   * pass is used, the same every time, and without using up the whole allowance.
+   */
+  it("keeps trying until a candidate passes", () => {
+    const config = resolveRuleset({ map_candidates: 1 }, 8);
+    const passes = (seed: number): boolean => brokenRules(measureMap(buildMap(seed, 8, config), config), config).length === 0;
+    let checked = 0;
+    for (let seed = 0; checked < 3; seed += 1) {
+      const numbers = new Rng(seed);
+      const first = numbers.nextInt(2 ** 32);
+      if (passes(first)) {
+        continue;
+      }
+      checked += 1;
+      let next = numbers.nextInt(2 ** 32);
+      let tried = 2;
+      for (; !passes(next); tried += 1) {
+        next = numbers.nextInt(2 ** 32);
+      }
+      const picked = pickMap(seed, 8, config);
+      assert.equal(picked.tried, tried);
+      assert.equal(picked.passed, 1);
+      assert.deepEqual(picked.best, buildMap(next, 8, config));
+      assert.deepEqual(generateMap(seed, 8, config), buildMap(next, 8, config).map);
+    }
+  });
+
+  /** Guards the end of the search: at the most candidates allowed no map is given, and the error says why. */
+  it("gives no map when none of the most allowed passes", async () => {
+    // No two seats can be exactly as far from the market as each other on every candidate tried here.
+    const config = resolveRuleset({ map_candidates: 2, map_candidates_max: 5, map_fair_edge_percent: 0 }, 8);
+    const picked = pickMap(1, 8, config);
+    assert.deepEqual([picked.tried, picked.passed, picked.best], [5, 0, null]);
+    assert.throws(() => generateMap(1, 8, config), { name: "RangeError", message: "no fair map was found in 5 tries" });
+    await assert.rejects(generateMapOffThread(1, 8, config), /no fair map was found in 5 tries/);
+  });
+
+  /** Guards the order of the two numbers: the most candidates may not be fewer than the first ones. */
+  it("refuses fewer candidates at most than at first", () => {
+    assert.throws(() => resolveRuleset({ map_candidates: 31, map_candidates_max: 30 }), /map_candidates must be at most/);
+  });
+
   /** Guards determinism: the same seed, players and settings give the same map, and the number of candidates counts. */
   it("gives the same map for the same seed and settings", () => {
     const config = resolveRuleset({ map_candidates: CANDIDATES }, 8);

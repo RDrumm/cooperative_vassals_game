@@ -985,6 +985,7 @@ describe("map generator", () => {
       ["map_farm_room", 0, 20],
       ["map_access_seats", 0, 8],
       ["map_candidates", 1, 1000],
+      ["map_candidates_max", 1, 3000],
     ];
     assert.deepEqual(
       bounds.map(([key]) => key).sort(),

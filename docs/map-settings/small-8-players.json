@@ -40,6 +40,7 @@
     "map_near_minutes": 30,
     "map_farm_room": 4,
     "map_access_seats": 3,
-    "map_candidates": 30
+    "map_candidates": 30,
+    "map_candidates_max": 300
   }
 }

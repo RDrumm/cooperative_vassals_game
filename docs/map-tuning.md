@@ -98,6 +98,7 @@ The same for both sizes (placeholders, but for the towns and starting units):
 | `map_bridge_max_hexes`, `map_bridge_detour_hexes` | 3, 2 |
 | `map_fair_market_percent`, `map_fair_town_percent`, `map_fair_outer_percent`, `map_fair_edge_percent` | 35, 35, 50, 80 |
 | `map_near_minutes`, `map_candidates` | 30, 30 (placeholders) |
+| `map_candidates_max` | 300 |
 | `map_farm_room`, `map_access_seats` | 4; 2 with 4 players and 3 with 8 |
 | `map_starting_scouts` | 1 |
 | `map_starting_soldiers` | 1 |

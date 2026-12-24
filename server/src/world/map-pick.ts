@@ -1,7 +1,8 @@
 /**
  * A game's map: the best of many candidates (#394). Each candidate is built from a seed drawn from the game's, those
- * that break a rule are rejected, and the most even of the rest is kept, the first of equals. So the same seed, player
- * count and settings always give the same map.
+ * that break a rule are rejected, and the most even of the rest is kept, the first of equals. When none of the first
+ * `map_candidates` passes, more are made until one does, up to `map_candidates_max` (designer, 2026-12-23). So the same
+ * seed, player count and settings always give the same map.
  */
 import { brokenRules, measureMap, unevenness } from "./map-rules.ts";
 import { buildMap } from "./mapgen.ts";
@@ -12,6 +13,8 @@ import type { Ruleset } from "./ruleset.ts";
 export interface Picked {
   /** The best candidate that meets every rule, or null when none did. */
   best: BuiltMap | null;
+  /** How many candidates were made. */
+  tried: number;
   /** How many candidates met every rule. */
   passed: number;
   /** For each rule broken, by name, how many candidates broke it. */
@@ -22,9 +25,11 @@ export interface Picked {
 
 export function pickMap(seed: number, players: number, config: Ruleset): Picked {
   const seeds = new Rng(seed);
-  const picked: Picked = { best: null, passed: 0, broken: new Map(), refused: null };
+  const picked: Picked = { best: null, tried: 0, passed: 0, broken: new Map(), refused: null };
   let bestScore = Infinity;
-  for (let count = 0; count < config.map_candidates; count += 1) {
+  // Past the first `map_candidates`, the first to pass ends the search.
+  while (picked.tried < config.map_candidates || (picked.best === null && picked.tried < config.map_candidates_max)) {
+    picked.tried += 1;
     let candidate: BuiltMap;
     try {
       candidate = buildMap(seeds.nextInt(2 ** 32), players, config);
@@ -53,12 +58,16 @@ export function pickMap(seed: number, players: number, config: Ruleset): Picked 
 
 /**
  * The map of `players` (4 or 8) for a seed (unsigned 32-bit). Throws a RangeError for a bad player count or seed, for
- * settings under which the holds or towns do not fit, and when no candidate meets every rule.
+ * settings under which the holds or towns do not fit, and when no candidate of `map_candidates_max` meets every rule.
  */
 export function generateMap(seed: number, players: number, config: Ruleset): GameMap {
-  const { best, refused } = pickMap(seed, players, config);
+  const { best, broken, refused, tried } = pickMap(seed, players, config);
   if (best === null) {
-    throw refused ?? new RangeError(`none of ${String(config.map_candidates)} maps met every rule`);
+    // When no candidate could even be built, say why; otherwise they were built and broke rules.
+    if (broken.size === 0 && refused !== null) {
+      throw refused;
+    }
+    throw new RangeError(`no fair map was found in ${String(tried)} tries`);
   }
   return best.map;
 }
