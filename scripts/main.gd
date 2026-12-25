@@ -5,19 +5,12 @@ extends Control
 ## on-screen check in a strip along the top. On a phone (#59) one UI unit is one dp and the screens
 ## are kept clear of the camera cutout, system bars and on-screen keyboard (`TouchLayout`).
 
-## Seconds waited before each further try when a tapped notification's game list cannot be fetched.
-## The first request after the app comes back can fail before the network is usable again (#403).
-var tap_retry_delays: Array[float] = [0.5, 1.0, 2.0, 4.0]
-
 var _session: Session
 var _service: GameService
 var _current: Control
 var _overlay: Control
 var _push: PushService
 var _insets: ScreenInsets
-## Counts what outdates a tapped notification still being opened: a newer tap, or the player
-## going somewhere else.
-var _tap: int = 0
 
 
 func _ready() -> void:
@@ -43,7 +36,7 @@ func _ready() -> void:
 	_service = GameService.new(_session)
 	_session.identity_cleared.connect(_show_first_run)
 	_session.load_saved()
-	_push = _new_push()
+	_push = PushService.for_device()
 	_push.token_received.connect(_register_device)
 	_push.inbox_requested.connect(_open_inbox)
 	_push.forget_token_on_clear(_session)
@@ -61,12 +54,25 @@ func _ready() -> void:
 		_fit_screen()
 
 
-## A notification tapped while the app was in the background is read when the app comes back. The
-## read is deferred: while the tree is still sending this notification no node can be added, so the
-## game could neither be requested nor shown (found on the phone, #125).
+## A notification tapped while the app was in the background is read when the app comes back.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED and _push != null and _session.is_registered():
-		_push.check_tap.call_deferred()
+		_check_tap_after_resume()
+
+
+## Reads the tap three frames after the resume. Not during the notification itself: no node can be
+## added while the tree is sending it (found on the phone, #125). Not at once either (#403): the
+## first frame's step holds the time the app was away, and a request's timeout timer counting it
+## ends the request at once, so the game list was shown instead of the game. Two frames are enough
+## when the notification comes between frames; the third covers one sent during a frame.
+## Workaround for that engine behaviour. Remove when: a pinned Godot no longer counts the paused
+## time toward a request's timeout (test_notification_tap.gd passes without the wait).
+func _check_tap_after_resume() -> void:
+	# Not `get_tree()`: the wait must also work for a `Main` outside the tree (tests).
+	var tree := Engine.get_main_loop() as SceneTree
+	for frame in 3:
+		await tree.process_frame
+	_push.check_tap()
 
 
 ## Phone only, at start and on each window size change: dp scaling and a fresh safe area.
@@ -110,13 +116,7 @@ func _seen_path() -> String:
 	return InboxSeen.DEFAULT_PATH
 
 
-## The push service. Tests override it, to stand in for the plugin and the tapped intent.
-func _new_push() -> PushService:
-	return PushService.for_device()
-
-
 func _show_first_run(notice: String) -> void:
-	_tap += 1
 	var screen := FirstRunScreen.new()
 	screen.session = _session
 	screen.notice = notice
@@ -140,24 +140,13 @@ func _register_device(device_token: String) -> void:
 		await DeviceRegistration.register(_session, device_token)
 
 
-## A tapped notification: open the game it names, if this account has a seat in it. A list
-## request that may get through later is tried again, with the current screen left as it is.
+## A tapped notification: open the game it names, if this account has a seat in it.
 func _open_inbox(game_id: String) -> void:
 	if not _session.is_registered():
 		return
-	_tap += 1
-	var tap := _tap
 	var answer := await _service.list_games()
-	for delay in tap_retry_delays:
-		var result: ApiResult = answer["result"]
-		if tap != _tap or not result.is_retryable():
-			break
-		await get_tree().create_timer(delay).timeout
-		if tap != _tap:
-			return
-		answer = await _service.list_games()
-	# Also covers a rejected token, which has already brought back the first-run screen.
-	if tap != _tap:
+	# A rejected token has already brought back the first-run screen; keep it.
+	if not _session.is_registered():
 		return
 	var games: Array[GameEntry] = answer["games"]
 	for entry in games:
@@ -170,21 +159,11 @@ func _open_inbox(game_id: String) -> void:
 func _show_picker() -> void:
 	var screen := GamePickerScreen.new()
 	screen.service = _service
-	screen.game_selected.connect(_on_game_picked)
+	screen.game_selected.connect(_show_game)
 	screen.games_listed.connect(_prune_seen)
 	screen.show_sign_out = OS.is_debug_build()
 	screen.sign_out_requested.connect(_sign_out)
 	_swap_to(screen)
-
-
-func _on_game_picked(entry: GameEntry) -> void:
-	_tap += 1
-	_show_game(entry)
-
-
-func _on_back_requested() -> void:
-	_tap += 1
-	_show_picker()
 
 
 ## Drops the saved seen ids of games this account no longer has.
@@ -205,7 +184,7 @@ func _show_game(entry: GameEntry, inbox_expanded: bool = false) -> void:
 	screen.entry = entry
 	screen.start_inbox_expanded = inbox_expanded
 	screen.inbox_seen = InboxSeen.new(_seen_path(), _session.account_id, entry.game_id)
-	screen.back_requested.connect(_on_back_requested)
+	screen.back_requested.connect(_show_picker)
 	_swap_to(screen)
 
 

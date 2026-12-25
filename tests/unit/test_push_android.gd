@@ -97,8 +97,8 @@ func test_bridge_without_an_activity_does_nothing() -> void:
 
 
 ## Guards the resume path in main.gd: coming back to the app with an account reads the waiting tap,
-## after the notification has been delivered (nodes cannot be added during it), and without an
-## account it does not.
+## three frames later (not during the notification, where nodes cannot be added, nor in the first
+## frames, where a request can time out at once, #403), and without an account it does not.
 func test_resume_checks_for_a_tap_only_when_signed_in() -> void:
 	var backend := FakePushBackend.new()
 	var runtime := FakeAndroid.Runtime.new()
@@ -116,11 +116,15 @@ func test_resume_checks_for_a_tap_only_when_signed_in() -> void:
 	var token := session.token
 	session.token = ""
 	main.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
-	await wait_process_frames(1)
+	await wait_process_frames(4)
 	assert_eq(listener.game_ids.size(), 0)
 	session.token = token
 	main.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
 	assert_eq(listener.game_ids.size(), 0, "not during the notification itself")
-	await wait_process_frames(1)
+	await get_tree().process_frame
+	assert_eq(listener.game_ids.size(), 0, "not in the first frame after the resume")
+	await get_tree().process_frame
+	assert_eq(listener.game_ids.size(), 0, "not in the second")
+	await get_tree().process_frame
 	assert_eq(listener.game_ids, [GAME_ID] as Array[String])
 	backend.free()
