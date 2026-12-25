@@ -83,7 +83,8 @@ Found on the phone and fixed:
 - Godot's Android plugin object answers `has_method()` **false** for the plugin's Java methods, so the wrapper made no
   plugin call at all (no permission prompt). It now calls without asking.
 - A screen cannot be changed while Godot is delivering `NOTIFICATION_APPLICATION_RESUMED`: a tap read there failed with
-  `add_child()` errors. `main.gd` now defers the read to the next idle frame.
+  `add_child()` errors. `main.gd` waits three frames before the
+  read (the #403 entry below says why).
 
 Known gaps:
 
@@ -99,7 +100,15 @@ Known gaps:
 - A push that arrives while the app is **in the foreground** shows nothing: Android displays it only when the app is closed
   or in the background. In-app notices are later work.
 - If the server cannot be reached when a tap opens the app, the app shows the game list with the connection banner and
-  the tap is **not** retried.
+  the tap is **not** retried (#187).
+- **A request made in the first frame after the app comes back can time out at once** (#403). A tap from the background
+  asked for the game list in that frame and landed on the list, so `main.gd` now reads the tap three frames after the
+  resume. *Seen on the phone* (2026-12-24, after about 4.7 minutes in the background): that request ended as
+  `RESULT_TIMEOUT` after 19 ms, and a second one about 0.3 s later succeeded. *Reproduced on a PC* (headless, a stalled
+  frame): the `HTTPRequest` timeout timer ignores time scale and fires at once, while an ordinary timer does not.
+  *Inferred:* the phone's time away reaches that timer the same way. Other requests started in that frame, or in flight
+  across the pause, can do the same (#187).
+  *Checked on the phone* (2026-12-24/25, 7d3d952): taps from inside a game, from the game list and app-closed all passed.
 - Not tried on the phone: a refused permission, sign-out deleting the token in Firebase, a release build, and wifi.
 
 ## Plugin pin and vendored copy
