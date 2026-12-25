@@ -198,7 +198,9 @@ func load_games(automatic: bool = false, notice: String = "") -> void:
 		_status_label.text = "You have no games yet."
 	for entry in games:
 		var button := Button.new()
-		button.text = "%s - %s" % [entry.game_label(), GameEntry.seat_label(entry.seat)]
+		button.text = entry.list_text()
+		# The line is wider than a phone, so it wraps.
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.pressed.connect(game_selected.emit.bind(entry))
 		# Lets a drag that starts on a game button reach the scroll, so a finger can scroll the list.
 		button.mouse_filter = Control.MOUSE_FILTER_PASS

@@ -41,6 +41,8 @@ const VOTE_SENT_TEXT := "Vote sent."
 const YES_TAKEN_BACK_TEXT := "Yes taken back."
 const CODE_COPIED_TEXT := "Invite code copied."
 const SEATS_TEXT := "Seats"
+const CODE_TEXT := "ID %s"
+const CODE_FONT_SIZE := 11
 ## The map's share of the height left over, against 1 for the message lists.
 const MAP_STRETCH := 2.0
 const INBOX_HIDE_TEXT := "Hide inbox"
@@ -153,6 +155,10 @@ func _build() -> void:
 	var title := Label.new()
 	title.text = "You are %s" % GameEntry.seat_label(entry.seat)
 	_add_header_label(header, title)
+	var code := Label.new()
+	code.text = CODE_TEXT % GameEntry.code_for(entry.game_id)
+	code.add_theme_font_size_override("font_size", CODE_FONT_SIZE)
+	_add_header_label(header, code)
 	_time_label = Label.new()
 	_add_header_label(header, _time_label)
 	var progress_toggle := CheckBox.new()

@@ -86,6 +86,8 @@ func _picker(frame: Control, game_count: int = 2) -> GamePickerScreen:
 	var games: Array[Dictionary] = [
 		{ "gameId": "abcdef123456", "seat": 1, "seatCount": 3 },
 		{ "gameId": "fedcba654321", "seat": 2, "seatCount": 3 },
+		# The widest name, "The Rainwashed Furlongs": its line fits a phone only if it wraps.
+		{ "gameId": "191e0000", "seat": 7, "seatCount": 8 },
 	]
 	for i in range(games.size(), game_count):
 		games.append({ "gameId": "%08dgame" % i, "seat": i % 3, "seatCount": 3 })
@@ -264,9 +266,9 @@ func test_picker_fits_phone() -> void:
 	var games := 0
 	for control in _interactive(picker):
 		var button := control as Button
-		if button != null and button.text.begins_with("Game "):
+		if button != null and button.text.contains("you\u00a0are\u00a0Seat"):
 			games += 1
-	assert_eq(games, 2, "both games listed")
+	assert_eq(games, 3, "every game listed")
 	_assert_fits_phone(frame, "picker")
 
 
@@ -284,7 +286,7 @@ func test_picker_long_list_scrolls_on_phone() -> void:
 		var button := node as Button
 		if button == null:
 			continue
-		if button.text.begins_with("Game "):
+		if button.text.contains("you\u00a0are\u00a0Seat"):
 			games.append(button)
 		elif button.text == "Reload" or button.text == GamePickerScreen.SIGN_OUT_TEXT:
 			bottom.append(button)

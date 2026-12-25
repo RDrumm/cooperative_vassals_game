@@ -241,7 +241,7 @@ func test_picker_retries_until_server_answers() -> void:
 	var game_buttons := 0
 	for node in picker.find_children("*", "Button", true, false):
 		var button: Button = node as Button
-		if button != null and button.text.begins_with("Game "):
+		if button != null and button.text.contains("you\u00a0are\u00a0Seat"):
 			game_buttons += 1
 	assert_eq(game_buttons, 1)
 	_tick_retry(picker)
@@ -365,7 +365,9 @@ func _game_button_count(picker: GamePickerScreen) -> int:
 	var count := 0
 	for node in picker.find_children("*", "Button", true, false):
 		var button: Button = node as Button
-		if button != null and button.text.begins_with("Game ") and not button.is_queued_for_deletion():
+		if button == null or button.is_queued_for_deletion():
+			continue
+		if button.text.contains("you\u00a0are\u00a0Seat"):
 			count += 1
 	return count
 
