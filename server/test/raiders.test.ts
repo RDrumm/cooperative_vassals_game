@@ -345,7 +345,7 @@ describe("raiders in a game", () => {
     const off = await game({ randomRaiders: false });
     await pass(off, 10 * BATCH);
     assert.deepEqual(await raiders(off), []);
-    assert.equal((await db.pool.query("SELECT 1 FROM events WHERE game_id = $1 AND kind <> 'daily_heal'", [off])).rowCount, 0);
+    assert.equal((await db.pool.query("SELECT 1 FROM events WHERE game_id = $1", [off])).rowCount, 0);
     await assert.rejects(game({ sandbox: false, randomRaiders: false }), RangeError);
     const real = await createGame(db.pool, wall, { seed: 1 });
     const queued = await db.pool.query<{ due_at: string }>(

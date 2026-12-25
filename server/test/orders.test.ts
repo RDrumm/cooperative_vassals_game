@@ -125,9 +125,7 @@ describe("orders through bearers", () => {
 
   async function count(table: "orders" | "events"): Promise<number> {
     const result = await db.pool.query<{ n: string }>(`SELECT count(*) AS n FROM ${table} WHERE game_id = $1`, [gameId]);
-    // Every game has its next daily healing queued (#416).
-    const standing = table === "events" ? 1 : 0;
-    return Number(result.rows[0]?.n) - standing;
+    return Number(result.rows[0]?.n);
   }
 
   /** What became of each order when its bearer met its unit, whichever of the two arrived, in the order it happened. */

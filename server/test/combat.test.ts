@@ -73,6 +73,7 @@ describe("fights", () => {
       seed: 1,
       sandbox: true,
       randomRaiders,
+      dailyHealing: true,
       rulesKey,
       ruleset: { ...FLAT_GROUND, ...ruleset },
     });

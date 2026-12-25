@@ -104,13 +104,35 @@ draw from it (designer, 2026-12-25).
   `raider_leave` event removes it after `raider_stay_hours`. A leaving adds to nothing.
 - Open: a unit can enter it, a seat's hold has a way to it, outside the King's land, no raider, and not covered (one
   seat's standing Soldier within 1 and that seat's full intel).
-- A seat is sent an enemy as `id` and `space` only, where the space is in its vision and at its full intel.
+- A seat is sent an enemy as `id` and `space`, where the space is in its vision and at its full intel; #416 adds fights.
 - The revision moves at every batch, also an empty one, and `raider_stay_hours` must be a multiple of
   `raider_batch_hours`, so a leaving falls on a batch time. The revision then says nothing about hidden raiders. The
   exception is a raider placed by QA in a sandbox game: it appears, is removed and leaves off the batch times.
 - QA `spawn ... enemy` ignores cover but refuses the King's land, ground no unit can enter and a space with a raider.
   `remove` also cancels the leaving. `POST /qa/games` takes `raiders: false` (CLI `--no-raiders`); only a sandbox game
   can have random raiders off. A hand-made test map has them off unless a test asks.
+
+**As built (#416, fights).** `server/src/world/combat.ts`; rules in `docs/design.md` MH-16.
+
+- A fight is a `fights` row (game, space). Who is in it is not stored: the Soldiers and the raider in that space.
+  `syncFights` ends fights that lost a side, starts one where a raider and a Soldier share a space the Soldier's own
+  seat has at full intel, holds moving Soldiers there and releases those whose fight is over. It runs after a unit
+  appears, moves, stops or is removed, after a raider appears or is removed, and when intel is set or becomes full.
+  Anything new that does one of these must call it.
+- A held Soldier has no travel columns; `units.held_destination` is where it goes next. An order to a fighting
+  Soldier only changes that. A step dropped at the start of a fight begins again from nothing (assumed).
+- A `fight_round` event every `fight_round_hours` from the start: each Soldier rolls (in seat, id order), then the
+  raider, then the Soldier it hit is drawn, then damage is applied. No command draws.
+- `units.damage` and `enemies.damage` hold lost health; full health and hit chances are ruleset numbers (version 16).
+  Destroyed Soldiers go to `losses` (seat, unit, kind, space, time), which only that seat is sent.
+- A wounded or fighting Soldier is left out of the raider batch's patrols. A fighting raider outlasts its stay and
+  leaves when the fight ends.
+- A `daily_heal` event every `heal_interval_hours` from creation gives 1 health to each wounded Soldier not in a
+  fight, and runs with nobody wounded too. Remove when: Milestone 7 adds upkeep, which pays for healing then.
+- View: a raider is sent where the space is in vision and either at full intel or in a running fight (then with
+  `health` and `fighting`). Soldier entries carry `health`, `fighting` and `heldDestination`; `losses` is the seat's own.
+- Accepted (designer, 2026-12-25): rounds fall off the batch times and raise the revision, so a player could guess
+  that a fight runs somewhere, not where or whose. This qualifies what "As built (#415)" says of the revision.
 
 **Encounters.** Because movement is hop-based, "a raider and a bearer meet" is an event at a space's entry
 or when a battle starts there. There is no need to predict intersections on continuous paths.
@@ -379,7 +401,7 @@ losing its payload. Remove when: Milestone 6 respawns destroyed bearers.
 (`visionOf` in `vision.ts`, also used by the OQ-24 rule). Bearers, enemies and other seats' units add none.
 `buildView` stays the only filter. Another seat's unit is in `units.allies` (`seat`, `id`, `kind`, `space`, `travel`
 with the full destination) only while its space is in vision. An enemy is in `units.enemies` (`id`, `space`) only while
-its space is in vision and at the seat's full intel. `intel` lists the seat's own rows only: `space`, `level` (millionths,
+its space is in vision and at the seat's full intel, or in a running fight (#416, "As built" under A2). `intel` lists the seat's own rows only: `space`, `level` (millionths,
 at `serverTime`), `rising` and `changesAt` (when it reaches full or 0; null while held full), so a client can animate
 between polls. Bearer rules are unchanged apart from the wider vision.
 
