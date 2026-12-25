@@ -162,7 +162,11 @@ func _transport(
 ) -> Dictionary:
 	var request := _new_request()
 	_host.add_child(request)
+	# Temporary logging, never headers or bodies. Remove when: the cause of #403 is seen on a phone (#403).
+	var diag_path := url.trim_prefix(base_url)
+	var diag_started := Time.get_ticks_msec()
 	var error := request.request(url, headers, http_method as HTTPClient.Method, payload)
+	print("DIAG403 %d request %s start error=%d" % [diag_started, diag_path, error])
 	if error != OK:
 		request.queue_free()
 		return { "result": HTTPRequest.RESULT_CANT_CONNECT, "status": 0, "body": PackedByteArray() }
@@ -170,5 +174,14 @@ func _transport(
 	request.queue_free()
 	var transport_result: int = completed[0]
 	var status: int = completed[1]
+	print(
+		"DIAG403 %d request %s done after %d ms: transport=%d status=%d" % [
+			Time.get_ticks_msec(),
+			diag_path,
+			Time.get_ticks_msec() - diag_started,
+			transport_result,
+			status,
+		]
+	)
 	var raw: PackedByteArray = completed[3]
 	return { "result": transport_result, "status": status, "body": raw }

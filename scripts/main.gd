@@ -65,6 +65,11 @@ func _ready() -> void:
 ## read is deferred: while the tree is still sending this notification no node can be added, so the
 ## game could neither be requested nor shown (found on the phone, #125).
 func _notification(what: int) -> void:
+	# Temporary logging (every "DIAG403" line). Remove when: the cause of #403 is seen on a phone (#403).
+	if what == NOTIFICATION_APPLICATION_RESUMED:
+		_diag("resumed, screen=%s" % _diag_screen())
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		_diag("paused, screen=%s" % _diag_screen())
 	if what == NOTIFICATION_APPLICATION_RESUMED and _push != null and _session.is_registered():
 		_push.check_tap.call_deferred()
 
@@ -147,7 +152,10 @@ func _open_inbox(game_id: String) -> void:
 		return
 	_tap += 1
 	var tap := _tap
+	var started := Time.get_ticks_msec()
+	_diag("tap %d starts, screen=%s" % [tap, _diag_screen()])
 	var answer := await _service.list_games()
+	_diag_answer(tap, answer, started)
 	for delay in tap_retry_delays:
 		var result: ApiResult = answer["result"]
 		if tap != _tap or not result.is_retryable():
@@ -156,8 +164,10 @@ func _open_inbox(game_id: String) -> void:
 		if tap != _tap:
 			return
 		answer = await _service.list_games()
+		_diag_answer(tap, answer, started)
 	# Also covers a rejected token, which has already brought back the first-run screen.
 	if tap != _tap:
+		_diag("tap %d cancelled" % tap)
 		return
 	var games: Array[GameEntry] = answer["games"]
 	for entry in games:
@@ -167,7 +177,36 @@ func _open_inbox(game_id: String) -> void:
 	_show_picker()
 
 
+func _diag(text: String) -> void:
+	print("DIAG403 %d %s" % [Time.get_ticks_msec(), text])
+
+
+func _diag_screen() -> String:
+	if _current is GameScreen:
+		return "game"
+	if _current is GamePickerScreen:
+		return "list"
+	return "other"
+
+
+func _diag_answer(tap: int, answer: Dictionary, started: int) -> void:
+	var result: ApiResult = answer["result"]
+	var games: Array = answer["games"]
+	_diag(
+		"tap %d list answer after %d ms: ok=%s status=%d kind=%s code=%s games=%d" % [
+			tap,
+			Time.get_ticks_msec() - started,
+			result.ok,
+			result.status,
+			result.kind,
+			result.error_code,
+			games.size(),
+		]
+	)
+
+
 func _show_picker() -> void:
+	_diag("showing the game list")
 	var screen := GamePickerScreen.new()
 	screen.service = _service
 	screen.game_selected.connect(_on_game_picked)
@@ -200,6 +239,7 @@ func _sign_out() -> void:
 
 ## `inbox_expanded` is true when the player came for the messages (a tapped notification).
 func _show_game(entry: GameEntry, inbox_expanded: bool = false) -> void:
+	_diag("showing a game, inbox expanded=%s" % inbox_expanded)
 	var screen := GameScreen.new()
 	screen.service = _service
 	screen.entry = entry

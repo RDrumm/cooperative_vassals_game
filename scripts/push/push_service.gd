@@ -88,6 +88,16 @@ class AndroidBridge:
 		if intent == null:
 			return { }
 		var flags: int = intent.call("getFlags")
+		# Temporary logging. Remove when: the cause of #403 is seen on a phone (#403).
+		var diag_id: Variant = intent.call("getStringExtra", MESSAGE_ID_EXTRA)
+		print(
+			"DIAG403 %d intent flags=0x%x has_message_id=%s already_handled=%s" % [
+				Time.get_ticks_msec(),
+				flags,
+				diag_id is String,
+				diag_id is String and _handled_ids.has(diag_id),
+			]
+		)
 		if flags & FLAG_FROM_HISTORY != 0:
 			return { }
 		var message_id: Variant = intent.call("getStringExtra", MESSAGE_ID_EXTRA)
