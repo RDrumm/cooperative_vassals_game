@@ -1,6 +1,6 @@
 # Architecture – Co-op Siege Game (working title)
 
-Last updated: 2026-12-23 | Status: draft for approval (step 2). Design rules live in `docs/design.md`; this
+Last updated: 2026-12-24 | Status: draft for approval (step 2). Design rules live in `docs/design.md`; this
 document only covers how to build them. Feature IDs (MH-, WL-, OQ-) refer to that document.
 
 **Reading guide.** Each decision below is marked **one-way** (expensive to change once built on) or
@@ -13,7 +13,7 @@ These requirements come from `docs/design.md`, not from any earlier project.
 1. **A shared world that keeps running with nobody online.** Raiders spawn, bearers arrive, fights resolve and
    a hold can fall at 3 a.m. (Continuous real time, decided 2026-10-31.)
 2. **Hidden information is the core mechanic.** Each player sees a different world (fog, vision, intel,
-   hidden stockpiles, hidden pool, hidden siege schedule). A single leaked field breaks the game.
+   hidden stockpiles, hidden siege schedule). A single leaked field breaks the game.
 3. **Slow cadence, long duration.** Events happen over minutes to hours. A game lasts about a month, so losing
    state or corrupting the world is catastrophic, and a one-hour outage must not change who wins.
 4. **Small scale.** 4 or 8 players per game, probably few games at a time. Throughput is irrelevant;
@@ -286,7 +286,7 @@ destroy the bearer. Arrival is the *outcome of a simulation*, not an input.
   Damage that happens later affects later hops.
 - Arrival is an event. It marks the message as delivered (`delivered_at` set), applies the order or posts the
   offer. Destruction is an event; the payload is discarded, the sender is not told, and the bearer is
-  replaced after the configured period.
+  replaced after the configured period (1 day, design MH-22).
 - The sender may be shown an *estimate* of arrival (computed from the current route), never a promise.
 - The message table holds sender seat, recipient seat, body, `sent_at`, `delivered_at` (null until delivered).
   Every read API for a recipient filters `delivered_at IS NOT NULL`. The body never leaves the server before
@@ -577,7 +577,7 @@ minutes to hours and motion is interpolated, so streaming adds mobile-lifecycle 
 A WebSocket or SSE channel can be added later without changing the view.
 
 **Push.** When the server settles an event that matters to a seat (a message delivered, a siege warrior
-seen, a bearer lost, a hold under attack; not a vote, whose target gets an in-game notice only, decided 2026-12-11), it sends a push through the platform
+seen, a hold under attack; not a vote, whose target gets an in-game notice only, decided 2026-12-11), it sends a push through the platform
 service (Firebase Cloud Messaging for Android). The notification text must reveal only what that seat is already allowed to know.
 
 **Push implementation (decided 2026-11-07 for Android, issue #57; details in `docs/push.md`).** Sent through FCM HTTP v1
