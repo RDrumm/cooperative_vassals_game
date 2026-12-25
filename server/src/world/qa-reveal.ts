@@ -137,7 +137,7 @@ async function read(client: pg.PoolClient, deps: WorldDeps, gameId: string): Pro
      WHERE game_id = $1 ORDER BY sent_at, id`,
     [gameId],
   );
-  const roads = await loadRoadConditions(client, gameId);
+  const roads = await loadRoadConditions(client, gameId, map);
   const snapshot = {
     serverTime: new GameClock(game.clock, deps.wall).now(),
     config: game.config,

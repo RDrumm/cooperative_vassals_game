@@ -5,7 +5,7 @@
  * by a seat's standing Soldier and at full intel from that same seat's Scouts. A wounded or fighting Soldier does not
  * patrol (#416).
  *
- * Enemies belong to no seat and do not move. A seat sees one only where the space is in its vision and either at its
+ * Enemies belong to no seat. A raider stays where it appeared unless a raid takes it to a patrol (`raids.ts`). A seat sees one only where the space is in its vision and either at its
  * full intel or with a fight running (`view.ts`); when it appeared and leaves never leaves the server. One that is
  * fighting when its stay ends leaves when the fight is over (`combat.ts`).
  *
@@ -13,7 +13,7 @@
  * appearing and leaving move the revision at times that say nothing about raiders. Two things move it off the batch
  * times: a raider placed by QA in a sandbox game, which appears, is removed and leaves when it happens to, and the
  * rounds of a fight, from which a player could guess that one runs somewhere (accepted by the designer, 2026-12-25).
- * Random draws happen only in the batch event.
+ * Random draws happen only in events: the batch here, and the raid.
  */
 import type pg from "pg";
 import { AppError } from "../errors.ts";
@@ -22,6 +22,7 @@ import { scheduleEvent } from "./game.ts";
 import { FULL_INTEL, intelGround, intelLevelAt } from "./intel.ts";
 import type { IntelConfig, IntelState } from "./intel.ts";
 import type { SpaceId, WorldMap } from "./game-map.ts";
+import { RAIDER_RAID } from "./raids.ts";
 import type { Ruleset } from "./ruleset.ts";
 import { runCommand } from "./settle.ts";
 import type { EventContext, EventHandlers, WorldDeps } from "./settle.ts";
@@ -39,9 +40,13 @@ const HOUR_MS = 3_600_000;
 /** Why no raider can ever be on a space, or null when one can. */
 export type RaiderBan = "kings_land" | "impassable_space" | "unreachable_space" | null;
 
+/** The capital, its market included. */
+export const inKingsLand = (map: WorldMap, space: SpaceId): boolean =>
+  space === map.places.market || map.places.capital.includes(space);
+
 /** `holds` are the holds of the game's seats: a space none of them has a way to is a pocket no unit gets into. */
 export function raiderBan(map: WorldMap, holds: readonly SpaceId[], space: SpaceId): RaiderBan {
-  if (space === map.places.market || map.places.capital.includes(space)) {
+  if (inKingsLand(map, space)) {
     return "kings_land";
   }
   if (!map.canStand(space)) {
@@ -62,24 +67,25 @@ export interface CoverSources {
  * The spaces some one seat both patrols and has at full intel: no raider appears there. `units` holds only those able to
  * patrol; a standing Soldier among them does.
  */
-export function coveredSpaces({ map, config, now, units, intel }: CoverSources): Set<SpaceId> {
+export function coveredSpaces(sources: CoverSources): Set<SpaceId> {
+  return new Set(covering(sources).map(({ space }) => space));
+}
+
+/** Every space each standing Soldier of `units` covers, with the Soldier's place in that list, in the list's order. */
+export function covering({ map, config, now, units, intel }: CoverSources): { unit: number; space: SpaceId }[] {
   const full = new Set<string>();
   for (const state of intel) {
     if (intelLevelAt(config, intelGround(map, state.space), state, now) === FULL_INTEL) {
       full.add(`${String(state.seat)} ${state.space}`);
     }
   }
-  const covered = new Set<SpaceId>();
-  for (const unit of units) {
-    if (unit.kind === "soldier" && unit.destination === null) {
-      for (const space of map.hopsWithin(unit.space, PATROL_HOPS).keys()) {
-        if (full.has(`${String(unit.seat)} ${space}`)) {
-          covered.add(space);
-        }
-      }
-    }
-  }
-  return covered;
+  return units.flatMap((unit, index) =>
+    unit.kind === "soldier" && unit.destination === null
+      ? [...map.hopsWithin(unit.space, PATROL_HOPS).keys()]
+          .filter((space) => full.has(`${String(unit.seat)} ${space}`))
+          .map((space) => ({ unit: index, space }))
+      : [],
+  );
 }
 
 /** What placing a raider needs: the game, its time and where to queue the leaving. */
@@ -99,7 +105,33 @@ async function seatHolds(client: pg.PoolClient, gameId: string, map: WorldMap): 
   return seats.rows.map((row) => map.holdForSeat(row.index));
 }
 
-async function raiderSpaces(client: pg.PoolClient, gameId: string): Promise<Set<SpaceId>> {
+/** What covering is judged from, as stored now. */
+export async function loadCoverSources(
+  client: pg.PoolClient,
+  { gameId, config, map, now }: Pick<RaiderMoment, "gameId" | "config" | "map" | "now">,
+): Promise<CoverSources> {
+  const units = await client.query<CoverSources["units"][number]>(
+    // Only those that can patrol: not the wounded, nor anyone in a fight.
+    `SELECT u.seat, u.kind, u.space, u.destination FROM units u WHERE u.game_id = $1 AND u.damage = 0
+       AND NOT EXISTS (SELECT 1 FROM fights f WHERE f.game_id = u.game_id AND f.space = u.space)
+     ORDER BY u.seat, u.id`,
+    [gameId],
+  );
+  const intel = await client.query<{ seat: number; space: SpaceId; level: number; since: string; rising: boolean }>(
+    "SELECT seat, space, level, since, rising FROM intel WHERE game_id = $1",
+    [gameId],
+  );
+  return {
+    map,
+    config,
+    now,
+    units: units.rows,
+    intel: intel.rows.map((row) => ({ ...row, since: Number(row.since) })),
+  };
+}
+
+/** The spaces that hold a raider. */
+export async function raiderSpaces(client: pg.PoolClient, gameId: string): Promise<Set<SpaceId>> {
   const taken = await client.query<{ space: SpaceId }>(
     "SELECT space FROM enemies WHERE game_id = $1 AND kind = 'raider'",
     [gameId],
@@ -107,7 +139,7 @@ async function raiderSpaces(client: pg.PoolClient, gameId: string): Promise<Set<
   return new Set(taken.rows.map((row) => row.space));
 }
 
-/** Stores a raider and queues its leaving; the database picks the id when none is given. Checks nothing. */
+/** Stores a raider and queues its raids and leaving; the database picks the id when none is given. Checks nothing. */
 async function insertRaider(moment: RaiderMoment, space: SpaceId, id?: string): Promise<string> {
   const { client, gameId, now } = moment;
   const leavesAt = now + moment.config.raider_stay_hours * HOUR_MS;
@@ -117,6 +149,12 @@ async function insertRaider(moment: RaiderMoment, space: SpaceId, id?: string): 
     [gameId, id ?? null, space, now, leavesAt],
   );
   const enemyId = (created.rows[0] as { id: string }).id;
+  // Every raid of its stay is queued now, before the leaving, so that one due as it leaves comes first (designer,
+  // 2026-12-25). A move keeps these times, and one that falls during a fight is skipped.
+  for (let at = now + moment.config.raid_interval_hours * HOUR_MS; at <= leavesAt; ) {
+    await moment.schedule(RAIDER_RAID, at, { enemyId });
+    at += moment.config.raid_interval_hours * HOUR_MS;
+  }
   await moment.schedule(RAIDER_LEAVE, leavesAt, { enemyId });
   return enemyId;
 }
@@ -147,14 +185,14 @@ export async function createRaider(moment: RaiderMoment, space: SpaceId, id?: st
 }
 
 /**
- * Deletes an enemy and its pending leaving; false when the game has no such enemy. `id` must be a lower-case UUID. Call
+ * Deletes an enemy and its pending raids and leaving; false when the game has no such enemy. `id` must be a lower-case UUID. Call
  * under the game lock.
  */
 export async function removeEnemy(client: pg.PoolClient, gameId: string, id: string): Promise<boolean> {
   const deleted = await client.query("DELETE FROM enemies WHERE game_id = $1 AND id = $2", [gameId, id]);
-  await client.query("DELETE FROM events WHERE game_id = $1 AND kind = $2 AND payload->>'enemyId' = $3", [
+  await client.query("DELETE FROM events WHERE game_id = $1 AND kind = ANY($2) AND payload->>'enemyId' = $3", [
     gameId,
-    RAIDER_LEAVE,
+    [RAIDER_RAID, RAIDER_LEAVE],
     id,
   ]);
   return deleted.rowCount !== 0;
@@ -171,23 +209,7 @@ export async function startRaiders(client: pg.PoolClient, config: Ruleset, gameI
 async function onRaiderBatch(context: EventContext): Promise<{ appeared: string[] }> {
   const { client, gameId, config, map, now, rng, schedule } = context;
   const holds = await seatHolds(client, gameId, map);
-  const units = await client.query<CoverSources["units"][number]>(
-    // Only those that can patrol: not the wounded, nor anyone in a fight.
-    `SELECT u.seat, u.kind, u.space, u.destination FROM units u WHERE u.game_id = $1 AND u.damage = 0
-       AND NOT EXISTS (SELECT 1 FROM fights f WHERE f.game_id = u.game_id AND f.space = u.space)`,
-    [gameId],
-  );
-  const intel = await client.query<{ seat: number; space: SpaceId; level: number; since: string; rising: boolean }>(
-    "SELECT seat, space, level, since, rising FROM intel WHERE game_id = $1",
-    [gameId],
-  );
-  const covered = coveredSpaces({
-    map,
-    config,
-    now,
-    units: units.rows,
-    intel: intel.rows.map((row) => ({ ...row, since: Number(row.since) })),
-  });
+  const covered = coveredSpaces(await loadCoverSources(client, context));
   const taken = await raiderSpaces(client, gameId);
   // In the map's order, so the same draws always pick the same spaces.
   const open = map.spaces.filter(

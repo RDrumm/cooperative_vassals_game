@@ -86,7 +86,7 @@ export async function tryStartHop(
   hop: Hop,
   schedule: BearerScheduler,
 ): Promise<boolean> {
-  const changed = await loadRoadConditions(client, gameId);
+  const changed = await loadRoadConditions(client, gameId, map);
   const fastest = fastestRoute(bearerPace(config), map, changed, hop.from, hop.target);
   if (fastest === null) {
     return false;

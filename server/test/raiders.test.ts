@@ -263,10 +263,15 @@ describe("raiders in a game", () => {
     assert.ok(["A_hold", "a1", "a2"].every((space) => seen.has(space)));
   });
 
-  /** Guards Must 4: a raider nobody has intel on appears and leaves without changing any view beyond the revision and time, and the revision moves at batch times whether or not anything appeared. */
+  /** Guards Must 4: a raider nobody has intel on appears and leaves without changing any view beyond the revision, time and the roads its raids damage (#418), and the revision moves at batch times whether or not anything appeared. */
   it("show nowhere while hidden", async () => {
     const id = await game();
-    const content = (seen: SeatView): unknown => ({ ...seen, revision: 0, serverTime: 0 });
+    const content = (seen: SeatView): unknown => ({
+      ...seen,
+      revision: 0,
+      serverTime: 0,
+      map: { ...seen.map, edges: seen.map.edges.map(({ from, to }) => ({ from, to })) },
+    });
     const before = content(await view(id, 0));
     const revisions: number[] = [];
     // 3 batches fill the map, the 4th places nothing, and the run goes on past the first leavings.
@@ -292,7 +297,8 @@ describe("raiders in a game", () => {
 
   /** Guards Must 5: a QA raider may be put on a covered space (here one with no Soldier on it, so no fight starts), is in reveal-all, leaves after 3 days, and is refused the King's land, unknown and occupied spaces without using a random draw. */
   it("can be placed and removed by QA", async () => {
-    const id = await game({ randomRaiders: false });
+    // No raid within the stay: the one beside the covered space would take the raider there (#418).
+    const id = await game({ randomRaiders: false, ruleset: { raid_interval_hours: 96 } });
     await spawnUnit(world, { gameId: id, seat: 0, kind: "soldier", space: "a1" });
     await spawnUnit(world, { gameId: id, seat: 0, kind: "scout", space: "a1" });
     await pass(id, HOUR);

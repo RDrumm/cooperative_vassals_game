@@ -1,6 +1,7 @@
 /**
  * Fights (design MH-16, #416). A fight is in one space, between every Soldier there, whoever owns it, and the raider
- * there. It starts when a Soldier's own seat has the space at full intel. From then on nobody leaves: a Soldier that
+ * there. It starts when a Soldier's own seat has the space at full intel, or when a raider attacks a patrol
+ * (`raids.ts`, #418). From then on nobody leaves: a Soldier that
  * was moving is held, and continues when the fight is over. It ends when the raider or every Soldier is gone.
  *
  * Who is in a fight is not stored: it is the Soldiers and the raider in a space that has a `fights` row. `syncFights`
@@ -75,9 +76,21 @@ async function startFights(client: pg.PoolClient, { gameId, config, map, now, sc
     return intelLevelAt(config, intelGround(map, row.space), state, now) === FULL_INTEL;
   });
   for (const space of new Set(full.map((row) => row.space))) {
-    await client.query("INSERT INTO fights (game_id, space) VALUES ($1, $2)", [gameId, space]);
-    await schedule(FIGHT_ROUND, now + config.fight_round_hours * HOUR_MS, { space });
+    await openFight(client, { gameId, config, map, now, schedule }, space);
   }
+}
+
+/**
+ * Stores a fight in a space without one and queues its first round. Intel is not looked at: a raider that attacks a
+ * patrol starts its fight this way (`raids.ts`). The caller has a raider and a Soldier there and calls `syncFights`.
+ */
+export async function openFight(
+  client: pg.PoolClient,
+  { gameId, config, now, schedule }: Moment,
+  space: SpaceId,
+): Promise<void> {
+  await client.query("INSERT INTO fights (game_id, space) VALUES ($1, $2)", [gameId, space]);
+  await schedule(FIGHT_ROUND, now + config.fight_round_hours * HOUR_MS, { space });
 }
 
 /** Holds every moving Soldier that is in a fight's space: its step is dropped and it keeps where it was going. */

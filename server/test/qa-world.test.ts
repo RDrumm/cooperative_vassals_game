@@ -415,9 +415,9 @@ describe("QA tools for units, orders and fog", () => {
     await setIntel(id, 0, "a1", 0);
     assert.deepEqual((await viewAs(id, 0)).intel, []);
     assert.equal((await db.pool.query("SELECT 1 FROM intel")).rowCount, 0);
-    // The raider's own leaving stays queued.
-    const queued = await db.pool.query<{ kind: string }>("SELECT kind FROM events WHERE game_id = $1 AND kind <> 'seat_inactivity'", [id]);
-    assert.deepEqual(queued.rows.map((row) => row.kind), ["raider_leave"]);
+    // The raider's own raids and leaving stay queued.
+    const queued = await db.pool.query<{ kind: string }>("SELECT kind FROM events WHERE game_id = $1 AND kind <> 'seat_inactivity' ORDER BY due_at, sequence", [id]);
+    assert.deepEqual(queued.rows.map((row) => row.kind), ["raider_raid", "raider_raid", "raider_raid", "raider_leave"]);
     const log = await qaLog(id, "qa_set_intel");
     assert.deepEqual(log.map((row) => row.actor), ["qa", "qa", "qa"]);
     assert.deepEqual(log[0]?.payload, { seat: 0, space: "a1", percent: 100 });

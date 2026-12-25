@@ -28,6 +28,24 @@ export interface RoadCondition {
   condition: number;
 }
 
+/**
+ * The conditions in force: the stored ones, and 0 for every road into or out of a damaged space, whatever is stored for
+ * it. Damage only hides a stored condition, so it is back once both ends are repaired.
+ */
+export function withDamage(
+  map: WorldMap,
+  stored: readonly RoadCondition[],
+  damaged: ReadonlySet<SpaceId>,
+): RoadCondition[] {
+  if (damaged.size === 0) {
+    return [...stored];
+  }
+  const slowed = map.roads
+    .filter(({ from, to }) => damaged.has(from) || damaged.has(to))
+    .map(({ from, to }) => ({ from, to, condition: 0 }));
+  return [...stored.filter(({ from, to }) => !damaged.has(from) && !damaged.has(to)), ...slowed];
+}
+
 /** The map's roads with a game's conditions applied. A condition for an edge without a road is ignored. */
 export function currentEdges(map: WorldMap, changed: readonly RoadCondition[]): Edge[] {
   const conditions = conditionsByEdge(changed);

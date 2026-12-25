@@ -157,6 +157,11 @@ export class WorldMap {
     return canCross(edge.road !== null, this.terrain[edge.from] as Terrain, this.terrain[edge.to] as Terrain);
   }
 
+  /** Whether any road ends in the space: what a raid can damage. */
+  hasRoad(space: SpaceId): boolean {
+    return this.roaded.has(space);
+  }
+
   /** Whether a unit may be put in a space: passable ground, or Mountains, River or Lake with a road. */
   canStand(space: SpaceId): boolean {
     return this.passable(space) || this.roaded.has(space);

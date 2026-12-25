@@ -7,6 +7,7 @@ import { inactivityHandlers } from "./inactivity.ts";
 import { intelHandlers } from "./intel.ts";
 import { kickVoteHandlers } from "./kick-votes.ts";
 import { qaHandlers } from "./qa.ts";
+import { raidHandlers } from "./raids.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
 import { UNIT_ARRIVE, onUnitArrive, unitHandlers } from "./units.ts";
 import type { ArrivalOutcome } from "./units.ts";
@@ -28,6 +29,7 @@ export const worldHandlers: EventHandlers = {
   [UNIT_ARRIVE]: onUnitArriveWithOrders,
   ...intelHandlers,
   ...raiderHandlers,
+  ...raidHandlers,
   ...combatHandlers,
   ...inactivityHandlers,
   ...kickVoteHandlers,
