@@ -1,19 +1,35 @@
 /**
- * The seeded PRNG. Algorithm: mulberry32 (a public-domain 32-bit generator by Tommy Ettinger).
- * The whole state is one unsigned 32-bit integer, which starts equal to the seed and is persisted on the game
- * (`games.rng_state`) after every settle that drew numbers. Rules must draw only from this, never `Math.random()`.
+ * The seeded PRNG of the map generator. Algorithm: mulberry32 (a public-domain 32-bit generator by Tommy Ettinger).
+ * The whole state is one unsigned 32-bit integer, which starts equal to the seed. Anyone who knows the seed or
+ * enough of its output can predict the rest, so the rules of a running game draw from `RulesRng` instead
+ * (`rules-rng.ts`). Never `Math.random()`: same seed, same map.
  *
  * Step: state = (state + 0x6D2B79F5) mod 2^32; then scramble the new state with two multiply-xorshift rounds;
  * the output is the scrambled value divided by 2^32, a float in [0, 1).
  */
 
-const MODULUS = 4_294_967_296;
+export const MODULUS = 4_294_967_296;
+
+export interface RandomSource {
+  /** A float in [0, 1). */
+  nextFloat(): number;
+  /** An integer in [0, maxExclusive). */
+  nextInt(maxExclusive: number): number;
+}
+
+/** An integer in [0, maxExclusive) from one draw. The modulo bias is below 2^-20 for any bound under 4096, which is fine for game rolls. */
+export function intBelow(source: Pick<RandomSource, "nextFloat">, maxExclusive: number): number {
+  if (!Number.isInteger(maxExclusive) || maxExclusive < 1 || maxExclusive > MODULUS) {
+    throw new RangeError("maxExclusive must be an integer from 1 to 2^32");
+  }
+  return Math.floor(source.nextFloat() * maxExclusive);
+}
 
 export function isUint32(value: number): boolean {
   return Number.isInteger(value) && value >= 0 && value < MODULUS;
 }
 
-export class Rng {
+export class Rng implements RandomSource {
   private current: number;
 
   constructor(state: number) {
@@ -21,11 +37,6 @@ export class Rng {
       throw new RangeError("RNG state must be an unsigned 32-bit integer");
     }
     this.current = state;
-  }
-
-  /** The state to persist. Restoring a Rng from it continues the same sequence. */
-  get state(): number {
-    return this.current;
   }
 
   /** A float in [0, 1). */
@@ -37,11 +48,8 @@ export class Rng {
     return ((t ^ (t >>> 14)) >>> 0) / MODULUS;
   }
 
-  /** An integer in [0, maxExclusive). The modulo bias is below 2^-20 for any bound under 4096, which is fine for game rolls. */
+  /** An integer in [0, maxExclusive). */
   nextInt(maxExclusive: number): number {
-    if (!Number.isInteger(maxExclusive) || maxExclusive < 1 || maxExclusive > MODULUS) {
-      throw new RangeError("maxExclusive must be an integer from 1 to 2^32");
-    }
-    return Math.floor(this.nextFloat() * maxExclusive);
+    return intBelow(this, maxExclusive);
   }
 }

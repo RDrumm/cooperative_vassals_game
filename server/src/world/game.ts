@@ -3,6 +3,7 @@ import type pg from "pg";
 import { startInactivityTimer } from "./inactivity.ts";
 import { createInvite } from "./invites.ts";
 import { isUint32 } from "./rng.ts";
+import { RULES_KEY_BYTES, createRulesKey } from "./rules-rng.ts";
 import { AppError } from "../errors.ts";
 import { WorldMap, saveMap } from "./game-map.ts";
 import type { StoredMap } from "./game-map.ts";
@@ -28,7 +29,8 @@ export interface GameRow {
   id: string;
   status: GameStatus;
   seed: number;
-  rngState: number;
+  /** Draws the rules have made so far (`rules-rng.ts`). The key is deliberately not part of this row. */
+  rngCounter: number;
   revision: number;
   sandbox: boolean;
   createdAt: Date;
@@ -59,6 +61,11 @@ export interface CreateGameOptions {
    * may keep small maps as fixtures that no game can use).
    */
   map?: StoredMap;
+  /**
+   * For tests only: fixes what the rules draw. No route passes it (designer, 2026-12-25): every other game gets a
+   * random key of its own, and `seed` fixes only the map.
+   */
+  rulesKey?: Buffer;
   /** Overrides applied on top of the default ruleset for the game's size; the result is validated. */
   ruleset?: Partial<Ruleset>;
 }
@@ -67,7 +74,7 @@ interface GameDbRow extends ClockDbRow {
   id: string;
   status: GameStatus;
   seed: string;
-  rng_state: string;
+  rng_counter: string;
   revision: string;
   sandbox: boolean;
   created_at: Date;
@@ -88,7 +95,7 @@ export const CLOCK_COLUMNS = `clock_base_game_ms,
   round(extract(epoch FROM clock_base_wall_at) * 1000)::bigint AS clock_base_wall_ms,
   clock_speed, clock_paused`;
 
-export const GAME_COLUMNS = `id, status, seed, rng_state, revision, sandbox, created_at, refresh_interval_ms, config,
+export const GAME_COLUMNS = `id, status, seed, rng_counter, revision, sandbox, created_at, refresh_interval_ms, config,
   ${CLOCK_COLUMNS}`;
 
 export function toClockState(row: ClockDbRow): ClockState {
@@ -106,7 +113,7 @@ export function toGameRow(row: GameDbRow): GameRow {
     id: row.id,
     status: row.status,
     seed: Number(row.seed),
-    rngState: Number(row.rng_state),
+    rngCounter: Number(row.rng_counter),
     revision: Number(row.revision),
     sandbox: row.sandbox,
     createdAt: row.created_at,
@@ -137,6 +144,10 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
   if (!isUint32(options.seed)) {
     throw new RangeError("seed must be an unsigned 32-bit integer");
   }
+  const rulesKey = options.rulesKey ?? createRulesKey();
+  if (rulesKey.length !== RULES_KEY_BYTES) {
+    throw new RangeError(`rulesKey must be ${String(RULES_KEY_BYTES)} bytes`);
+  }
   const fixture = options.map;
   const seatCount = options.seats ?? fixture?.domains.length ?? DEFAULT_PLAYER_COUNT;
   if (fixture === undefined && !isPlayerCount(seatCount)) {
@@ -154,12 +165,13 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
   try {
     await client.query("BEGIN");
     const created = await client.query<{ id: string }>(
-      `INSERT INTO games (seed, rng_state, sandbox, config, clock_base_wall_at)
-       VALUES ($1, $1, $2, $3, to_timestamp($4::double precision / 1000))
+      `INSERT INTO games (seed, sandbox, config, clock_base_wall_at)
+       VALUES ($1, $2, $3, to_timestamp($4::double precision / 1000))
        RETURNING id`,
       [options.seed, options.sandbox ?? false, JSON.stringify(config), wall.nowMs()],
     );
     const id = (created.rows[0] as { id: string }).id;
+    await client.query("INSERT INTO game_rng_keys (game_id, rng_key) VALUES ($1, $2)", [id, rulesKey]);
     await saveMap(client, id, stored);
     const map = new WorldMap(stored);
     for (let index = 0; index < seatCount; index += 1) {

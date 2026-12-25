@@ -12,7 +12,8 @@ Commands:
   list                                  List sandbox games.
   create <account1> [<account2> ...] [--seats <n>] [--seed <n>]
                                         Create a sandbox game on a generated map with n seats (4 or 8, default 4);
-                                        account i fills seat i, the rest stay unfilled.
+                                        account i fills seat i, the rest stay unfilled. --seed fixes the map only,
+                                        not what the rules draw at random.
   pause <game>                          Pause the game clock.
   resume <game>                         Resume the game clock.
   speed <game> <multiplier>             Set the clock speed (greater than 0).

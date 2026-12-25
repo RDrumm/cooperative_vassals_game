@@ -78,13 +78,13 @@ describe("world core", () => {
   }
 
   describe("createGame", () => {
-    /** Guards the creation contract: the seed and RNG state are stored, the ruleset snapshot is stored on the game, the clock starts at 0 running, and revision starts at 0. */
+    /** Guards the creation contract: the seed is stored with no draw made yet, the ruleset snapshot is stored on the game, the clock starts at 0 running, and revision starts at 0. */
     it("stores the seed, ruleset snapshot and clock", async () => {
       const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 123, ruleset: { bearers_per_seat: 4 } });
       const game = await loadGame(db.pool, id);
       assert.ok(game !== null);
       assert.equal(game.seed, 123);
-      assert.equal(game.rngState, 123);
+      assert.equal(game.rngCounter, 0);
       assert.equal(game.revision, 0);
       assert.equal(game.sandbox, false);
       assert.equal(game.status, "running");
@@ -204,7 +204,7 @@ describe("world core", () => {
       );
     });
 
-    /** Guards atomicity: when a handler fails, nothing from the settle is kept (the event stays queued, the log is empty, revision and RNG are unchanged). */
+    /** Guards atomicity: when a handler fails, nothing from the settle is kept (the event stays queued, the log is empty, revision and draw count are unchanged). */
     it("rolls everything back when a handler throws", async () => {
       handlers = defineHandlers({
         ...handlers,
@@ -220,7 +220,7 @@ describe("world core", () => {
       const game = await loadGame(db.pool, id);
       assert.ok(game !== null);
       assert.equal(game.revision, 0);
-      assert.equal(game.rngState, 5);
+      assert.equal(game.rngCounter, 0);
       assert.equal(await pendingCount(id), 2);
       assert.equal((await log(id)).length, 0);
     });
@@ -269,19 +269,24 @@ describe("world core", () => {
   });
 
   describe("determinism", () => {
-    async function runGame(seed: number): Promise<{ log: LogRow[]; rngState: number }> {
-      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed });
+    /** A game whose map seed and rules key both follow from `seed`, so its draws can be had again. */
+    function newGame(seed: number): Promise<string> {
+      return createGame(db.pool, wall, { map: FIXTURE_MAP, seed, rulesKey: Buffer.alloc(32, seed) });
+    }
+
+    async function runGame(seed: number): Promise<{ log: LogRow[]; rngCounter: number }> {
+      const id = await newGame(seed);
       for (let i = 0; i < 20; i += 1) {
         await scheduleEvent(db.pool, id, "roll", i * 100);
       }
       await scheduleEvent(db.pool, id, "chain", 50, { count: 5 });
       wall.advance(1_000_000);
       await settle(deps(), id);
-      return { log: await log(id), rngState: (await loadGame(db.pool, id))?.rngState ?? -1 };
+      return { log: await log(id), rngCounter: (await loadGame(db.pool, id))?.rngCounter ?? -1 };
     }
 
-    /** Guards the determinism promise: the same seed and events give an identical log and final RNG state; a different seed does not. */
-    it("gives the same log for the same seed and events", async () => {
+    /** Guards the determinism promise: the same rules key and events give an identical log and draw count; a different key does not. */
+    it("gives the same log for the same rules key and events", async () => {
       const one = await runGame(77);
       const two = await runGame(77);
       const other = await runGame(78);
@@ -289,17 +294,17 @@ describe("world core", () => {
       assert.notDeepEqual(one.log, other.log);
     });
 
-    /** Guards that RNG state persists across settles: settling in two halves draws the same numbers as settling once. */
+    /** Guards that the draw count persists across settles: settling in two halves draws the same numbers as settling once. */
     it("continues the RNG across settles", async () => {
       const whole = await runGame(5);
-      const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 5 });
+      const id = await newGame(5);
       for (let i = 0; i < 20; i += 1) {
         await scheduleEvent(db.pool, id, "roll", i * 100);
       }
       await scheduleEvent(db.pool, id, "chain", 50, { count: 5 });
       wall.advance(1_000);
       await settle(deps(), id);
-      assert.ok((await loadGame(db.pool, id))?.rngState !== 5, "the first half persisted its RNG state");
+      assert.ok(((await loadGame(db.pool, id))?.rngCounter ?? 0) > 0, "the first half persisted its draw count");
       wall.advance(1_000_000);
       await settle(deps(), id);
       const rolls = (await log(id)).filter((row) => row.kind === "roll").map((row) => row.outcome);

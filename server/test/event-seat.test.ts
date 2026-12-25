@@ -105,8 +105,9 @@ describe("the seat in an event payload", () => {
           copyFileSync(join(MIGRATIONS_DIR, name), join(earlier, name));
         }
       }
-      // `createGame` stores the game's map, so that table is there too.
+      // `createGame` stores the game's map and rules key, so those tables are there too.
       copyFileSync(join(MIGRATIONS_DIR, "0020_game_maps.sql"), join(earlier, "0020_game_maps.sql"));
+      copyFileSync(join(MIGRATIONS_DIR, "0021_rules_rng_key.sql"), join(earlier, "0021_rules_rng_key.sql"));
       await runMigrations(db.pool, earlier);
       const gameId = await createGame(db.pool, new FakeWallClock(), { map: FIXTURE_MAP, seed: 1 });
       for (const table of TABLES) {

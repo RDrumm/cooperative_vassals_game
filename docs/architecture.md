@@ -30,7 +30,7 @@ These requirements come from `docs/design.md`, not from any earlier project.
 | # | Decision | Recommendation | Reversibility |
 |---|----------|----------------|---------------|
 | A1 | Authority model | Server-authoritative; clients send commands and render a server-built view | One-way |
-| A2 | Simulation style | Event-driven over a graph of spaces, lazily caught up to "now", deterministic from a seed | One-way |
+| A2 | Simulation style | Event-driven over a graph of spaces, lazily caught up to "now", deterministic from stored state | One-way |
 | A3 | Game clock | A `GameClock` abstraction (wall time plus pause and speed), never raw `Date.now()` in rules | One-way |
 | A4 | Per-game config | Rules/config snapshot stored on each game at creation | One-way |
 | B1 | Persistence | Postgres only, behind a storage interface; the world is loaded per settle, not cached; local Docker for development, a container beside the app on the cloud host for real games, a managed service later (see B1) | Two-way (if the interface is kept) |
@@ -75,9 +75,25 @@ trade fires, bearer delivers, siege spawns, inactivity timer fires. Processing a
 destruction do not wait for someone to open the app. Correctness never depends on the timer: if it is late, the
 next request settles the backlog in timestamp order. A server that was down leaves no backlog of that time (A3).
 
-**Determinism.** One seeded PRNG per game; the seed and RNG state are persisted. Same state, same events and
-same seed give the same outcome. This makes bugs reproducible and a 30-day game testable in milliseconds.
-Combat rolls come from this PRNG when their event runs, in event order, never from request order.
+**Determinism.** One random generator per game for the rules; its secret key and the number of draws made are
+persisted. Same state, same events and same key give the same outcome. This makes bugs reproducible and a 30-day
+game testable in milliseconds. Combat rolls come from this generator when their event runs, in event order, never
+from request order.
+
+**As built (#340, the rules' own secret).** Players can work out the map seed from the terrain, so the rules do not
+draw from it (designer, 2026-12-25).
+
+- Draw n is the first 32 bits of HMAC-SHA256(key, n) (`server/src/world/rules-rng.ts`). The key is 32 random bytes per
+  game, in `game_rng_keys`; `games.rng_counter` is the number of draws made.
+- The map seed fixes only the map, also for a sandbox game made with `--seed`. Only tests can fix the key, through
+  `createGame`; no route can.
+- Neither is in any view or QA answer. The key has its own table because a database error about a `games` row quotes
+  the whole row. A person who can read the database can still predict draws.
+- A failed settle keeps neither its draws nor its count, so the retry draws the same numbers.
+- **Rule for commands that draw** (#415, #416): a command makes every refusal before its first draw, and never lets a
+  refusal depend on a draw. A refused command is rolled back with its count, so the next draw gives the same numbers:
+  a refusal that showed anything about them would tell the player the next draw for free.
+- The map generator keeps its own seeded generator (`rng.ts`, mulberry32), so maps do not change.
 
 **Encounters.** Because movement is hop-based, "a raider and a bearer meet" is an event at a space's entry
 or when a battle starts there. There is no need to predict intersections on continuous paths.
@@ -702,7 +718,7 @@ replays deterministic, and a bug found with QA tools can be reproduced.
 - **Time:** pause, set speed, advance by a duration (running the normal settle loop), jump to a timestamp. Built
   on the `GameClock` (A3).
 - **World:** spawn or remove units; spawn a raider or a siege now; start the final battle; set stockpiles; damage
-  or repair a tile; set the RNG seed; kill or kick a seat.
+  or repair a tile; choose the map seed when creating a game; kill or kick a seat.
 - **Knowledge:** view as any seat; a reveal-all god view; set intel directly.
 - **Orders:** apply an order instantly (no bearer), deliver a bearer now, destroy a bearer.
 - **Checkpoints:** save and restore a named snapshot of a game's state.
@@ -723,7 +739,7 @@ replays deterministic, and a bug found with QA tools can be reproduced.
 routes do not exist and answer 404; a shorter token fails config validation). The `X-QA-Token` header is compared
 by SHA-256 digest with `timingSafeEqual`; a missing and a wrong token get the same 401, and QA routes are limited
 per client IP (`QA_RATE_LIMIT`, default 60 a minute) before the token is checked. Routes: `POST /qa/games` (3
-account ids, optional seed), `GET /qa/games` (sandbox games only), `POST /qa/games/:id/{pause,resume,speed,advance,
+account ids, optional map seed), `GET /qa/games` (sandbox games only), `POST /qa/games/:id/{pause,resume,speed,advance,
 deliver}`, `GET /qa/games/:id/view/:seat`. Clock changes run through the settle path and write an `event_log` row
 with actor `qa`; game creation and deliver-now are `qa` events (`qa_create_game`, `qa_deliver_now`) that the
 settle loop processes. Deliver-now cancels the bearer's pending arrival and delivers at the current game time.

@@ -351,5 +351,8 @@
   {"id": "client-M128-recentre-does-nothing", "area": "screens", "file": "scripts/ui/map_view.gd", "find": "camera.center_on(MapLayout.unit_center(MapLayout.hex_of(hold)))", "replace": "pass", "tests": ["tests/unit/test_map_view_recentre.gd"]},
   {"id": "client-M129-vision-change-not-redrawn", "area": "screens", "file": "scripts/ui/map_view.gd", "find": "view.capital.hash(), view.vision.hash()]", "replace": "view.capital.hash()]", "tests": ["tests/unit/test_map_view.gd"]},
   {"id": "client-M130-road-exits-ignored", "area": "screens", "file": "scripts/ui/map_view.gd", "find": "for space in view.road_exits:", "replace": "for space: String in []:", "tests": ["tests/unit/test_map_view_exits.gd"]},
-  {"id": "server-M402-road-exits-not-sent", "area": "movement", "file": "server/src/world/game-map.ts", "find": "roadExits: \"roadExits\" in stored ? stored.roadExits : [],", "replace": "roadExits: [],", "tests": ["server/test/mapgen.test.ts"]}
+  {"id": "server-M402-road-exits-not-sent", "area": "movement", "file": "server/src/world/game-map.ts", "find": "roadExits: \"roadExits\" in stored ? stored.roadExits : [],", "replace": "roadExits: [],", "tests": ["server/test/mapgen.test.ts"]},
+  {"id": "server-M340-key-from-seed", "area": "game-creation", "file": "server/src/world/game.ts", "find": "options.rulesKey ?? createRulesKey()", "replace": "options.rulesKey ?? Buffer.alloc(32, options.seed)", "tests": ["server/test/rules-rng-independence.test.ts"]},
+  {"id": "server-M340-counter-not-advanced", "area": "settle", "file": "server/src/world/rules-rng.ts", "find": "this.#counter += 1;", "replace": "void 0;", "tests": ["server/test/rules-rng.test.ts", "server/test/rules-rng-regression.test.ts"]},
+  {"id": "server-M340-silent-draw-not-stored", "area": "settle", "file": "server/src/world/settle.ts", "find": "} else if (rng.counter !== game.rngCounter) {", "replace": "} else if (false) {", "tests": ["server/test/rules-rng.test.ts"]}
 ]
