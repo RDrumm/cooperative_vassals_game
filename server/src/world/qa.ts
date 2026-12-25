@@ -7,7 +7,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
 import { QA_DELIVER_NOW } from "./bearers.ts";
-import { createEnemy, removeEnemy } from "./enemies.ts";
+import { createRaider, removeEnemy } from "./enemies.ts";
 import { createGame, loadGame, loadSeats, scheduleEvent } from "./game.ts";
 import type { GameStatus, Json } from "./game.ts";
 import { kickSeat, recordAllOpened, setLastOpened } from "./inactivity.ts";
@@ -45,15 +45,11 @@ export const QA_EVENT_SET_INTEL = "qa_set_intel";
 export const QA_EVENT_KICK_SEAT = "qa_kick_seat";
 export const QA_EVENT_SET_LAST_OPENED = "qa_set_last_opened";
 
-/**
- * The kind a QA spawn takes besides the unit kinds: a stationary enemy marker (Q5 in #196).
- *
- * Remove when: Milestone 6 adds real enemies.
- */
+/** The kind a QA spawn takes besides the unit kinds: a raider (#415). */
 export const ENEMY_KIND = "enemy";
 export type SpawnKind = UnitKind | typeof ENEMY_KIND;
 
-/** What to spawn: a unit belongs to a seat, an enemy marker to none (decided 2026-11-29, #200). */
+/** What to spawn: a unit belongs to a seat, a raider to none (decided 2026-11-29, #200). */
 export type QaSpawn =
   | { kind: UnitKind; seat: number; space: string }
   | { kind: typeof ENEMY_KIND; space: string };
@@ -70,7 +66,7 @@ async function onSpawnUnit(context: EventContext): Promise<Json> {
   const payload = context.event.payload as unknown as SpawnPayload;
   const { unitId } = payload;
   if (payload.kind === ENEMY_KIND) {
-    await createEnemy(context.client, context.map, context.gameId, payload.space, unitId);
+    await createRaider(context, payload.space, unitId);
   } else {
     const { seat, kind, space } = payload;
     await createUnit(context.client, momentOf(context), { id: unitId, seat, kind, space: space });
@@ -78,7 +74,7 @@ async function onSpawnUnit(context: EventContext): Promise<Json> {
   return { unitId, kind: payload.kind, space: payload.space };
 }
 
-/** Removes a unit or an enemy marker, whichever has the id. */
+/** Removes a unit or a raider, whichever has the id. */
 async function onRemoveUnit(context: EventContext): Promise<Json> {
   const { unitId } = context.event.payload as { unitId: string };
   if (await removeUnit(context.client, momentOf(context), unitId)) {
@@ -227,6 +223,7 @@ export async function createSandboxGame(
   seats: number,
   seed: number | undefined,
   map?: StoredMap,
+  randomRaiders?: boolean,
 ): Promise<QaGameSummary> {
   const known = await deps.pool.query<{ id: string }>("SELECT id FROM accounts WHERE id = ANY($1::uuid[])", [
     [...accountIds],
@@ -239,6 +236,7 @@ export async function createSandboxGame(
     seats,
     sandbox: true,
     accountIds,
+    ...(randomRaiders === undefined ? {} : { randomRaiders }),
     ...(map === undefined ? {} : { map }),
     afterCreate: async (client, id) => {
       await scheduleEvent(client, id, QA_EVENT_CREATE_GAME, 0, { accountIds: [...accountIds], seats }, "qa");
@@ -356,7 +354,7 @@ async function runQaEvent(deps: WorldDeps, gameId: string, kind: string, payload
   return clockResult(gameId, result);
 }
 
-/** Creates a unit or an enemy marker in a space. The id is chosen here, so the event log holds everything. */
+/** Creates a unit or a raider in a space. The id is chosen here, so the event log holds everything. */
 export async function qaSpawnUnit(
   deps: WorldDeps,
   gameId: string,

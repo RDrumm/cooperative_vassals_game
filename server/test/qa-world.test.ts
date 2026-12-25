@@ -266,17 +266,17 @@ describe("QA tools for units, orders and fog", () => {
     for (const kind of ["soldier", "scout", "builder"]) {
       ids.push(await spawn(id, kind, "b1", 1));
     }
-    const enemy = await spawn(id, "enemy", "hub");
+    const enemy = await spawn(id, "enemy", "b2");
     const all = await reveal(id);
     assert.deepEqual(
       all.units.map((unit) => [unit.id, unit.seat, unit.kind, unit.space]).sort(),
       [[ids[0], 1, "soldier", "b1"], [ids[1], 1, "scout", "b1"], [ids[2], 1, "builder", "b1"]].sort(),
     );
-    assert.deepEqual(all.enemies, [{ id: enemy, space: "hub" }]);
+    assert.deepEqual(all.enemies, [{ id: enemy, space: "b2" }]);
     assert.deepEqual((await viewAs(id, 1)).units.own.map((unit) => unit.id).sort(), [...ids].sort());
     const log = await qaLog(id, "qa_spawn_unit");
     assert.deepEqual(log.map((row) => row.actor), ["qa", "qa", "qa", "qa"]);
-    assert.deepEqual(log[3]?.payload, { kind: "enemy", space: "hub", unitId: enemy });
+    assert.deepEqual(log[3]?.payload, { kind: "enemy", space: "b2", unitId: enemy });
     assert.deepEqual(log[0]?.payload, { seat: 1, kind: "soldier", space: "b1", unitId: ids[0] });
     // The Scout started scouting.
     assert.ok(all.seats[1]?.intel.some((entry) => entry.space === "b1" && entry.rising));
@@ -385,7 +385,7 @@ describe("QA tools for units, orders and fog", () => {
     const id = await game();
     const other = await game();
     const unit = await spawn(id, "soldier", "hub", 0);
-    const enemy = await spawn(id, "enemy", "hub");
+    const enemy = await spawn(id, "enemy", "b2");
     const foreign = await spawn(other, "soldier", "hub", 0);
     const before = await state(id);
     for (const target of [foreign, enemy, randomUUID(), "nope"]) {
@@ -415,7 +415,9 @@ describe("QA tools for units, orders and fog", () => {
     await setIntel(id, 0, "a1", 0);
     assert.deepEqual((await viewAs(id, 0)).intel, []);
     assert.equal((await db.pool.query("SELECT 1 FROM intel")).rowCount, 0);
-    assert.equal((await db.pool.query("SELECT 1 FROM events WHERE game_id = $1 AND kind <> 'seat_inactivity'", [id])).rowCount, 0);
+    // The raider's own leaving stays queued.
+    const queued = await db.pool.query<{ kind: string }>("SELECT kind FROM events WHERE game_id = $1 AND kind <> 'seat_inactivity'", [id]);
+    assert.deepEqual(queued.rows.map((row) => row.kind), ["raider_leave"]);
     const log = await qaLog(id, "qa_set_intel");
     assert.deepEqual(log.map((row) => row.actor), ["qa", "qa", "qa"]);
     assert.deepEqual(log[0]?.payload, { seat: 0, space: "a1", percent: 100 });

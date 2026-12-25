@@ -1,51 +1,220 @@
 /**
- * Enemy markers (decision Q5 in #196): a stationary stand-in for raiders and warriors, so fog of war can be built and
- * tested. A seat sees one only where the space is in its vision and at its full intel (`view.ts`). Markers belong to no
- * seat. Only the QA events of sandbox games (`qa.ts`) and server code create or remove them.
+ * Enemies (design MH-06, #415): for now raiders only. Every batch time, one raider per seat appears, each on its own
+ * space drawn with equal chance from those where a raider may appear, and leaves after its stay. A space is closed to
+ * them when a unit cannot get there, in the King's land, when it has a raider already, or while it is covered: patrolled
+ * by a seat's standing Soldier and at full intel from that same seat's Scouts.
  *
- * Remove when: Milestone 6 adds raiders and enemy warriors.
+ * Enemies belong to no seat and do not move. A seat sees one only where the space is in its vision and at its full
+ * intel (`view.ts`); the other columns never leave the server. Batches run whether or not they place anyone, and a stay
+ * is a whole number of batch intervals (`ruleset.ts`), so the revision moves at times that say nothing about raiders.
+ * Random draws happen only in the batch event.
  */
 import type pg from "pg";
 import { AppError } from "../errors.ts";
+import { scheduleEvent } from "./game.ts";
+import { FULL_INTEL, intelGround, intelLevelAt } from "./intel.ts";
+import type { IntelConfig, IntelState } from "./intel.ts";
 import type { SpaceId, WorldMap } from "./game-map.ts";
+import type { Ruleset } from "./ruleset.ts";
 import { runCommand } from "./settle.ts";
-import type { WorldDeps } from "./settle.ts";
+import type { EventContext, EventHandlers, WorldDeps } from "./settle.ts";
 import { requireSpace } from "./units.ts";
+import type { Scheduler } from "./units.ts";
+
+export const RAIDER_BATCH = "raider_batch";
+export const RAIDER_LEAVE = "raider_leave";
+
+/** A standing Soldier patrols its own space and this many hops around it. */
+export const PATROL_HOPS = 1;
+
+const HOUR_MS = 3_600_000;
+
+/** Why no raider can ever be on a space, or null when one can. */
+export type RaiderBan = "kings_land" | "impassable_space" | "unreachable_space" | null;
+
+/** `holds` are the holds of the game's seats: a space none of them has a way to is a pocket no unit gets into. */
+export function raiderBan(map: WorldMap, holds: readonly SpaceId[], space: SpaceId): RaiderBan {
+  if (space === map.places.market || map.places.capital.includes(space)) {
+    return "kings_land";
+  }
+  if (!map.canStand(space)) {
+    return "impassable_space";
+  }
+  return holds.some((hold) => map.reachable(hold, space)) ? null : "unreachable_space";
+}
+
+export interface CoverSources {
+  map: WorldMap;
+  config: IntelConfig;
+  now: number;
+  units: readonly { seat: number; kind: string; space: SpaceId; destination: SpaceId | null }[];
+  intel: readonly (IntelState & { seat: number; space: SpaceId })[];
+}
+
+/** The spaces some one seat both patrols and has at full intel: no raider appears there. */
+export function coveredSpaces({ map, config, now, units, intel }: CoverSources): Set<SpaceId> {
+  const full = new Set<string>();
+  for (const state of intel) {
+    if (intelLevelAt(config, intelGround(map, state.space), state, now) === FULL_INTEL) {
+      full.add(`${String(state.seat)} ${state.space}`);
+    }
+  }
+  const covered = new Set<SpaceId>();
+  for (const unit of units) {
+    if (unit.kind === "soldier" && unit.destination === null) {
+      for (const space of map.hopsWithin(unit.space, PATROL_HOPS).keys()) {
+        if (full.has(`${String(unit.seat)} ${space}`)) {
+          covered.add(space);
+        }
+      }
+    }
+  }
+  return covered;
+}
+
+/** What placing a raider needs: the game, its time and where to queue the leaving. */
+export interface RaiderMoment {
+  client: pg.PoolClient;
+  gameId: string;
+  config: Ruleset;
+  map: WorldMap;
+  now: number;
+  schedule: Scheduler;
+}
+
+async function seatHolds(client: pg.PoolClient, gameId: string, map: WorldMap): Promise<SpaceId[]> {
+  const seats = await client.query<{ index: number }>("SELECT index FROM seats WHERE game_id = $1 ORDER BY index", [
+    gameId,
+  ]);
+  return seats.rows.map((row) => map.holdForSeat(row.index));
+}
+
+async function raiderSpaces(client: pg.PoolClient, gameId: string): Promise<Set<SpaceId>> {
+  const taken = await client.query<{ space: SpaceId }>(
+    "SELECT space FROM enemies WHERE game_id = $1 AND kind = 'raider'",
+    [gameId],
+  );
+  return new Set(taken.rows.map((row) => row.space));
+}
+
+/** Stores a raider and queues its leaving; the database picks the id when none is given. Checks nothing. */
+async function insertRaider(moment: RaiderMoment, space: SpaceId, id?: string): Promise<string> {
+  const { client, gameId, now } = moment;
+  const leavesAt = now + moment.config.raider_stay_hours * HOUR_MS;
+  const created = await client.query<{ id: string }>(
+    `INSERT INTO enemies (game_id, id, kind, space, appeared_at, leaves_at)
+     VALUES ($1, COALESCE($2::uuid, gen_random_uuid()), 'raider', $3, $4, $5) RETURNING id`,
+    [gameId, id ?? null, space, now, leavesAt],
+  );
+  const enemyId = (created.rows[0] as { id: string }).id;
+  await moment.schedule(RAIDER_LEAVE, leavesAt, { enemyId });
+  return enemyId;
+}
+
+/**
+ * Puts a raider of the caller's choosing in a space (QA and server code), inside a transaction that holds the game lock.
+ * Coverage does not apply; everything else about where a raider may be does.
+ */
+export async function createRaider(moment: RaiderMoment, space: SpaceId, id?: string): Promise<string> {
+  const { client, gameId, map } = moment;
+  requireSpace(map, space);
+  const ban = raiderBan(map, await seatHolds(client, gameId, map), space);
+  if (ban === "kings_land") {
+    throw new AppError(400, ban, "Nothing hostile appears in the King's land.");
+  }
+  if (ban === "impassable_space") {
+    throw new AppError(400, ban, "A raider cannot be on Mountains, a River or a Lake without a road.");
+  }
+  if (ban === "unreachable_space") {
+    throw new AppError(400, ban, "There is no way from any hold to that space.");
+  }
+  if ((await raiderSpaces(client, gameId)).has(space)) {
+    throw new AppError(409, "space_has_raider", "That space already has a raider.");
+  }
+  return insertRaider(moment, space, id);
+}
+
+/**
+ * Deletes an enemy and its pending leaving; false when the game has no such enemy. `id` must be a lower-case UUID. Call
+ * under the game lock.
+ */
+export async function removeEnemy(client: pg.PoolClient, gameId: string, id: string): Promise<boolean> {
+  const deleted = await client.query("DELETE FROM enemies WHERE game_id = $1 AND id = $2", [gameId, id]);
+  await client.query("DELETE FROM events WHERE game_id = $1 AND kind = $2 AND payload->>'enemyId' = $3", [
+    gameId,
+    RAIDER_LEAVE,
+    id,
+  ]);
+  return deleted.rowCount !== 0;
+}
+
+const batchMs = (config: Ruleset): number => config.raider_batch_hours * HOUR_MS;
+
+/** Queues a new game's first batch, one interval after it starts. */
+export async function startRaiders(client: pg.PoolClient, config: Ruleset, gameId: string): Promise<void> {
+  await scheduleEvent(client, gameId, RAIDER_BATCH, batchMs(config));
+}
+
+/** One raider per seat, empty and frozen seats included, as far as there are spaces; then the next batch is queued. */
+async function onRaiderBatch(context: EventContext): Promise<{ appeared: string[] }> {
+  const { client, gameId, config, map, now, rng, schedule } = context;
+  const holds = await seatHolds(client, gameId, map);
+  const units = await client.query<CoverSources["units"][number]>(
+    "SELECT seat, kind, space, destination FROM units WHERE game_id = $1",
+    [gameId],
+  );
+  const intel = await client.query<{ seat: number; space: SpaceId; level: number; since: string; rising: boolean }>(
+    "SELECT seat, space, level, since, rising FROM intel WHERE game_id = $1",
+    [gameId],
+  );
+  const covered = coveredSpaces({
+    map,
+    config,
+    now,
+    units: units.rows,
+    intel: intel.rows.map((row) => ({ ...row, since: Number(row.since) })),
+  });
+  const taken = await raiderSpaces(client, gameId);
+  // In the map's order, so the same draws always pick the same spaces.
+  const open = map.spaces.filter(
+    (space) => !taken.has(space) && !covered.has(space) && raiderBan(map, holds, space) === null,
+  );
+  const appeared: string[] = [];
+  const wanted = holds.length * config.raiders_per_player_per_batch;
+  while (appeared.length < wanted && open.length > 0) {
+    const [space] = open.splice(rng.nextInt(open.length), 1) as [SpaceId];
+    appeared.push(await insertRaider({ client, gameId, config, map, now, schedule }, space));
+  }
+  await schedule(RAIDER_BATCH, now + batchMs(config));
+  return { appeared };
+}
+
+/** A raider's stay is over. It adds to nothing (MH-06). */
+async function onRaiderLeave(context: EventContext): Promise<{ enemyId: string }> {
+  const { enemyId } = context.event.payload as { enemyId: string };
+  await context.client.query("DELETE FROM enemies WHERE game_id = $1 AND id = $2", [context.gameId, enemyId]);
+  return { enemyId };
+}
+
+export const raiderHandlers: EventHandlers = {
+  [RAIDER_BATCH]: onRaiderBatch,
+  [RAIDER_LEAVE]: onRaiderLeave,
+};
 
 export interface SpawnEnemyInput {
   gameId: string;
   space: SpaceId;
 }
 
-/** Creates a marker inside a transaction that holds the game lock; the database picks the id when none is given. */
-export async function createEnemy(
-  client: pg.PoolClient,
-  map: WorldMap,
-  gameId: string,
-  space: SpaceId,
-  id?: string,
-): Promise<string> {
-  requireSpace(map, space);
-  const created = await client.query<{ id: string }>(
-    "INSERT INTO enemies (game_id, id, space) VALUES ($1, COALESCE($2::uuid, gen_random_uuid()), $3) RETURNING id",
-    [gameId, id ?? null, space],
-  );
-  return (created.rows[0] as { id: string }).id;
-}
-
-/** Deletes a marker; false when the game has no such marker. `id` must be a UUID. Call under the game lock. */
-export async function removeEnemy(client: pg.PoolClient, gameId: string, id: string): Promise<boolean> {
-  const deleted = await client.query("DELETE FROM enemies WHERE game_id = $1 AND id = $2", [gameId, id]);
-  return deleted.rowCount !== 0;
-}
-
-/** Puts an enemy marker in a space of a running game and returns its id. */
+/** Puts a raider in a space of a running game and returns its id. */
 export async function spawnEnemy(deps: WorldDeps, input: SpawnEnemyInput): Promise<string> {
-  const done = await runCommand<string>(deps, input.gameId, async ({ client, game, map }) => {
+  const done = await runCommand<string>(deps, input.gameId, async ({ client, game, map, now }) => {
     if (game.status !== "running") {
       throw new AppError(409, "game_finished", "The game is over.");
     }
-    return { value: await createEnemy(client, map, game.id, input.space), changed: true };
+    const schedule: Scheduler = (kind, dueAt, payload) => scheduleEvent(client, game.id, kind, dueAt, payload);
+    const moment = { client, gameId: game.id, config: game.config, map, now, schedule };
+    return { value: await createRaider(moment, input.space), changed: true };
   });
   if (done === null) {
     throw new AppError(404, "game_not_found", "That game does not exist.");

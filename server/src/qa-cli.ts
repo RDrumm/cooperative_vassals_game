@@ -10,10 +10,11 @@ Environment: QA_URL (server base URL, for example http://localhost:3000) and QA_
 
 Commands:
   list                                  List sandbox games.
-  create <account1> [<account2> ...] [--seats <n>] [--seed <n>]
+  create <account1> [<account2> ...] [--seats <n>] [--seed <n>] [--no-raiders]
                                         Create a sandbox game on a generated map with n seats (4 or 8, default 4);
                                         account i fills seat i, the rest stay unfilled. --seed fixes the map only,
-                                        not what the rules draw at random.
+                                        not what the rules draw at random. --no-raiders makes a game where no
+                                        raider appears by itself.
   pause <game>                          Pause the game clock.
   resume <game>                         Resume the game clock.
   speed <game> <multiplier>             Set the clock speed (greater than 0).
@@ -23,8 +24,8 @@ Commands:
   view <game> <seat>                    Show a seat's view of the game (view-as).
   deliver <game> <seat> <slot>          Deliver the message that bearer is carrying, now.
   spawn <game> <seat> <kind> <space>    Create a soldier, scout or builder for a seat.
-  spawn <game> enemy <space>            Create an enemy marker (it belongs to no seat).
-  remove <game> <unit>                  Remove a unit or an enemy marker.
+  spawn <game> enemy <space>            Create a raider (it belongs to no seat).
+  remove <game> <unit>                  Remove a unit or a raider.
   order <game> <unit> <space>           Order a unit to a space at once, with no bearer; its own space stops it.
   intel <game> <seat> <space> <percent>
                                         Set a seat's intel on a space, 0 to 100; it then rises or drains as normal.
@@ -110,7 +111,7 @@ function callFor(command: string, args: readonly string[]): Call {
       need(args, 0, "list");
       return { method: "GET", path: "/qa/games" };
     case "create": {
-      const usage = "Usage: create <account1> [<account2> ...] [--seats <n>] [--seed <n>]";
+      const usage = "Usage: create <account1> [<account2> ...] [--seats <n>] [--seed <n>] [--no-raiders]";
       const accounts: string[] = [];
       const body: Record<string, unknown> = { accountIds: accounts };
       for (let i = 0; i < args.length; i++) {
@@ -122,6 +123,8 @@ function callFor(command: string, args: readonly string[]): Call {
           }
           body[name] = whole(args[i + 1], name);
           i++;
+        } else if (arg === "--no-raiders" && !("raiders" in body)) {
+          body["raiders"] = false;
         } else if (arg.startsWith("--")) {
           throw new UsageError(usage);
         } else {
@@ -179,7 +182,7 @@ function callFor(command: string, args: readonly string[]): Call {
       };
     }
     case "spawn": {
-      // The enemy form is for the marker. Remove when: Milestone 6 adds real enemies.
+      // The enemy form makes a raider.
       const usage = "spawn <game> <seat> <soldier|scout|builder> <space>, or spawn <game> enemy <space>";
       const enemy = args[1] === "enemy";
       need(args, enemy ? 3 : 4, usage);
