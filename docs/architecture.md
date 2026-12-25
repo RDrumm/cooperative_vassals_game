@@ -120,7 +120,7 @@ draw from it (designer, 2026-12-25).
   appears, moves, stops or is removed, after a raider appears or is removed, and when intel is set or becomes full.
   Anything new that does one of these must call it.
 - A held Soldier has no travel columns; `units.held_destination` is where it goes next. An order to a fighting
-  Soldier only changes that. A step dropped at the start of a fight begins again from nothing (assumed).
+  Soldier only changes that. A step dropped at the start of a fight begins again from nothing (designer, 2026-12-25).
 - A `fight_round` event every `fight_round_hours` from the start: each Soldier rolls (in seat, id order), then the
   raider, then the Soldier it hit is drawn, then damage is applied. No command draws.
 - `units.damage` and `enemies.damage` hold lost health; full health and hit chances are ruleset numbers (version 16).
