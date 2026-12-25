@@ -151,6 +151,17 @@ func test_tap_after_time_away_from_a_game_screen() -> void:
 	await _assert_tapped_game_opens(main)
 
 
+## A second pause within the frames a resume waits: the older wait must not read the newer tap in
+## the long frame that follows the second time away.
+func test_tap_after_a_second_pause_during_the_wait() -> void:
+	var main := await _main_on_list()
+	main.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_resume_with_tap(main, "0:1")
+	await _assert_tapped_game_opens(main)
+
+
 ## The same from the game list, and then again from the tapped game's own screen.
 func test_tap_after_time_away_from_the_list_and_the_same_game() -> void:
 	var main := await _main_on_list()

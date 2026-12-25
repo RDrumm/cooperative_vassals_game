@@ -11,6 +11,8 @@ var _current: Control
 var _overlay: Control
 var _push: PushService
 var _insets: ScreenInsets
+## Counts resumes, so that only the newest one's wait reads the tapped notification.
+var _resume: int = 0
 
 
 func _ready() -> void:
@@ -67,12 +69,16 @@ func _notification(what: int) -> void:
 ## when the notification comes between frames; the third covers one sent during a frame.
 ## Workaround for that engine behaviour. Remove when: a pinned Godot no longer counts the paused
 ## time toward a request's timeout (test_notification_tap.gd passes without the wait).
+## A newer resume takes over: an older wait would read the tap in the first frame after it.
 func _check_tap_after_resume() -> void:
 	# Not `get_tree()`: the wait must also work for a `Main` outside the tree (tests).
 	var tree := Engine.get_main_loop() as SceneTree
+	_resume += 1
+	var resume := _resume
 	for frame in 3:
 		await tree.process_frame
-	_push.check_tap()
+	if resume == _resume:
+		_push.check_tap()
 
 
 ## Phone only, at start and on each window size change: dp scaling and a fresh safe area.

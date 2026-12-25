@@ -83,7 +83,8 @@ Found on the phone and fixed:
 - Godot's Android plugin object answers `has_method()` **false** for the plugin's Java methods, so the wrapper made no
   plugin call at all (no permission prompt). It now calls without asking.
 - A screen cannot be changed while Godot is delivering `NOTIFICATION_APPLICATION_RESUMED`: a tap read there failed with
-  `add_child()` errors. `main.gd` now defers the read to the next idle frame.
+  `add_child()` errors. `main.gd` waits three frames before the
+  read (the #403 entry below says why).
 
 Known gaps:
 
