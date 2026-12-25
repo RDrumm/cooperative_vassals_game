@@ -43,10 +43,11 @@ async function onRaid(context: EventContext): Promise<RaidOutcome> {
   outcome.target = target;
 
   const sources = await loadCoverSources(client, context);
-  // The Soldiers that protect the target, in the order of `sources.units`.
-  const protectors = covering(sources)
+  // The spaces of the Soldiers that protect the target, each once and in the map's order.
+  const standing = covering(sources)
     .filter(({ space }) => space === target)
     .map(({ unit }) => (sources.units[unit] as (typeof sources.units)[number]).space);
+  const protectors = [...new Set(standing)].sort((a, b) => map.indexOf(a) - map.indexOf(b));
   if (protectors.length === 0) {
     await client.query("INSERT INTO space_damage (game_id, space, kind, damaged_at) VALUES ($1, $2, 'road', $3)", [
       gameId,
@@ -65,7 +66,8 @@ async function onRaid(context: EventContext): Promise<RaidOutcome> {
   if (open.length === 0) {
     return outcome;
   }
-  // The Soldier on the target, or else a random one, so a space with more of them is picked more often.
+  // The target's own space, or else a random one, each as likely as another however many Soldiers stand there
+  // (designer, 2026-12-25).
   const to = open.includes(target) ? target : (open[rng.nextInt(open.length)] as SpaceId);
   await attack(client, context, enemyId, to);
   outcome.movedTo = to;

@@ -258,7 +258,6 @@ describe("raids", () => {
     await soldier(id, "a2");
     await scout(id, "A_hold");
     const raiderId = await raider(id, "A_hold");
-    await qaRemoveUnit(world, id, await raider(id, "b2"));
     await pass(id, DAY);
     assert.deepEqual(await damage(id), []);
     assert.equal(await raiderAt(id, raiderId), "a2");
@@ -267,6 +266,24 @@ describe("raids", () => {
     assert.deepEqual((await view(id, 1)).units.enemies, []);
     const rounds = await db.pool.query("SELECT 1 FROM events WHERE game_id = $1 AND kind = 'fight_round'", [id]);
     assert.equal(rounds.rowCount, 1);
+  });
+
+  /** Guards the last raid, due as the raider leaves: on a protected target it attacks the patrol, and the raider stays while the fight runs and leaves when it ends. */
+  it("keep a raider whose last raid attacks a patrol until that fight ends", async () => {
+    const id = await game();
+    const raiderId = await raider(id, "A_hold");
+    await pass(id, 2 * DAY);
+    await db.pool.query("DELETE FROM space_damage WHERE game_id = $1", [id]);
+    const unitId = await soldier(id, "a1");
+    await scout(id, "a1");
+    await pass(id, DAY);
+    assert.deepEqual(await damage(id), []);
+    assert.equal(await raiderAt(id, raiderId), "a1");
+    await pass(id, DAY);
+    assert.equal(await raiderAt(id, raiderId), "a1", "past its 3 days, still fighting");
+    await qaRemoveUnit(world, id, unitId);
+    assert.equal(await raiderAt(id, raiderId), undefined);
+    assert.deepEqual(await fights(id), []);
   });
 
   /** Guards what does not protect: a patrol without intel, intel without a patrol, another seat's intel, and a wounded or moving Soldier. The space is damaged and the raider stays. */
@@ -315,6 +332,24 @@ describe("raids", () => {
       seen.add(await raiderAt(id, raiderId));
     }
     assert.deepEqual([...seen].sort(), ["A_hold", "a2"]);
+  });
+
+  /** Guards the designer's choice that each protecting space is as likely as another: a second Soldier in one of them changes no pick under any key. */
+  it("pick the protecting space, however many Soldiers stand there", async () => {
+    const picked = async (key: number, onHold: number): Promise<string | undefined> => {
+      const id = await game({}, Buffer.alloc(32, key));
+      for (let count = 0; count < onHold; count += 1) {
+        await soldier(id, "A_hold");
+      }
+      await soldier(id, "a2");
+      await scout(id, "A_hold");
+      const raiderId = await raider(id, "a2");
+      await pass(id, DAY);
+      return raiderAt(id, raiderId);
+    };
+    for (let key = 0; key < 8; key += 1) {
+      assert.equal(await picked(key, 2), await picked(key, 1), `key ${String(key)}`);
+    }
   });
 
   /** Guards that the Soldier on the target is preferred to another protector. */

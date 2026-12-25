@@ -370,5 +370,6 @@
   {"id": "418-protector-on-raider", "area": "raids", "file": "server/src/world/raids.ts", "find": "!taken.has(space) && !inKingsLand(map, space)", "replace": "!inKingsLand(map, space)", "tests": ["server/test/raids.test.ts"]},
   {"id": "418-target-not-preferred", "area": "raids", "file": "server/src/world/raids.ts", "find": "open.includes(target) ? target : ", "replace": "", "tests": ["server/test/raids.test.ts"]},
   {"id": "418-damage-not-applied", "area": "raids", "file": "server/src/world/units.ts", "find": "return withDamage(map, stored, await loadDamagedSpaces(db, gameId));", "replace": "return stored;", "tests": ["server/test/raids.test.ts"]},
-  {"id": "418-damage-one-end", "area": "raids", "file": "server/src/world/movement.ts", "find": ".filter(({ from, to }) => damaged.has(from) || damaged.has(to))", "replace": ".filter(({ from }) => damaged.has(from))", "tests": ["server/test/raids.test.ts"]}
+  {"id": "418-damage-one-end", "area": "raids", "file": "server/src/world/movement.ts", "find": ".filter(({ from, to }) => damaged.has(from) || damaged.has(to))", "replace": ".filter(({ from }) => damaged.has(from))", "tests": ["server/test/raids.test.ts"]},
+  {"id": "418-protector-weighted-by-soldiers", "area": "raids", "file": "server/src/world/raids.ts", "find": "const protectors = [...new Set(standing)]", "replace": "const protectors = [...standing]", "tests": ["server/test/raids.test.ts"]}
 ]

@@ -140,8 +140,8 @@ draw from it (designer, 2026-12-25).
   `raider_batch_hours`) up to and including its leaving time, ahead of the `raider_leave` event, so the last raid runs
   first. Removing the raider drops them. A raid by a fighting raider does nothing.
 - One draw picks the target among the neighbouring spaces with a road, outside the King's land and not damaged. A second
-  picks the protector when none that the raider can reach stands on the target; a space with more Soldiers is more
-  likely.
+  picks the protecting space when none that the raider can reach is the target: each such space is as likely as another,
+  however many Soldiers stand there (designer, 2026-12-25).
 - Damage is a `space_damage` row (game, space, kind `road`, `damaged_at`); repair (#420) deletes it, and Milestone 7
   adds kinds. `road_conditions` is not written: `loadRoadConditions` lays condition 0 over every road touching a damaged
   space, which units, bearers, views and reveal-all all read. A stored condition is back once both ends are clear.

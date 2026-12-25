@@ -5,9 +5,10 @@
  * by a seat's standing Soldier and at full intel from that same seat's Scouts. A wounded or fighting Soldier does not
  * patrol (#416).
  *
- * Enemies belong to no seat. A raider stays where it appeared unless a raid takes it to a patrol (`raids.ts`). A seat sees one only where the space is in its vision and either at its
- * full intel or with a fight running (`view.ts`); when it appeared and leaves never leaves the server. One that is
- * fighting when its stay ends leaves when the fight is over (`combat.ts`).
+ * Enemies belong to no seat. A raider stays where it appeared unless a raid takes it to a patrol (`raids.ts`). A seat
+ * sees one only where the space is in its vision and either at its full intel or with a fight running (`view.ts`); when
+ * it appeared and leaves never leaves the server. One that is fighting when its stay ends leaves when the fight is over
+ * (`combat.ts`).
  *
  * Batches run whether or not they place anyone, and a stay is a whole number of batch intervals (`ruleset.ts`), so
  * appearing and leaving move the revision at times that say nothing about raiders. Two things move it off the batch
@@ -185,8 +186,8 @@ export async function createRaider(moment: RaiderMoment, space: SpaceId, id?: st
 }
 
 /**
- * Deletes an enemy and its pending raids and leaving; false when the game has no such enemy. `id` must be a lower-case UUID. Call
- * under the game lock.
+ * Deletes an enemy and its pending raids and leaving; false when the game has no such enemy. `id` must be a lower-case
+ * UUID. Call under the game lock.
  */
 export async function removeEnemy(client: pg.PoolClient, gameId: string, id: string): Promise<boolean> {
   const deleted = await client.query("DELETE FROM enemies WHERE game_id = $1 AND id = $2", [gameId, id]);

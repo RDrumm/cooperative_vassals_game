@@ -1,8 +1,8 @@
 /**
  * Fights (design MH-16, #416). A fight is in one space, between every Soldier there, whoever owns it, and the raider
  * there. It starts when a Soldier's own seat has the space at full intel, or when a raider attacks a patrol
- * (`raids.ts`, #418). From then on nobody leaves: a Soldier that
- * was moving is held, and continues when the fight is over. It ends when the raider or every Soldier is gone.
+ * (`raids.ts`, #418). From then on nobody leaves: a Soldier that was moving is held, and continues when the fight is
+ * over. It ends when the raider or every Soldier is gone.
  *
  * Who is in a fight is not stored: it is the Soldiers and the raider in a space that has a `fights` row. `syncFights`
  * keeps the rows and the held Soldiers in line with where everyone is, so anything that moves, adds or removes a
