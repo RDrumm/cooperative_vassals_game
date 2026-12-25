@@ -11,6 +11,7 @@
  * Intel is only what the view needs in order to show enemies inside vision; it reveals nothing by itself (`view.ts`).
  */
 import type pg from "pg";
+import { syncFights } from "./combat.ts";
 import type { Ground, SpaceId, WorldMap } from "./game-map.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
@@ -213,6 +214,13 @@ export async function setIntel(
 
 type Crossing = { seat: number; space: SpaceId; crossing: "full" | "lost" | "empty" };
 
+/** Full reached: a Soldier that now has full intel on a raider beside it starts fighting (`combat.ts`). */
+async function onFull(context: EventContext): Promise<Crossing> {
+  const { client, gameId, config, map, now, schedule } = context;
+  await syncFights(client, { gameId, config, map, now, schedule });
+  return record("full")(context);
+}
+
 /** Full reached or lost: the stored rows already say so, so the event only records it (and moves the revision). */
 const record =
   (crossing: "full" | "lost") =>
@@ -244,7 +252,7 @@ async function onEmpty(context: EventContext): Promise<Crossing> {
 
 /** The event handlers intel needs. */
 export const intelHandlers: EventHandlers = {
-  [INTEL_FULL_EVENT]: record("full"),
+  [INTEL_FULL_EVENT]: onFull,
   [INTEL_LOST_EVENT]: record("lost"),
   [INTEL_EMPTY_EVENT]: onEmpty,
 };

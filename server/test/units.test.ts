@@ -479,12 +479,12 @@ describe("buildView with units", () => {
   const units: UnitState[] = SPACES.flatMap((space, index) =>
     [0, 1, 2].map((seat) => ({
       seat, id: `unit-${String(seat)}-${String(index)}`, kind: "soldier" as const, space,
-      destination: null, nextSpace: null, departedAt: null, arrivesAt: null,
+      destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null,
     })),
   );
   const world: WorldSnapshot = {
     serverTime: 0, clockSpeed: 1, clockPaused: false, revision: 0, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD,
-    bearers: [], units, enemies: [], intel: [], roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+    bearers: [], units, enemies: [], intel: [], fights: [], losses: [], roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
   };
 
   /** Guards the pure filter: with every space occupied by every seat, each seat's `own` list is exactly its units, and the others appear only as allies, never as the seat's own. */

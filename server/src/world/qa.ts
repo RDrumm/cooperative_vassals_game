@@ -7,6 +7,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
 import { QA_DELIVER_NOW } from "./bearers.ts";
+import { syncFights } from "./combat.ts";
 import { createRaider, removeEnemy } from "./enemies.ts";
 import { createGame, loadGame, loadSeats, scheduleEvent } from "./game.ts";
 import type { GameStatus, Json } from "./game.ts";
@@ -81,6 +82,7 @@ async function onRemoveUnit(context: EventContext): Promise<Json> {
     return { unitId, removed: "unit" };
   }
   if (await removeEnemy(context.client, context.gameId, unitId)) {
+    await syncFights(context.client, momentOf(context));
     return { unitId, removed: ENEMY_KIND };
   }
   throw unitNotFound();
@@ -99,6 +101,7 @@ async function onSetIntel(context: EventContext): Promise<Json> {
   requireSpace(context.map, space);
   const level = (percent * FULL_INTEL) / 100;
   const { rising } = await setIntel({ client: context.client, ...momentOf(context) }, seat, space, level);
+  await syncFights(context.client, momentOf(context));
   return { seat, space, level, rising };
 }
 

@@ -518,7 +518,7 @@ describe("QA API", () => {
     );
     assert.equal(bearer.rows[0]?.state, "returning");
     assert.equal(Number(bearer.rows[0].arrives_at), 1000 + HOP_MS);
-    const pending = await db.pool.query("SELECT 1 FROM events WHERE game_id = $1 AND kind <> 'seat_inactivity'", [id]);
+    const pending = await db.pool.query("SELECT 1 FROM events WHERE game_id = $1 AND kind NOT IN ('seat_inactivity', 'daily_heal')", [id]);
     assert.equal(pending.rowCount, 1);
     const recipient = (await qa("GET", `/qa/games/${id}/view/1`)).json<{ messages: { body: string }[] }>();
     assert.deepEqual(recipient.messages.map((m) => m.body), ["now please"]);

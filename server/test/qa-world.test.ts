@@ -255,7 +255,7 @@ describe("QA tools for units, orders and fog", () => {
       (error: unknown) => error instanceof AppError && error.statusCode === 409 && error.code === "game_finished",
     );
     assert.equal((await db.pool.query("SELECT 1 FROM units")).rowCount, 0);
-    assert.equal((await db.pool.query("SELECT 1 FROM events WHERE kind <> 'seat_inactivity'")).rowCount, 0);
+    assert.equal((await db.pool.query("SELECT 1 FROM events WHERE kind NOT IN ('seat_inactivity', 'daily_heal')")).rowCount, 0);
     assert.equal((await db.pool.query("SELECT 1 FROM event_log")).rowCount, 0);
   });
 
@@ -416,7 +416,7 @@ describe("QA tools for units, orders and fog", () => {
     assert.deepEqual((await viewAs(id, 0)).intel, []);
     assert.equal((await db.pool.query("SELECT 1 FROM intel")).rowCount, 0);
     // The raider's own leaving stays queued.
-    const queued = await db.pool.query<{ kind: string }>("SELECT kind FROM events WHERE game_id = $1 AND kind <> 'seat_inactivity'", [id]);
+    const queued = await db.pool.query<{ kind: string }>("SELECT kind FROM events WHERE game_id = $1 AND kind NOT IN ('seat_inactivity', 'daily_heal')", [id]);
     assert.deepEqual(queued.rows.map((row) => row.kind), ["raider_leave"]);
     const log = await qaLog(id, "qa_set_intel");
     assert.deepEqual(log.map((row) => row.actor), ["qa", "qa", "qa"]);

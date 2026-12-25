@@ -125,7 +125,9 @@ describe("orders through bearers", () => {
 
   async function count(table: "orders" | "events"): Promise<number> {
     const result = await db.pool.query<{ n: string }>(`SELECT count(*) AS n FROM ${table} WHERE game_id = $1`, [gameId]);
-    return Number(result.rows[0]?.n);
+    // Every game has its next daily healing queued (#416).
+    const standing = table === "events" ? 1 : 0;
+    return Number(result.rows[0]?.n) - standing;
   }
 
   /** What became of each order when its bearer met its unit, whichever of the two arrived, in the order it happened. */
@@ -599,7 +601,7 @@ describe("orders through bearers", () => {
       messageId: null,
       travel: { from: "A_hold", to: "a1", departedAt: 0, arrivesAt: HOP, destination: "hub" },
     });
-    assert.deepEqual(Object.keys(view.units.own[0] ?? {}).sort(), ["id", "kind", "space", "travel"]);
+    assert.deepEqual(Object.keys(view.units.own[0] ?? {}).sort(), ["fighting", "health", "heldDestination", "id", "kind", "space", "travel"]);
     assert.ok(!JSON.stringify(view).includes(orderId));
   });
 });

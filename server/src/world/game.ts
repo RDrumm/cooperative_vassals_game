@@ -1,5 +1,6 @@
 /** Creating games and reading their rows. Every read of the ruleset comes from the game's own stored snapshot. */
 import type pg from "pg";
+import { startHealing } from "./combat.ts";
 import { startRaiders } from "./enemies.ts";
 import { startInactivityTimer } from "./inactivity.ts";
 import { createInvite } from "./invites.ts";
@@ -216,6 +217,7 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
     if (randomRaiders) {
       await startRaiders(client, config, id);
     }
+    await startHealing(client, config, id);
     // The host is seat 0 (designer, 2026-12-13); with no player there, the game has no host.
     if (options.accountIds?.[0] !== undefined) {
       await createInvite(client, id, 0);

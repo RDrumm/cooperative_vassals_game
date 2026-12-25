@@ -290,16 +290,16 @@ describe("raiders in a game", () => {
     assert.deepEqual((await view(id, 1)).units.enemies, []);
   });
 
-  /** Guards Must 5: a QA raider may be put on a covered space, is in reveal-all, leaves after 3 days, and is refused the King's land, unknown and occupied spaces without using a random draw. */
+  /** Guards Must 5: a QA raider may be put on a covered space (here one with no Soldier on it, so no fight starts), is in reveal-all, leaves after 3 days, and is refused the King's land, unknown and occupied spaces without using a random draw. */
   it("can be placed and removed by QA", async () => {
     const id = await game({ randomRaiders: false });
     await spawnUnit(world, { gameId: id, seat: 0, kind: "soldier", space: "a1" });
     await spawnUnit(world, { gameId: id, seat: 0, kind: "scout", space: "a1" });
     await pass(id, HOUR);
-    const { unitId } = await qaSpawnUnit(world, id, { kind: "enemy", space: "a1" });
-    assert.deepEqual((await loadRevealView(world, id)).enemies, [{ id: unitId, space: "a1" }]);
+    const { unitId } = await qaSpawnUnit(world, id, { kind: "enemy", space: "A_hold" });
+    assert.deepEqual((await loadRevealView(world, id)).enemies, [{ id: unitId, space: "A_hold" }]);
     const refused = (code: string) => (error: unknown): boolean => (error as { code?: string }).code === code;
-    await assert.rejects(qaSpawnUnit(world, id, { kind: "enemy", space: "a1" }), refused("space_has_raider"));
+    await assert.rejects(qaSpawnUnit(world, id, { kind: "enemy", space: "A_hold" }), refused("space_has_raider"));
     await assert.rejects(qaSpawnUnit(world, id, { kind: "enemy", space: "hub" }), refused("kings_land"));
     await assert.rejects(qaSpawnUnit(world, id, { kind: "enemy", space: "nowhere" }), refused("unknown_space"));
     const stored = await db.pool.query<{ rng_counter: string }>("SELECT rng_counter FROM games WHERE id = $1", [id]);
@@ -345,7 +345,7 @@ describe("raiders in a game", () => {
     const off = await game({ randomRaiders: false });
     await pass(off, 10 * BATCH);
     assert.deepEqual(await raiders(off), []);
-    assert.equal((await db.pool.query("SELECT 1 FROM events WHERE game_id = $1", [off])).rowCount, 0);
+    assert.equal((await db.pool.query("SELECT 1 FROM events WHERE game_id = $1 AND kind <> 'daily_heal'", [off])).rowCount, 0);
     await assert.rejects(game({ sandbox: false, randomRaiders: false }), RangeError);
     const real = await createGame(db.pool, wall, { seed: 1 });
     const queued = await db.pool.query<{ due_at: string }>(
