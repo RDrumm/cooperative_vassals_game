@@ -95,6 +95,22 @@ draw from it (designer, 2026-12-25).
   a refusal that showed anything about them would tell the player the next draw for free.
 - The map generator keeps its own seeded generator (`rng.ts`, mulberry32), so maps do not change.
 
+**As built (#415, raiders).** `server/src/world/enemies.ts`; rules in `docs/design.md` MH-06.
+
+- One `enemies` table for every enemy (designer, 2026-12-25): `kind` (`raider`; warriors join in Milestone 8), `space`,
+  `appeared_at`, `leaves_at`. Ids are random and not drawn from the rules generator. One raider to a space.
+- A `raider_batch` event, first queued at creation and then by itself, places one raider per seat
+  (`raiders_per_player_per_batch`) every `raider_batch_hours`. Each takes one draw: an open space, in map order. A
+  `raider_leave` event removes it after `raider_stay_hours`. A leaving adds to nothing.
+- Open: a unit can enter it, a seat's hold has a way to it, outside the King's land, no raider, and not covered (one
+  seat's standing Soldier within 1 and that seat's full intel).
+- A seat is sent an enemy as `id` and `space` only, where the space is in its vision and at its full intel.
+- The revision moves at every batch, also an empty one, and `raider_stay_hours` must be a multiple of
+  `raider_batch_hours`, so a leaving falls on a batch time. The revision then says nothing about hidden raiders.
+- QA `spawn ... enemy` ignores cover but refuses the King's land, ground no unit can enter and a space with a raider.
+  `remove` also cancels the leaving. `POST /qa/games` takes `raiders: false` (CLI `--no-raiders`); only a sandbox game
+  can have random raiders off. A hand-made test map has them off unless a test asks.
+
 **Encounters.** Because movement is hop-based, "a raider and a bearer meet" is an event at a space's entry
 or when a battle starts there. There is no need to predict intersections on continuous paths.
 
@@ -373,7 +389,7 @@ level is computed. A Scout that is not moving raises its own and adjacent spaces
 spawn, a hop start and a unit stop call; anything new that moves or removes units must call it. Threshold crossings
 are events: `intel_full` at the fill time, `intel_lost` 1 ms after coverage of a full space ends, and `intel_empty`,
 which deletes the row. They also move the revision, so a polling client refetches; this adds to the global revision
-signal accepted 2026-11-07 and kept at its Milestone 3 revisit (2026-11-29). Enemy markers (`enemies` table, spawned and removed by QA, 10.2) stand in for raiders.
+signal accepted 2026-11-07 and kept at its Milestone 3 revisit (2026-11-29). Raiders are in the `enemies` table (see A2, "As built (#415)").
 The database refuses an event or event-log payload whose `seat` is not a
 whole number from 0 to 32767 (migration 0011). The intel settings came in ruleset version 3 (now 14, #394). Scouting does not change the hold: it gives no intel.
 
@@ -746,16 +762,16 @@ settle loop processes. Deliver-now cancels the bearer's pending arrival and deli
 Migration 0005 makes `games.sandbox` immutable. The CLI is `npm run qa -- --help` (`QA_URL`, `QA_TOKEN`).
 
 **As built (M3-T5).** Units, orders and fog (#200). Routes, behind the same token, rate limit and sandbox check:
-`POST /qa/games/:id/units` (`kind` `soldier|scout|builder` with `seat`, or `enemy` with none, and `space`),
-`POST /qa/games/:id/units/:unit/remove` (a unit or a marker), `POST /qa/games/:id/units/:unit/order` (`destination`),
+`POST /qa/games/:id/units` (`kind` `soldier|scout|builder` with `seat`, or `enemy`, a raider, with none, and `space`),
+`POST /qa/games/:id/units/:unit/remove` (a unit or a raider), `POST /qa/games/:id/units/:unit/order` (`destination`),
 `POST /qa/games/:id/intel` (`seat`, `space`, `percent` 0 to 100) and `GET /qa/games/:id/reveal`. Each change is a `qa`
 event (`qa_spawn_unit`, `qa_remove_unit`, `qa_order`, `qa_set_intel`) whose payload holds the new ids. A refused one
 is rolled back and not logged. The CLI commands are `spawn`, `remove`, `order`, `intel` and `reveal`. Designer,
 2026-11-29: a QA order counts as an order sent now, so it takes the unit's next sequence number, an `orders` row and no
 bearer, and an older order on the way is ignored. Set intel follows the normal rules from the set level: it rises
 under the seat's Scout and drains otherwise, so uncovered full intel reveals only until game time moves (pause first),
-and nothing outside vision. Enemy markers stay seatless. Reveal-all (`world/qa-reveal.ts`, imported only by the QA
-routes; the per-seat view has no switch for it) shows units, markers, bearers with real destinations, orders, every
+and nothing outside vision. Raiders are seatless. Reveal-all (`world/qa-reveal.ts`, imported only by the QA
+routes; the per-seat view has no switch for it) shows units, raiders, bearers with real destinations, orders, every
 seat's vision and intel, and messages without bodies.
 
 **As built (M4-T5).** Kicks and frozen seats (#303). Routes, behind the same token, rate limit and sandbox check:

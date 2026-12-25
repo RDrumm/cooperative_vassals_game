@@ -231,7 +231,7 @@ describe("information-model table", () => {
   const send = (fromSeat: number, toSeat: number): Promise<{ messageId: string }> =>
     sendMessage(world, { gameId, fromSeat, toSeat, body: SECRET, accountId: NO_PLAYER, idempotencyKey: randomUUID() });
 
-  /** An enemy marker in `space`, and seat `seat`'s intel on that space at 100%. */
+  /** A raider in `space`, and seat `seat`'s intel on that space at 100%. */
   async function enemyAt(space: SpaceId, scoutedBy: number | null): Promise<string> {
     const { unitId } = await qaSpawnUnit(world, gameId, { kind: "enemy", space });
     if (scoutedBy !== null) {
