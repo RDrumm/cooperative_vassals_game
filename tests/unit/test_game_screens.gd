@@ -71,10 +71,10 @@ func test_picker_lists_and_selects() -> void:
 	var game_button: Button = null
 	for node in buttons:
 		var button: Button = node as Button
-		if button != null and button.text.contains("you are Seat"):
+		if button != null and button.text.contains("you\u00a0are\u00a0Seat"):
 			game_button = button
 	assert_not_null(game_button)
-	assert_eq(game_button.text, "Owlbanner Holt · 3 players · you are Seat 1")
+	assert_eq(game_button.text, "Owlbanner Holt · 3\u00a0players · you\u00a0are\u00a0Seat\u00a01")
 	game_button.pressed.emit()
 	assert_signal_emitted(picker, "game_selected")
 

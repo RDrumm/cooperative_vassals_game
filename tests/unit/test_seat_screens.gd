@@ -414,7 +414,7 @@ func test_picker_joins_with_a_code() -> void:
 	await wait_process_frames(2)
 	assert_eq(edit.text, "")
 	assert_true(join.disabled)
-	assert_not_null(_button(picker, "Owlbanner Holt · 4 players · you are Seat 2"))
+	assert_not_null(_button(picker, "Owlbanner Holt · 4\u00a0players · you\u00a0are\u00a0Seat\u00a02"))
 	assert_true(_labels(picker).has("You took over Seat 2. Open the game above."))
 
 

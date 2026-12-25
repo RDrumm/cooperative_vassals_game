@@ -9,15 +9,16 @@ extends RefCounted
 ## Players know games by these names, so the lists are effectively permanent: reordering them or
 ## changing a length renames existing games. To drop a word, put another in its place.
 ##
-## No pairing may be offensive or the name of a real or known fictional place. That is why plain
-## colours and common landforms (Black Forest, Golden Vale) are missing; check every pairing of a
-## new word against this.
+## No pairing may be offensive. Plain colours and common landforms (Black Forest, Golden Vale) are
+## missing to stay clear of real and fictional places, but a few pairings also occur in other games
+## ("The Amber Vale", "Ravenmoor") and were kept by the designer's decision (#399). Still check
+## every pairing of a new word against real and fictional places.
 
 ## 64 openings: descriptions that take "The", then invented family names that do not.
 const FIRST_WORDS: Array[String] = [
 	"The Amber", "The Russet", "The Tawny", "The Umber",
 	"The Ochre", "The Saffron", "The Sable", "The Argent",
-	"The Gilded", "The Cobalt", "The Vermilion", "The Dappled",
+	"The Tabarded", "The Cobalt", "The Vermilion", "The Dappled",
 	"The Mottled", "The Sedgy", "The Lichened", "The Embered",
 	"The Reedy", "The Thistled", "The Brambled", "The Flinty",
 	"The Chalky", "The Peaty", "The Loamy", "The Gorsy",

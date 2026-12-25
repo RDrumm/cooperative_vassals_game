@@ -273,6 +273,6 @@ func test_picker_failed_reload_keeps_the_list_and_shows_why() -> void:
 func _game_row_count(picker: GamePickerScreen) -> int:
 	var count := 0
 	for button in _buttons(picker, ""):
-		if button.text.contains("you are Seat"):
+		if button.text.contains("you\u00a0are\u00a0Seat"):
 			count += 1
 	return count

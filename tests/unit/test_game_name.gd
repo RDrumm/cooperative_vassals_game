@@ -60,7 +60,7 @@ func test_list_line_shows_name_seats_and_own_seat() -> void:
 	entry.game_id = "abcdef12-3456-4789-8abc-def012345678"
 	entry.seat = 2
 	entry.seat_count = 8
-	assert_eq(entry.list_text(), "Owlbanner Holt · 8 players · you are Seat 2")
+	assert_eq(entry.list_text(), "Owlbanner Holt · 8\u00a0players · you\u00a0are\u00a0Seat\u00a02")
 	entry.seat = 0
 	entry.seat_count = 1
-	assert_eq(entry.list_text(), "Owlbanner Holt · 1 player · you are Seat 0")
+	assert_eq(entry.list_text(), "Owlbanner Holt · 1\u00a0player · you\u00a0are\u00a0Seat\u00a00")
