@@ -255,6 +255,27 @@ describe("enemies", () => {
   });
 });
 
+describe("fights and losses", () => {
+  /** Guards the second filter on losses: a snapshot that holds another seat's loss still shows the viewer only its own, field by field. */
+  it("lists only the viewer's own losses", () => {
+    const losses = [
+      { seat: 0, unitId: "mine", kind: "soldier" as const, space: "a2", lostAt: 5 },
+      { seat: 1, unitId: "theirs", kind: "soldier" as const, space: "b2", lostAt: 6 },
+    ];
+    const view = buildView(snapshot({ losses }), 0);
+    assert.deepEqual(view.losses, [{ unitId: "mine", kind: "soldier", space: "a2", lostAt: 5 }]);
+  });
+
+  /** Guards a running fight's two-sided rule: its raider is listed with its health to a seat that can see the space, without intel, and not at all to one that cannot. */
+  it("shows a fighting raider by vision alone", () => {
+    const near = buildView(snapshot({ enemies: [{ id: "e1", space: "a2", damage: 0 }], fights: ["a2"], units: [unit(0, "mine", "a1")] }), 0);
+    assert.deepEqual(near.units.enemies, [{ id: "e1", space: "a2", health: 1, fighting: true }]);
+    const far = buildView(snapshot({ enemies: [{ id: "e1", space: "b1", damage: 0 }], fights: ["b1"] }), 0);
+    assert.deepEqual(far.units.enemies, []);
+    assert.deepEqual(far, buildView(snapshot({ fights: ["b1"] }), 0));
+  });
+});
+
 describe("intel in the view", () => {
   /** Guards the intel entry shape: the level at the server time and when it will next reach its end, which a level still rising has (even one still at 0, which is listed) and a level held full does not, with drained levels left out. */
   it("lists the seat's own levels at the server time", () => {
