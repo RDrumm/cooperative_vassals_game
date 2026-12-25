@@ -57,9 +57,9 @@ bash tools/local/dev.sh qa advance 10m         # milliseconds, or 90s, 10m, 2h, 
 bash tools/local/dev.sh qa deliver <seat> <slot>   # deliver that seat's bearer now
 bash tools/local/dev.sh qa view <seat>         # what that seat can see, as JSON
 bash tools/local/dev.sh qa spawn 0 scout -3,2       # a soldier, scout or builder for a seat
-bash tools/local/dev.sh qa spawn enemy -2,2         # an enemy marker (no seat)
+bash tools/local/dev.sh qa spawn enemy -2,2         # a raider (no seat), outside the King's land
 bash tools/local/dev.sh qa order <unit> 0,0         # move a unit now, no bearer (spawn and reveal print unit ids)
-bash tools/local/dev.sh qa remove <unit>            # a unit or a marker
+bash tools/local/dev.sh qa remove <unit>            # a unit or a raider
 bash tools/local/dev.sh qa intel 0 -2,2 100           # a seat's intel on a space, 0 to 100; pause first to keep 100
 bash tools/local/dev.sh qa reveal                   # everything in the game, no fog (no message bodies)
 bash tools/local/dev.sh qa kick 1                  # kick seat 1's account now; the seat freezes (reason qa)

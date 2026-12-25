@@ -169,7 +169,7 @@ describe("QA and player refusals kept from before #200", () => {
     }
   });
 
-  /** A world with something of seat 1's and seat 2's for seat 0 not to see: units, a marker far away, scouting and a message in flight. */
+  /** A world with something of seat 1's and seat 2's for seat 0 not to see: units, a raider far away, scouting and a message in flight. */
   async function crowded(): Promise<{ id: string; hidden: string[] }> {
     const id = await game(true);
     const hidden = [
