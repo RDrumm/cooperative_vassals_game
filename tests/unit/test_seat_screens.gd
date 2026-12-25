@@ -383,9 +383,9 @@ func test_picker_lists_removed_games() -> void:
 	add_child_autofree(picker)
 	await wait_process_frames(2)
 	var labels := _labels(picker)
-	assert_true(labels.has("Game abcdef12 - You were removed"), str(labels))
+	assert_true(labels.has("Owlbanner Holt - You were removed"), str(labels))
 	assert_false(labels.has("You have no games yet."))
-	assert_null(_button(picker, "Game "))
+	assert_null(_button(picker, "Owlbanner Holt"))
 
 
 ## A wrong code shows the server's words and stays in the box; an accepted one clears the box,
@@ -414,7 +414,7 @@ func test_picker_joins_with_a_code() -> void:
 	await wait_process_frames(2)
 	assert_eq(edit.text, "")
 	assert_true(join.disabled)
-	assert_not_null(_button(picker, "Game abcdef12 - Seat 2"))
+	assert_not_null(_button(picker, "Owlbanner Holt · 4 players · you are Seat 2"))
 	assert_true(_labels(picker).has("You took over Seat 2. Open the game above."))
 
 

@@ -55,14 +55,26 @@ func recipient_seats() -> Array[int]:
 	return seats
 
 
-## The short name of this game, shown in the picker and the game screen header (games have no names
-## yet).
+## The name of this game, shown in the picker and the game screen header.
 func game_label() -> String:
 	return label_for(game_id)
 
 
+## The game's `GameName`; an id that cannot make one is shown as its short code instead.
 static func label_for(id: String) -> String:
-	return "Game %s" % id.substr(0, 8)
+	var made := GameName.for_id(id)
+	return "Game %s" % code_for(id) if made.is_empty() else made
+
+
+## The first 8 characters of the id, for testing and for reporting problems.
+static func code_for(id: String) -> String:
+	return id.substr(0, 8)
+
+
+## One line of the game picker.
+func list_text() -> String:
+	var players := "1 player" if seat_count == 1 else "%d players" % seat_count
+	return "%s · %s · you are %s" % [game_label(), players, seat_label(seat)]
 
 
 static func seat_label(index: int) -> String:
