@@ -108,6 +108,7 @@ Known gaps:
   frame): the `HTTPRequest` timeout timer ignores time scale and fires at once, while an ordinary timer does not.
   *Inferred:* the phone's time away reaches that timer the same way. Other requests started in that frame, or in flight
   across the pause, can do the same (#187).
+  *Checked on the phone* (2026-12-24/25, 7d3d952): taps from inside a game, from the game list and app-closed all passed.
 - Not tried on the phone: a refused permission, sign-out deleting the token in Firebase, a release build, and wifi.
 
 ## Plugin pin and vendored copy
