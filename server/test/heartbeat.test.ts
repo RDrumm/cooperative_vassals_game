@@ -4,7 +4,8 @@
  * clocks are moved and by how much, that one gap is never skipped twice, and the running server's heartbeat.
  */
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import type pg from "pg";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
@@ -253,5 +254,98 @@ describe("server downtime", () => {
     await heartbeat.start();
     await heartbeat.stop();
     assert.equal(errors.length, 1);
+  });
+});
+
+describe("heartbeat with a slow database", () => {
+  const INTERVAL = 1_000;
+
+  /** A write the heartbeat has sent and the database has not answered yet. */
+  interface Write {
+    aliveUntil: number;
+    finish(): void;
+    fail(error: Error): void;
+  }
+
+  let wall: FakeWallClock;
+  let writes: Write[];
+  let stored: number | null;
+  let errors: unknown[];
+  let heartbeat: Heartbeat;
+
+  beforeEach(() => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    wall = new FakeWallClock();
+    writes = [];
+    stored = null;
+    errors = [];
+    // The test decides when each write lands, so no database and no real time are needed.
+    const pool = {
+      query: (_sql: string, [aliveUntil]: [number]): Promise<void> =>
+        new Promise((resolve, reject) => {
+          const finish = (): void => {
+            stored = aliveUntil;
+            resolve();
+          };
+          writes.push({ aliveUntil, finish, fail: reject });
+        }),
+    } as unknown as pg.Pool;
+    heartbeat = new Heartbeat(pool, wall, (error) => errors.push(error), INTERVAL);
+  });
+  afterEach(() => {
+    mock.timers.reset();
+  });
+
+  /** Lets everything that follows an answered write run. */
+  const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+  /** Guards the stored time against going backwards: a slow beat must not land after a newer one (#425). */
+  it("does not let an older beat replace a newer one", async () => {
+    const started = heartbeat.start();
+    wall.advance(HOUR);
+    mock.timers.tick(INTERVAL);
+    // Whatever was sent lands newest first, oldest last.
+    for (const write of [...writes].reverse()) {
+      write.finish();
+    }
+    await started;
+    await flush();
+    assert.equal(stored, Math.max(...writes.map((write) => write.aliveUntil)));
+    // The next tick beats again, with the time as it is by then.
+    mock.timers.tick(INTERVAL);
+    writes.at(-1)?.finish();
+    await heartbeat.stop();
+    assert.equal(stored, wall.nowMs() + ALIVE_MARGIN_MS);
+  });
+
+  /** Guards shutdown: a skipped tick must not make stop() return before the beat in progress has finished. */
+  it("waits on stop for the beat in progress after skipping a tick", async () => {
+    const started = heartbeat.start();
+    mock.timers.tick(INTERVAL);
+    assert.equal(writes.length, 1);
+    let stopped = false;
+    const stopping = heartbeat.stop().then(() => {
+      stopped = true;
+    });
+    await flush();
+    assert.equal(stopped, false);
+    writes[0]?.finish();
+    await stopping;
+    await started;
+  });
+
+  /** Guards recovery: a beat that fails is reported and does not hold back the later ones. */
+  it("beats again after a failed beat", async () => {
+    const started = heartbeat.start();
+    const failure = new Error("database lost");
+    writes[0]?.fail(failure);
+    await started;
+    await flush();
+    mock.timers.tick(INTERVAL);
+    assert.equal(writes.length, 2);
+    writes[1]?.finish();
+    await heartbeat.stop();
+    assert.deepEqual(errors, [failure]);
+    assert.equal(stored, wall.nowMs() + ALIVE_MARGIN_MS);
   });
 });
