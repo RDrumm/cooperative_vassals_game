@@ -98,8 +98,12 @@ Known gaps:
   remove or silence them before any release build.
 - A push that arrives while the app is **in the foreground** shows nothing: Android displays it only when the app is closed
   or in the background. In-app notices are later work.
-- If the server cannot be reached when a tap opens the app, the app shows the game list with the connection banner and
-  the tap is **not** retried.
+- A tap whose game list request cannot get through (#403) is tried again after 0.5, 1, 2 and 4 seconds, with the
+  current screen left as it is. A newer tap, picking a game or going back to the list cancels it. If every try fails,
+  the app shows the game list with the connection banner and the tap is dropped.
+- A notification tapped with the app in the background opened the game list on the phone (#403, 2026-12-23): one list
+  request reached the server and no view request. The code allows that only if the tap's own list request failed; that
+  it failed because the network was not yet usable right after the app came back is inferred, not seen in a log.
 - Not tried on the phone: a refused permission, sign-out deleting the token in Firebase, a release build, and wifi.
 
 ## Plugin pin and vendored copy

@@ -5,12 +5,19 @@ extends Control
 ## on-screen check in a strip along the top. On a phone (#59) one UI unit is one dp and the screens
 ## are kept clear of the camera cutout, system bars and on-screen keyboard (`TouchLayout`).
 
+## Seconds waited before each further try when a tapped notification's game list cannot be fetched.
+## The first request after the app comes back can fail before the network is usable again (#403).
+var tap_retry_delays: Array[float] = [0.5, 1.0, 2.0, 4.0]
+
 var _session: Session
 var _service: GameService
 var _current: Control
 var _overlay: Control
 var _push: PushService
 var _insets: ScreenInsets
+## Counts what outdates a tapped notification still being opened: a newer tap, or the player
+## going somewhere else.
+var _tap: int = 0
 
 
 func _ready() -> void:
@@ -36,7 +43,7 @@ func _ready() -> void:
 	_service = GameService.new(_session)
 	_session.identity_cleared.connect(_show_first_run)
 	_session.load_saved()
-	_push = PushService.for_device()
+	_push = _new_push()
 	_push.token_received.connect(_register_device)
 	_push.inbox_requested.connect(_open_inbox)
 	_push.forget_token_on_clear(_session)
@@ -103,7 +110,13 @@ func _seen_path() -> String:
 	return InboxSeen.DEFAULT_PATH
 
 
+## The push service. Tests override it, to stand in for the plugin and the tapped intent.
+func _new_push() -> PushService:
+	return PushService.for_device()
+
+
 func _show_first_run(notice: String) -> void:
+	_tap += 1
 	var screen := FirstRunScreen.new()
 	screen.session = _session
 	screen.notice = notice
@@ -127,13 +140,24 @@ func _register_device(device_token: String) -> void:
 		await DeviceRegistration.register(_session, device_token)
 
 
-## A tapped notification: open the game it names, if this account has a seat in it.
+## A tapped notification: open the game it names, if this account has a seat in it. A list
+## request that may get through later is tried again, with the current screen left as it is.
 func _open_inbox(game_id: String) -> void:
 	if not _session.is_registered():
 		return
+	_tap += 1
+	var tap := _tap
 	var answer := await _service.list_games()
-	# A rejected token has already brought back the first-run screen; keep it.
-	if not _session.is_registered():
+	for delay in tap_retry_delays:
+		var result: ApiResult = answer["result"]
+		if tap != _tap or not result.is_retryable():
+			break
+		await get_tree().create_timer(delay).timeout
+		if tap != _tap:
+			return
+		answer = await _service.list_games()
+	# Also covers a rejected token, which has already brought back the first-run screen.
+	if tap != _tap:
 		return
 	var games: Array[GameEntry] = answer["games"]
 	for entry in games:
@@ -146,11 +170,21 @@ func _open_inbox(game_id: String) -> void:
 func _show_picker() -> void:
 	var screen := GamePickerScreen.new()
 	screen.service = _service
-	screen.game_selected.connect(_show_game)
+	screen.game_selected.connect(_on_game_picked)
 	screen.games_listed.connect(_prune_seen)
 	screen.show_sign_out = OS.is_debug_build()
 	screen.sign_out_requested.connect(_sign_out)
 	_swap_to(screen)
+
+
+func _on_game_picked(entry: GameEntry) -> void:
+	_tap += 1
+	_show_game(entry)
+
+
+func _on_back_requested() -> void:
+	_tap += 1
+	_show_picker()
 
 
 ## Drops the saved seen ids of games this account no longer has.
@@ -171,7 +205,7 @@ func _show_game(entry: GameEntry, inbox_expanded: bool = false) -> void:
 	screen.entry = entry
 	screen.start_inbox_expanded = inbox_expanded
 	screen.inbox_seen = InboxSeen.new(_seen_path(), _session.account_id, entry.game_id)
-	screen.back_requested.connect(_show_picker)
+	screen.back_requested.connect(_on_back_requested)
 	_swap_to(screen)
 
 
