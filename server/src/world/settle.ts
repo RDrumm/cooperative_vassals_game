@@ -259,7 +259,8 @@ async function runWithValue<T>(
         [gameId, rng.counter, state.baseGameMs, state.baseWallMs, state.speed, state.paused],
       );
     } else if (rng.counter !== game.rngCounter) {
-      // A command that drew and reports no visible change still used those numbers: none is drawn twice.
+      // A command that drew and reports no visible change still used those numbers, so its count is stored too. A
+      // command that throws rolls its count back: it must refuse before it draws (architecture, "Determinism").
       await client.query("UPDATE games SET rng_counter = $2 WHERE id = $1", [gameId, rng.counter]);
     }
     return {

@@ -126,14 +126,14 @@ describe("rules RNG behaviour kept through #340", () => {
     assert.deepEqual((await rolls(failing)).slice(0, 3), attempted);
   });
 
-  /** Guards the filter: no seat's view has a field about the random numbers. */
+  /** Guards the filter: no seat's view has a field about the random numbers or the map seed. */
   it("shows no seat anything about the random numbers", async () => {
     const id = await newGame(3);
     wall.advance(ROLLS * 1_000);
     for (const seat of [0, 1, 2]) {
       const view = await loadView(deps(), id, seat, NO_PLAYER);
       assert.ok(view !== null);
-      assert.deepEqual(propertyNames(view).filter((name) => /rng|random|rulesKey/i.test(name)), []);
+      assert.deepEqual(propertyNames(view).filter((name) => /rng|random|rulesKey|^seed$/i.test(name)), []);
     }
   });
 });

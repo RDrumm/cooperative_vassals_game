@@ -254,41 +254,62 @@ describe("a game's rules RNG", () => {
 
 describe("the migration to a key per game", () => {
   let db: TestDatabase;
+  let twin: TestDatabase;
   let dir: string;
 
   beforeEach(async () => {
     db = await createTestDatabase();
+    twin = await createTestDatabase();
     dir = await mkdtemp(join(tmpdir(), "mig-"));
   });
   afterEach(async () => {
     await db.close();
+    await twin.close();
     await rm(dir, { recursive: true, force: true });
   });
 
-  /** Guards the upgrade: every existing game gets a 32-byte key of its own, has drawn nothing, and loses the seed-made state. */
-  it("gives every existing game its own key", async () => {
+  /** Migrates one database from before the key, holding three games with fixed ids and seeds, and returns their rows. */
+  async function upgrade(target: TestDatabase): Promise<{ rng_key: Buffer; rng_counter: string }[]> {
     const files = await listMigrationFiles(MIGRATIONS_DIR);
     for (const name of files.slice(0, files.indexOf("0021_rules_rng_key.sql"))) {
       await copyFile(join(MIGRATIONS_DIR, name), join(dir, name));
     }
-    await runMigrations(db.pool, dir);
-    await db.pool.query(
-      `INSERT INTO games (seed, rng_state, config, status)
-       VALUES (7, 7, '{}', 'running'), (7, 7, '{}', 'running'), (8, 9, '{}', 'finished')`,
+    await runMigrations(target.pool, dir);
+    await target.pool.query(
+      `INSERT INTO games (id, seed, rng_state, config, status)
+       VALUES ('00000000-0000-4000-8000-000000000001', 7, 7, '{}', 'running'),
+              ('00000000-0000-4000-8000-000000000002', 7, 7, '{}', 'running'),
+              ('00000000-0000-4000-8000-000000000003', 8, 9, '{}', 'finished')`,
     );
 
-    await runMigrations(db.pool, MIGRATIONS_DIR);
+    await runMigrations(target.pool, MIGRATIONS_DIR);
 
-    const rows = await db.pool.query<{ rng_key: Buffer; rng_counter: string }>(
-      "SELECT k.rng_key, g.rng_counter FROM games g JOIN game_rng_keys k ON k.game_id = g.id",
+    const rows = await target.pool.query<{ rng_key: Buffer; rng_counter: string }>(
+      "SELECT k.rng_key, g.rng_counter FROM games g JOIN game_rng_keys k ON k.game_id = g.id ORDER BY g.id",
     );
-    assert.equal(rows.rows.length, 3);
-    assert.ok(rows.rows.every((row) => row.rng_key.length === 32 && row.rng_counter === "0"));
-    assert.equal(new Set(rows.rows.map((row) => row.rng_key.toString("hex"))).size, 3);
+    return rows.rows;
+  }
+
+  /** Guards the upgrade: every existing game gets a 32-byte key of its own, has drawn nothing, and loses the seed-made state. */
+  it("gives every existing game its own key", async () => {
+    const rows = await upgrade(db);
+    assert.equal(rows.length, 3);
+    assert.ok(rows.every((row) => row.rng_key.length === 32 && row.rng_counter === "0"));
+    assert.equal(new Set(rows.map((row) => row.rng_key.toString("hex"))).size, 3);
     const columns = await db.pool.query(
       "SELECT 1 FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'games' AND column_name = 'rng_state'",
       [db.schema],
     );
     assert.equal(columns.rowCount, 0);
+  });
+
+  /** Guards that a key follows from nothing a player could know: the same games upgraded twice get different keys. */
+  it("does not make a key from the game's id or seed", async () => {
+    const one = await upgrade(db);
+    const two = await upgrade(twin);
+    assert.equal(one.length, 3);
+    for (const [index, row] of one.entries()) {
+      assert.notDeepEqual(row.rng_key, two[index]?.rng_key);
+    }
   });
 });

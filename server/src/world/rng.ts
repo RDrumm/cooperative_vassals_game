@@ -39,11 +39,6 @@ export class Rng implements RandomSource {
     this.current = state;
   }
 
-  /** A Rng restored from this continues the same sequence. */
-  get state(): number {
-    return this.current;
-  }
-
   /** A float in [0, 1). */
   nextFloat(): number {
     this.current = (this.current + 0x6d2b79f5) >>> 0;

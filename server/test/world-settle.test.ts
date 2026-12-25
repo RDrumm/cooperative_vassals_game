@@ -286,7 +286,7 @@ describe("world core", () => {
     }
 
     /** Guards the determinism promise: the same rules key and events give an identical log and draw count; a different key does not. */
-    it("gives the same log for the same seed and events", async () => {
+    it("gives the same log for the same rules key and events", async () => {
       const one = await runGame(77);
       const two = await runGame(77);
       const other = await runGame(78);

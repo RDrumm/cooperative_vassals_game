@@ -90,6 +90,9 @@ draw from it (designer, 2026-12-25).
 - Neither is in any view or QA answer. The key has its own table because a database error about a `games` row quotes
   the whole row. A person who can read the database can still predict draws.
 - A failed settle keeps neither its draws nor its count, so the retry draws the same numbers.
+- **Rule for commands that draw** (#415, #416): a command makes every refusal before its first draw, and never lets a
+  refusal depend on a draw. A refused command is rolled back with its count, so the next draw gives the same numbers:
+  a refusal that showed anything about them would tell the player the next draw for free.
 - The map generator keeps its own seeded generator (`rng.ts`, mulberry32), so maps do not change.
 
 **Encounters.** Because movement is hop-based, "a raider and a bearer meet" is an event at a space's entry
@@ -715,7 +718,7 @@ replays deterministic, and a bug found with QA tools can be reproduced.
 - **Time:** pause, set speed, advance by a duration (running the normal settle loop), jump to a timestamp. Built
   on the `GameClock` (A3).
 - **World:** spawn or remove units; spawn a raider or a siege now; start the final battle; set stockpiles; damage
-  or repair a tile; set the RNG seed; kill or kick a seat.
+  or repair a tile; choose the map seed when creating a game; kill or kick a seat.
 - **Knowledge:** view as any seat; a reveal-all god view; set intel directly.
 - **Orders:** apply an order instantly (no bearer), deliver a bearer now, destroy a bearer.
 - **Checkpoints:** save and restore a named snapshot of a game's state.

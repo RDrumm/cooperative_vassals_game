@@ -120,18 +120,6 @@ describe("Rng", () => {
     assert.equal(new Rng(1).nextFloat(), 0.6270739405881613);
   });
 
-  /** Guards persistence: restoring from the stored state continues the same sequence. */
-  it("resumes from a persisted state", () => {
-    const original = new Rng(7);
-    original.nextFloat();
-    original.nextFloat();
-    const resumed = new Rng(original.state);
-    assert.deepEqual(
-      [original.nextFloat(), original.nextFloat()],
-      [resumed.nextFloat(), resumed.nextFloat()],
-    );
-  });
-
   /** Guards range handling: floats stay in [0, 1), ints stay in range, and bad arguments or states throw. */
   it("keeps outputs in range and validates input", () => {
     const rng = new Rng(99);
