@@ -410,7 +410,8 @@ export function setRoadCondition(deps: WorldDeps, input: SetRoadConditionInput):
 export type ArrivalOutcome = {
   unitId: string;
   at: SpaceId;
-  result: "onward" | "arrived";
+  /** `held`: a fight caught the Soldier here, on its way to somewhere else (#416). */
+  result: "onward" | "arrived" | "held";
 };
 
 /** A unit reached the end of a hop: it enters that space, then stops there or starts the next hop. */
@@ -430,7 +431,9 @@ export async function onUnitArrive(context: EventContext): Promise<ArrivalOutcom
   const departure = { gameId: context.gameId, unitId, space: at, destination: unit.destination, now: context.now };
   const hop = await planHop(context.client, context.config, context.map, departure);
   await startHop(context.client, departure, hop, moment);
-  return { unitId, at, result: "onward" };
+  // Starting the step syncs the fights, which drops it again for a Soldier caught by one.
+  const held = unit.kind === "soldier" && (await hasFight(context.client, gameId, at));
+  return { unitId, at, result: held ? "held" : "onward" };
 }
 
 /** The event handlers units need. The server's table (`handlers.ts`) also hands waiting orders over on arrival. */

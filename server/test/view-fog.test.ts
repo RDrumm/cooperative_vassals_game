@@ -266,6 +266,14 @@ describe("fights and losses", () => {
     assert.deepEqual(view.losses, [{ unitId: "mine", kind: "soldier", space: "a2", lostAt: 5 }]);
   });
 
+  /** Guards that a fight shows the raider of its own space only: a raider elsewhere in the viewer's vision stays hidden. */
+  it("shows no other raider because a fight runs", () => {
+    const enemies = [{ id: "fought", space: "a2", damage: 0 }, { id: "hidden", space: "a1", damage: 0 }];
+    const view = buildView(snapshot({ enemies, fights: ["a2"], units: [unit(0, "mine", "a1")] }), 0);
+    assert.deepEqual(view.units.enemies.map((enemy) => enemy.id), ["fought"]);
+    assert.equal(JSON.stringify(view).includes("hidden"), false);
+  });
+
   /** Guards a running fight's two-sided rule: its raider is listed with its health to a seat that can see the space, without intel, and not at all to one that cannot. */
   it("shows a fighting raider by vision alone", () => {
     const near = buildView(snapshot({ enemies: [{ id: "e1", space: "a2", damage: 0 }], fights: ["a2"], units: [unit(0, "mine", "a1")] }), 0);

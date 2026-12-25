@@ -86,13 +86,18 @@ describe("what fights must not change", () => {
     await ok(`/qa/games/${id}/intel`, { seat: 0, space: "b1", percent: 100 });
     const near = await spawn(id, { kind: "enemy", space: "a1" });
     const far = await spawn(id, { kind: "enemy", space: "b1" });
+    const nothingSeen = async (when: string): Promise<void> => {
+      for (const seat of [0, 1]) {
+        const seen = await view(id, seat);
+        assert.deepEqual(seen.view.units.enemies, [], when);
+        assert.equal(seen.body.includes(near), false, when);
+        assert.equal(seen.body.includes(far), false, when);
+      }
+    };
+    // At once, before anything wrongly started could be over again.
+    await nothingSeen("as the raider is placed");
     await ok(`/qa/games/${id}/advance`, { durationMs: 3 * HOUR });
-    for (const seat of [0, 1]) {
-      const seen = await view(id, seat);
-      assert.deepEqual(seen.view.units.enemies, []);
-      assert.equal(seen.body.includes(near), false);
-      assert.equal(seen.body.includes(far), false);
-    }
+    await nothingSeen("three hours on");
   });
 
   /** Guards "without full intel nothing happens": a Soldier walking onto and past a hidden raider has the same path, arrival times and views as with no raider there. */

@@ -8,7 +8,8 @@
  * Each threshold crossing is an event: full reached, full lost (1 ms after the last Scout stops covering a full space,
  * when the level first drops below full) and empty (the row goes).
  *
- * Intel is only what the view needs in order to show enemies inside vision; it reveals nothing by itself (`view.ts`).
+ * Intel is what the view needs in order to show enemies inside vision; it reveals nothing by itself (`view.ts`). Full
+ * intel on a raider that shares a space with the seat's Soldier also starts a fight (`combat.ts`, #416).
  */
 import type pg from "pg";
 import { syncFights } from "./combat.ts";

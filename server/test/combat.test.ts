@@ -161,6 +161,12 @@ describe("fights", () => {
     await pass(id, 2 * HOP);
     const held = await mine(id, unitId);
     assert.deepEqual([held?.space, held?.travel, held?.heldDestination, held?.fighting], ["a2", null, "b1", true]);
+    // The log says it was caught, not that it went on.
+    const arrivals = await db.pool.query<{ outcome: { result: string } }>(
+      "SELECT outcome FROM event_log WHERE game_id = $1 AND kind = 'unit_arrive' ORDER BY due_at, sequence",
+      [id],
+    );
+    assert.deepEqual(arrivals.rows.map((row) => row.outcome.result), ["onward", "held"]);
     await pass(id, HOUR);
     const after = await mine(id, unitId);
     assert.deepEqual([after?.fighting, after?.heldDestination, after?.travel?.destination], [false, null, "b1"]);
@@ -288,6 +294,32 @@ describe("fights", () => {
     assert.deepEqual([held?.fighting, held?.travel?.destination, held?.heldDestination], [false, "a1", null]);
   });
 
+  /** Guards who a fight holds: only Soldiers. A Scout or a Builder ordered out of a fight's space leaves at once. */
+  it("hold no Scout or Builder", async () => {
+    const id = await game(NO_HITS);
+    await fight(id);
+    for (const kind of ["scout", "builder"] as const) {
+      const unitId = await spawnUnit(world, { gameId: id, seat: 0, kind, space: "a2" });
+      await setUnitDestination(world, { gameId: id, unitId, destination: "hub" });
+      const leaving = await mine(id, unitId);
+      assert.equal(leaving?.travel?.destination, "hub", kind);
+      await pass(id, 2 * HOP);
+      assert.equal((await mine(id, unitId))?.space, "hub", kind);
+    }
+  });
+
+  /** Guards a raider whose stay is up at the very instant intel turns full: it leaves, and no fight starts to keep it. */
+  it("do not start with a raider whose stay is up", async () => {
+    const id = await game({ ...NO_HITS, intel_rise_seconds: 72 * 3600 });
+    await soldier(id, 0, "a1");
+    // The Scout first, so that its intel turns full before the raider's leaving is settled at the same instant.
+    await spawnUnit(world, { gameId: id, seat: 0, kind: "scout", space: "a1" });
+    await raider(id, "a1");
+    await pass(id, 72 * HOUR);
+    assert.deepEqual(await fights(id), []);
+    assert.deepEqual(await raiderIds(id), []);
+  });
+
   /** Guards the patrol: a wounded or fighting Soldier covers nothing, so raiders appear beside it and on it, and one that lands on a wounded Soldier with full intel starts a fight; an unwounded one covers its spaces. */
   it("end the patrol of a wounded or fighting Soldier", async () => {
     const places = async (hurt: "no" | "wounded" | "fighting"): Promise<string[]> => {
@@ -326,7 +358,7 @@ describe("fights", () => {
     assert.equal((await mine(id, soldierId))?.fighting, true);
   });
 
-  /** Guards healing: 1 health at the daily moment and not before, none for a Soldier in a fight, and the moment comes round even with nobody wounded. */
+  /** Guards healing: 1 health at the daily moment and not before, and none for a Soldier in a fight. */
   it("heal once a day, but not in a fight", async () => {
     const id = await game({ ...NO_HITS, soldier_health: 5 });
     const resting = await soldier(id, 0, "A_hold");
@@ -339,9 +371,22 @@ describe("fights", () => {
     assert.equal((await mine(id, soldierId))?.health, 2);
     await pass(id, 72 * HOUR);
     assert.equal((await mine(id, resting))?.health, 5);
-    const before = (await view(id, 0)).revision;
+  });
+
+  /** Guards that the daily moment comes round with nobody wounded and no fight, so the revision it moves says nothing, and a Soldier wounded later still heals. */
+  it("heal every day, also after days with nobody to heal", async () => {
+    const id = await game();
+    const unitId = await soldier(id, 0, "A_hold");
+    let revision = (await view(id, 0)).revision;
+    for (let day = 0; day < 3; day += 1) {
+      await pass(id, 24 * HOUR);
+      const after = (await view(id, 0)).revision;
+      assert.ok(after > revision, `day ${String(day + 1)}`);
+      revision = after;
+    }
+    await db.pool.query("UPDATE units SET damage = 1 WHERE game_id = $1", [id]);
     await pass(id, 24 * HOUR);
-    assert.ok((await view(id, 0)).revision > before);
+    assert.equal((await mine(id, unitId))?.health, 2);
   });
 
   /** Guards a stay that ends in a fight: the raider stays, and leaves at once when the last Soldier falls or is taken out. */

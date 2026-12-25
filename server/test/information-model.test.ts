@@ -71,6 +71,10 @@ interface Truth {
   bearers: { seat: number; slot: number; away: boolean; space: SpaceId }[];
   units: { id: string; seat: number; space: SpaceId }[];
   enemies: { id: string; space: SpaceId }[];
+  /** The spaces with a running fight. */
+  fights: Set<SpaceId>;
+  /** Every destroyed unit and the seat that lost it. */
+  losses: { seat: number; unitId: string }[];
   /** Every space each seat has an intel row on. */
   intelSpaces: Map<number, Set<SpaceId>>;
 }
@@ -104,10 +108,14 @@ interface Tally {
   shownBearers: number;
   hiddenDeliveries: number;
   shownFrozen: number;
+  /** Raiders a seat may see only because they are fighting, and fighting ones it may not see. */
+  fightShown: number;
+  fightHidden: number;
+  hiddenLosses: number;
 }
 
 function emptyTally(): Tally {
-  return { hiddenMessages: 0, hiddenUnits: 0, unseenEnemies: 0, foreignIntel: 0, hiddenBearers: 0, shownBearers: 0, hiddenDeliveries: 0, shownFrozen: 0 };
+  return { hiddenMessages: 0, hiddenUnits: 0, unseenEnemies: 0, foreignIntel: 0, hiddenBearers: 0, shownBearers: 0, hiddenDeliveries: 0, shownFrozen: 0, fightShown: 0, fightHidden: 0, hiddenLosses: 0 };
 }
 
 function addTally(into: Tally, more: Tally): void {
@@ -149,9 +157,30 @@ function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string)
   }
   const ownFull = new Set(view.intel.filter((entry) => entry.level === FULL_INTEL).map((entry) => entry.space));
   for (const enemy of truth.enemies) {
-    if (!vision.has(enemy.space) || !ownFull.has(enemy.space)) {
+    const fighting = truth.fights.has(enemy.space);
+    if (!vision.has(enemy.space) || !(ownFull.has(enemy.space) || fighting)) {
       tally.unseenEnemies += 1;
+      tally.fightHidden += fighting ? 1 : 0;
       assert.equal(text.includes(enemy.id), false, `${label}: unseen enemy in ${enemy.space}`);
+    } else {
+      assert.ok(view.units.enemies.some((shown) => shown.id === enemy.id), `${label}: the enemy in ${enemy.space} is shown`);
+      tally.fightShown += ownFull.has(enemy.space) ? 0 : 1;
+    }
+  }
+  for (const loss of truth.losses) {
+    if (loss.seat !== seat) {
+      tally.hiddenLosses += 1;
+      assert.equal(text.includes(loss.unitId), false, `${label}: seat ${String(loss.seat)}'s loss`);
+    }
+  }
+  assert.deepEqual(
+    view.losses.map((loss) => loss.unitId).sort(),
+    truth.losses.filter((loss) => loss.seat === seat).map((loss) => loss.unitId).sort(),
+    `${label}: own losses`,
+  );
+  for (const unit of [...view.units.own, ...view.units.allies]) {
+    if (unit.kind === "soldier") {
+      assert.equal(unit.fighting, truth.fights.has(unit.space as SpaceId), `${label}: fighting in ${unit.space}`);
     }
   }
   const ownIntel = truth.intelSpaces.get(seat) ?? new Set<SpaceId>();
@@ -438,14 +467,20 @@ describe("property: no view holds what the table hides", () => {
     const pick = <T,>(items: readonly T[]): T => items[rng.nextInt(items.length)] as T;
     const token = (kind: string, index: number): string => `${kind}-${String(seed)}-${String(index)}-${randomUUID()}`;
     const units: UnitState[] = [];
+    // Fights in a few spaces; a Soldier there is held, and some Soldiers anywhere are wounded.
+    const fights = SPACES.filter(() => rng.nextInt(4) === 0);
     for (let index = 0, count = rng.nextInt(10); index < count; index += 1) {
       const space = pick(UNIT_SPACES);
       const neighbours = EDGES.filter((edge) => edge.from === space || edge.to === space);
-      const edge = neighbours.length === 0 || rng.nextInt(3) > 0 ? undefined : pick(neighbours);
+      const kind = pick(UNIT_KINDS);
+      const held = kind === "soldier" && fights.includes(space);
+      const edge = held || neighbours.length === 0 || rng.nextInt(3) > 0 ? undefined : pick(neighbours);
       const next = edge === undefined ? null : edge.from === space ? edge.to : edge.from;
       units.push({
-        seat: rng.nextInt(3), id: token("unit", index), kind: pick(UNIT_KINDS), space,
-        destination: next, nextSpace: next, departedAt: next === null ? null : 0, arrivesAt: next === null ? null : 100, damage: 0, heldDestination: null,
+        seat: rng.nextInt(3), id: token("unit", index), kind, space,
+        destination: next, nextSpace: next, departedAt: next === null ? null : 0, arrivesAt: next === null ? null : 100,
+        damage: kind === "soldier" ? rng.nextInt(2) : 0,
+        heldDestination: held && rng.nextInt(2) === 0 ? pick(UNIT_SPACES.filter((other) => other !== space)) : null,
       });
     }
     const messages: MessageView[] = [];
@@ -472,6 +507,9 @@ describe("property: no view holds what the table hides", () => {
       }
     }
     const enemies = Array.from({ length: rng.nextInt(6) }, (_, index) => ({ id: token("enemy", index), space: pick(UNIT_SPACES), damage: 0 }));
+    const losses = Array.from({ length: rng.nextInt(4) }, (_, index) => ({
+      seat: rng.nextInt(3), unitId: token("lost", index), kind: "soldier" as const, space: pick(UNIT_SPACES), lostAt: 10,
+    }));
     const drawn = Array.from({ length: rng.nextInt(10) }, () => ({
       seat: rng.nextInt(3), space: pick(UNIT_SPACES), level: rng.nextInt(2) === 0 ? FULL_INTEL : 100_000 * (1 + rng.nextInt(5)),
       since: 0, rising: true,
@@ -484,7 +522,7 @@ describe("property: no view holds what the table hides", () => {
       .map((seat) => ({ seat, reason: pick(["inactivity", "vote", "qa"] as const) }));
     const snapshot: WorldSnapshot = {
       serverTime: 60, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD,
-      bearers, units, enemies, intel, fights: [], losses: [], roads: [], messages, frozenSeats, kickVotes: [],
+      bearers, units, enemies, intel, fights, losses, roads: [], messages, frozenSeats, kickVotes: [],
       // Any seat as host, or none; with a host, a code or (no server key) none.
       invite: pick([null, 0, 1, 2].map((hostSeat) => ({
         hostSeat,
@@ -507,7 +545,7 @@ describe("property: no view holds what the table hides", () => {
           space: bearer.route === null || bearer.fromIndex === null ? SEAT_HOLDS[bearer.seat] as SpaceId : bearer.route[bearer.fromIndex] as SpaceId,
         })),
         units: units.map((unit) => ({ id: unit.id, seat: unit.seat, space: unit.space as SpaceId })),
-        enemies, intelSpaces,
+        enemies, fights: new Set(fights), losses, intelSpaces,
       },
     };
   }
@@ -536,7 +574,7 @@ describe("property: no view holds what the table hides", () => {
       }
     }
     assert.ok(shownCodes > 0 && hiddenCodes > 0, "control: codes were both shown and hidden");
-    for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers", "shownFrozen"] as const) {
+    for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers", "shownFrozen", "fightShown", "fightHidden", "hiddenLosses"] as const) {
       assert.ok(tally[key] > 20, `control: the worlds hide and show every kind of thing (${key} is ${String(tally[key])})`);
     }
   });
@@ -574,6 +612,9 @@ describe("property: no view holds what the table hides", () => {
         "SELECT id, space FROM enemies WHERE game_id = $1", [gameId]);
       const intel = await db.pool.query<{ seat: number; space: SpaceId }>(
         "SELECT seat, space FROM intel WHERE game_id = $1", [gameId]);
+      const fights = await db.pool.query<{ space: SpaceId }>("SELECT space FROM fights WHERE game_id = $1", [gameId]);
+      const losses = await db.pool.query<{ seat: number; unitId: string }>(
+        'SELECT seat, unit_id AS "unitId" FROM losses WHERE game_id = $1', [gameId]);
       const intelSpaces = new Map<number, Set<SpaceId>>();
       for (const row of intel.rows) {
         intelSpaces.set(row.seat, (intelSpaces.get(row.seat) ?? new Set<SpaceId>()).add(row.space));
@@ -587,7 +628,8 @@ describe("property: no view holds what the table hides", () => {
           seat: row.seat, slot: row.slot, away: row.route !== null,
           space: row.route === null || row.from_index === null ? SEAT_HOLDS[row.seat] as SpaceId : row.route[row.from_index] as SpaceId,
         })),
-        units: units.rows, enemies: enemies.rows, intelSpaces,
+        units: units.rows, enemies: enemies.rows, fights: new Set(fights.rows.map((row) => row.space)), losses: losses.rows,
+        intelSpaces,
       };
     }
 
