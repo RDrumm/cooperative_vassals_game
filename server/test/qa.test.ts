@@ -339,9 +339,10 @@ describe("QA API", () => {
     const id = await makeGame();
     assert.equal((await qa("POST", "/qa/games/not-a-uuid/pause", {})).statusCode, 404);
     assert.equal((await qa("POST", "/qa/games/33333333-3333-4333-8333-333333333333/pause", {})).statusCode, 404);
-    for (const payload of [{}, { speed: 0 }, { speed: -1 }, { speed: "fast" }, { speed: 1e9 }]) {
+    for (const payload of [{}, { speed: 0 }, { speed: -1 }, { speed: "fast" }, { speed: 100_001 }, { speed: 1e9 }]) {
       assert.equal((await qa("POST", `/qa/games/${id}/speed`, payload)).statusCode, 400, JSON.stringify(payload));
     }
+    assert.equal((await qa("POST", `/qa/games/${id}/speed`, { speed: 100_000 })).statusCode, 200, "the cap itself");
     for (const payload of [{}, { durationMs: 0 }, { durationMs: 1.5 }, { durationMs: 1e12 }, { durationMs: "5" }]) {
       assert.equal((await qa("POST", `/qa/games/${id}/advance`, payload)).statusCode, 400, JSON.stringify(payload));
     }

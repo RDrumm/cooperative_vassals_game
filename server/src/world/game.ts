@@ -1,5 +1,6 @@
 /** Creating games and reading their rows. Every read of the ruleset comes from the game's own stored snapshot. */
 import type pg from "pg";
+import { startRaiders } from "./enemies.ts";
 import { startInactivityTimer } from "./inactivity.ts";
 import { createInvite } from "./invites.ts";
 import { isUint32 } from "./rng.ts";
@@ -66,6 +67,12 @@ export interface CreateGameOptions {
    * random key of its own, and `seed` fixes only the map.
    */
   rulesKey?: Buffer;
+  /**
+   * Whether raiders appear by themselves (#415); false only in a sandbox game, so a test can place its own. Real games
+   * have no such switch. On a generated map the default is true. A hand-made map (tests only) has them only when asked,
+   * so a test of another rule has nothing random in its queue.
+   */
+  randomRaiders?: boolean;
   /** Overrides applied on top of the default ruleset for the game's size; the result is validated. */
   ruleset?: Partial<Ruleset>;
 }
@@ -148,7 +155,11 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
   if (rulesKey.length !== RULES_KEY_BYTES) {
     throw new RangeError(`rulesKey must be ${String(RULES_KEY_BYTES)} bytes`);
   }
+  if (options.randomRaiders === false && options.sandbox !== true) {
+    throw new RangeError("only a sandbox game can be made without random raiders");
+  }
   const fixture = options.map;
+  const randomRaiders = options.randomRaiders ?? fixture === undefined;
   const seatCount = options.seats ?? fixture?.domains.length ?? DEFAULT_PLAYER_COUNT;
   if (fixture === undefined && !isPlayerCount(seatCount)) {
     throw new RangeError(`seats must be ${PLAYER_COUNTS_TEXT}`);
@@ -202,6 +213,9 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
     const schedule = (kind: string, dueAt: number, payload: Json): Promise<void> =>
       scheduleEvent(client, id, kind, dueAt, payload);
     await refreshIntel({ client, gameId: id, config, map, now: 0, schedule });
+    if (randomRaiders) {
+      await startRaiders(client, config, id);
+    }
     // The host is seat 0 (designer, 2026-12-13); with no player there, the game has no host.
     if (options.accountIds?.[0] !== undefined) {
       await createInvite(client, id, 0);

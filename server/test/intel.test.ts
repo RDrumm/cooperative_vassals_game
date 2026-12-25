@@ -1,5 +1,5 @@
 /**
- * Covers Scout intel and enemy markers (issue #199, design MH-03): the level maths; and, against a real database,
+ * Covers Scout intel and enemies (issue #199, design MH-03): the level maths; and, against a real database,
  * which Scouts raise which spaces, rise and drain timing, the threshold events, cleanup of drained rows, the same
  * result however the game is settled, and an enemy appearing and vanishing in `GET /games/:id/view`.
  */
@@ -86,7 +86,7 @@ describe("intel levels (pure)", () => {
     } = DEFAULT_RULESET;
     assert.deepEqual(
       [version, unit_vision_radius_hops, intel_rise_seconds, rough_intel_time_percent, intel_drain_seconds],
-      [14, 1, 3600, 200, 7200],
+      [15, 1, 3600, 200, 7200],
     );
     for (const key of [
       "unit_vision_radius_hops", "intel_rise_seconds", "rough_intel_time_percent", "intel_drain_seconds",
@@ -349,8 +349,8 @@ describe("scouting", () => {
     });
   });
 
-  /** Guards the enemy-marker command: it needs a running game and a real space, and adds nothing when refused. */
-  it("spawns enemy markers only on the map of a running game", async () => {
+  /** Guards the raider command: it needs a running game and a real space, and adds nothing when refused. */
+  it("spawns raiders only on the map of a running game", async () => {
     const rejects = (promise: Promise<unknown>, code: string): Promise<void> =>
       assert.rejects(promise, (error: unknown) => error instanceof AppError && error.code === code);
     const before = await revision();

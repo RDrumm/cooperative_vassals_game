@@ -115,15 +115,13 @@ function text(value: unknown, name: string): string {
 }
 
 /**
- * A spawn body: `kind` and `space`, plus `seat` for a unit. An enemy marker has no seat, so one is refused.
- *
- * Remove when: Milestone 6 adds real enemies (the enemy marker branch).
+ * A spawn body: `kind` and `space`, plus `seat` for a unit. A raider (`enemy`) has no seat, so one is refused.
  */
 function spawnOf(body: Record<string, unknown>): QaSpawn {
   const space = text(body["space"], "space");
   if (body["kind"] === ENEMY_KIND) {
     if (body["seat"] !== undefined) {
-      throw badRequest("An enemy marker belongs to no seat.");
+      throw badRequest("A raider belongs to no seat.");
     }
     return { kind: ENEMY_KIND, space };
   }
@@ -187,7 +185,11 @@ export function registerQaRoutes(app: FastifyInstance, config: Config, world: Wo
         throw badRequest("An account may hold only one seat in a game.");
       }
       const seed = body["seed"] === undefined ? undefined : wholeNumber(body["seed"], "seed", 0, 2 ** 32 - 1);
-      const game = await createSandboxGame(world, normalized, seats, seed);
+      const raiders = body["raiders"];
+      if (raiders !== undefined && typeof raiders !== "boolean") {
+        throw badRequest("raiders must be true or false.");
+      }
+      const game = await createSandboxGame(world, normalized, seats, seed, undefined, raiders);
       void reply.code(201);
       return game;
     });

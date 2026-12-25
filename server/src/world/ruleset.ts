@@ -42,6 +42,12 @@ export interface Ruleset {
   inactivity_kick_days: number;
   /** Game hours a kick vote stays open before it expires (MH-13). */
   kick_vote_hours: number;
+  /** Game hours between raider batches, the first one that long after the start (MH-06). */
+  raider_batch_hours: number;
+  /** Raiders each seat of the game adds to every batch, empty and frozen seats included (MH-06). */
+  raiders_per_player_per_batch: number;
+  /** Game hours a raider stays; a whole number of batch intervals (MH-06). */
+  raider_stay_hours: number;
   /** The map (`mapgen.ts`): hex steps wanted between neighbouring holds. */
   map_hold_spacing_hexes: number;
   /** Hex steps from the market to the rim of the capital. */
@@ -128,7 +134,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 14,
+  version: 15,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   message_max_length: 280,
@@ -144,6 +150,10 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   inactivity_kick_days: 3,
   // Remove when: the designer sets the time a kick vote stays open (MH-13).
   kick_vote_hours: 48,
+  // Not placeholders: every 6 hours, 1 per player, 3 days (designer, 2026-12-25).
+  raider_batch_hours: 6,
+  raiders_per_player_per_batch: 1,
+  raider_stay_hours: 72,
   ...MAP_LAYOUTS[DEFAULT_PLAYER_COUNT],
   // Not placeholders: 2 towns and one unit of each kind are the designer's (2026-12-14).
   map_towns_per_domain: 2,
@@ -285,6 +295,11 @@ export function parseRuleset(raw: unknown): Ruleset {
     if (typeof min === "number" && typeof max === "number" && min > max) {
       problems.push(`${smallest} must be at most ${largest}`);
     }
+  }
+  const [batch, stay] = [record["raider_batch_hours"], record["raider_stay_hours"]];
+  if (typeof batch === "number" && typeof stay === "number" && batch >= 1 && stay % batch !== 0) {
+    // Otherwise a raider leaving would move the revision at a time when nothing else does, and tell of a hidden one.
+    problems.push("raider_stay_hours must be a whole multiple of raider_batch_hours");
   }
   const road = record["road_time_percent"];
   if (typeof road === "number" && road > 100 && road <= 1_000_000) {

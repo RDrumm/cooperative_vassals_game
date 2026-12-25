@@ -259,30 +259,30 @@ describe("QA tools for units, orders and fog", () => {
     assert.equal((await db.pool.query("SELECT 1 FROM event_log")).rowCount, 0);
   });
 
-  /** Guards spawn: every unit kind appears for its seat, a marker for none, and each is logged with actor qa under the returned id. */
-  it("spawns units and enemy markers, logged with actor qa", async () => {
+  /** Guards spawn: every unit kind appears for its seat, a raider for none, and each is logged with actor qa under the returned id. */
+  it("spawns units and raiders, logged with actor qa", async () => {
     const id = await game();
     const ids: string[] = [];
     for (const kind of ["soldier", "scout", "builder"]) {
       ids.push(await spawn(id, kind, "b1", 1));
     }
-    const enemy = await spawn(id, "enemy", "hub");
+    const enemy = await spawn(id, "enemy", "b2");
     const all = await reveal(id);
     assert.deepEqual(
       all.units.map((unit) => [unit.id, unit.seat, unit.kind, unit.space]).sort(),
       [[ids[0], 1, "soldier", "b1"], [ids[1], 1, "scout", "b1"], [ids[2], 1, "builder", "b1"]].sort(),
     );
-    assert.deepEqual(all.enemies, [{ id: enemy, space: "hub" }]);
+    assert.deepEqual(all.enemies, [{ id: enemy, space: "b2" }]);
     assert.deepEqual((await viewAs(id, 1)).units.own.map((unit) => unit.id).sort(), [...ids].sort());
     const log = await qaLog(id, "qa_spawn_unit");
     assert.deepEqual(log.map((row) => row.actor), ["qa", "qa", "qa", "qa"]);
-    assert.deepEqual(log[3]?.payload, { kind: "enemy", space: "hub", unitId: enemy });
+    assert.deepEqual(log[3]?.payload, { kind: "enemy", space: "b2", unitId: enemy });
     assert.deepEqual(log[0]?.payload, { seat: 1, kind: "soldier", space: "b1", unitId: ids[0] });
     // The Scout started scouting.
     assert.ok(all.seats[1]?.intel.some((entry) => entry.space === "b1" && entry.rising));
   });
 
-  /** Guards the spawn rules: a unit needs a seat of this game, a marker takes none, and bad kinds and spaces are refused without a trace. */
+  /** Guards the spawn rules: a unit needs a seat of this game, a raider takes none, and bad kinds and spaces are refused without a trace. */
   it("refuses bad spawns and leaves no trace", async () => {
     const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, sandbox: true, seats: 2 });
     const before = await state(id);
@@ -305,8 +305,8 @@ describe("QA tools for units, orders and fog", () => {
     assert.deepEqual(await state(id), before);
   });
 
-  /** Guards remove: a moving Scout goes with its pending arrival and its coverage, a marker goes, both logged; an unknown id or another game's unit is a 404. */
-  it("removes units and markers", async () => {
+  /** Guards remove: a moving Scout goes with its pending arrival and its coverage, a raider goes, both logged; an unknown id or another game's unit is a 404. */
+  it("removes units and raiders", async () => {
     const id = await game();
     const other = await game();
     const scout = await spawn(id, "scout", "A_hold", 0);
@@ -380,12 +380,12 @@ describe("QA tools for units, orders and fog", () => {
     assert.deepEqual(await unitRow(unit), { space: "a1", destination: null });
   });
 
-  /** Guards the order refusals: an unknown unit, another game's unit, a marker and a bad destination change nothing. */
+  /** Guards the order refusals: an unknown unit, another game's unit, a raider and a bad destination change nothing. */
   it("refuses bad orders and leaves no trace", async () => {
     const id = await game();
     const other = await game();
     const unit = await spawn(id, "soldier", "hub", 0);
-    const enemy = await spawn(id, "enemy", "hub");
+    const enemy = await spawn(id, "enemy", "b2");
     const foreign = await spawn(other, "soldier", "hub", 0);
     const before = await state(id);
     for (const target of [foreign, enemy, randomUUID(), "nope"]) {
@@ -397,7 +397,7 @@ describe("QA tools for units, orders and fog", () => {
     assert.deepEqual(await unitRow(foreign), { space: "hub", destination: null });
   });
 
-  /** Guards set intel on a paused clock: full intel shows a marker inside vision to that seat only, less than full hides it, 0 removes the row, and each is logged with actor qa. */
+  /** Guards set intel on a paused clock: full intel shows a raider inside vision to that seat only, less than full hides it, 0 removes the row, and each is logged with actor qa. */
   it("sets intel for one seat on one space", async () => {
     const id = await game();
     await ok("POST", `/qa/games/${id}/pause`, {});
@@ -415,7 +415,9 @@ describe("QA tools for units, orders and fog", () => {
     await setIntel(id, 0, "a1", 0);
     assert.deepEqual((await viewAs(id, 0)).intel, []);
     assert.equal((await db.pool.query("SELECT 1 FROM intel")).rowCount, 0);
-    assert.equal((await db.pool.query("SELECT 1 FROM events WHERE game_id = $1 AND kind <> 'seat_inactivity'", [id])).rowCount, 0);
+    // The raider's own leaving stays queued.
+    const queued = await db.pool.query<{ kind: string }>("SELECT kind FROM events WHERE game_id = $1 AND kind <> 'seat_inactivity'", [id]);
+    assert.deepEqual(queued.rows.map((row) => row.kind), ["raider_leave"]);
     const log = await qaLog(id, "qa_set_intel");
     assert.deepEqual(log.map((row) => row.actor), ["qa", "qa", "qa"]);
     assert.deepEqual(log[0]?.payload, { seat: 0, space: "a1", percent: 100 });
@@ -448,7 +450,7 @@ describe("QA tools for units, orders and fog", () => {
     assert.deepEqual((await viewAs(id, 0)).units.enemies, [{ id: enemy, space: "a1" }]);
   });
 
-  /** Guards the designer's rule that intel alone reveals nothing: full intel set outside vision shows neither the marker nor another seat's unit. */
+  /** Guards the designer's rule that intel alone reveals nothing: full intel set outside vision shows neither the raider nor another seat's unit. */
   it("shows nothing for full intel outside vision", async () => {
     const id = await game();
     await ok("POST", `/qa/games/${id}/pause`, {});
@@ -481,7 +483,7 @@ describe("QA tools for units, orders and fog", () => {
     assert.deepEqual(await state(id), before);
   });
 
-  /** Guards reveal-all: it holds every seat's units, markers, bearers with their real destinations, orders, intel, vision and messages, and never a message body. */
+  /** Guards reveal-all: it holds every seat's units, raiders, bearers with their real destinations, orders, intel, vision and messages, and never a message body. */
   it("reveals everything but message bodies", async () => {
     const id = await game();
     const far = await spawn(id, "soldier", "C_hold", 2);

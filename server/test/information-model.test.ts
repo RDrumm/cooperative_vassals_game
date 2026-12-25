@@ -231,7 +231,7 @@ describe("information-model table", () => {
   const send = (fromSeat: number, toSeat: number): Promise<{ messageId: string }> =>
     sendMessage(world, { gameId, fromSeat, toSeat, body: SECRET, accountId: NO_PLAYER, idempotencyKey: randomUUID() });
 
-  /** An enemy marker in `space`, and seat `seat`'s intel on that space at 100%. */
+  /** A raider in `space`, and seat `seat`'s intel on that space at 100%. */
   async function enemyAt(space: SpaceId, scoutedBy: number | null): Promise<string> {
     const { unitId } = await qaSpawnUnit(world, gameId, { kind: "enemy", space });
     if (scoutedBy !== null) {
@@ -403,7 +403,7 @@ describe("information-model table", () => {
       return rest;
     };
     const before = strip(await view(0));
-    for (const space of ["hub", "b2", "b1", "B_hold", "c1", "C_hold"] as const) {
+    for (const space of ["a2", "b2", "b1", "B_hold", "C_hold"] as const) {
       await enemyAt(space, null);
     }
     await enemyAt("a1", null);
@@ -623,7 +623,10 @@ describe("property: no view holds what the table hides", () => {
               });
               break;
             case 2:
-              await qaSpawnUnit(world, gameId, { kind: "enemy", space });
+              // A raider cannot be in the King's land or share a space; that refusal is a rule, not a leak.
+              await qaSpawnUnit(world, gameId, { kind: "enemy", space }).catch((error: unknown) => {
+                assert.ok(error instanceof AppError && (error.code === "kings_land" || error.code === "space_has_raider"));
+              });
               break;
             case 3:
               await qaSetIntel(world, gameId, seat, space, rng.nextInt(2) === 0 ? 100 : 40);

@@ -50,7 +50,7 @@ describe("GameClock", () => {
   /** Guards the speed validation: zero, negative, non-finite and absurd multipliers are rejected and leave the clock unchanged. */
   it("rejects invalid speeds", () => {
     const clock = newClock(new FakeWallClock());
-    for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1e9]) {
+    for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 100_001, 1e9]) {
       assert.throws(() => {
         clock.setSpeed(bad);
       }, RangeError);
