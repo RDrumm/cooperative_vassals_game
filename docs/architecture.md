@@ -215,7 +215,7 @@ Rule: all stored timestamps are UTC, and all durations are in game time. Clients
 game time with every response and re-anchor their clock to the latest reading (never trust the device clock).
 
 **As built (server downtime, #299; designer, PR 307 review, 2026-12-12).** Game time does not advance while the server
-is down. The running server writes "alive until" (`server_heartbeat`, migration 0014) 10 seconds ahead, every 5 seconds.
+is down. The running server writes "alive until" (`server_heartbeat`, migration 0014) 10 seconds ahead, every 5 seconds, skipping a beat while one is still in progress. A beat with no reply is given up 5 seconds after the statement limit.
 At the next start, before anything settles, every running, unpaused game's clock skips the time since then
 (`heartbeat.ts`), its revision moves and `event_log` gets a `server_downtime` row. A restart can give a game up to 10
 seconds, never take any back. A sleeping host or a lost database under a live server process is not counted as down.

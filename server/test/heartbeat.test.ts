@@ -4,18 +4,28 @@
  * clocks are moved and by how much, that one gap is never skipped twice, and the running server's heartbeat.
  */
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import net from "node:net";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import type pg from "pg";
+import { DEFAULT_LIMITS, createPool } from "../src/db.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
-import { ALIVE_MARGIN_MS, Heartbeat, beat, markStopped, recoverDowntime } from "../src/world/heartbeat.ts";
+import {
+  ALIVE_MARGIN_MS,
+  BEAT_REPLY_MARGIN_MS,
+  Heartbeat,
+  beat,
+  markStopped,
+  recoverDowntime,
+} from "../src/world/heartbeat.ts";
 import { DAY_MS } from "../src/world/inactivity.ts";
 import { qaPause, qaResume, qaSetSpeed } from "../src/world/qa.ts";
 import { settle } from "../src/world/settle.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import { setUnitDestination, spawnUnit } from "../src/world/units.ts";
-import { FLAT_GROUND, createTestDatabase } from "./helpers.ts";
+import { FLAT_GROUND, createTestDatabase, testDatabaseUrl } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 import { FIXTURE_MAP } from "./fixtures/map.ts";
 
@@ -253,5 +263,176 @@ describe("server downtime", () => {
     await heartbeat.start();
     await heartbeat.stop();
     assert.equal(errors.length, 1);
+  });
+
+  /**
+   * A way to the database that can stop passing replies back on the connections open now, as a silently dropped
+   * connection does: what is sent still arrives, nothing comes back and nothing closes.
+   */
+  async function createProxy(): Promise<{ url: string; silence(): void; firstClosed(): boolean; close(): void }> {
+    const target = new URL(testDatabaseUrl());
+    const links: { near: net.Socket; far: net.Socket }[] = [];
+    const server = net.createServer((near) => {
+      const far = net.connect(Number(target.port || 5432), target.hostname);
+      for (const socket of [near, far]) {
+        socket.on("error", () => undefined);
+      }
+      near.on("close", () => far.destroy());
+      near.pipe(far);
+      far.pipe(near);
+      links.push({ near, far });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const url = new URL(target);
+    url.hostname = "127.0.0.1";
+    url.port = String((server.address() as net.AddressInfo).port);
+    url.searchParams.set("options", `-c search_path=${db.schema}`);
+    return {
+      url: url.href,
+      silence: (): void => {
+        for (const { near, far } of links) {
+          far.unpipe(near);
+        }
+      },
+      firstClosed: (): boolean => links[0]?.near.destroyed === true,
+      close: (): void => {
+        for (const { near } of links) {
+          near.destroy();
+        }
+        server.close();
+      },
+    };
+  }
+
+  async function eventually(done: () => boolean | Promise<boolean>, what: string): Promise<void> {
+    const deadline = Date.now() + 15_000;
+    while (!(await done())) {
+      assert.ok(Date.now() < deadline, what);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  }
+
+  /**
+   * Guards against a silently dropped connection stopping every later beat without a word (#425). Real pg and real
+   * timers, so it takes the reply limit's few seconds.
+   */
+  it("gives up on a beat that gets no reply, reports it and beats again", async () => {
+    const proxy = await createProxy();
+    const limits = { ...DEFAULT_LIMITS, statementMs: 1_000 };
+    const pool = createPool(proxy.url, () => undefined, limits);
+    const errors: Error[] = [];
+    const heartbeat = new Heartbeat(pool, wall, (error) => errors.push(error as Error), 20);
+    try {
+      await heartbeat.start();
+      proxy.silence();
+      const silencedAt = Date.now();
+      await eventually(() => errors.length > 0, "the unanswered beat was not given up");
+      assert.equal(errors[0]?.message, "Query read timeout");
+      // Not before the database's own limit has had the time to cancel a slow statement.
+      assert.ok(Date.now() - silencedAt > limits.statementMs + BEAT_REPLY_MARGIN_MS - 500, "given up too early");
+      // The connection is destroyed, not pooled again.
+      await eventually(() => proxy.firstClosed(), "the silent connection was kept");
+      wall.advance(HOUR);
+      const next = wall.nowMs() + ALIVE_MARGIN_MS;
+      await eventually(async () => (await aliveUntil()) === next, "no beat after the lost one");
+    } finally {
+      // Cut first, so that a beat still waiting fails and stop() returns.
+      proxy.close();
+      await heartbeat.stop();
+      await pool.end();
+    }
+  });
+});
+
+describe("heartbeat with a slow database", () => {
+  const INTERVAL = 1_000;
+
+  /** A write the heartbeat has sent and the database has not answered yet. */
+  interface Write {
+    aliveUntil: number;
+    finish(): void;
+    fail(error: Error): void;
+  }
+
+  let wall: FakeWallClock;
+  let writes: Write[];
+  let stored: number | null;
+  let errors: unknown[];
+  let heartbeat: Heartbeat;
+
+  beforeEach(() => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    wall = new FakeWallClock();
+    writes = [];
+    stored = null;
+    errors = [];
+    // The test decides when each write lands, so no database and no real time are needed.
+    const pool = {
+      query: ({ values: [aliveUntil] }: { values: [number] }): Promise<void> =>
+        new Promise((resolve, reject) => {
+          const finish = (): void => {
+            stored = aliveUntil;
+            resolve();
+          };
+          writes.push({ aliveUntil, finish, fail: reject });
+        }),
+    } as unknown as pg.Pool;
+    heartbeat = new Heartbeat(pool, wall, (error) => errors.push(error), INTERVAL);
+  });
+  afterEach(() => {
+    mock.timers.reset();
+  });
+
+  /** Lets everything that follows an answered write run. */
+  const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+  /** Guards the stored time against going backwards: a slow beat must not land after a newer one (#425). */
+  it("does not let an older beat replace a newer one", async () => {
+    const started = heartbeat.start();
+    wall.advance(HOUR);
+    mock.timers.tick(INTERVAL);
+    // Whatever was sent lands newest first, oldest last.
+    for (const write of [...writes].reverse()) {
+      write.finish();
+    }
+    await started;
+    await flush();
+    assert.equal(stored, Math.max(...writes.map((write) => write.aliveUntil)));
+    // The next tick beats again, with the time as it is by then.
+    mock.timers.tick(INTERVAL);
+    writes.at(-1)?.finish();
+    await heartbeat.stop();
+    assert.equal(stored, wall.nowMs() + ALIVE_MARGIN_MS);
+  });
+
+  /** Guards shutdown: a skipped tick must not make stop() return before the beat in progress has finished. */
+  it("waits on stop for the beat in progress after skipping a tick", async () => {
+    const started = heartbeat.start();
+    mock.timers.tick(INTERVAL);
+    assert.equal(writes.length, 1);
+    let stopped = false;
+    const stopping = heartbeat.stop().then(() => {
+      stopped = true;
+    });
+    await flush();
+    assert.equal(stopped, false);
+    writes[0]?.finish();
+    await stopping;
+    await started;
+  });
+
+  /** Guards recovery: a beat that fails is reported and does not hold back the later ones. */
+  it("beats again after a failed beat", async () => {
+    const started = heartbeat.start();
+    const failure = new Error("database lost");
+    writes[0]?.fail(failure);
+    await started;
+    await flush();
+    mock.timers.tick(INTERVAL);
+    assert.equal(writes.length, 2);
+    writes[1]?.finish();
+    await heartbeat.stop();
+    assert.deepEqual(errors, [failure]);
+    assert.equal(stored, wall.nowMs() + ALIVE_MARGIN_MS);
   });
 });

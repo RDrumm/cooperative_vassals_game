@@ -12,23 +12,29 @@ import type pg from "pg";
 import { GameClock } from "./clock.ts";
 import type { WallClock } from "./clock.ts";
 import { CLOCK_COLUMNS, toClockState } from "./game.ts";
-import { NO_TIME_LIMITS_SQL } from "../db.ts";
+import { NO_TIME_LIMITS_SQL, limitsOf } from "../db.ts";
 import type { ClockDbRow } from "./game.ts";
 import { lockGame, logAction } from "./settle.ts";
 
 export const HEARTBEAT_INTERVAL_MS = 5_000;
 export const ALIVE_MARGIN_MS = 2 * HEARTBEAT_INTERVAL_MS;
+/** How long past the database's statement limit a beat waits for a reply, so that the database normally cancels first. */
+export const BEAT_REPLY_MARGIN_MS = 5_000;
 
-async function writeAliveUntil(db: pg.Pool | pg.PoolClient, aliveUntil: number): Promise<void> {
-  await db.query(
-    "INSERT INTO server_heartbeat (alive_until) VALUES ($1) ON CONFLICT (id) DO UPDATE SET alive_until = $1",
-    [aliveUntil],
-  );
+/** `replyLimitMs` gives up on a reply in this process, which destroys the connection. */
+async function writeAliveUntil(db: pg.Pool | pg.PoolClient, aliveUntil: number, replyLimitMs?: number): Promise<void> {
+  // `query_timeout` is read per query by pg but missing from its type.
+  const query: pg.QueryConfig & { query_timeout?: number | undefined } = {
+    text: "INSERT INTO server_heartbeat (alive_until) VALUES ($1) ON CONFLICT (id) DO UPDATE SET alive_until = $1",
+    values: [aliveUntil],
+    query_timeout: replyLimitMs,
+  };
+  await db.query(query);
 }
 
 /** Says the server is running now. */
 export async function beat(pool: pg.Pool, wall: WallClock): Promise<void> {
-  await writeAliveUntil(pool, wall.nowMs() + ALIVE_MARGIN_MS);
+  await writeAliveUntil(pool, wall.nowMs() + ALIVE_MARGIN_MS, limitsOf(pool).statementMs + BEAT_REPLY_MARGIN_MS);
 }
 
 /**
@@ -113,14 +119,19 @@ export async function recoverDowntime(pool: pg.Pool, wall: WallClock): Promise<n
   }
 }
 
-/** Beats at once and then on an interval. A failed beat is reported and the next one tries again. */
+/**
+ * Beats at once and then on an interval. A failed beat is reported and the next one tries again. Only one beat runs at
+ * a time, so an older one can never finish after a newer one and replace its value (#425): a tick is skipped while one
+ * is in progress, and a beat that hangs holds back later ones until it fails. One whose reply never arrives fails
+ * `BEAT_REPLY_MARGIN_MS` after the database's statement limit.
+ */
 export class Heartbeat {
   private readonly pool: pg.Pool;
   private readonly wall: WallClock;
   private readonly onError: (error: unknown) => void;
   private readonly intervalMs: number;
   private handle: NodeJS.Timeout | null = null;
-  private running: Promise<void> = Promise.resolve();
+  private running: Promise<void> | null = null;
 
   constructor(
     pool: pg.Pool,
@@ -134,8 +145,13 @@ export class Heartbeat {
     this.intervalMs = intervalMs;
   }
 
+  /** Starts a beat unless one is in progress. Returns the beat in progress. */
   private tick(): Promise<void> {
-    this.running = beat(this.pool, this.wall).catch(this.onError);
+    this.running ??= beat(this.pool, this.wall)
+      .catch(this.onError)
+      .finally(() => {
+        this.running = null;
+      });
     return this.running;
   }
 
