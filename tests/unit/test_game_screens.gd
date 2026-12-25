@@ -71,10 +71,10 @@ func test_picker_lists_and_selects() -> void:
 	var game_button: Button = null
 	for node in buttons:
 		var button: Button = node as Button
-		if button != null and button.text.begins_with("Game "):
+		if button != null and button.text.contains("you\u00a0are\u00a0Seat"):
 			game_button = button
 	assert_not_null(game_button)
-	assert_eq(game_button.text, "Game abcdef12 - Seat 1")
+	assert_eq(game_button.text, "Owlbanner Holt · 3\u00a0players · you\u00a0are\u00a0Seat\u00a01")
 	game_button.pressed.emit()
 	assert_signal_emitted(picker, "game_selected")
 
@@ -229,17 +229,38 @@ func _header_texts(game_id: String) -> Array[String]:
 	return texts
 
 
-## The header names the open game next to the seat with the picker's short label (the first 8
-## characters of the id), so two devices in different games at the same seat can be told apart
-## (#232).
+## The header names the open game next to the seat with the picker's name for it, so two devices in
+## different games at the same seat can be told apart (#232, #399).
 func test_game_screen_header_names_the_game_next_to_the_seat() -> void:
 	var first: Array[String] = await _header_texts("abcdef123456")
-	assert_eq(first, ["Game abcdef12", "You are Seat 0"] as Array[String])
+	assert_eq(first, ["Owlbanner Holt", "You are Seat 0"] as Array[String])
 	var second: Array[String] = await _header_texts("0f9e8d7c-6b5a-4321")
-	assert_eq(second, ["Game 0f9e8d7c", "You are Seat 0"] as Array[String])
+	assert_eq(second, ["The Embered Furlongs", "You are Seat 0"] as Array[String])
 
 
-## An id shorter than 8 characters is shown whole in the header rather than padded or failing.
+## The 8-character code stays readable on the game screen, smaller than the other header text.
+func test_game_screen_header_shows_the_code_small() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view(1, []))
+	var entry := GameEntry.new()
+	entry.game_id = "0f9e8d7c-6b5a-4321"
+	entry.seat_count = 2
+	var screen := GameScreen.new()
+	screen.service = _service(api)
+	screen.entry = entry
+	add_child_autofree(screen)
+	await wait_process_frames(2)
+	var code: Label = null
+	for node in screen.find_children("*", "Label", true, false):
+		var label: Label = node as Label
+		if label != null and label.text == "ID 0f9e8d7c":
+			code = label
+	assert_not_null(code)
+	if code != null:
+		assert_lt(code.get_theme_font_size("font_size"), screen.get_theme_font_size("font_size", "Label"))
+
+
+## An id too short to make a name is shown whole in the header rather than padded or failing.
 func test_game_screen_header_shows_a_short_id_whole() -> void:
 	var texts: Array[String] = await _header_texts("g1")
 	assert_eq(texts, ["Game g1", "You are Seat 0"] as Array[String])

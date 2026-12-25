@@ -37,7 +37,7 @@ show it as text.
    Seats are numbered from 0, so `Player<i>` is in seat i-1; the list `up` prints at the end shows each player's seat;
 5. saves each account's sign-in in its own client data folder `$HOME/cv-client-<i>` and opens one Godot window per
    player with that folder as its `APPDATA`, tiled side by side. The windows start signed in, so there is no
-   "Choose your name" screen. Click the "Game xxxxxxxx - Seat N" button in each (press Reload if it is not there yet).
+   "Choose your name" screen. Click the game's button in each (press Reload if it is not there yet).
 
 `down` closes only the windows and the server it started, deletes the session files it wrote (not the folders) and
 `.local-run/`, and stops the database container. It does not delete data; the next `up` does.
@@ -112,7 +112,7 @@ APPDATA="$(cygpath -w "$HOME/cv-client-extra")" .godot-engine/4.7.2-stable/Godot
 ## The Milestone 1 click-through
 
 1. `bash tools/local/dev.sh up --players 3`. Each window shows "Your games" with one game; open it. The game screen
-   shows "Game <first 8 characters of the id>", "You are Seat N", the game time, the hex map (your hold outlined,
+   shows the game's name, "You are Seat N", a small "ID <first 8 characters>", the game time, the hex map (your hold outlined,
    fog outside your vision), the composer (recipient, message, Send) and the Received and Sent lists. The view
    refreshes every 5 seconds.
 2. In window 1 pick the recipient seat for window 2, type a message, press Send. A bearer leaves seat 0's hold on the

@@ -236,7 +236,7 @@ func test_picker_shows_why_loading_failed() -> void:
 		assert_true(texts.has(failure.error_message), "%s: %s" % [failure.kind, texts])
 		assert_false(texts.has("Loading..."), "no longer loading")
 		assert_false(texts.has("You have no games yet."), "a failure is not an empty list")
-		assert_eq(_buttons(picker, "Game ").size(), 0)
+		assert_eq(_game_row_count(picker), 0)
 
 
 ## A first load that cannot reach the server shows the reason in the banner and stops saying
@@ -267,4 +267,12 @@ func test_picker_failed_reload_keeps_the_list_and_shows_why() -> void:
 	reload[0].pressed.emit()
 	assert_eq(api.calls.size(), 2)
 	assert_true(_label_texts(picker).has("Not allowed."))
-	assert_eq(_buttons(picker, "Game ").size(), 1, "the list stays")
+	assert_eq(_buttons(picker, "Owlbanner Holt").size(), 1, "the list stays")
+
+
+func _game_row_count(picker: GamePickerScreen) -> int:
+	var count := 0
+	for button in _buttons(picker, ""):
+		if button.text.contains("you\u00a0are\u00a0Seat"):
+			count += 1
+	return count
