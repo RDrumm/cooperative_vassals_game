@@ -73,6 +73,7 @@ describe("two games side by side", () => {
   async function rowsOf(gameId: string): Promise<Record<string, unknown[]>> {
     const queries: Record<string, string> = {
       games: "SELECT * FROM games WHERE id = $1",
+      game_rng_keys: "SELECT * FROM game_rng_keys WHERE game_id = $1",
       seats: "SELECT * FROM seats WHERE game_id = $1 ORDER BY index",
       bearers: "SELECT * FROM bearers WHERE game_id = $1 ORDER BY seat, slot",
       messages: "SELECT * FROM messages WHERE game_id = $1 ORDER BY id",

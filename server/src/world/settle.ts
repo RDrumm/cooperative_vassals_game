@@ -11,7 +11,8 @@ import { GAME_COLUMNS, toGameRow } from "./game.ts";
 import type { EventActor, GameRow, Json } from "./game.ts";
 import { loadMap } from "./game-map.ts";
 import type { WorldMap } from "./game-map.ts";
-import { Rng } from "./rng.ts";
+import type { RandomSource } from "./rng.ts";
+import { RulesRng } from "./rules-rng.ts";
 import type { Ruleset } from "./ruleset.ts";
 
 /** What a handler sees. `now` is the event's own due time: rules never read the wall clock. */
@@ -21,7 +22,7 @@ export interface EventContext {
   map: WorldMap;
   event: { id: string; kind: string; dueAt: number; payload: Json; sequence: number };
   now: number;
-  rng: Rng;
+  rng: RandomSource;
   /** The settle's transaction, so a handler can write its own rows atomically with the event log. */
   client: pg.PoolClient;
   /** Queues a follow-up event. It may be due at or after `now`; if it is already due it runs in this same settle. */
@@ -82,7 +83,7 @@ export interface CommandContext {
   map: WorldMap;
   /** Game time now. */
   now: number;
-  rng: Rng;
+  rng: RandomSource;
 }
 
 /**
@@ -104,13 +105,25 @@ interface Run<T> {
   command?: (context: CommandContext) => Promise<CommandOutcome<T>>;
 }
 
-/** Processes every event due at or before the clock's current time. Returns the count and the updated rng. */
+/** The game's generator, at the number of draws it has made. Read under the game lock. */
+async function loadRulesRng(client: pg.PoolClient, game: GameRow): Promise<RulesRng> {
+  const stored = await client.query<{ rng_key: Buffer }>("SELECT rng_key FROM game_rng_keys WHERE game_id = $1", [
+    game.id,
+  ]);
+  const row = stored.rows[0];
+  if (row === undefined) {
+    throw new Error(`Game ${game.id} has no rules RNG key`);
+  }
+  return new RulesRng(row.rng_key, game.rngCounter);
+}
+
+/** Processes every event due at or before the clock's current time. Returns the count. */
 async function drain(
   client: pg.PoolClient,
   game: GameRow,
   map: WorldMap,
   clock: GameClock,
-  rng: Rng,
+  rng: RandomSource,
   deps: WorldDeps,
 ): Promise<number> {
   let processed = 0;
@@ -204,7 +217,7 @@ async function runWithValue<T>(
     const map = await loadMap(client, gameId);
     // Wall time is read after the lock is held, so a settle that waited does not act on a stale instant.
     const clock = new GameClock(game.clock, deps.wall);
-    const rng = new Rng(game.rngState);
+    const rng = await loadRulesRng(client, game);
     let processed = 0;
     let clockChanged = false;
     let value: T | undefined;
@@ -239,12 +252,15 @@ async function runWithValue<T>(
     if (changed) {
       const state = clock.snapshot();
       await client.query(
-        `UPDATE games SET rng_state = $2, revision = revision + 1,
+        `UPDATE games SET rng_counter = $2, revision = revision + 1,
            clock_base_game_ms = $3, clock_base_wall_at = to_timestamp($4::double precision / 1000),
            clock_speed = $5, clock_paused = $6
          WHERE id = $1`,
-        [gameId, rng.state, state.baseGameMs, state.baseWallMs, state.speed, state.paused],
+        [gameId, rng.counter, state.baseGameMs, state.baseWallMs, state.speed, state.paused],
       );
+    } else if (rng.counter !== game.rngCounter) {
+      // A command that drew and reports no visible change still used those numbers: none is drawn twice.
+      await client.query("UPDATE games SET rng_counter = $2 WHERE id = $1", [gameId, rng.counter]);
     }
     return {
       result: { found: true, processed, gameNow: clock.now(), revision: game.revision + (changed ? 1 : 0) },
