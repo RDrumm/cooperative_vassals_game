@@ -26,7 +26,7 @@ import { spawnUnit } from "../src/world/units.ts";
 import { loadView } from "../src/world/view.ts";
 import type { SeatView } from "../src/world/view.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
-import { FIXTURE_MAP, FIXTURE_WORLD, SPACES, worldOf } from "./fixtures/map.ts";
+import { FIXTURE_MAP, FIXTURE_WORLD, SPACES, storedMapOf, worldOf } from "./fixtures/map.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -307,6 +307,25 @@ describe("raiders in a game", () => {
     await pass(id, STAY - 1);
     assert.equal((await raiders(id)).length, 1);
     await pass(id, 1);
+    assert.deepEqual(await raiders(id), []);
+  });
+
+  /** Guards the spawn's own refusals: ground no unit can enter and a pocket no hold has a way to get no raider. */
+  it("are not placed by QA where no unit can get", async () => {
+    const map = storedMapOf(
+      { home: { q: 0, r: 0 }, lake: { q: 1, r: 0 }, cut: { q: 2, r: 0 } },
+      { lake: "lake" },
+      [],
+      ["home"],
+    );
+    const id = await game({ map, randomRaiders: false });
+    for (const [space, code] of [["lake", "impassable_space"], ["cut", "unreachable_space"]] as const) {
+      await assert.rejects(
+        qaSpawnUnit(world, id, { kind: "enemy", space }),
+        (error: unknown) => (error as { code?: string }).code === code,
+        space,
+      );
+    }
     assert.deepEqual(await raiders(id), []);
   });
 

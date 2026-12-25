@@ -35,7 +35,8 @@ export interface ClockState {
   paused: boolean;
 }
 
-export const MAX_SPEED = 1_000_000;
+/** The fastest clock (QA only). Faster than this, an 8-seat game's raider batches fall due quicker than they settle. */
+export const MAX_SPEED = 100_000;
 
 export class GameClock {
   private state: ClockState;

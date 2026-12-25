@@ -106,7 +106,8 @@ draw from it (designer, 2026-12-25).
   seat's standing Soldier within 1 and that seat's full intel).
 - A seat is sent an enemy as `id` and `space` only, where the space is in its vision and at its full intel.
 - The revision moves at every batch, also an empty one, and `raider_stay_hours` must be a multiple of
-  `raider_batch_hours`, so a leaving falls on a batch time. The revision then says nothing about hidden raiders.
+  `raider_batch_hours`, so a leaving falls on a batch time. The revision then says nothing about hidden raiders. The
+  exception is a raider placed by QA in a sandbox game: it appears, is removed and leaves off the batch times.
 - QA `spawn ... enemy` ignores cover but refuses the King's land, ground no unit can enter and a space with a raider.
   `remove` also cancels the leaving. `POST /qa/games` takes `raiders: false` (CLI `--no-raiders`); only a sandbox game
   can have random raiders off. A hand-made test map has them off unless a test asks.
@@ -391,7 +392,7 @@ are events: `intel_full` at the fill time, `intel_lost` 1 ms after coverage of a
 which deletes the row. They also move the revision, so a polling client refetches; this adds to the global revision
 signal accepted 2026-11-07 and kept at its Milestone 3 revisit (2026-11-29). Raiders are in the `enemies` table (see A2, "As built (#415)").
 The database refuses an event or event-log payload whose `seat` is not a
-whole number from 0 to 32767 (migration 0011). The intel settings came in ruleset version 3 (now 14, #394). Scouting does not change the hold: it gives no intel.
+whole number from 0 to 32767 (migration 0011). The intel settings came in ruleset version 3 (now 15, #415). Scouting does not change the hold: it gives no intel.
 
 **Message content and the seat.** Messages address a *seat*, not an account, so a replacement player (MH-13)
 finds the inbox with its full history, sent and received (decided 2026-10-31).

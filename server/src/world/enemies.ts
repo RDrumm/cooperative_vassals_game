@@ -7,6 +7,7 @@
  * Enemies belong to no seat and do not move. A seat sees one only where the space is in its vision and at its full
  * intel (`view.ts`); the other columns never leave the server. Batches run whether or not they place anyone, and a stay
  * is a whole number of batch intervals (`ruleset.ts`), so the revision moves at times that say nothing about raiders.
+ * The exception is a raider placed by QA in a sandbox game: it appears, is removed and leaves off the batch times.
  * Random draws happen only in the batch event.
  */
 import type pg from "pg";

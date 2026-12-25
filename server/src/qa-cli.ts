@@ -17,7 +17,7 @@ Commands:
                                         raider appears by itself.
   pause <game>                          Pause the game clock.
   resume <game>                         Resume the game clock.
-  speed <game> <multiplier>             Set the clock speed (greater than 0).
+  speed <game> <multiplier>             Set the clock speed (greater than 0, at most 100000).
   refresh <game> <seconds|default>      Set how often clients refresh the view, 0.5 to 60 seconds; default clears it.
   advance <game> <duration>             Advance game time and settle everything that became due.
                                         Duration is milliseconds, or a number with s, m, h or d (90s, 10m, 2h, 1d).
