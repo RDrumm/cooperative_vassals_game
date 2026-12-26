@@ -48,6 +48,11 @@ export interface Ruleset {
   raiders_per_player_per_batch: number;
   /** Game hours a raider stays; a whole number of batch intervals (MH-06). */
   raider_stay_hours: number;
+  /**
+   * Game hours between a raider's raids, the first one that long after it appears (MH-06). A whole number of batch
+   * intervals.
+   */
+  raid_interval_hours: number;
   /** Health of an unwounded Soldier and of a raider (MH-16). */
   soldier_health: number;
   raider_health: number;
@@ -144,7 +149,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 16,
+  version: 17,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   message_max_length: 280,
@@ -164,6 +169,8 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   raider_batch_hours: 6,
   raiders_per_player_per_batch: 1,
   raider_stay_hours: 72,
+  // Not a placeholder: once a day (designer, 2026-12-24).
+  raid_interval_hours: 24,
   // Not placeholders: health, dice and round length are the designer's (2026-12-24).
   soldier_health: 2,
   raider_health: 1,
@@ -322,6 +329,11 @@ export function parseRuleset(raw: unknown): Ruleset {
   if (typeof batch === "number" && typeof stay === "number" && batch >= 1 && stay % batch !== 0) {
     // Otherwise a raider leaving would move the revision at a time when nothing else does, and tell of a hidden one.
     problems.push("raider_stay_hours must be a whole multiple of raider_batch_hours");
+  }
+  const raid = record["raid_interval_hours"];
+  if (typeof batch === "number" && typeof raid === "number" && batch >= 1 && raid % batch !== 0) {
+    // As for the stay: a raid, or its damage, off the batch times would tell of a hidden raider.
+    problems.push("raid_interval_hours must be a whole multiple of raider_batch_hours");
   }
   for (const key of ["soldier_hit_percent", "raider_hit_percent"] as const) {
     const chance = record[key];

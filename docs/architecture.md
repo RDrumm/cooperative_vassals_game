@@ -134,6 +134,21 @@ draw from it (designer, 2026-12-25).
 - Accepted (designer, 2026-12-25): rounds fall off the batch times and raise the revision, so a player could guess
   that a fight runs somewhere, not where or whose. This qualifies what "As built (#415)" says of the revision.
 
+**As built (#418, raids).** `server/src/world/raids.ts`; rules in `docs/design.md` MH-06 and MH-15.
+
+- A new raider queues one `raider_raid` event every `raid_interval_hours` (ruleset version 17, a multiple of
+  `raider_batch_hours`) up to and including its leaving time, ahead of the `raider_leave` event, so the last raid runs
+  first. Removing the raider drops them. A raid by a fighting raider does nothing.
+- One draw picks the target among the neighbouring spaces with a road, outside the King's land and not damaged. A second
+  picks the protecting space when none that the raider can reach is the target: each such space is as likely as another,
+  however many Soldiers stand there (designer, 2026-12-25).
+- Damage is a `space_damage` row (game, space, kind `road`, `damaged_at`); repair (#420) deletes it, and Milestone 7
+  adds kinds. `road_conditions` is not written: `loadRoadConditions` lays condition 0 over every road touching a damaged
+  space, which units, bearers, views and reveal-all all read. A stored condition is back once both ends are clear.
+- A raider attacking a patrol moves to the Soldier's space and opens the fight itself (`openFight`), without the full
+  intel that `syncFights` asks for.
+- A view carries the roads' conditions only: no damage time, raider or raid.
+
 **Encounters.** Because movement is hop-based, "a raider and a bearer meet" is an event at a space's entry
 or when a battle starts there. There is no need to predict intersections on continuous paths.
 

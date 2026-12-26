@@ -17,7 +17,7 @@ import { hasFight, syncFights } from "./combat.ts";
 import { scheduleEvent } from "./game.ts";
 import { refreshIntel } from "./intel.ts";
 import type { SpaceId, WorldMap } from "./game-map.ts";
-import { nextHop, unitPace } from "./movement.ts";
+import { nextHop, unitPace, withDamage } from "./movement.ts";
 import type { Hop, RoadCondition } from "./movement.ts";
 import { runCommand } from "./settle.ts";
 import type { CommandContext, CommandOutcome, EventContext, EventHandlers, WorldDeps } from "./settle.ts";
@@ -64,8 +64,27 @@ async function command<T>(
   return done.value;
 }
 
-/** The road conditions a game has changed from the map's. */
-export async function loadRoadConditions(db: pg.Pool | pg.PoolClient, gameId: string): Promise<RoadCondition[]> {
+/** The spaces a raid has damaged (`raids.ts`) and nobody has repaired yet. */
+export async function loadDamagedSpaces(db: pg.Pool | pg.PoolClient, gameId: string): Promise<Set<SpaceId>> {
+  const result = await db.query<{ space: SpaceId }>(
+    "SELECT space FROM space_damage WHERE game_id = $1 AND kind = 'road' ORDER BY space",
+    [gameId],
+  );
+  return new Set(result.rows.map((row) => row.space));
+}
+
+/** The road conditions in force where they differ from the map's: what is stored, with road damage on top. */
+export async function loadRoadConditions(
+  db: pg.Pool | pg.PoolClient,
+  gameId: string,
+  map: WorldMap,
+): Promise<RoadCondition[]> {
+  const stored = await loadStoredRoadConditions(db, gameId);
+  return withDamage(map, stored, await loadDamagedSpaces(db, gameId));
+}
+
+/** The road conditions a game has stored, without raid damage. */
+async function loadStoredRoadConditions(db: pg.Pool | pg.PoolClient, gameId: string): Promise<RoadCondition[]> {
   const result = await db.query<{ from_space: SpaceId; to_space: SpaceId; condition: number }>(
     "SELECT from_space, to_space, condition FROM road_conditions WHERE game_id = $1 ORDER BY from_space, to_space",
     [gameId],
@@ -86,7 +105,7 @@ interface Departure {
 
 /** The hop a unit would start now, from the road conditions as they are now. */
 async function planHop(client: pg.PoolClient, config: Ruleset, map: WorldMap, departure: Departure): Promise<Hop> {
-  const changed = await loadRoadConditions(client, departure.gameId);
+  const changed = await loadRoadConditions(client, departure.gameId, map);
   const hop = nextHop(unitPace(config), map, changed, departure.space, departure.destination);
   if (hop === null) {
     throw new Error(`No hop from ${departure.space} to ${departure.destination} (game ${departure.gameId})`);
@@ -393,7 +412,7 @@ export function setRoadCondition(deps: WorldDeps, input: SetRoadConditionInput):
     if (!Number.isInteger(input.condition) || input.condition < 0 || input.condition > 100) {
       throw new AppError(400, "bad_request", "A road condition is a whole number from 0 to 100.");
     }
-    const changed = await loadRoadConditions(client, game.id);
+    const changed = await loadStoredRoadConditions(client, game.id);
     const current = changed.find((road) => road.from === edge.from && road.to === edge.to)?.condition;
     if ((current ?? edge.road.condition) === input.condition) {
       return { value: undefined, changed: false };

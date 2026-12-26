@@ -160,7 +160,7 @@ export interface WorldSnapshot {
   fights: readonly SpaceId[];
   /** The viewing seat's destroyed units. */
   losses: readonly LossState[];
-  /** The road conditions this game has changed from the map's. */
+  /** The road conditions that differ from the map's, raid damage included. */
   roads: readonly RoadCondition[];
   messages: readonly MessageView[];
   /** The game's frozen seats. */
@@ -597,8 +597,9 @@ export async function loadView(
       "SELECT seat, space, level, since, rising FROM intel WHERE game_id = $1 AND seat = $2 ORDER BY space",
       [gameId, seat],
     );
-    const roads = await loadRoadConditions(client, gameId);
     const map = await loadMap(client, gameId);
+    // Raid damage is in these, and nothing else of it is sent: not when it happened, nor what did it.
+    const roads = await loadRoadConditions(client, gameId, map);
     const frozenSeats = await loadFrozenSeats(client, gameId);
     const kickVotes = await loadKickVotes(client, gameId, seat);
     const messages = await queryVisibleMessages(client, gameId, seat);
