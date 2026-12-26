@@ -67,6 +67,8 @@ export interface Ruleset {
   fight_round_hours: number;
   /** Game hours between the moments that heal the wounded, the first one that long after the start. */
   heal_interval_hours: number;
+  /** Game hours a past fight stays in a seat's combat log (#417). */
+  fight_log_hours: number;
   /** The map (`mapgen.ts`): hex steps wanted between neighbouring holds. */
   map_hold_spacing_hexes: number;
   /** Hex steps from the market to the rim of the capital. */
@@ -153,7 +155,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 19,
+  version: 20,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   message_max_length: 280,
@@ -187,6 +189,8 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   fight_round_hours: 1,
   // Once a day (designer, 2026-12-24). Remove when: Milestone 7 adds upkeep, which pays for healing at this moment.
   heal_interval_hours: 24,
+  // The designer's (2026-12-26): a past fight stays in the list for 7 days.
+  fight_log_hours: 168,
   ...MAP_LAYOUTS[DEFAULT_PLAYER_COUNT],
   // Not placeholders: 2 towns and one unit of each kind are the designer's (2026-12-14).
   map_towns_per_domain: 2,

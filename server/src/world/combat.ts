@@ -13,6 +13,8 @@
  */
 import type pg from "pg";
 import { removeEnemy } from "./enemies.ts";
+import { closeReports, recordRound } from "./fight-log.ts";
+import type { FoughtRound } from "./fight-log.ts";
 import { scheduleEvent } from "./game.ts";
 import { FULL_INTEL, intelGround, intelLevelAt } from "./intel.ts";
 import { syncNonCombatants } from "./noncombatants.ts";
@@ -137,6 +139,7 @@ async function releaseSoldiers(client: pg.PoolClient, moment: Moment): Promise<v
 export async function syncFights(client: pg.PoolClient, moment: Moment): Promise<void> {
   await endFights(client, moment);
   await startFights(client, moment);
+  await closeReports(client, moment.gameId, moment.now);
   await holdSoldiers(client, moment.gameId, moment.now);
   await releaseSoldiers(client, moment);
   await syncNonCombatants(client, moment);
@@ -168,12 +171,15 @@ async function onFightRound(context: EventContext): Promise<RoundOutcome> {
   const raider = found.rows[0];
   const outcome: RoundOutcome = { space, soldierHits: 0, struck: null, destroyed: [] };
   if (raider !== undefined && soldiers.rows.length > 0) {
-    outcome.soldierHits = soldiers.rows.filter(() => rolls(context, config.soldier_hit_percent)).length;
+    const hits = soldiers.rows.map(() => rolls(context, config.soldier_hit_percent));
+    outcome.soldierHits = hits.filter(Boolean).length;
     const target = rolls(context, config.raider_hit_percent)
       ? soldiers.rows[rng.nextInt(soldiers.rows.length)]
       : undefined;
 
-    if (raider.damage + outcome.soldierHits >= config.raider_health) {
+    let struck: FoughtRound["struck"] = null;
+    const raiderDestroyed = raider.damage + outcome.soldierHits >= config.raider_health;
+    if (raiderDestroyed) {
       await removeEnemy(client, gameId, raider.id);
       outcome.destroyed.push(raider.id);
     } else {
@@ -185,13 +191,28 @@ async function onFightRound(context: EventContext): Promise<RoundOutcome> {
     }
     if (target !== undefined) {
       outcome.struck = target.id;
-      if (target.damage + 1 >= config.soldier_health) {
+      const destroyed = target.damage + 1 >= config.soldier_health;
+      struck = { seat: target.seat, unitId: target.id, destroyed };
+      if (destroyed) {
         await destroySoldier(client, gameId, target, space, now);
         outcome.destroyed.push(target.id);
       } else {
         await client.query("UPDATE units SET damage = damage + 1 WHERE game_id = $1 AND id = $2", [gameId, target.id]);
       }
     }
+    // Before the sync, which closes the entries of the seats this round left without a Soldier.
+    const fight = await client.query<{ id: string }>("SELECT id FROM fights WHERE game_id = $1 AND space = $2", [
+      gameId,
+      space,
+    ]);
+    await recordRound(client, gameId, config, {
+      fightId: (fight.rows[0] as { id: string }).id,
+      space,
+      at: now,
+      soldiers: soldiers.rows.map((soldier, index) => ({ seat: soldier.seat, hit: hits[index] === true })),
+      struck,
+      raiderDestroyed,
+    });
   }
   await syncFights(client, moment);
   if (await hasFight(client, gameId, space)) {

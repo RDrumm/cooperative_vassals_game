@@ -1,4 +1,4 @@
-/** Covers the golden contract fixtures in `tests/contract/`, which the Godot client tests also load (`tests/unit/test_contract.gd`): the real `buildView` for two seats of one fixed snapshot, and, through `app.inject`, `GET /games`, the `?since=` unchanged reply, an error body, the message-send reply, the QA refresh limits, the display name rules, the push channel id and tap data, the full intel level and the unit kinds, the registered device platform, and the map workbench's sheet (from a hand-made map, so tuning the generator does not change it; read by `tests/unit/test_map_sheet.gd`), and the real `fastestRoute` and `hopTimeMs` on small maps with the travel-time numbers of `DEFAULT_RULESET`, which the client's copy and its pathfinding are checked against (#233, `tests/unit/test_route_finder.gd`). The output must deepEqual the committed files; `UPDATE_CONTRACT=1` rewrites them (never automatic). */
+/** Covers the golden contract fixtures in `tests/contract/`, which the Godot client tests also load (`tests/unit/test_contract.gd`): the real `buildView` for two seats of one fixed snapshot, and, through `app.inject`, `GET /games`, the `?since=` unchanged reply, an error body, the message-send reply, the QA refresh limits, the display name rules, the push channel id and tap data, the full intel level and the unit kinds, the combat log, the registered device platform, and the map workbench's sheet (from a hand-made map, so tuning the generator does not change it; read by `tests/unit/test_map_sheet.gd`), and the real `fastestRoute` and `hopTimeMs` on small maps with the travel-time numbers of `DEFAULT_RULESET`, which the client's copy and its pathfinding are checked against (#233, `tests/unit/test_route_finder.gd`). The output must deepEqual the committed files; `UPDATE_CONTRACT=1` rewrites them (never automatic). */
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -20,6 +20,8 @@ import { fastestRoute, hopTimeMs, unitPace } from "../src/world/movement.ts";
 import { MAX_REFRESH_SEC, MIN_REFRESH_SEC } from "../src/world/qa.ts";
 import { DEFAULT_RULESET, PLAYER_COUNTS, defaultRuleset } from "../src/world/ruleset.ts";
 import { UNIT_KINDS } from "../src/world/units.ts";
+import { buildFightLog } from "../src/world/fight-log.ts";
+import type { FightReportRow } from "../src/world/fight-log.ts";
 import { buildView } from "../src/world/view.ts";
 import type { BearerState, UnitState, WorldSnapshot } from "../src/world/view.ts";
 import type { MessageView } from "../src/world/bearers.ts";
@@ -338,6 +340,30 @@ describe("golden contract fixtures", () => {
   /** Guards the per-seat view: seat 1 (refreshIntervalMs a number, clock at speed 60 and paused) as the real `buildView` produces it. */
   it("matches the golden view for seat 1", () => {
     checkGolden("view_seat1.json", buildView(fixedSnapshot(1500, 60, true), 1));
+  });
+
+  /** Guards the combat log the client parses (#417): two fights of seat 0, one with another seat's Soldier struck. */
+  it("matches the golden fight log", () => {
+    const row = (fight: number, at: number, ended: number, struck: Partial<FightReportRow> = {}): FightReportRow => ({
+      fight_id: `60000000-0000-4000-8000-00000000000${String(fight)}`,
+      space: fight === 1 ? "2,-2" : "0,1",
+      round_at: String(at),
+      soldiers: 2,
+      hits: 1,
+      struck_seat: null,
+      struck_unit: null,
+      struck_destroyed: null,
+      raider_destroyed: false,
+      ended_at: String(ended),
+      ...struck,
+    });
+    const rows = [
+      row(1, 3_600_000, 10_800_000, { struck_seat: 0, struck_unit: U2, struck_destroyed: false, hits: 0 }),
+      row(1, 7_200_000, 10_800_000, { struck_seat: 2, struck_destroyed: true, hits: 0 }),
+      row(1, 10_800_000, 10_800_000, { struck_seat: 0, struck_unit: U2, struck_destroyed: true, raider_destroyed: true }),
+      row(2, 14_400_000, 14_400_000),
+    ];
+    checkGolden("fights.json", buildFightLog(20_000_000, 0, rows));
   });
 
   /** Guards the refresh limits the client duplicates: the QA range the server accepts, in seconds. */
