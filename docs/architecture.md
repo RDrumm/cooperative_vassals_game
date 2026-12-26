@@ -161,15 +161,16 @@ draw from it (designer, 2026-12-25).
 - A stopped one keeps its travel columns with `paused_at` set and no arrival queued. `waiting_outside` (#443) says
   there is no fight where it is, only where it is heading: its progress then builds up to 99% of the step
   (`WAITING_CAP_PERCENT`, a constant like the ten-sided die). Each sync first moves a stopped step to now under the old
-  value (`rebaseStopped`), then sets the value afresh; resuming just queues the arrival. A held Soldier keeps its step the same way in the `held_*` columns.
+  value (`rebaseStopped`), then sets the value afresh; resuming just queues the arrival. A held Soldier keeps its step
+  the same way in the `held_*` columns.
 - A destroyed bearer stays as a row in state `lost` with `lost_until`, carrying nothing. A destroyed Builder is deleted,
   noted in `losses` with `returns_at`, and replaced by a unit with a new id, so orders to the old one are dropped. A
   `noncombatant_respawn` event after `respawn_hours` (ruleset version 18) brings them back.
 - View: only the owner gets a `lost` bearer, as `slot`, `state` and `returnsAt` (null while a raider is on the hold,
   which tells the owner that a hidden one still is there, and, when the bearer is back or gets a time again, that it
   has left; accepted, designer, 2026-12-25). A stopped bearer or Builder has `travel.waiting`,
-  with times as if it went on at `serverTime` with the progress it has by then; others see the same. This can show that a fight runs in a space outside
-  the viewer's vision (accepted, 2026-12-25).
+  with times as if it went on at `serverTime` with the progress it has by then; others see the same. This can show
+  that a fight runs in a space outside the viewer's vision (accepted, 2026-12-25).
 - Accepted (designer, 2026-12-25): a lost one returning moves the revision 24 hours after the loss, off the batch
   times, so a player could guess that someone lost one, not who or where.
 

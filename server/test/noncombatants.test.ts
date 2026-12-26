@@ -373,6 +373,44 @@ describe("raiders against bearers and Builders", () => {
     assert.equal((await own(id, walking))?.space, "a2");
   });
 
+  /** Guards a bearer caught mid-step by a battle in its own space: it gains nothing, and the whole rest of the step is left afterwards. */
+  it("make no progress for a bearer a battle catches where it is", async () => {
+    const id = await game();
+    await send(id);
+    await pass(id, HOP + 4 * MIN);
+    const { raiderId } = await fight(id, "a1");
+    await pass(id, 2 * MIN);
+    const now = HOP + 6 * MIN;
+    assert.deepEqual((await bearer(id))?.travel, {
+      from: "a1", to: "a2", destination: "B_hold", departedAt: now - 4 * MIN, arrivesAt: now + 6 * MIN, waiting: true,
+    });
+    await pass(id, HOUR);
+    await qaRemoveUnit(world, id, raiderId);
+    await pass(id, 6 * MIN - 1);
+    assert.equal((await bearer(id))?.travel?.from, "a1");
+    await pass(id, 1);
+    assert.equal((await bearer(id))?.travel?.from, "a2");
+  });
+
+  /** Guards a step begun inside a battle, which only a hold allows: no progress from the start, and the whole step is left afterwards. */
+  it("make no progress on a step a bearer begins inside a battle", async () => {
+    const id = await game();
+    await unit(id, "soldier", "A_hold", 2);
+    const raiderId = await raiderOnHold(id, "A_hold");
+    await qaSetIntel(world, id, 2, "A_hold", 100);
+    await send(id);
+    await pass(id, 3 * MIN);
+    assert.deepEqual((await bearer(id))?.travel, {
+      from: "A_hold", to: "a1", destination: "B_hold", departedAt: 3 * MIN, arrivesAt: 3 * MIN + HOP, waiting: true,
+    });
+    await pass(id, HOUR);
+    await qaRemoveUnit(world, id, raiderId);
+    await pass(id, HOP - 1);
+    assert.equal((await bearer(id))?.travel?.from, "A_hold");
+    await pass(id, 1);
+    assert.equal((await bearer(id))?.travel?.from, "a1");
+  });
+
   /** Guards the end of a fight the raider wins: the one inside dies then, and the one that waited outside walks in and dies. */
   it("destroy those inside a fight the raider wins, and those that then walk in", async () => {
     const id = await game(RAIDER_WINS);
