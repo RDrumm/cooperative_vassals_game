@@ -752,7 +752,9 @@ in the status line instead of showing the banner.
 **Phone layout (decided 2026-11-12, issue #59).** On a phone one UI unit is one Android dp: `main.gd` sets the window's
 content scale size to the window size divided by `dpi / 160` (`scripts/ui/touch_layout.gd`). PC windows keep the
 `project.godot` stretch settings (`canvas_items`, `expand`). Handhelds run in portrait. Each frame on a phone the screens
-are inset away from the display safe area (camera cutout, system bars) and the on-screen keyboard height. Buttons and
+are inset away from the display safe area (camera cutout, system bars) and the on-screen keyboard height. The reported
+height counts only for a `LineEdit` (`scripts/ui/keyboard_height.gd`, #439), so another kind of text field needs adding
+there. Buttons and
 text boxes are at least 48 dp in both directions. The game screen puts the composer in the bottom row, so it sits just
 above the keyboard. While the keyboard is open the map stays visible but ignores taps (#235). The debug server check is
 a top strip above the screens. Later touch UI (Milestone 3) builds on these dp units.

@@ -37,3 +37,15 @@ func current() -> int:
 	if field == null or not field.is_inside_tree():
 		return 0
 	return reported
+
+
+## Ends the editing of the field with the keyboard and drops any reported height until a field is
+## edited again. For an app pause: the keyboard may be gone on return with the old height left.
+func forget() -> void:
+	var fields: Array[LineEdit] = [_read_focus.call() as LineEdit]
+	if _field != null:
+		fields.append(_field.get_ref() as LineEdit)
+	for field in fields:
+		if field != null:
+			field.unedit()
+	_field = null

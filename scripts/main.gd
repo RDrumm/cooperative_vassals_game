@@ -56,8 +56,11 @@ func _ready() -> void:
 		_fit_screen()
 
 
-## A notification tapped while the app was in the background is read when the app comes back.
+## A notification tapped while the app was in the background is read when the app comes back. On
+## pause the keyboard is forgotten (#439), so none of its height is left over on return.
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		TouchLayout.forget_keyboard()
 	if what == NOTIFICATION_APPLICATION_RESUMED and _push != null and _session.is_registered():
 		_check_tap_after_resume()
 
