@@ -392,12 +392,12 @@ describe("information-model table", () => {
   it("row 8: an outbound order bearer's destination is masked from other seats", () => {
     const bearer: BearerState = {
       seat: 1, slot: 0, state: "outbound", messageId: null, orderId: "order-1", route: ["a2", "hub", "c1"],
-      fromIndex: 0, toIndex: 1, departedAt: 0, arrivesAt: 10, pausedAt: null, lostUntil: null,
+      fromIndex: 0, toIndex: 1, departedAt: 0, arrivesAt: 10, pausedAt: null, waitingOutside: false, lostUntil: null,
     };
     const snapshot: WorldSnapshot = {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD, bearers: [bearer],
-      units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, repair: null },
-        { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, repair: null }],
+      units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, waitingOutside: false, repair: null },
+        { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, waitingOutside: false, repair: null }],
       enemies: [], intel: [], fights: [], losses: [], damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
     };
     assert.equal(buildView(snapshot, 0).units.others[0]?.travel.destination, "hub");
@@ -498,7 +498,7 @@ describe("property: no view holds what the table hides", () => {
         seat: rng.nextInt(3), id: token("unit", index), kind, space,
         destination: next, nextSpace: next, departedAt: next === null ? null : 0, arrivesAt: next === null ? null : 100,
         damage: kind === "soldier" ? rng.nextInt(2) : 0,
-        heldDestination: held && rng.nextInt(2) === 0 ? pick(UNIT_SPACES.filter((other) => other !== space)) : null, pausedAt: null, repair: null,
+        heldDestination: held && rng.nextInt(2) === 0 ? pick(UNIT_SPACES.filter((other) => other !== space)) : null, pausedAt: null, waitingOutside: false, repair: null,
       });
     }
     const messages: MessageView[] = [];
@@ -521,7 +521,7 @@ describe("property: no view holds what the table hides", () => {
           messageId: away && carried !== undefined && rng.nextInt(2) === 0 ? carried.id : null,
           orderId: away && rng.nextInt(3) === 0 ? token("order", slot) : null,
           route: away ? route : null, fromIndex: away ? 0 : null, toIndex: away ? 1 : null,
-          departedAt: away ? 0 : null, arrivesAt: away ? 100 : null, pausedAt: null, lostUntil: lost ? 90 : null,
+          departedAt: away ? 0 : null, arrivesAt: away ? 100 : null, pausedAt: null, waitingOutside: false, lostUntil: lost ? 90 : null,
         });
       }
     }
