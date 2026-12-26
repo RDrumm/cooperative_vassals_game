@@ -185,6 +185,10 @@ describe("game routes", () => {
 
   /** Guards #341: every view names the map version, and a client that sends it back gets no spaces or terrain. */
   it("leaves spaces and terrain out of a view when the client holds the map version", async () => {
+    await db.pool.query("INSERT INTO space_damage (game_id, space, kind, damaged_at) VALUES ($1, $2, 'road', 0)", [
+      gameId,
+      FIXTURE_MAP.spaces[1],
+    ]);
     const full = await viewOf(tokens[0] as string);
     assert.equal(full.status, 200);
     assert.match(full.body.map.version, /^[0-9a-f]{16}$/);
@@ -198,7 +202,9 @@ describe("game routes", () => {
     // Everything that can change stays in.
     assert.deepEqual(map["edges"], full.body.map.edges);
     assert.deepEqual(map["places"], full.body.map.places);
-    assert.deepEqual(map["damaged"], []);
+    assert.equal(full.body.map.damaged.length, 1);
+    assert.deepEqual(map["damaged"], full.body.map.damaged);
+    assert.deepEqual(Object.keys(map).sort(), ["damaged", "edges", "places", "version"]);
     assert.deepEqual(kept.body["units"], full.body.units);
   });
 

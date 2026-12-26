@@ -133,3 +133,10 @@ static func lost_bearer(on: CanvasItem, at: Vector2, size: float) -> void:
 	var arm := size * 0.6
 	on.draw_line(at + Vector2(-arm, -arm), at + Vector2(arm, arm), DARK, 2.0)
 	on.draw_line(at + Vector2(arm, -arm), at + Vector2(-arm, arm), DARK, 2.0)
+
+
+## Where to centre a text of `width` that wants to be at `x`, so that it stays on a map that wide.
+static func text_center_inside(x: float, width: float, map_width: float) -> float:
+	var margin := width / 2.0 + 3.0
+	return clampf(x, margin, maxf(margin, map_width - margin))
+

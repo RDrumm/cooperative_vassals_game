@@ -120,17 +120,20 @@ hold or in the King's land, and the game also adds its own every 6 game hours.
 2. **Scout it.** `dev.sh qa pause`, then `dev.sh qa intel 0 <q,r> 100`, then `dev.sh qa refresh 1`. The raider shows
    as a red horned diamond, "Rdr". (In real play a Scout standing next to the space does this in an hour.)
 3. **Fight it.** `dev.sh qa resume`. Tap your Soldier, tap the raider's space, Send, and `dev.sh qa advance 10m` until
-   the Soldier arrives. The intel drains meanwhile, so the raider may hide again
-   until the fight starts. A red ring with crossed swords marks the fight; select the Soldier to read its state.
+   the Soldier stands there (a bearer carries the order to it first). Your intel drains meanwhile and a fight needs it
+   full, so usually none has started: run `dev.sh qa intel 0 <q,r> 100` again now that the Soldier is there. A red ring
+   with crossed swords marks the fight; select the Soldier to read its state.
    `dev.sh qa advance 1h` rolls one round. A Soldier usually wins unhurt. To see a wounded Soldier (two health boxes)
    or the loss notice, place more raiders and fight again: a raider hits 1 time in 10.
 4. **Let one raid a road.** Place a raider beside a road, with no Soldier on or next to that road space:
    `dev.sh qa spawn enemy <q,r>`, then `dev.sh qa advance 1d`. A damaged space has an orange outline, a warning
    triangle and broken orange roads.
-5. **Repair it.** Tap your Builder and send it to the damaged space. Once it stands there, select it to read the time
-   left, then `dev.sh qa advance 4h`. The marks go.
-6. **Lose a bearer or Builder.** Send your Builder, or a message by bearer, through a raider's space with no Soldier on
-   it. A lost Builder is named in the strip; a lost bearer is a grey dot at your hold with the time until it is back.
+5. **Repair it.** Tap your Builder, send it to the damaged space and `dev.sh qa advance 10m` until it stands there (one
+   already next to the damage works on it from where it is). Select it to read the time left, then
+   `dev.sh qa advance 4h`. The marks go.
+6. **Lose a bearer or Builder.** Send your Builder to a raider's space with no Soldier on it and advance until it gets
+   there: the strip names the loss. For a bearer, send a message to seat 1, find the space it is in with
+   `dev.sh qa reveal` and put a raider on it: a grey dot at your hold shows the time until it is back.
 
 ## The Milestone 1 click-through
 

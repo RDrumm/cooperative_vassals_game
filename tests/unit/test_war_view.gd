@@ -26,6 +26,14 @@ class RecordingMap:
 		drawn.append("health %s" % unit.id)
 		super(at, radius, unit)
 
+	func _draw_progress_dot(at: Vector2, dot: float, color: Color) -> void:
+		drawn.append("progress")
+		super(at, dot, color)
+
+	func _draw_lost_text(at: Vector2, text: String, radius: float) -> void:
+		drawn.append("lost text")
+		super(at, text, radius)
+
 	func _draw_pause(at: Vector2, radius: float) -> void:
 		drawn.append("pause")
 		super(at, radius)
@@ -147,6 +155,60 @@ func test_map_marks_only_stopped_walkers() -> void:
 	var drawn := await _drawn(view)
 	assert_eq(drawn.count("pause") % 2, 0, "the Builder and the bearer")
 	assert_gt(drawn.count("pause"), 0)
+
+
+## A stopped Builder or bearer has no progress dot, which would move with the clock; a walking one
+## of either kind has one.
+func test_map_shows_progress_only_for_walking_units_and_bearers() -> void:
+	for waiting: bool in [false, true]:
+		var view := _view()
+		var walker := _unit("b", "-2,0")
+		walker.kind = "builder"
+		walker.travel = _travel(waiting)
+		view.own_units = [walker]
+		assert_eq((await _drawn(view)).has("progress"), not waiting, "Builder %s" % waiting)
+		view.own_units = []
+		var bearer := GameView.OwnBearer.new()
+		bearer.state = "outbound"
+		bearer.travel = _travel(waiting)
+		view.own_bearers = [bearer]
+		assert_eq((await _drawn(view)).has("progress"), not waiting, "bearer %s" % waiting)
+
+
+## A bearer that a fight stopped stays in the space it left after its arrival time has passed.
+func test_stopped_bearer_stays_in_its_space() -> void:
+	var travel := _travel(true)
+	assert_eq(MapLayout.space_of(travel, travel.arrives_at + HOUR_MS), travel.from_space)
+	travel.waiting = false
+	assert_eq(MapLayout.space_of(travel, travel.arrives_at + HOUR_MS), travel.to_space)
+
+
+## The lost dots are clear of every unit disc and its health boxes in a full hold, and the time
+## under them stays on the map at either edge.
+func test_lost_bearers_stay_clear_of_units_and_on_the_map() -> void:
+	var view := _view()
+	for index in 6:
+		view.own_units.append(_unit("s%d" % index, "-3,0", 1))
+	view.own_bearers = [_lost(HOUR_MS), _lost(HOUR_MS)]
+	var map: MapView = autofree(MapView.new())
+	map.size = SIZE
+	map.view = view
+	var hex := map.camera.hex_size
+	var dot := MapView.bearer_radius(hex) * 1.15
+	var center := MapLayout.center_of("-3,0", map.camera)
+	for marker in MapMarkers.for_view(view):
+		var disc := MapView.disc_center(marker, map.camera)
+		var lowest := disc.y + hex * (MapView.DISC_RADIUS + 0.1)
+		for index in 2:
+			var at := center + (MapView.LOST_OFFSET + Vector2(index * MapView.LOST_STEP, 0)) * hex
+			assert_true(
+				at.y - dot >= lowest or absf(at.x - disc.x) > hex * MapView.DISC_RADIUS + dot,
+				"dot %d and %s" % [index, marker.unit.id],
+			)
+	assert_eq(MapWarArt.text_center_inside(5.0, 60.0, SIZE.x), 33.0)
+	assert_eq(MapWarArt.text_center_inside(SIZE.x, 60.0, SIZE.x), SIZE.x - 33.0)
+	assert_eq(MapWarArt.text_center_inside(100.0, 60.0, SIZE.x), 100.0)
+	assert_has(await _drawn(view), "lost text")
 
 
 ## A lost bearer is a grey dot at the hold with the time until it is back, and no time when the

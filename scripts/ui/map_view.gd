@@ -79,11 +79,10 @@ const MARKET_COLOR := Color(1.0, 0.82, 0.25)
 const UNCLAIMED_TOWN_COLOR := Color(0.85, 0.45, 0.75)
 const DESTINATION_COLOR := Color(1.0, 1.0, 1.0)
 ## Where lost bearers are drawn and how far apart, in hex sizes.
-const LOST_OFFSET := Vector2(-0.5, 0.22)
+const LOST_OFFSET := Vector2(-0.45, 0.74)
 const LOST_STEP := 0.3
 const OWN_COLOR := Color(0.15, 0.45, 0.85)
 const ALLY_COLOR := Color(0.15, 0.6, 0.25)
-const ENEMY_COLOR := Color(0.8, 0.15, 0.12)
 const OWN_BEARER_COLOR := Color(0.3, 0.8, 1.0)
 const ALLY_BEARER_COLOR := Color(0.5, 1.0, 0.5)
 const INTEL_COLOR := Color(0.85, 0.85, 0.9)
@@ -607,7 +606,7 @@ func _draw_lost_bearers(radius: float, server_ms: int) -> void:
 	var text := MapMarkers.lost_bearer_text(view, server_ms)
 	if radius >= DETAIL_MIN_SIZE and not text.is_empty():
 		var below := first + Vector2(-radius * 0.15, dot + radius * 0.3)
-		_draw_text(below, text, radius * 0.8, Color(0.85, 0.85, 0.87))
+		_draw_lost_text(below, text, radius)
 
 
 func _draw_lost_bearer(at: Vector2, dot: float) -> void:
@@ -817,10 +816,10 @@ func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 		if not MapLayout.has_space(marker.space):
 			continue
 		var along := MapLayout.progress_position(travel, server_ms, on)
-		draw_circle(
+		_draw_progress_dot(
 			along + marker.offset * radius,
 			radius * DISC_RADIUS * 0.7,
-			Color(_faction_color(marker.faction), PROGRESS_ALPHA),
+			_faction_color(marker.faction),
 		)
 	for marker in markers:
 		if not MapLayout.has_space(marker.space):
@@ -840,6 +839,11 @@ func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 			_draw_health(at, radius, marker.unit)
 		if marker.unit.travel != null and marker.unit.travel.waiting:
 			_draw_pause(at + Vector2(0.2, -0.2) * radius, radius)
+
+
+## The faded dot that shows how far along its step a walker is.
+func _draw_progress_dot(at: Vector2, dot: float, color: Color) -> void:
+	draw_circle(at, dot, Color(color, PROGRESS_ALPHA))
 
 
 func _draw_raider(at: Vector2, radius: float) -> void:
@@ -905,7 +909,7 @@ func _draw_bearer(
 	var dot := bearer_radius(radius)
 	if show_progress and not travel.waiting:
 		var along := MapLayout.progress_position(travel, server_ms, on) + offset
-		draw_circle(along, dot, Color(color, PROGRESS_ALPHA))
+		_draw_progress_dot(along, dot, color)
 	draw_circle(point, dot + 1.5, BORDER_COLOR)
 	draw_circle(point, dot, color)
 	var above := point + Vector2(0, -dot - 3.0)
@@ -918,9 +922,7 @@ func _faction_color(faction: MapMarkers.Faction) -> Color:
 	match faction:
 		MapMarkers.Faction.OWN:
 			return OWN_COLOR
-		MapMarkers.Faction.ALLY:
-			return ALLY_COLOR
-	return ENEMY_COLOR
+	return ALLY_COLOR
 
 
 ## Where the intel text and its arrow go in a hex of size `radius`, relative to its centre:
@@ -965,6 +967,15 @@ func _draw_arrow(center: Vector2, half: float, up: bool, color: Color) -> void:
 ## Text centred on `at.x` with its baseline at `at.y`, sized for a hex of size `radius`.
 func _draw_text(at: Vector2, text: String, radius: float, color: Color) -> void:
 	_draw_text_sized(at, text, clampi(roundi(radius * 0.26), 8, 18), 3, color)
+
+
+## The time under the lost dots, moved sideways as far as needed to stay on the map.
+func _draw_lost_text(at: Vector2, text: String, radius: float) -> void:
+	var font_size := clampi(roundi(radius * 0.8 * 0.26), 8, 18)
+	var font := ThemeDB.fallback_font
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var x := MapWarArt.text_center_inside(at.x, width, size.x)
+	_draw_text_sized(Vector2(x, at.y), text, font_size, 3, Color(0.85, 0.85, 0.87))
 
 
 ## Text outlined so it reads on any ground.

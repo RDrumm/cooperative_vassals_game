@@ -103,9 +103,10 @@ static func _round_hex(q: float, r: float) -> Vector2i:
 
 
 ## The space a travelling bearer is in at `server_ms`: the space it left until it arrives, then the
-## space it arrives at. A unit is never between spaces.
+## space it arrives at. One that a fight stopped stays in the space it left, whatever the time. A
+## unit is never between spaces.
 static func space_of(travel: GameView.Travel, server_ms: int) -> String:
-	if server_ms >= travel.arrives_at:
+	if server_ms >= travel.arrives_at and not travel.waiting:
 		return travel.to_space
 	return travel.from_space
 
