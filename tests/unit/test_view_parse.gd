@@ -57,6 +57,7 @@ func _numbers() -> Array[Array]:
 	paths.append(["map", "places", "towns", 0, "reservedFor"])
 	paths.append(["intel", 0, "level"])
 	paths.append(["frozenSeats", 0, "seat"])
+	paths.append(["losses", 0, "lostAt"])
 	for key: String in ["target", "yes", "needed"]:
 		paths.append(["kickVotes", 0, key])
 	return paths
@@ -83,6 +84,8 @@ func _strings() -> Array[Array]:
 	paths.append(["map", "places", "roadExits", 0, "space"])
 	paths.append(["map", "places", "roadExits", 0, "from"])
 	paths.append(["frozenSeats", 0, "reason"])
+	for key: String in ["unitId", "kind", "space"]:
+		paths.append(["losses", 0, key])
 	paths.append(["kickVotes", 0, "voteId"])
 	return paths
 
@@ -106,6 +109,8 @@ func _arrays() -> Array[Array]:
 		["units", "allies"],
 		["units", "enemies"],
 		["vision"],
+		["map", "damaged"],
+		["losses"],
 		["intel"],
 		["frozenSeats"],
 		["kickVotes"],
@@ -208,7 +213,9 @@ func test_rejects_a_bad_entry_in_any_list() -> void:
 	var lists: Array[Array] = _arrays()
 	for path: Array in lists:
 		var entry_values: Array = [null, 5, true, "x", []]
-		if path in [["map", "spaces"], ["vision"], ["map", "places", "capital"]]:
+		var strings: Array[Array] = [["map", "spaces"], ["map", "places", "capital"]]
+		strings.append_array([["vision"], ["map", "damaged"]])
+		if path in strings:
 			entry_values = [null, 5, true, [], { }]
 		else:
 			entry_values.append({ })
@@ -316,6 +323,7 @@ func test_copies_each_checked_field() -> void:
 			{ "from": "s1", "to": "s2", "road": { "condition": 35 } },
 			{ "from": "s2", "to": "s1", "road": null },
 		],
+		"damaged": ["s2"],
 		"places": {
 			"market": "s2",
 			"capital": ["s2", "s1"],

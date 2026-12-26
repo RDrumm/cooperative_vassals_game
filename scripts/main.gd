@@ -122,6 +122,12 @@ func _seen_path() -> String:
 	return InboxSeen.DEFAULT_PATH
 
 
+## Where the seen losses are saved: a file beside the seen messages, so tests that move the one
+## move both.
+func _seen_losses_path() -> String:
+	return _seen_path().get_basename() + "_losses.json"
+
+
 func _show_first_run(notice: String) -> void:
 	var screen := FirstRunScreen.new()
 	screen.session = _session
@@ -175,6 +181,7 @@ func _show_picker() -> void:
 ## Drops the saved seen ids of games this account no longer has.
 func _prune_seen(game_ids: Array[String]) -> void:
 	InboxSeen.prune(_seen_path(), _session.account_id, game_ids)
+	SeenIds.prune(_seen_losses_path(), _session.account_id, game_ids)
 
 
 ## Debug-only sign-out: the server forgets this device's push token (best effort) before the
@@ -190,6 +197,7 @@ func _show_game(entry: GameEntry, inbox_expanded: bool = false) -> void:
 	screen.entry = entry
 	screen.start_inbox_expanded = inbox_expanded
 	screen.inbox_seen = InboxSeen.new(_seen_path(), _session.account_id, entry.game_id)
+	screen.loss_seen = SeenIds.new(_seen_losses_path(), _session.account_id, entry.game_id)
 	screen.back_requested.connect(_show_picker)
 	_swap_to(screen)
 

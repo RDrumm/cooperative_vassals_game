@@ -19,7 +19,8 @@ const KIND_NAMES: Dictionary[String, String] = {
 	"scout": "Sct",
 	"builder": "Bld",
 }
-const ENEMY_NAME := "Enemy"
+## The one kind of enemy so far (Milestone 6).
+const ENEMY_NAME := "Rdr"
 
 
 class Marker:
@@ -30,6 +31,8 @@ class Marker:
 	var label: String = ""
 	## Null for an enemy and for the "+N" place.
 	var unit: GameView.Unit = null
+	## Null for a unit and for the "+N" place.
+	var enemy: GameView.Enemy = null
 
 
 ## "Sct" for a scout; a kind the client does not know is shortened the same way.
@@ -78,6 +81,7 @@ static func for_view(view: GameView) -> Array[Marker]:
 		marker.faction = Faction.ENEMY
 		marker.space = enemy.space
 		marker.label = ENEMY_NAME
+		marker.enemy = enemy
 		_add(by_space, marker)
 	var all: Array[Marker] = []
 	for space: String in by_space:
@@ -95,6 +99,43 @@ static func for_view(view: GameView) -> Array[Marker]:
 			marker.offset = disc_offset(index, here.size())
 			all.append(marker)
 	return all
+
+
+## A Soldier that has lost health (#421).
+static func is_wounded(unit: GameView.Unit) -> bool:
+	return unit.health >= 0 and unit.health < unit.max_health
+
+
+## The spaces where the view shows a running fight, each once.
+static func fight_spaces(view: GameView) -> Array[String]:
+	var spaces: Array[String] = []
+	for units: Array[GameView.Unit] in [view.own_units, view.ally_units]:
+		for unit in units:
+			if unit.fighting and not spaces.has(unit.space):
+				spaces.append(unit.space)
+	for enemy in view.enemies:
+		if enemy.fighting and not spaces.has(enemy.space):
+			spaces.append(enemy.space)
+	return spaces
+
+
+## The seat's own destroyed bearers.
+static func lost_bearers(view: GameView) -> Array[GameView.OwnBearer]:
+	var lost: Array[GameView.OwnBearer] = []
+	for bearer in view.own_bearers:
+		if bearer.state == "lost":
+			lost.append(bearer)
+	return lost
+
+
+## The line under the lost bearers: how long until each is due back, at `server_ms`; "" when the
+## server names no time.
+static func lost_bearer_text(view: GameView, server_ms: int) -> String:
+	var times: Array[String] = []
+	for bearer in lost_bearers(view):
+		if bearer.returns_at >= 0:
+			times.append(ServerClock.format_game_time(bearer.returns_at - server_ms))
+	return "" if times.is_empty() else "back %s" % ", ".join(times)
 
 
 ## Where disc `index` of `count` sits: one centred row of up to three, otherwise two rows.

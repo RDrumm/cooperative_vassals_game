@@ -205,11 +205,11 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
 
 |Information|Who sees it|
 |-|-|
-|Terrain, all infrastructure (including damage)|Everyone, always|
+|Terrain, all infrastructure (including damage)|Everyone, always. A view names the damaged spaces, not when or by what they were damaged (2026-12-25)|
 |Own units, including where an own Wagon was destroyed, and which own Soldier or Builder was destroyed, when and where (bearers excepted, see below; a lost one is shown as lost, with when it is due back, and nothing else), stockpiles, hold food store, training queue|The owner, live|
 |Allied units, including each one's destination|Only inside the viewer's vision (hold or own units); intel never reveals them (bearers: see below)|
 |Raiders and enemy warriors|Only on a space that is both inside the viewer's vision and at full intel from the viewer's Scouts. A player also sees the raider their Soldier is fighting (2026-12-24; assumed where the raider attacked the patrol, MH-06). While a fight runs, everyone whose vision covers the space sees its raider and the raider's health, without intel (2026-12-25)|
-|A Soldier's health, whether it is fighting and where it goes after the fight|Whoever can see the Soldier: its owner always, others inside their vision (2026-12-25)|
+|A Soldier's health, whether it is fighting and where it goes after the fight|Whoever can see the Soldier: its owner always, others inside their vision (2026-12-25). The full health of a Soldier, and of a raider whose health is shown, is a game rule sent beside it (2026-12-25)|
 |Intel levels|Each player sees only their own|
 |Other players' stockpiles, hold food, Soldier or unit counts, training queues|Nobody except the owner|
 |Market offers, including who posted each one and how far that player's hold is from the viewer's|Everyone, live|
@@ -483,3 +483,5 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
 |2026-12-25|A Builder in a space with a running fight pauses its repair until the fight ends.|Designer's answer on #420. MH-15, MH-16.|
 |2026-12-25|A Builder with a walking order, held up by a fight in the next space, does not repair while it waits.|Designer's answer on #420. MH-15, MH-22.|
 |2026-12-25|A Builder's owner sees the real finish time of its repair; that this shows help from a Builder they cannot see is accepted.|Designer's answer on #420. MH-15.|
+|2026-12-25|The app marks a running fight with a red ring and crossed swords, and tells of a lost Soldier or Builder in a strip over the map (Show goes to the space, a cross clears it). Which losses were seen is remembered on the device, so another device or a new holder of the seat sees earlier ones again.|Designer's answer on #421. MH-16.|
+|2026-12-25|Every player is sent which spaces are damaged, and the full health beside each health it is sent.|Designer's answer on #421. MH-15, MH-16.|

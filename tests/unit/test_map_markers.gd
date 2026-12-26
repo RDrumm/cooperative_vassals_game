@@ -33,7 +33,7 @@ func test_no_units_no_markers() -> void:
 
 
 ## Own, allied and enemy entries each become one disc in their own space, with the short kind name,
-## the seat number on an ally and "Enemy" for an enemy.
+## the seat number on an ally and "Rdr" for a raider.
 func test_one_marker_per_view_entry() -> void:
 	var view := GameView.new()
 	view.own_units = [_unit("o1", "soldier", "0,0")]
@@ -48,7 +48,7 @@ func test_one_marker_per_view_entry() -> void:
 		[
 			[MapMarkers.Faction.OWN, "0,0", "Sld", "o1"],
 			[MapMarkers.Faction.ALLY, "1,-1", "Bld 2", "-2,0"],
-			[MapMarkers.Faction.ENEMY, "2,-2", "Enemy", ""],
+			[MapMarkers.Faction.ENEMY, "2,-2", "Rdr", ""],
 		],
 	)
 

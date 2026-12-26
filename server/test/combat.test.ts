@@ -264,7 +264,7 @@ describe("fights", () => {
     assert.deepEqual([held?.space, held?.fighting, held?.heldDestination], ["a2", true, "A_hold"]);
     const seen = await view(id, 1);
     assert.deepEqual(seen.intel.filter((entry) => entry.level === 1_000_000), []);
-    assert.deepEqual(seen.units.enemies, [{ id: raiderId, space: "a2", health: 99, fighting: true }]);
+    assert.deepEqual(seen.units.enemies, [{ id: raiderId, space: "a2", health: 99, maxHealth: 100, fighting: true }]);
     await pass(id, HOUR - HOP);
     assert.deepEqual((await rounds(id)).map((round) => round.soldierHits), [1, 2]);
   });
@@ -414,10 +414,10 @@ describe("fights", () => {
     const watcher = await soldier(id, 2, "a1");
     const seen = await view(id, 2);
     assert.deepEqual(seen.intel, []);
-    assert.deepEqual(seen.units.enemies, [{ id: raiderId, space: "a2", health: 1, fighting: true }]);
+    assert.deepEqual(seen.units.enemies, [{ id: raiderId, space: "a2", health: 1, maxHealth: 1, fighting: true }]);
     assert.deepEqual(seen.units.allies, [{
       seat: 0, id: soldierId, kind: "soldier", space: "a2", travel: null,
-      health: 5, fighting: true, heldDestination: "b1",
+      health: 5, maxHealth: 5, fighting: true, heldDestination: "b1",
     }]);
     assert.deepEqual(seen.losses, []);
     assert.equal((await mine(id, watcher, 2))?.fighting, false);
@@ -453,7 +453,7 @@ describe("fights", () => {
     const { soldierId, raiderId } = await fight(id);
     const all = await loadRevealView(world, id);
     assert.equal(all.units.find((unit) => unit.id === soldierId)?.fighting, true);
-    assert.deepEqual(all.enemies, [{ id: raiderId, space: "a2", health: 1, fighting: true }]);
+    assert.deepEqual(all.enemies, [{ id: raiderId, space: "a2", health: 1, maxHealth: 1, fighting: true }]);
   });
 
   /** Guards determinism: the same rules key and events give the same rounds, however late the game is settled, and another key other ones. */

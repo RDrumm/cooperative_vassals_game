@@ -222,7 +222,7 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
     }
     if (knownMap === view.map.version) {
       // Spaces and terrain are fixed once a game is made, so a client holding this version has them already.
-      return { ...view, map: { version: view.map.version, edges: view.map.edges, places: view.map.places } };
+      return { ...view, map: { version: view.map.version, edges: view.map.edges, damaged: view.map.damaged, places: view.map.places } };
     }
     return view;
   });

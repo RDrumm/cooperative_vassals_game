@@ -254,7 +254,7 @@ describe("raids", () => {
     assert.deepEqual(await damage(id), []);
     assert.equal(await raiderAt(id, raiderId), "a1");
     assert.deepEqual(await fights(id), ["a1"]);
-    assert.deepEqual((await view(id, 0)).units.enemies, [{ id: raiderId, space: "a1", health: 1, fighting: true }]);
+    assert.deepEqual((await view(id, 0)).units.enemies, [{ id: raiderId, space: "a1", health: 1, maxHealth: 1, fighting: true }]);
   });
 
   /** Guards an attack on a Soldier whose own space is not at full intel: the fight starts all the same, its owner sees the raider, and a seat without sight of the space does not. */

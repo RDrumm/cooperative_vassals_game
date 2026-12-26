@@ -20,7 +20,7 @@ const NOW = 50_000_000;
 function snapshot(parts: Partial<WorldSnapshot> = {}, config: Partial<ViewConfig> = {}): WorldSnapshot {
   return {
     serverTime: NOW, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: { ...DEFAULT_RULESET, ...config }, map: FIXTURE_WORLD,
-    bearers: [], units: [], enemies: [], intel: [], fights: [], losses: [], roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null }, ...parts,
+    bearers: [], units: [], enemies: [], intel: [], fights: [], losses: [], damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null }, ...parts,
   };
 }
 
@@ -81,7 +81,7 @@ describe("unit vision", () => {
 });
 
 /** What the entry of an unwounded Soldier that is not fighting adds (#416). */
-const WELL = { health: 2, fighting: false, heldDestination: null };
+const WELL = { health: 2, maxHealth: 2, fighting: false, heldDestination: null };
 
 describe("allied units", () => {
   /** Guards allied visibility exhaustively: with the viewer's unit in any space, another seat's unit is listed exactly when the space it is in is in vision, for every unit kind. */
@@ -117,7 +117,7 @@ describe("allied units", () => {
   it("sends only the view fields of an ally", () => {
     const stored = { ...unit(1, "theirs", "a1"), orderSeq: 12345 } as UnitState;
     const [ally] = buildView(snapshot({ units: [stored] }), 0).units.allies;
-    assert.deepEqual(Object.keys(ally ?? {}).sort(), ["fighting", "health", "heldDestination", "id", "kind", "seat", "space", "travel"]);
+    assert.deepEqual(Object.keys(ally ?? {}).sort(), ["fighting", "health", "heldDestination", "id", "kind", "maxHealth", "seat", "space", "travel"]);
   });
 
   /** Guards "vision is the only way to see a friendly unit": full intel on a space outside vision shows neither the unit nor a bearer there. */
@@ -277,7 +277,7 @@ describe("fights and losses", () => {
   /** Guards a running fight's two-sided rule: its raider is listed with its health to a seat that can see the space, without intel, and not at all to one that cannot. */
   it("shows a fighting raider by vision alone", () => {
     const near = buildView(snapshot({ enemies: [{ id: "e1", space: "a2", damage: 0 }], fights: ["a2"], units: [unit(0, "mine", "a1")] }), 0);
-    assert.deepEqual(near.units.enemies, [{ id: "e1", space: "a2", health: 1, fighting: true }]);
+    assert.deepEqual(near.units.enemies, [{ id: "e1", space: "a2", health: 1, maxHealth: 1, fighting: true }]);
     const far = buildView(snapshot({ enemies: [{ id: "e1", space: "b1", damage: 0 }], fights: ["b1"] }), 0);
     assert.deepEqual(far.units.enemies, []);
     assert.deepEqual(far, buildView(snapshot({ fights: ["b1"] }), 0));
@@ -310,5 +310,37 @@ describe("intel in the view", () => {
       assert.deepEqual(buildView(world, 0), buildView(snapshot(), 0), space);
     }
     assert.equal(buildView(snapshot({ intel: theirs }), 1).intel.length, 1, "control: the owner sees it");
+  });
+});
+
+describe("what the app is told to draw fights and damage (#421)", () => {
+  /** Guards the damaged list: every damaged space, in the map's order, the same for every seat and in vision or not, and ids only. */
+  it("lists every damaged space to every seat", () => {
+    const damaged = new Set<SpaceId>([...SPACES].reverse().filter((_, index) => index % 2 === 0));
+    const expected = SPACES.filter((space) => damaged.has(space));
+    const world = snapshot({ damaged });
+    for (const seat of [0, 1, 2]) {
+      const view = buildView(world, seat);
+      assert.deepEqual(view.map.damaged, expected, `seat ${String(seat)}`);
+      assert.ok(expected.some((space) => !view.vision.includes(space)), "control: some are outside vision");
+      // The list is the only thing the damage changes, road conditions aside.
+      assert.deepEqual({ ...view, map: { ...view.map, damaged: [] } }, buildView(snapshot(), seat));
+    }
+  });
+
+  /** Guards the full health beside each health sent: the game's rule, on own and other seats' Soldiers and a fighting raider, and on nothing else. */
+  it("sends the full health beside each health", () => {
+    const world = snapshot(
+      {
+        units: [unit(0, "mine", "a1"), unit(1, "ally", "a1"), unit(0, "sct", "a1", "scout")],
+        enemies: [{ id: "raider", space: "a1", damage: 1 }],
+        fights: ["a1"],
+      },
+      { soldier_health: 7, raider_health: 4 },
+    );
+    const view = buildView(world, 0);
+    assert.deepEqual(view.units.own.map((entry) => [entry.id, entry.health, entry.maxHealth]), [["mine", 7, 7], ["sct", undefined, undefined]]);
+    assert.deepEqual(view.units.allies.map((entry) => [entry.id, entry.health, entry.maxHealth]), [["ally", 7, 7]]);
+    assert.deepEqual(view.units.enemies, [{ id: "raider", space: "a1", health: 3, maxHealth: 4, fighting: true }]);
   });
 });

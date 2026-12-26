@@ -24,6 +24,8 @@ extends Control
 ## the player opens the inbox (#370); only a tapped notification opens it expanded
 ## (`start_inbox_expanded`). Whether it is collapsed is kept only while this screen is open; the
 ## seen ids are saved on the device. The Seats button expands it.
+## Losses (#421): a `LossNotice` over the top of the map, under its two buttons, names the newest
+## lost unit not yet seen; "Show" or its cross marks it seen (saved on the device, `loss_seen`).
 ## Network loss (#42): a `ConnectionBanner` at the top shows while polls cannot reach the server.
 ## The poller keeps polling at its normal interval, and the next answer from the server hides it. A
 ## send is never resent by itself, so a send that cannot get through says so in the status line
@@ -47,6 +49,8 @@ const CODE_FONT_SIZE := 11
 const MAP_STRETCH := 2.0
 const INBOX_HIDE_TEXT := "Hide inbox"
 const INBOX_BADGE_MARGIN := 8.0
+## The loss notice starts under the map's two buttons.
+const LOSS_NOTICE_TOP := INBOX_BADGE_MARGIN * 2.0 + TouchLayout.MIN_TOUCH_SIZE
 const INBOX_SHOW_TEXT := "Inbox"
 const ORDER_OVERLAY_COLOR := Color(0.11, 0.11, 0.13, 0.95)
 const ORDER_OVERLAY_PADDING := 8.0
@@ -59,12 +63,15 @@ var read_keyboard_height: Callable = TouchLayout.keyboard_height
 var write_clipboard := Callable(DisplayServer, "clipboard_set")
 ## The seen message ids; `main.gd` passes the saved ones, otherwise they live in memory only.
 var inbox_seen := InboxSeen.new()
+## The unit ids of the losses already seen; `main.gd` passes the saved ones.
+var loss_seen := SeenIds.new()
 ## Opens with the message lists showing; `main.gd` sets it for a tapped notification.
 var start_inbox_expanded := false
 
 var _poller: ViewPoller
 var _draft := MessageDraft.new()
 var _map: MapView
+var _loss_notice: LossNotice
 var _time_label: Label
 var _status_label: Label
 var _banner: ConnectionBanner
@@ -133,6 +140,7 @@ func _process(delta: float) -> void:
 	if _poller.clock.synced:
 		var now := _poller.clock.now_ms(ServerClock.device_now_ms())
 		_time_label.text = "Game time %s" % ServerClock.format_game_time(now)
+		_order_bar.update_prompt(_orders, _poller.view, now)
 
 
 func _build() -> void:
@@ -204,6 +212,12 @@ func _build() -> void:
 	_recentre_button.position.y = INBOX_BADGE_MARGIN
 	_recentre_button.pressed.connect(_map.recentre_on_hold)
 	_map.add_child(_recentre_button)
+	_loss_notice = LossNotice.new()
+	_loss_notice.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_loss_notice.offset_top = LOSS_NOTICE_TOP
+	_loss_notice.show_pressed.connect(_on_loss_show)
+	_loss_notice.dismiss_pressed.connect(_on_loss_dismissed)
+	_map.add_child(_loss_notice)
 
 	# While the inbox is open the order row shares the lists' part of the screen, and while it is
 	# collapsed it lies over the map (`_place_order_bar`): showing it never resizes the map under the
@@ -440,12 +454,24 @@ func _on_view_changed(view: GameView) -> void:
 	_map.view = view
 	_orders.sync(view)
 	_update_order_bar()
+	_loss_notice.show_view(view, loss_seen)
 	service.settle_vote_starts(entry.game_id, view)
 	_update_seats(view)
 	_rebuild_list(_received_box, "Received", Inbox.received(view), false)
 	_rebuild_list(_sent_box, "Sent", Inbox.sent(view), true)
 	_mark_shown_seen()
 	_update_inbox_badge()
+
+
+func _on_loss_show(loss: GameView.Loss) -> void:
+	_map.show_space(loss.space)
+	_on_loss_dismissed(loss)
+
+
+func _on_loss_dismissed(loss: GameView.Loss) -> void:
+	var ids: Array[String] = [loss.unit_id]
+	loss_seen.add(ids)
+	_loss_notice.show_view(_poller.view, loss_seen)
 
 
 func _on_space_tapped(space: String, unit_id: String = "") -> void:

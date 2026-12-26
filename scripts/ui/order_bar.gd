@@ -57,6 +57,12 @@ func show_draft(draft: OrderDraft, view: GameView) -> void:
 	_cancel.disabled = draft.sending
 
 
+## Rewrites the question alone, so a repair's time left counts down between views.
+func update_prompt(draft: OrderDraft, view: GameView, server_ms: int) -> void:
+	if visible:
+		_prompt.text = draft.prompt(view, server_ms)
+
+
 func prompt_text() -> String:
 	return _prompt.text
 

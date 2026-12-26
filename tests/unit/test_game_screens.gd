@@ -39,6 +39,7 @@ func _view(revision: int, messages: Array) -> ApiResult:
 				"spaces": ["-3,0", "3,-3"],
 				"terrain": { "-3,0": "open", "3,-3": "open" },
 				"edges": [],
+				"damaged": [],
 				"places": { "market": "", "capital": [], "holds": [], "towns": [], "roadExits": [] },
 			},
 			"units": {
@@ -48,6 +49,7 @@ func _view(revision: int, messages: Array) -> ApiResult:
 				"bearers": [],
 				"others": [],
 			},
+			"losses": [],
 			"vision": [],
 			"intel": [],
 			"frozenSeats": [], "kickVotes": [], "isHost": false, "inviteCode": null,

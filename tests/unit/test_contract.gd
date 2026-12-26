@@ -98,13 +98,13 @@ func test_view_seat0_map_units_and_intel() -> void:
 	assert_eq(damaged.road_condition, 40.0)
 	var seen := ["-3,0", "-2,0", "-1,0", "0,0", "1,-1", "2,-2", "3,-3", "0,1"]
 	assert_eq(view.vision, seen as Array[String], "all but seat 2's hold")
-	assert_eq(view.own_units.size(), 2)
+	assert_eq(view.own_units.size(), 3)
 	var scout := view.own_units[0]
 	assert_eq([scout.kind, scout.space, scout.seat], ["scout", "3,-3", 0])
 	assert_null(scout.travel)
 	var soldier := view.own_units[1]
 	assert_eq([soldier.kind, soldier.space, soldier.travel.destination], ["soldier", "0,0", "0,2"])
-	assert_eq(view.ally_units.size(), 2)
+	assert_eq(view.ally_units.size(), 3)
 	assert_eq([view.ally_units[0].seat, view.ally_units[0].space], [1, "-3,0"])
 	assert_eq(view.enemies.size(), 1)
 	assert_eq(view.enemies[0].space, "2,-2")

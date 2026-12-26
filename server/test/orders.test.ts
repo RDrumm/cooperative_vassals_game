@@ -600,7 +600,7 @@ describe("orders through bearers", () => {
       messageId: null,
       travel: { from: "A_hold", to: "a1", departedAt: 0, arrivesAt: HOP, destination: "hub" },
     });
-    assert.deepEqual(Object.keys(view.units.own[0] ?? {}).sort(), ["fighting", "health", "heldDestination", "id", "kind", "space", "travel"]);
+    assert.deepEqual(Object.keys(view.units.own[0] ?? {}).sort(), ["fighting", "health", "heldDestination", "id", "kind", "maxHealth", "space", "travel"]);
     assert.ok(!JSON.stringify(view).includes(orderId));
   });
 });

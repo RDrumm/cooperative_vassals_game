@@ -267,14 +267,14 @@ describe("raiders in a game", () => {
     assert.ok(["a1", "a2"].every((space) => seen.has(space)));
   });
 
-  /** Guards Must 4: a raider nobody has intel on appears and leaves without changing any view beyond the revision, time and the roads its raids damage (#418), and the revision moves at batch times whether or not anything appeared. */
+  /** Guards Must 4: a raider nobody has intel on appears and leaves without changing any view beyond the revision, time and the roads and spaces its raids damage (#418, #421), and the revision moves at batch times whether or not anything appeared. */
   it("show nowhere while hidden", async () => {
     const id = await game();
     const content = (seen: SeatView): unknown => ({
       ...seen,
       revision: 0,
       serverTime: 0,
-      map: { ...seen.map, edges: seen.map.edges.map(({ from, to }) => ({ from, to })) },
+      map: { ...seen.map, damaged: [], edges: seen.map.edges.map(({ from, to }) => ({ from, to })) },
     });
     const before = content(await view(id, 0));
     const revisions: number[] = [];
