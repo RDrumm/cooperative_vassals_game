@@ -62,7 +62,7 @@ function checkGolden(name: string, actual: unknown): void {
 function atHold(seat: number, slot: number): BearerState {
   return {
     seat, slot, state: "at_hold", messageId: null, orderId: null, route: null,
-    fromIndex: null, toIndex: null, departedAt: null, arrivesAt: null, pausedAt: null, lostUntil: null,
+    fromIndex: null, toIndex: null, departedAt: null, arrivesAt: null, pausedAt: null, waitingOutside: false, lostUntil: null,
   };
 }
 
@@ -85,7 +85,7 @@ const E1 = "50000000-0000-4000-8000-000000000001";
 const E2 = "50000000-0000-4000-8000-000000000002";
 
 function idleUnit(seat: number, id: string, kind: UnitState["kind"], space: UnitState["space"]): UnitState {
-  return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, repair: null };
+  return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, waitingOutside: false, repair: null };
 }
 
 /**
@@ -132,7 +132,7 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       idleUnit(0, U1, "scout", "3,-3"),
       {
         seat: 0, id: U2, kind: "soldier", space: "0,0", destination: "0,2", nextSpace: "0,1",
-        departedAt: 4000, arrivesAt: 904_000, damage: 0, heldDestination: null, pausedAt: null, repair: null,
+        departedAt: 4000, arrivesAt: 904_000, damage: 0, heldDestination: null, pausedAt: null, waitingOutside: false, repair: null,
       },
       { ...idleUnit(0, U5, "builder", "0,0"), repair: { space: "0,1", doneAt: 3_605_000 } },
       idleUnit(1, U3, "builder", "-3,0"),
@@ -154,19 +154,19 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       {
         seat: 0, slot: 1, state: "outbound", messageId: M1, orderId: null,
         route: ["-3,0", "-2,0", "-1,0", "0,0", "1,-1", "2,-2", "3,-3"],
-        fromIndex: 0, toIndex: 1, departedAt: 1000, arrivesAt: 3000, pausedAt: null, lostUntil: null,
+        fromIndex: 0, toIndex: 1, departedAt: 1000, arrivesAt: 3000, pausedAt: null, waitingOutside: false, lostUntil: null,
       },
       { ...atHold(0, 2), state: "lost", lostUntil: 86_405_000 },
       atHold(1, 0),
       {
         seat: 1, slot: 1, state: "returning", messageId: M2, orderId: null,
         route: ["3,-3", "2,-2", "1,-1", "0,0", "-1,0", "-2,0", "-3,0"],
-        fromIndex: 4, toIndex: 5, departedAt: 2000, arrivesAt: 4000, pausedAt: null, lostUntil: null,
+        fromIndex: 4, toIndex: 5, departedAt: 2000, arrivesAt: 4000, pausedAt: null, waitingOutside: false, lostUntil: null,
       },
       {
         seat: 2, slot: 0, state: "outbound", messageId: M3, orderId: null,
         route: ["0,2", "0,1", "0,0", "1,-1", "2,-2", "3,-3"],
-        fromIndex: 3, toIndex: 4, departedAt: 3000, arrivesAt: 6000, pausedAt: 4000, lostUntil: null,
+        fromIndex: 3, toIndex: 4, departedAt: 3000, arrivesAt: 6000, pausedAt: 4000, waitingOutside: false, lostUntil: null,
       },
     ],
   };
