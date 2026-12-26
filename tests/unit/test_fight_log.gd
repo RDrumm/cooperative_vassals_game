@@ -1,0 +1,255 @@
+extends GutTest
+## Covers the combat log in the client (#417) against the fake API client: reading the golden
+## `tests/contract/fights.json` of the server, refusing a malformed
+## answer, what the list and its rounds say, and the game screen's "Fights" view: asked for when
+## opened, one panel at a time, a failed or late answer.
+
+const STORE_PATH := "user://test_fight_log.json"
+
+var _store: SessionStore
+
+
+func before_each() -> void:
+	_store = SessionStore.new(ServerConfig.DEFAULT_URL, STORE_PATH)
+	_store.write("acc-1", "tok-1")
+
+
+func after_each() -> void:
+	_store.clear()
+	DirAccess.remove_absolute(STORE_PATH + ".tmp")
+
+
+func _round(extra: Dictionary = { }) -> Dictionary:
+	var body := { "at": 3_600_000, "soldiers": 2, "hits": 1, "struck": null, "raiderDestroyed": false }
+	body.merge(extra, true)
+	return body
+
+
+func _fight(rounds: Array) -> Dictionary:
+	return {
+		"id": "f1",
+		"space": "a2",
+		"startedAt": 3_600_000,
+		"endedAt": 7_200_000,
+		"raidersDestroyed": 1,
+		"soldiersLost": 2,
+		"soldiersWounded": 3,
+		"rounds": rounds,
+	}
+
+
+func _log_body(fights: Array) -> Dictionary:
+	return { "serverTime": 1000, "seat": 0, "fights": fights }
+
+
+func _view_result() -> ApiResult:
+	return ApiResult.success(
+		200,
+		{
+			"serverTime": 1000,
+			"clockSpeed": 1.0,
+			"clockPaused": false,
+			"revision": 1,
+			"seat": 0,
+			"map": {
+				"spaces": [],
+				"terrain": { },
+				"edges": [],
+				"damaged": [],
+				"places": {
+					"market": "a2",
+					"capital": [],
+					"holds": [],
+					"towns": [],
+					"roadExits": [],
+				},
+			},
+			"units": { "own": [], "allies": [], "enemies": [], "bearers": [], "others": [] },
+			"losses": [],
+			"vision": [],
+			"intel": [],
+			"messages": [],
+			"frozenSeats": [],
+			"kickVotes": [],
+			"isHost": false,
+			"inviteCode": null,
+		},
+	)
+
+
+func _open_screen(api: ApiClient) -> GameScreen:
+	var session := Session.new(api, _store)
+	session.load_saved()
+	var entry := GameEntry.new()
+	entry.game_id = "g1"
+	entry.seat = 0
+	entry.seat_count = 4
+	var screen := GameScreen.new()
+	screen.service = GameService.new(session)
+	screen.entry = entry
+	add_child_autofree(screen)
+	await wait_process_frames(3)
+	return screen
+
+
+func _button(node: Node, text: String) -> Button:
+	for child in node.find_children("*", "Button", true, false):
+		var button: Button = child as Button
+		if button != null and button.text.begins_with(text):
+			return button
+	return null
+
+
+func _shown(node: Node) -> String:
+	var texts: Array[String] = []
+	for child in node.find_children("*", "Label", true, false):
+		var label: Label = child as Label
+		if label != null and label.is_visible_in_tree():
+			texts.append(label.text)
+	return "\n".join(texts)
+
+
+## The server's golden log parses: the newest fight first, and in the older one each round's rolls,
+## who was struck (seat 0's own or another seat's) and the raider's end.
+func test_the_golden_log_parses() -> void:
+	var text := FileAccess.get_file_as_string("res://tests/contract/fights.json")
+	var body: Dictionary = JSON.parse_string(text)
+	var fight_log := FightLog.parse(body)
+	assert_not_null(fight_log)
+	assert_eq(fight_log.seat, 0)
+	assert_eq(fight_log.fights.size(), 2)
+	var older := fight_log.fights[1]
+	assert_eq(older.space, "2,-2")
+	assert_eq(older.ended_at, 10_800_000)
+	assert_eq(older.raiders_destroyed, 1)
+	assert_eq(older.soldiers_lost, 1)
+	assert_eq(older.rounds.size(), 3)
+	assert_eq(older.rounds[1].struck_seat, 2)
+	assert_true(older.rounds[1].struck_destroyed)
+	assert_true(older.rounds[2].raider_destroyed)
+	assert_eq(fight_log.fights[0].rounds[0].struck_seat, -1, "a miss")
+
+
+## A body with a missing or wrong field anywhere, down to a round's struck entry, is refused whole.
+func test_a_malformed_answer_is_refused() -> void:
+	assert_not_null(FightLog.parse(_log_body([_fight([_round()])])))
+	assert_null(FightLog.parse({ "seat": 0 }))
+	assert_null(FightLog.parse(_log_body([{ "id": "f1" }])))
+	var no_struck := _round()
+	no_struck.erase("struck")
+	assert_null(FightLog.parse(_log_body([_fight([no_struck])])))
+	assert_null(FightLog.parse(_log_body([_fight([_round({ "struck": { "seat": 1 } })])])))
+
+
+## The entry says where, when and how it ended; a round says the seat's rolls, whose Soldier was
+## hit and what became of it.
+func test_what_an_entry_and_a_round_say() -> void:
+	var fight_log := FightLog.parse(
+		_log_body(
+			[
+				_fight(
+					[
+						_round(),
+						_round({ "struck": { "seat": 0, "destroyed": false } }),
+						_round({ "struck": { "seat": 2, "destroyed": true }, "raiderDestroyed": true }),
+					],
+				),
+			],
+		),
+	)
+	var fight := fight_log.fights[0]
+	var summary := FightsPanel.summary_text(null, fight)
+	assert_string_contains(summary, "a2, game time %s" % ServerClock.format_game_time(7_200_000))
+	assert_string_contains(summary, "Raiders destroyed: 1.")
+	assert_string_contains(summary, "lost: 2, wounded: 3.")
+	assert_string_contains(FightsPanel.round_text(0, fight.rounds[0]), "rolling: 2, hits: 1.")
+	assert_string_contains(FightsPanel.round_text(0, fight.rounds[0]), "The raider missed.")
+	assert_string_contains(
+		FightsPanel.round_text(0, fight.rounds[1]),
+		"hit your Soldier, which was wounded.",
+	)
+	var last := FightsPanel.round_text(0, fight.rounds[2])
+	assert_string_contains(last, "%s's Soldier, which fell." % GameEntry.seat_label(2))
+	assert_string_contains(last, "The raider was destroyed.")
+
+
+## Opening "Fights" asks the server, lists the fight by its place name, and a press on it shows and
+## then hides its rounds; the message lists are hidden meanwhile and come back.
+func test_the_fights_button_lists_fights_and_opens_rounds() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view_result())
+	var screen := await _open_screen(api)
+	api.queue(ApiResult.success(200, _log_body([_fight([_round()])])))
+	var toggle := _button(screen, GameScreen.FIGHTS_TEXT)
+	toggle.button_pressed = true
+	await wait_process_frames(2)
+	assert_eq(str(api.calls.back()["path"]), "/games/g1/fights")
+	var entry := _button(screen, "the market")
+	assert_not_null(entry)
+	assert_false(_shown(screen).contains("rolling"))
+	assert_false(_shown(screen).contains("Received"))
+	entry.pressed.emit()
+	assert_string_contains(_shown(screen), "rolling: 2")
+	_button(screen, "the market").pressed.emit()
+	assert_false(_shown(screen).contains("rolling"))
+	toggle.button_pressed = false
+	assert_string_contains(_shown(screen), "Received")
+
+
+## An empty list says so, and a failed request shows the server's words.
+func test_an_empty_list_and_a_failure() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view_result())
+	var screen := await _open_screen(api)
+	var toggle := _button(screen, GameScreen.FIGHTS_TEXT)
+	api.queue(ApiResult.success(200, _log_body([])))
+	toggle.button_pressed = true
+	await wait_process_frames(2)
+	assert_string_contains(_shown(screen), FightsPanel.EMPTY_TEXT)
+	toggle.button_pressed = false
+	api.queue(ApiResult.failure(503, "game_busy", "The game is busy. Try again."))
+	toggle.button_pressed = true
+	await wait_process_frames(2)
+	assert_string_contains(_shown(screen), "The game is busy.")
+
+
+## Only one of the Seats and Fights views is open: pressing one releases the other, and closing the
+## inbox releases both.
+func test_seats_and_fights_take_turns() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view_result())
+	var screen := await _open_screen(api)
+	var seats := _button(screen, GameScreen.SEATS_TEXT)
+	var fights := _button(screen, GameScreen.FIGHTS_TEXT)
+	seats.button_pressed = true
+	api.queue(ApiResult.success(200, _log_body([])))
+	fights.button_pressed = true
+	await wait_process_frames(2)
+	assert_false(seats.button_pressed)
+	assert_false(_shown(screen).contains("open votes"))
+	seats.button_pressed = true
+	assert_false(fights.button_pressed)
+	assert_false(_shown(screen).contains(FightsPanel.EMPTY_TEXT))
+	fights.button_pressed = true
+	screen.set_inbox_collapsed(true)
+	assert_false(fights.button_pressed)
+	assert_false(seats.button_pressed)
+
+
+## An answer to an earlier opening does not replace the newer one's.
+func test_a_late_answer_is_dropped() -> void:
+	var api := DeferredApiClient.new()
+	var screen := await _open_screen(api)
+	api.answer(0, _view_result())
+	await wait_process_frames(2)
+	var fights := _button(screen, GameScreen.FIGHTS_TEXT)
+	fights.button_pressed = true
+	fights.button_pressed = false
+	fights.button_pressed = true
+	await wait_process_frames(2)
+	api.answer(2, ApiResult.success(200, _log_body([_fight([_round()])])))
+	await wait_process_frames(2)
+	api.answer(1, ApiResult.success(200, _log_body([])))
+	await wait_process_frames(2)
+	assert_not_null(_button(screen, "the market"))
+	assert_false(_shown(screen).contains(FightsPanel.EMPTY_TEXT))

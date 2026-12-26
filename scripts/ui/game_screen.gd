@@ -4,8 +4,10 @@ extends Control
 ## the logic classes (`ViewPoller`, `OrderDraft`, `MessageDraft`, `Inbox`, `GameService`) to nodes.
 ## The header's "Seats" button swaps the inbox for the `SeatsPanel` (frozen seats, votes and the
 ## invite code, #304, #322); a vote against this seat shows as a notice under the status line in
-## either case. When a poll finds the game gone and the game list says this account was removed,
-## polling stops and the screen says so.
+## either case. The "Fights" button swaps the inbox for the `FightsPanel` the same way (#417); the
+## list is asked for each time it is opened, and only one of the two panels shows.
+## When a poll finds the game gone and the game list says this account was removed, polling stops
+## and the screen says so.
 ## The composer is built once and never rebuilt by a refresh, so a refresh cannot overwrite a draft.
 ## Orders (#202): tapping the map fills the `OrderDraft`, and the `OrderBar` above the composer
 ## confirms it. After the server accepts an order the status line says only that it was sent.
@@ -43,6 +45,7 @@ const VOTE_SENT_TEXT := "Vote sent."
 const YES_TAKEN_BACK_TEXT := "Yes taken back."
 const CODE_COPIED_TEXT := "Invite code copied."
 const SEATS_TEXT := "Seats"
+const FIGHTS_TEXT := "Fights"
 const CODE_TEXT := "ID %s"
 const CODE_FONT_SIZE := 11
 ## The map's share of the height left over, against 1 for the message lists.
@@ -84,6 +87,10 @@ var _poll_error_shown: bool = false
 var _notice_label: Label
 var _seats_button: Button
 var _seats_panel: SeatsPanel
+var _fights_button: Button
+var _fights_panel: FightsPanel
+## Counts the openings of the Fights view, so an answer to an earlier one is dropped.
+var _fights_request: int = 0
 var _inbox_box: VBoxContainer
 var _below: VBoxContainer
 var _lists_scroll: ScrollContainer
@@ -179,6 +186,11 @@ func _build() -> void:
 	_seats_button.toggle_mode = true
 	_seats_button.toggled.connect(_on_seats_toggled)
 	header.add_child(TouchLayout.touch_sized(_seats_button))
+	_fights_button = Button.new()
+	_fights_button.text = FIGHTS_TEXT
+	_fights_button.toggle_mode = true
+	_fights_button.toggled.connect(_on_fights_toggled)
+	header.add_child(TouchLayout.touch_sized(_fights_button))
 	_status_label = Label.new()
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(_status_label)
@@ -245,6 +257,9 @@ func _build() -> void:
 	_seats_panel.take_back_pressed.connect(withdraw_yes)
 	_seats_panel.copy_code_pressed.connect(copy_code)
 	lists.add_child(_seats_panel)
+	_fights_panel = FightsPanel.new()
+	_fights_panel.visible = false
+	lists.add_child(_fights_panel)
 
 	_order_bar = OrderBar.new()
 	_order_bar.unit_chosen.connect(_on_unit_chosen)
@@ -374,12 +389,45 @@ func _update_send_button() -> void:
 
 
 func _on_seats_toggled(pressed: bool) -> void:
-	_seats_panel.visible = pressed
-	_inbox_box.visible = not pressed
 	if pressed:
+		# Without its signal, which would show the inbox in between and mark its messages seen.
+		_fights_button.set_pressed_no_signal(false)
+	_show_panels(pressed)
+
+
+func _on_fights_toggled(pressed: bool) -> void:
+	if pressed:
+		_seats_button.set_pressed_no_signal(false)
+		_load_fights()
+	_show_panels(pressed)
+
+
+## Shows the panel whose button is pressed, or the message lists; `opened` expands the inbox.
+func _show_panels(opened: bool) -> void:
+	_seats_panel.visible = _seats_button.button_pressed
+	_fights_panel.visible = _fights_button.button_pressed
+	_inbox_box.visible = not (_seats_panel.visible or _fights_panel.visible)
+	if opened:
 		set_inbox_collapsed(false)
 	else:
 		_mark_shown_seen()
+
+
+func _load_fights() -> void:
+	_fights_request += 1
+	var request := _fights_request
+	_fights_panel.show_loading()
+	var answer := await service.fetch_fights(entry.game_id)
+	if not is_inside_tree() or request != _fights_request:
+		return
+	var result: ApiResult = answer["result"]
+	if not ConnectionBanner.is_connection_failure(result):
+		_banner.observe(result)
+	if result.ok:
+		var fight_log: FightLog = answer["log"]
+		_fights_panel.show_log(fight_log, _poller.view)
+	else:
+		_fights_panel.show_error(result.error_message)
 
 
 ## Collapses the inbox when it is open and expands it when it is collapsed.
@@ -393,8 +441,9 @@ func set_inbox_collapsed(collapsed: bool) -> void:
 	_inbox_collapsed = collapsed
 	_lists_scroll.visible = not collapsed
 	if collapsed:
-		# The Seats panel is hidden with the lists, so its button must not stay pressed over nothing.
+		# The panels are hidden with the lists, so their buttons must not stay pressed over nothing.
 		_seats_button.button_pressed = false
+		_fights_button.button_pressed = false
 	_below.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if collapsed else Control.SIZE_EXPAND_FILL
 	_place_order_bar()
 	_mark_shown_seen()
@@ -406,7 +455,7 @@ func is_inbox_collapsed() -> bool:
 
 
 ## Marks the received messages seen, but only while the message lists are on screen: not while the
-## inbox is collapsed or the Seats panel stands in for them.
+## inbox is collapsed or the Seats or Fights panel stands in for them.
 func _mark_shown_seen() -> void:
 	if _inbox_collapsed or not _inbox_box.visible or _poller == null or _poller.view == null:
 		return
@@ -572,6 +621,8 @@ func _show_removed() -> void:
 	_notice_label.visible = true
 	_seats_button.button_pressed = false
 	_seats_button.disabled = true
+	_fights_button.button_pressed = false
+	_fights_button.disabled = true
 	_update_send_button()
 
 

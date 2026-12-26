@@ -193,6 +193,18 @@ draw from it (designer, 2026-12-25).
 - Seen losses are the lost units' ids in a file on the device (`SeenIds`, the base of `InboxSeen`), per account and
   game, beside the seen messages. No server state.
 
+**As built (#417, combat log).** `server/src/world/fight-log.ts`; rules in `docs/design.md` MH-16.
+
+- A round writes one `fight_reports` row per seat whose Soldiers rolled, holding only what that seat may know, so a
+  read takes the caller's own rows and filters nothing else. `fights.id` tells two fights in one space apart.
+- `syncFights` ends the entry of each seat with no Soldier left in the fight (`closeReports`). A seat that comes back
+  gets a second entry. Only ended entries are read.
+- `GET /games/:id/fights` (same sign-in and seat check as the view; it settles the game and does not count as opening
+  it) answers `{serverTime, seat, fights}`, the newest first. The view is unchanged and the log moves no revision.
+- `fight_log_hours` (ruleset version 20) after an entry ends it is left out; old rows are deleted when a later round is
+  written. There is no expiry event.
+- Client: the game screen's "Fights" button shows `FightsPanel` in place of the inbox and asks each time it is opened.
+
 **Encounters.** Because movement is hop-based, "a raider and a bearer meet" is an event at a space's entry
 or when a battle starts there. There is no need to predict intersections on continuous paths.
 

@@ -1,0 +1,65 @@
+{
+  "serverTime": 20000000,
+  "seat": 0,
+  "fights": [
+    {
+      "id": "60000000-0000-4000-8000-000000000002-14400000",
+      "space": "0,1",
+      "startedAt": 14400000,
+      "endedAt": 14400000,
+      "raidersDestroyed": 0,
+      "soldiersLost": 0,
+      "soldiersWounded": 0,
+      "rounds": [
+        {
+          "at": 14400000,
+          "soldiers": 2,
+          "hits": 1,
+          "struck": null,
+          "raiderDestroyed": false
+        }
+      ]
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000001-3600000",
+      "space": "2,-2",
+      "startedAt": 3600000,
+      "endedAt": 10800000,
+      "raidersDestroyed": 1,
+      "soldiersLost": 1,
+      "soldiersWounded": 0,
+      "rounds": [
+        {
+          "at": 3600000,
+          "soldiers": 2,
+          "hits": 0,
+          "struck": {
+            "seat": 0,
+            "destroyed": false
+          },
+          "raiderDestroyed": false
+        },
+        {
+          "at": 7200000,
+          "soldiers": 2,
+          "hits": 0,
+          "struck": {
+            "seat": 2,
+            "destroyed": true
+          },
+          "raiderDestroyed": false
+        },
+        {
+          "at": 10800000,
+          "soldiers": 2,
+          "hits": 1,
+          "struck": {
+            "seat": 0,
+            "destroyed": true
+          },
+          "raiderDestroyed": true
+        }
+      ]
+    }
+  ]
+}

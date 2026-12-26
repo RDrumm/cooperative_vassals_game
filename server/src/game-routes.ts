@@ -1,4 +1,4 @@
-/** `GET /games/:id/view`: the signed-in account's own filtered view of a game. */
+/** The routes of a signed-in account's own games: `GET /games/:id/view`, its filtered view, and the commands. */
 import type { FastifyInstance } from "fastify";
 import type pg from "pg";
 import { AppError, gameNotFound } from "./errors.ts";
@@ -6,6 +6,8 @@ import { sendMessage } from "./world/bearers.ts";
 import type { SentMessage } from "./world/bearers.ts";
 import { sendOrder } from "./world/orders.ts";
 import type { SentOrder } from "./world/orders.ts";
+import { loadFightLog } from "./world/fight-log.ts";
+import type { FightLog } from "./world/fight-log.ts";
 import { loadView } from "./world/view.ts";
 import { startKickVote, voteYes, withdrawYes } from "./world/vote-commands.ts";
 import type { VoteReply } from "./world/vote-commands.ts";
@@ -197,6 +199,20 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
       },
     );
   }
+
+  scope.get<{ Params: { id: string } }>("/games/:id/fights", async (request, reply): Promise<FightLog> => {
+    const account = request.account;
+    const gameId = request.params.id;
+    if (account === undefined || !UUID.test(gameId)) {
+      throw gameNotFound();
+    }
+    const seat = await seatHeldBy(world.pool, gameId, account.id);
+    if (seat === null) {
+      throw gameNotFound();
+    }
+    void reply.header("cache-control", "no-store");
+    return loadFightLog(world, gameId, seat, account.id);
+  });
 
   scope.get<{ Params: { id: string }; Querystring: { since?: unknown; map?: unknown } }>("/games/:id/view", async (request, reply): Promise<SeatView | TrimmedSeatView | UnchangedReply> => {
     const account = request.account;

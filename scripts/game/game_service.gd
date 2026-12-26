@@ -82,6 +82,18 @@ func _view_answer(
 	return { "result": result, "view": view, "unchanged": unchanged, "server_time": server_time }
 
 
+## Fetches this seat's past fights: `{"result": ApiResult, "log": FightLog}`. The log is null when
+## the request failed or the body was unusable (then `result` is a bad-JSON failure).
+func fetch_fights(game_id: String) -> Dictionary:
+	var result := await _session.request("GET", "/games/%s/fights" % game_id)
+	var fight_log: FightLog = null
+	if result.ok:
+		fight_log = FightLog.parse(result.body)
+		if fight_log == null:
+			result = ApiResult.bad_json_failure(result.status)
+	return { "result": result, "log": fight_log }
+
+
 ## Sends a message. Only one send runs at a time.
 func send_message(game_id: String, to_seat: int, text: String) -> ApiResult:
 	if _sending:
