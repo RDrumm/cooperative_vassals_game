@@ -322,10 +322,10 @@ one waiting for the designer's merge): if starting would make a third, wait as u
 2. Run the FRESHNESS CHECK. Start the implementer: Agent, `general-purpose`, `isolation: worktree`,
    `model` per the implementer row of SESSION MODELS. If it runs in the background, end your turn and wait for its
    notification; never poll. Never call `start_session`. Its brief is the IMPLEMENTER BRIEF plus:
+   - As your first action in your worktree, create an untracked file `KEEP-WORKTREE` in its root, keep it until the run
+     ends and never commit it. Stage files by name, never with `git add -A` or `git add .`. If your worktree folder is
+     gone, end with `QUESTION:` saying so; do not work in a temporary folder instead.
    - Commit and push early and often, so that a restart loses little.
-   - Before you end a turn with `QUESTION:`, create an untracked file `KEEP-WORKTREE` in the root of your worktree, keep
-     it until the run ends and never commit it. If your worktree folder is gone, end with `QUESTION:` saying so; do not
-     work in a temporary folder instead.
    - For security-control work, points 1 and 2 of "SECURITY-CONTROL WORK".
    - Do not wait for CI: as soon as the PR is open and your targeted tests and lint pass, end with `DONE:`, the PR link,
      the CI run you did not wait for, and anything left undone or unverified.
@@ -398,6 +398,8 @@ With no findings, skip this. Otherwise start a fresh Agent, `general-purpose`, `
 security review row, with the PR number, the reviewed commit, every finding in full and the HEAVY RUNS rules. It checks
 each finding against the code at that commit (`git switch --detach`) and answers "confirmed" or "doubted" with the
 reason. It changes no code, pushes and posts nothing, and changes no severity.
+Its answer starts with the model it runs on and the commit it checked. If the answer does not name the family of the
+security review row as its model, stop and tell the designer, as for the security reviewer.
 A doubted finding is never removed silently: it stays in the report and the table, its What cell and report section say
 "Doubted by the finding check:" with the reason, and it goes to the designer in step 7.
 
@@ -419,7 +421,8 @@ Never merge and never enable auto-merge. The merge is the designer's decision.
 When the designer says it is merged: run the FRESHNESS CHECK, confirm the issue is closed, send `GO` as below, tell the
 orchestrators of the queue's other open PRs to update their branch from `main` and read CI again, and remove your own
 implementer's worktree: delete its `KEEP-WORKTREE` file, then `git worktree remove` (without `--force`; if it refuses,
-leave it and say so).
+leave it and say so). Also remove the security reviewer's and the finding check's worktrees if `git worktree list`
+still shows them, without `--force`.
 
 ## Passing the baton
 WHO SENDS GO: the orchestrator of the issue being waited FOR. Always, and nobody else: not the master chat, not the
@@ -468,3 +471,5 @@ messaging any session.
   "You take over branch `<branch>`; create no new branch. If `git worktree list` shows a folder that has it, work in
   that folder and keep its uncommitted work. If none does, run `git fetch origin` and `git switch <branch>` in yours."
   Tell it the PR and what is left. If no branch was made yet, use the usual brief.
+  Either way, the brief carries every question already answered, with the approved approach note and the designer's
+  words, and says not to ask them again.

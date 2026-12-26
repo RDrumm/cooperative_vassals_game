@@ -64,7 +64,7 @@ Run these with bash (Git Bash on Windows).
 A Claude Code SessionStart hook (`.claude/settings.json`) runs both `ensure.sh` scripts, and a second one warns
 when the main folder is off `main` or behind (`tools/git/main_folder_warn.sh`).
 `/review-pr <N>` runs an independent, read-only review of pull request N
-(`.claude/skills/review-pr/`); the designer types it, and orchestrator and review sessions call it with the Skill tool.
+(`.claude/skills/review-pr/`); the designer types it, and orchestrator sessions call it with the Skill tool.
 `/auto-implement <issue>...` (master chat only; `.claude/skills/auto-implement/`) asks for confirmation and starts one
 detached orchestrator session per issue, then relays nothing: the orchestrator runs the implementer as a subagent and
 the review through `/review-pr`, records the review and asks the designer in its own chat. For a `security-sensitive`

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks that review sessions can call /review-pr with the Skill tool (#167): the skill's frontmatter must not set
+# Checks that orchestrator sessions can call /review-pr with the Skill tool (#167): the skill's frontmatter must not set
 # disable-model-invocation, and must keep the fork into the read-only pr-reviewer agent. Also checks that the
 # auto-implement skill keeps its SESSION MODELS table complete and names no model id outside it (#179), and that the
 # pr-reviewer agent stays on the Opus family (#360), that review-pr sets no `model:` (#361), and that the skills keep
@@ -19,7 +19,7 @@ frontmatter() {
 	tr -d '\r' < "$1" | awk 'NR == 1 && $0 == "---" {f = 1; next} f && $0 == "---" {exit} f'
 }
 
-# Returns 0 when the file's frontmatter is what review sessions need.
+# Returns 0 when the file's frontmatter is what orchestrator sessions need.
 check_skill() {
 	local fm
 	fm="$(frontmatter "$1")"
@@ -155,7 +155,7 @@ done
 agent="$here/../../.claude/agents/pr-reviewer.md"
 
 # Returns 0 when the agent's frontmatter has exactly one `model:` line, `model: opus`. Without it the forked reviewer
-# would run on the review session's model; a versioned id would go stale (#379).
+# would run on the orchestrator's model; a versioned id would go stale (#379).
 check_pin() {
 	local val
 	val="$(frontmatter "$1" | grep '^model:')"
@@ -282,13 +282,17 @@ rules=(
 	'ORCHESTRATOR~A failed CI run may still need another push'
 	# The worktree the implementer works in (#433).
 	'ORCHESTRATOR~Nobody removes that worktree while the run needs it'
-	'ORCHESTRATOR~create an untracked file `KEEP-WORKTREE`'
+	'ORCHESTRATOR~As your first action in your worktree, create an untracked file `KEEP-WORKTREE`'
+	'ORCHESTRATOR~Stage files by name, never with `git add -A`'
+	'ORCHESTRATOR~Also remove the security reviewer'\''s and the finding check'\''s worktrees'
+	'ORCHESTRATOR~the brief carries every question already answered, with the approved approach note'
 	'ORCHESTRATOR~Remove when: the Agent tool keeps the isolation worktree'
 	# The security review and its finding check (#433).
 	'ORCHESTRATOR~"security-control work: yes/no" as the designer confirmed it'
 	'ORCHESTRATOR~for a `security-sensitive` issue only: run it as under "Security review"'
 	'ORCHESTRATOR~`isolation: worktree` (so it is separate from the code review'
 	'ORCHESTRATOR~`model` per the security review row of SESSION MODELS. Its brief'
+	'ORCHESTRATOR~Start your report with the model you run on and the commit you reviewed'
 	'ORCHESTRATOR~Invoke the built-in `security-review` skill with the Skill tool'
 	'ORCHESTRATOR~change no code, push nothing and post nothing'
 	'ORCHESTRATOR~Never review by hand instead'
@@ -300,6 +304,8 @@ rules=(
 	'ORCHESTRATOR~With no findings, skip this'
 	'ORCHESTRATOR~start a fresh Agent, `general-purpose`, `isolation: worktree`, `model` per the security review row'
 	'ORCHESTRATOR~A doubted finding is never removed silently'
+	'ORCHESTRATOR~Its answer starts with the model it runs on and the commit it checked'
+	'ORCHESTRATOR~stop and tell the designer, as for the security reviewer'
 	'ORCHESTRATOR~Wait for both reviews'
 	'ORCHESTRATOR~For a `security-sensitive` issue the security review block must exist'
 	'ORCHESTRATOR~with `--security-sensitive` for such an issue'
