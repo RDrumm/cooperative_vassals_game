@@ -68,7 +68,7 @@ interface Truth {
   /** `senderKnows`: whether the sender may be shown the delivery time (it saw the delivery, or the bearer is home). */
   messages: { id: string; body: string; from: number; to: number; delivered: boolean; senderKnows: boolean }[];
   /** Every bearer; `space` is the one space it is in (its hold while waiting, the space it left while travelling). */
-  bearers: { seat: number; slot: number; away: boolean; space: SpaceId }[];
+  bearers: { seat: number; slot: number; away: boolean; space: SpaceId; lost: boolean }[];
   units: { id: string; seat: number; space: SpaceId }[];
   enemies: { id: string; space: SpaceId }[];
   /** The spaces with a running fight. */
@@ -104,7 +104,7 @@ interface Tally {
   hiddenUnits: number;
   unseenEnemies: number;
   foreignIntel: number;
-  hiddenBearers: number;
+  hiddenBearers: number; lostBearers: number;
   shownBearers: number;
   hiddenDeliveries: number;
   shownFrozen: number;
@@ -115,7 +115,7 @@ interface Tally {
 }
 
 function emptyTally(): Tally {
-  return { hiddenMessages: 0, hiddenUnits: 0, unseenEnemies: 0, foreignIntel: 0, hiddenBearers: 0, shownBearers: 0, hiddenDeliveries: 0, shownFrozen: 0, fightShown: 0, fightHidden: 0, hiddenLosses: 0 };
+  return { hiddenMessages: 0, hiddenUnits: 0, unseenEnemies: 0, foreignIntel: 0, hiddenBearers: 0, lostBearers: 0, shownBearers: 0, hiddenDeliveries: 0, shownFrozen: 0, fightShown: 0, fightHidden: 0, hiddenLosses: 0 };
 }
 
 function addTally(into: Tally, more: Tally): void {
@@ -194,7 +194,9 @@ function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string)
   }
   // Bearers: the viewer's own list is its own bearers in its vision, and the others' list is foreign bearers away from
   // their holds in its vision, nothing else.
-  const mayShow = (bearer: Truth["bearers"][number]): boolean => vision.has(bearer.space);
+  // A destroyed bearer is its owner's alone, wherever it died (#419).
+  const mayShow = (bearer: Truth["bearers"][number]): boolean =>
+    bearer.lost ? bearer.seat === seat : vision.has(bearer.space);
   const ownShown = truth.bearers.filter((bearer) => bearer.seat === seat && mayShow(bearer)).map((bearer) => bearer.slot);
   assert.deepEqual(view.units.bearers.map((bearer) => bearer.slot).sort(), ownShown.sort(), `${label}: own bearers`);
   const foreignShown = truth.bearers.filter((bearer) => bearer.seat !== seat && bearer.away && mayShow(bearer));
@@ -205,6 +207,11 @@ function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string)
   );
   tally.shownBearers += foreignShown.length;
   tally.hiddenBearers += truth.bearers.filter((bearer) => bearer.seat !== seat && !(bearer.away && mayShow(bearer))).length;
+  for (const own of view.units.bearers.filter((bearer) => bearer.state === "lost")) {
+    assert.deepEqual(Object.keys(own).sort(), ["messageId", "returnsAt", "slot", "state", "travel"], `${label}: lost fields`);
+    assert.deepEqual([own.messageId, own.travel], [null, null], `${label}: a lost bearer carries nothing`);
+    tally.lostBearers += 1;
+  }
   for (const other of view.units.others) {
     assert.deepEqual(Object.keys(other).sort(), ["seat", "travel"], `${label}: a foreign bearer carries only seat and travel`);
     assert.notEqual(other.seat, seat);
@@ -321,7 +328,7 @@ describe("information-model table", () => {
     const seenEnemy = await enemyAt("a2", 0);
     const noIntel = await enemyAt("a1", null);
     const farFull = await enemyAt("b2", 0);
-    const otherSeatsIntel = await enemyAt("A_hold", 1);
+    const otherSeatsIntel = await enemyAt("c1", 1);
     const mine = await view(0);
     assert.deepEqual(mine.units.enemies, [{ id: seenEnemy, space: "a2" }], "control: vision and full intel show it");
     const text = JSON.stringify(mine);
@@ -374,12 +381,12 @@ describe("information-model table", () => {
   it("row 8: an outbound order bearer's destination is masked from other seats", () => {
     const bearer: BearerState = {
       seat: 1, slot: 0, state: "outbound", messageId: null, orderId: "order-1", route: ["a2", "hub", "c1"],
-      fromIndex: 0, toIndex: 1, departedAt: 0, arrivesAt: 10,
+      fromIndex: 0, toIndex: 1, departedAt: 0, arrivesAt: 10, pausedAt: null, lostUntil: null,
     };
     const snapshot: WorldSnapshot = {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD, bearers: [bearer],
-      units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null },
-        { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null }],
+      units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null },
+        { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null }],
       enemies: [], intel: [], fights: [], losses: [], roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
     };
     assert.equal(buildView(snapshot, 0).units.others[0]?.travel.destination, "hub");
@@ -435,7 +442,7 @@ describe("information-model table", () => {
       return rest;
     };
     const before = strip(await view(0));
-    for (const space of ["a2", "b2", "b1", "B_hold", "C_hold"] as const) {
+    for (const space of ["a2", "b2", "b1"] as const) {
       await enemyAt(space, null);
     }
     await enemyAt("a1", null);
@@ -480,7 +487,7 @@ describe("property: no view holds what the table hides", () => {
         seat: rng.nextInt(3), id: token("unit", index), kind, space,
         destination: next, nextSpace: next, departedAt: next === null ? null : 0, arrivesAt: next === null ? null : 100,
         damage: kind === "soldier" ? rng.nextInt(2) : 0,
-        heldDestination: held && rng.nextInt(2) === 0 ? pick(UNIT_SPACES.filter((other) => other !== space)) : null,
+        heldDestination: held && rng.nextInt(2) === 0 ? pick(UNIT_SPACES.filter((other) => other !== space)) : null, pausedAt: null,
       });
     }
     const messages: MessageView[] = [];
@@ -495,14 +502,15 @@ describe("property: no view holds what the table hides", () => {
     for (let seat = 0; seat < 3; seat += 1) {
       for (let slot = 0; slot < 2; slot += 1) {
         const route = cheapestPath({ spaces: SPACES, edges: EDGES }, pick(UNIT_SPACES), pick(UNIT_SPACES), () => 1) ?? [pick(UNIT_SPACES)];
-        const away = route.length > 1 && rng.nextInt(3) > 0;
+        const lost = rng.nextInt(5) === 0;
+        const away = !lost && route.length > 1 && rng.nextInt(3) > 0;
         const carried = messages.find((message) => message.fromSeat === seat);
         bearers.push({
-          seat, slot, state: away ? (rng.nextInt(2) === 0 ? "outbound" : "returning") : "at_hold",
+          seat, slot, state: lost ? "lost" : away ? (rng.nextInt(2) === 0 ? "outbound" : "returning") : "at_hold",
           messageId: away && carried !== undefined && rng.nextInt(2) === 0 ? carried.id : null,
           orderId: away && rng.nextInt(3) === 0 ? token("order", slot) : null,
           route: away ? route : null, fromIndex: away ? 0 : null, toIndex: away ? 1 : null,
-          departedAt: away ? 0 : null, arrivesAt: away ? 100 : null,
+          departedAt: away ? 0 : null, arrivesAt: away ? 100 : null, pausedAt: null, lostUntil: lost ? 90 : null,
         });
       }
     }
@@ -541,7 +549,7 @@ describe("property: no view holds what the table hides", () => {
           delivered: message.deliveredAt !== null, senderKnows: message.deliveredAt !== null,
         })),
         bearers: bearers.map((bearer) => ({
-          seat: bearer.seat, slot: bearer.slot, away: bearer.route !== null,
+          seat: bearer.seat, slot: bearer.slot, away: bearer.route !== null, lost: bearer.state === "lost",
           space: bearer.route === null || bearer.fromIndex === null ? SEAT_HOLDS[bearer.seat] as SpaceId : bearer.route[bearer.fromIndex] as SpaceId,
         })),
         units: units.map((unit) => ({ id: unit.id, seat: unit.seat, space: unit.space as SpaceId })),
@@ -574,7 +582,7 @@ describe("property: no view holds what the table hides", () => {
       }
     }
     assert.ok(shownCodes > 0 && hiddenCodes > 0, "control: codes were both shown and hidden");
-    for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers", "shownFrozen", "fightShown", "fightHidden", "hiddenLosses"] as const) {
+    for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers", "lostBearers", "shownFrozen", "fightShown", "fightHidden", "hiddenLosses"] as const) {
       assert.ok(tally[key] > 20, `control: the worlds hide and show every kind of thing (${key} is ${String(tally[key])})`);
     }
   });
@@ -604,8 +612,9 @@ describe("property: no view holds what the table hides", () => {
       }>(
         `SELECT id, body, sender_seat, recipient_seat, delivered_at, sender_saw_delivery, bearer_returned_at
          FROM messages WHERE game_id = $1`, [gameId]);
-      const bearerRows = await db.pool.query<{ seat: number; slot: number; route: SpaceId[] | null; from_index: number | null }>(
-        "SELECT seat, slot, route, from_index FROM bearers WHERE game_id = $1", [gameId]);
+      const bearerRows = await db.pool.query<{
+        seat: number; slot: number; state: string; route: SpaceId[] | null; from_index: number | null;
+      }>("SELECT seat, slot, state, route, from_index FROM bearers WHERE game_id = $1", [gameId]);
       const units = await db.pool.query<{ id: string; seat: number; space: SpaceId }>(
         "SELECT id, seat, space FROM units WHERE game_id = $1", [gameId]);
       const enemies = await db.pool.query<{ id: string; space: SpaceId }>(
@@ -625,7 +634,7 @@ describe("property: no view holds what the table hides", () => {
           senderKnows: row.sender_saw_delivery || row.bearer_returned_at !== null,
         })),
         bearers: bearerRows.rows.map((row) => ({
-          seat: row.seat, slot: row.slot, away: row.route !== null,
+          seat: row.seat, slot: row.slot, away: row.route !== null, lost: row.state === "lost",
           space: row.route === null || row.from_index === null ? SEAT_HOLDS[row.seat] as SpaceId : row.route[row.from_index] as SpaceId,
         })),
         units: units.rows, enemies: enemies.rows, fights: new Set(fights.rows.map((row) => row.space)), losses: losses.rows,
@@ -653,9 +662,14 @@ describe("property: no view holds what the table hides", () => {
           const space = SPACES[rng.nextInt(SPACES.length)] as SpaceId;
           switch (rng.nextInt(5)) {
             case 0: {
-              const id = await spawnUnit(world, { gameId, seat, kind: UNIT_KINDS[rng.nextInt(3)] as UnitKind, space });
+              const kind = UNIT_KINDS[rng.nextInt(3)] as UnitKind;
+              const id = await spawnUnit(world, { gameId, seat, kind, space });
               if (rng.nextInt(2) === 0) {
-                await setUnitDestination(world, { gameId, unitId: id, destination: SPACES[rng.nextInt(SPACES.length)] as SpaceId });
+                const destination = SPACES[rng.nextInt(SPACES.length)] as SpaceId;
+                // A Builder put down beside a raider with no Soldier there is destroyed at once (#419).
+                await setUnitDestination(world, { gameId, unitId: id, destination }).catch((error: unknown) => {
+                  assert.ok(kind === "builder" && error instanceof AppError && error.code === "unit_not_found");
+                });
               }
               break;
             }
@@ -670,7 +684,7 @@ describe("property: no view holds what the table hides", () => {
             case 2:
               // A raider cannot be in the King's land or share a space; that refusal is a rule, not a leak.
               await qaSpawnUnit(world, gameId, { kind: "enemy", space }).catch((error: unknown) => {
-                assert.ok(error instanceof AppError && (error.code === "kings_land" || error.code === "space_has_raider"));
+                assert.ok(error instanceof AppError && (error.code === "kings_land" || error.code === "hold" || error.code === "space_has_raider"));
               });
               break;
             case 3:

@@ -278,10 +278,12 @@ describe("fights", () => {
       idempotencyKey: crypto.randomUUID(),
     });
     assert.ok(sent.orderId !== "");
-    // Two bearer hops of 10 minutes from the hold.
+    // The bearer cannot walk into the fight (#419), so the order it carries waits with it outside.
     await pass(id, 4 * HOP);
     let held = await mine(id, soldierId);
-    assert.deepEqual([held?.space, held?.travel, held?.heldDestination], ["a2", null, "b1"]);
+    assert.deepEqual([held?.space, held?.travel, held?.heldDestination], ["a2", null, null]);
+    await qaOrder(world, id, soldierId, "b1");
+    assert.equal((await mine(id, soldierId))?.heldDestination, "b1");
     await qaOrder(world, id, soldierId, "hub");
     assert.equal((await mine(id, soldierId))?.heldDestination, "hub");
     await qaOrder(world, id, soldierId, "a2");
@@ -294,18 +296,15 @@ describe("fights", () => {
     assert.deepEqual([held?.fighting, held?.travel?.destination, held?.heldDestination], [false, "a1", null]);
   });
 
-  /** Guards who a fight holds: only Soldiers. A Scout or a Builder ordered out of a fight's space leaves at once. */
-  it("hold no Scout or Builder", async () => {
+  /** Guards who a fight leaves free: a Scout ordered out of a fight's space leaves at once. */
+  it("hold no Scout", async () => {
     const id = await game(NO_HITS);
     await fight(id);
-    for (const kind of ["scout", "builder"] as const) {
-      const unitId = await spawnUnit(world, { gameId: id, seat: 0, kind, space: "a2" });
-      await setUnitDestination(world, { gameId: id, unitId, destination: "hub" });
-      const leaving = await mine(id, unitId);
-      assert.equal(leaving?.travel?.destination, "hub", kind);
-      await pass(id, 2 * HOP);
-      assert.equal((await mine(id, unitId))?.space, "hub", kind);
-    }
+    const unitId = await spawnUnit(world, { gameId: id, seat: 0, kind: "scout", space: "a2" });
+    await setUnitDestination(world, { gameId: id, unitId, destination: "hub" });
+    assert.equal((await mine(id, unitId))?.travel?.destination, "hub");
+    await pass(id, 2 * HOP);
+    assert.equal((await mine(id, unitId))?.space, "hub");
   });
 
   /** Guards a raider whose stay is up at the very instant intel turns full: it leaves, and no fight starts to keep it. */
@@ -340,8 +339,8 @@ describe("fights", () => {
       return spaces;
     };
     assert.deepEqual(await places("no"), []);
-    assert.deepEqual(await places("wounded"), ["A_hold", "a1", "a2"]);
-    assert.deepEqual(await places("fighting"), ["A_hold", "a1", "a2"]);
+    assert.deepEqual(await places("wounded"), ["a1", "a2"]);
+    assert.deepEqual(await places("fighting"), ["a1", "a2"]);
   });
 
   /** Guards a wounded Soldier's freedom: it can still be ordered away and can fight again. */

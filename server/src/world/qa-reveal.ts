@@ -95,12 +95,14 @@ async function read(client: pg.PoolClient, deps: WorldDeps, gameId: string): Pro
   const seats = await loadSeats(client, gameId);
   const map = await loadMap(client, gameId);
   const bearerRows = await client.query<BearerDbRow>(
-    `SELECT seat, slot, state, message_id, order_id, route, from_index, to_index, departed_at, arrives_at
+    `SELECT seat, slot, state, message_id, order_id, route, from_index, to_index, departed_at, arrives_at, paused_at,
+       lost_until
      FROM bearers WHERE game_id = $1 ORDER BY seat, slot`,
     [gameId],
   );
   const unitRows = await client.query<UnitDbRow & { order_seq: string | null }>(
-    `SELECT seat, id, kind, space, destination, next_space, departed_at, arrives_at, damage, held_destination, order_seq
+    `SELECT seat, id, kind, space, destination, next_space, departed_at, arrives_at, damage, held_destination, paused_at,
+       order_seq
      FROM units WHERE game_id = $1 ORDER BY seat, id`,
     [gameId],
   );
@@ -108,7 +110,8 @@ async function read(client: pg.PoolClient, deps: WorldDeps, gameId: string): Pro
     "SELECT id, space, damage FROM enemies WHERE game_id = $1 ORDER BY id",
     [gameId],
   );
-  const fights = { config: game.config, fights: new Set(await loadFights(client, gameId)) };
+  const serverTime = new GameClock(game.clock, deps.wall).now();
+  const fights = { serverTime, config: game.config, fights: new Set(await loadFights(client, gameId)) };
   const intelRows = await client.query<IntelDbRow>(
     "SELECT seat, space, level, since, rising FROM intel WHERE game_id = $1 ORDER BY seat, space",
     [gameId],
@@ -139,7 +142,7 @@ async function read(client: pg.PoolClient, deps: WorldDeps, gameId: string): Pro
   );
   const roads = await loadRoadConditions(client, gameId, map);
   const snapshot = {
-    serverTime: new GameClock(game.clock, deps.wall).now(),
+    serverTime,
     config: game.config,
     map,
     units: unitRows.rows.map(unitStateOf),
@@ -170,7 +173,7 @@ async function read(client: pg.PoolClient, deps: WorldDeps, gameId: string): Pro
       state: bearer.state,
       messageId: bearer.messageId,
       orderId: bearer.orderId,
-      travel: travelOf(bearer),
+      travel: travelOf(bearer, serverTime),
     })),
     orders: orders.rows.map((row) => ({
       id: row.id,

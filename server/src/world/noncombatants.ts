@@ -1,0 +1,214 @@
+/**
+ * Non-combatants, the message bearers and Builders (design MH-22, #419). Each is in the space it left until it arrives.
+ *
+ * - In a raider's space with no Soldier of any seat there, it is destroyed, whether it walked in, the raider appeared,
+ *   or the last Soldier left or fell.
+ * - While a fight runs in its space, or in the space it is walking to, it stands still and keeps the progress of its
+ *   step (`paused_at`); it goes on when the fight is over.
+ * - A destroyed one comes back at its seat's hold `respawn_hours` later, or once no raider is on the hold. A bearer is
+ *   kept as `lost` meanwhile, carrying nothing; a Builder is noted in `losses` and replaced by a new one, so orders to
+ *   the old one are dropped.
+ *
+ * `syncNonCombatants` is run by `syncFights` (`combat.ts`), so whatever calls that covers this too. A bearer's arrival
+ * is not a fights matter and calls `isDeadly` and `loseBearer` itself (`bearers.ts`). Nothing here draws.
+ */
+import type pg from "pg";
+import type { SpaceId } from "./game-map.ts";
+import type { EventContext, EventHandlers } from "./settle.ts";
+import { syncFights } from "./combat.ts";
+import { UNIT_ARRIVE, createUnit } from "./units.ts";
+import type { Moment } from "./units.ts";
+
+export const RESPAWN = "noncombatant_respawn";
+/** Kept here rather than in `bearers.ts`, which would make the two import each other. */
+export const BEARER_ARRIVE = "bearer_arrive";
+
+const HOUR_MS = 3_600_000;
+
+/** Whether a non-combatant in the space is destroyed: a raider is there and no Soldier of any seat. */
+export async function isDeadly(client: pg.PoolClient, gameId: string, space: SpaceId): Promise<boolean> {
+  return (await deadlySpaces(client, gameId)).includes(space);
+}
+
+async function deadlySpaces(client: pg.PoolClient, gameId: string): Promise<SpaceId[]> {
+  const found = await client.query<{ space: SpaceId }>(
+    `SELECT e.space FROM enemies e WHERE e.game_id = $1 AND e.kind = 'raider' AND NOT EXISTS (
+       SELECT 1 FROM units u WHERE u.game_id = e.game_id AND u.space = e.space AND u.kind = 'soldier')`,
+    [gameId],
+  );
+  return found.rows.map((row) => row.space);
+}
+
+/** Deletes a bearer's pending arrival and returns when it was due. */
+export async function cancelBearerArrival(
+  client: pg.PoolClient,
+  gameId: string,
+  seat: number,
+  slot: number,
+): Promise<number[]> {
+  const cancelled = await client.query<{ due_at: string }>(
+    `DELETE FROM events WHERE game_id = $1 AND kind = $2 AND (payload->>'seat')::int = $3 AND (payload->>'slot')::int = $4
+     RETURNING due_at`,
+    [gameId, BEARER_ARRIVE, seat, slot],
+  );
+  return cancelled.rows.map((row) => Number(row.due_at));
+}
+
+/** Destroys a bearer: what it carried is lost, and it is due back after the respawn time. */
+export async function loseBearer(client: pg.PoolClient, moment: Moment, seat: number, slot: number): Promise<void> {
+  const returnsAt = moment.now + moment.config.respawn_hours * HOUR_MS;
+  await cancelBearerArrival(client, moment.gameId, seat, slot);
+  await client.query(
+    `UPDATE bearers SET state = 'lost', message_id = NULL, order_id = NULL, route = NULL, from_index = NULL,
+       to_index = NULL, departed_at = NULL, arrives_at = NULL, paused_at = NULL, lost_until = $4
+     WHERE game_id = $1 AND seat = $2 AND slot = $3`,
+    [moment.gameId, seat, slot, returnsAt],
+  );
+  await moment.schedule(RESPAWN, returnsAt, {});
+}
+
+async function loseBuilder(
+  client: pg.PoolClient,
+  moment: Moment,
+  builder: { id: string; seat: number; space: SpaceId },
+): Promise<void> {
+  const returnsAt = moment.now + moment.config.respawn_hours * HOUR_MS;
+  await client.query("DELETE FROM events WHERE game_id = $1 AND kind = $2 AND payload->>'unitId' = $3", [
+    moment.gameId,
+    UNIT_ARRIVE,
+    builder.id,
+  ]);
+  await client.query("DELETE FROM units WHERE game_id = $1 AND id = $2", [moment.gameId, builder.id]);
+  await client.query(
+    `INSERT INTO losses (game_id, seat, unit_id, kind, space, lost_at, returns_at)
+     VALUES ($1, $2, $3, 'builder', $4, $5, $6)`,
+    [moment.gameId, builder.seat, builder.id, builder.space, moment.now, returnsAt],
+  );
+  await moment.schedule(RESPAWN, returnsAt, {});
+}
+
+async function destroyCaught(client: pg.PoolClient, moment: Moment): Promise<void> {
+  const spaces = await deadlySpaces(client, moment.gameId);
+  if (spaces.length === 0) {
+    return;
+  }
+  const builders = await client.query<{ id: string; seat: number; space: SpaceId }>(
+    `SELECT id, seat, space FROM units WHERE game_id = $1 AND kind = 'builder' AND space = ANY($2)
+     ORDER BY seat, id`,
+    [moment.gameId, spaces],
+  );
+  for (const builder of builders.rows) {
+    await loseBuilder(client, moment, builder);
+  }
+  // A waiting bearer is in its seat's hold. SQL arrays count from 1, `from_index` from 0.
+  const bearers = await client.query<{ seat: number; slot: number }>(
+    `SELECT b.seat, b.slot FROM bearers b JOIN seats s ON s.game_id = b.game_id AND s.index = b.seat
+     WHERE b.game_id = $1 AND b.state <> 'lost' AND COALESCE(b.route[b.from_index + 1], s.hold_space) = ANY($2)
+     ORDER BY b.seat, b.slot`,
+    [moment.gameId, spaces],
+  );
+  for (const { seat, slot } of bearers.rows) {
+    await loseBearer(client, moment, seat, slot);
+  }
+}
+
+/** Whether a fight runs where the bearer `b` is or where it is walking to. */
+const BEARER_BY_FIGHT = `EXISTS (SELECT 1 FROM fights f WHERE f.game_id = b.game_id
+  AND f.space IN (b.route[b.from_index + 1], b.route[b.to_index + 1]))`;
+const BUILDER_BY_FIGHT = `EXISTS (SELECT 1 FROM fights f WHERE f.game_id = u.game_id
+  AND f.space IN (u.space, u.next_space))`;
+
+/** Stops the walking ones a fight is in the way of and sets the others going again, with the progress they had. */
+async function pauseAndResume(client: pg.PoolClient, { gameId, now, schedule }: Moment): Promise<void> {
+  const stoppedBearers = await client.query<{ seat: number; slot: number }>(
+    `UPDATE bearers b SET paused_at = $2 WHERE b.game_id = $1 AND b.state IN ('outbound', 'returning')
+       AND b.paused_at IS NULL AND ${BEARER_BY_FIGHT} RETURNING b.seat, b.slot`,
+    [gameId, now],
+  );
+  for (const { seat, slot } of stoppedBearers.rows) {
+    await cancelBearerArrival(client, gameId, seat, slot);
+  }
+  const stoppedBuilders = await client.query<{ id: string }>(
+    `UPDATE units u SET paused_at = $2 WHERE u.game_id = $1 AND u.kind = 'builder' AND u.next_space IS NOT NULL
+       AND u.paused_at IS NULL AND ${BUILDER_BY_FIGHT} RETURNING u.id`,
+    [gameId, now],
+  );
+  for (const { id } of stoppedBuilders.rows) {
+    await client.query("DELETE FROM events WHERE game_id = $1 AND kind = $2 AND payload->>'unitId' = $3", [
+      gameId,
+      UNIT_ARRIVE,
+      id,
+    ]);
+  }
+
+  const bearers = await client.query<{ seat: number; slot: number; arrives_at: string }>(
+    `WITH resumed AS (
+       UPDATE bearers b SET departed_at = departed_at + ($2 - paused_at), arrives_at = arrives_at + ($2 - paused_at),
+         paused_at = NULL
+       WHERE b.game_id = $1 AND b.paused_at IS NOT NULL AND NOT ${BEARER_BY_FIGHT}
+       RETURNING b.seat, b.slot, b.arrives_at)
+     SELECT * FROM resumed ORDER BY seat, slot`,
+    [gameId, now],
+  );
+  for (const { seat, slot, arrives_at: arrivesAt } of bearers.rows) {
+    await schedule(BEARER_ARRIVE, Number(arrivesAt), { seat, slot });
+  }
+  const builders = await client.query<{ id: string; arrives_at: string }>(
+    `WITH resumed AS (
+       UPDATE units u SET departed_at = departed_at + ($2 - paused_at), arrives_at = arrives_at + ($2 - paused_at),
+         paused_at = NULL
+       WHERE u.game_id = $1 AND u.paused_at IS NOT NULL AND NOT ${BUILDER_BY_FIGHT}
+       RETURNING u.seat, u.id, u.arrives_at)
+     SELECT * FROM resumed ORDER BY seat, id`,
+    [gameId, now],
+  );
+  for (const { id, arrives_at: arrivesAt } of builders.rows) {
+    await schedule(UNIT_ARRIVE, Number(arrivesAt), { unitId: id });
+  }
+}
+
+/** Brings back every destroyed bearer and Builder whose time has come and whose hold has no raider. */
+async function restore(client: pg.PoolClient, moment: Moment): Promise<void> {
+  const free = `NOT EXISTS (SELECT 1 FROM enemies e WHERE e.game_id = s.game_id AND e.space = s.hold_space
+    AND e.kind = 'raider')`;
+  await client.query(
+    `UPDATE bearers b SET state = 'at_hold', lost_until = NULL FROM seats s
+     WHERE s.game_id = b.game_id AND s.index = b.seat AND b.game_id = $1 AND b.lost_until <= $2 AND ${free}`,
+    [moment.gameId, moment.now],
+  );
+  // One at a time, read again each time: a new unit syncs the fights, which comes back here.
+  for (;;) {
+    const due = await client.query<{ unit_id: string; seat: number; hold_space: SpaceId }>(
+      `SELECT l.unit_id, l.seat, s.hold_space FROM losses l JOIN seats s ON s.game_id = l.game_id AND s.index = l.seat
+       WHERE l.game_id = $1 AND l.returns_at <= $2 AND ${free} ORDER BY l.seat, l.unit_id LIMIT 1`,
+      [moment.gameId, moment.now],
+    );
+    const builder = due.rows[0];
+    if (builder === undefined) {
+      return;
+    }
+    await client.query("UPDATE losses SET returns_at = NULL WHERE game_id = $1 AND unit_id = $2", [
+      moment.gameId,
+      builder.unit_id,
+    ]);
+    await createUnit(client, moment, { seat: builder.seat, kind: "builder", space: builder.hold_space });
+  }
+}
+
+/** Brings bearers and Builders in line with where raiders, Soldiers and fights are now. Calling it again does nothing. */
+export async function syncNonCombatants(client: pg.PoolClient, moment: Moment): Promise<void> {
+  await destroyCaught(client, moment);
+  await pauseAndResume(client, moment);
+  await restore(client, moment);
+}
+
+/** A destroyed one's time is up. With a raider still on its hold it waits for the sync that sees the raider gone. */
+async function onRespawn(context: EventContext): Promise<null> {
+  const { client, gameId, config, map, now, schedule } = context;
+  await syncFights(client, { gameId, config, map, now, schedule });
+  return null;
+}
+
+export const nonCombatantHandlers: EventHandlers = {
+  [RESPAWN]: onRespawn,
+};

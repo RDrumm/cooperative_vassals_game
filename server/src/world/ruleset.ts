@@ -53,6 +53,8 @@ export interface Ruleset {
    * intervals.
    */
   raid_interval_hours: number;
+  /** How long after it is destroyed a bearer or Builder is back at its hold (#419). */
+  respawn_hours: number;
   /** Health of an unwounded Soldier and of a raider (MH-16). */
   soldier_health: number;
   raider_health: number;
@@ -149,7 +151,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 17,
+  version: 18,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   message_max_length: 280,
@@ -171,6 +173,8 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   raider_stay_hours: 72,
   // Not a placeholder: once a day (designer, 2026-12-24).
   raid_interval_hours: 24,
+  // Not a placeholder: 1 day (designer, 2026-12-24).
+  respawn_hours: 24,
   // Not placeholders: health, dice and round length are the designer's (2026-12-24).
   soldier_health: 2,
   raider_health: 1,

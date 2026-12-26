@@ -1,7 +1,7 @@
 /**
  * Enemies (design MH-06, #415): for now raiders only. Every batch time, one raider per seat appears, each on its own
  * space drawn with equal chance from those where a raider may appear, and leaves after its stay. A space is closed to
- * them when a unit cannot get there, in the King's land, when it has a raider already, or while it is covered: patrolled
+ * them when a unit cannot get there, in the King's land, on any seat's hold (#419), when it has a raider already, or while it is covered: patrolled
  * by a seat's standing Soldier and at full intel from that same seat's Scouts. A wounded or fighting Soldier does not
  * patrol (#416).
  *
@@ -39,7 +39,7 @@ export const PATROL_HOPS = 1;
 const HOUR_MS = 3_600_000;
 
 /** Why no raider can ever be on a space, or null when one can. */
-export type RaiderBan = "kings_land" | "impassable_space" | "unreachable_space" | null;
+export type RaiderBan = "kings_land" | "hold" | "impassable_space" | "unreachable_space" | null;
 
 /** The capital, its market included. */
 export const inKingsLand = (map: WorldMap, space: SpaceId): boolean =>
@@ -49,6 +49,9 @@ export const inKingsLand = (map: WorldMap, space: SpaceId): boolean =>
 export function raiderBan(map: WorldMap, holds: readonly SpaceId[], space: SpaceId): RaiderBan {
   if (inKingsLand(map, space)) {
     return "kings_land";
+  }
+  if (holds.includes(space)) {
+    return "hold";
   }
   if (!map.canStand(space)) {
     return "impassable_space";
@@ -171,6 +174,9 @@ export async function createRaider(moment: RaiderMoment, space: SpaceId, id?: st
   if (ban === "kings_land") {
     throw new AppError(400, ban, "Nothing hostile appears in the King's land.");
   }
+  if (ban === "hold") {
+    throw new AppError(400, ban, "A raider does not appear on a hold.");
+  }
   if (ban === "impassable_space") {
     throw new AppError(400, ban, "A raider cannot be on Mountains, a River or a Lake without a road.");
   }
@@ -231,11 +237,14 @@ async function onRaiderBatch(context: EventContext): Promise<{ appeared: string[
 /** A raider's stay is over. It adds to nothing (MH-06). One that is fighting stays until the fight is over (#416). */
 async function onRaiderLeave(context: EventContext): Promise<{ enemyId: string }> {
   const { enemyId } = context.event.payload as { enemyId: string };
-  await context.client.query(
+  const { client, gameId, config, map, now, schedule } = context;
+  await client.query(
     `DELETE FROM enemies e WHERE e.game_id = $1 AND e.id = $2
        AND NOT EXISTS (SELECT 1 FROM fights f WHERE f.game_id = e.game_id AND f.space = e.space)`,
-    [context.gameId, enemyId],
+    [gameId, enemyId],
   );
+  // Leaving a hold lets the destroyed bearers and Builders of that seat come back.
+  await syncFights(client, { gameId, config, map, now, schedule });
   return { enemyId };
 }
 

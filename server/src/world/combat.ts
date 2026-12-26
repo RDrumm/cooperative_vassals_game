@@ -2,7 +2,8 @@
  * Fights (design MH-16, #416). A fight is in one space, between every Soldier there, whoever owns it, and the raider
  * there. It starts when a Soldier's own seat has the space at full intel, or when a raider attacks a patrol
  * (`raids.ts`, #418). From then on nobody leaves: a Soldier that was moving is held, and continues when the fight is
- * over. It ends when the raider or every Soldier is gone.
+ * over, with the progress it had made on its step. It ends when the raider or every Soldier is gone. Bearers and
+ * Builders are not in it; `syncFights` also runs their rules (`noncombatants.ts`).
  *
  * Who is in a fight is not stored: it is the Soldiers and the raider in a space that has a `fights` row. `syncFights`
  * keeps the rows and the held Soldiers in line with where everyone is, so anything that moves, adds or removes a
@@ -14,6 +15,7 @@ import type pg from "pg";
 import { removeEnemy } from "./enemies.ts";
 import { scheduleEvent } from "./game.ts";
 import { FULL_INTEL, intelGround, intelLevelAt } from "./intel.ts";
+import { syncNonCombatants } from "./noncombatants.ts";
 import type { SpaceId } from "./game-map.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
@@ -93,15 +95,15 @@ export async function openFight(
   await schedule(FIGHT_ROUND, now + config.fight_round_hours * HOUR_MS, { space });
 }
 
-/** Holds every moving Soldier that is in a fight's space: its step is dropped and it keeps where it was going. */
-async function holdSoldiers(client: pg.PoolClient, gameId: string): Promise<void> {
+/** Holds every moving Soldier that is in a fight's space: it keeps where it was going and how far its step had got. */
+async function holdSoldiers(client: pg.PoolClient, gameId: string, now: number): Promise<void> {
   const held = await client.query<{ id: string }>(
-    `UPDATE units u SET held_destination = destination, destination = NULL, next_space = NULL, departed_at = NULL,
-       arrives_at = NULL
+    `UPDATE units u SET held_destination = destination, held_next = next_space, held_done_ms = $2 - departed_at,
+       held_left_ms = arrives_at - $2, destination = NULL, next_space = NULL, departed_at = NULL, arrives_at = NULL
      WHERE u.game_id = $1 AND u.kind = 'soldier' AND u.destination IS NOT NULL
        AND EXISTS (SELECT 1 FROM fights f WHERE f.game_id = u.game_id AND f.space = u.space)
      RETURNING u.id`,
-    [gameId],
+    [gameId, now],
   );
   for (const { id } of held.rows) {
     await client.query("DELETE FROM events WHERE game_id = $1 AND kind = $2 AND payload->>'unitId' = $3", [
@@ -134,8 +136,9 @@ async function releaseSoldiers(client: pg.PoolClient, moment: Moment): Promise<v
 export async function syncFights(client: pg.PoolClient, moment: Moment): Promise<void> {
   await endFights(client, moment);
   await startFights(client, moment);
-  await holdSoldiers(client, moment.gameId);
+  await holdSoldiers(client, moment.gameId, moment.now);
   await releaseSoldiers(client, moment);
+  await syncNonCombatants(client, moment);
 }
 
 const rolls = (context: EventContext, percent: number): boolean =>

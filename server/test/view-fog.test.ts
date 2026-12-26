@@ -25,18 +25,18 @@ function snapshot(parts: Partial<WorldSnapshot> = {}, config: Partial<ViewConfig
 }
 
 function unit(seat: number, id: string, space: SpaceId, kind: UnitState["kind"] = "soldier"): UnitState {
-  return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null };
+  return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null };
 }
 
 function moving(seat: number, id: string, space: SpaceId, nextSpace: SpaceId, destination: SpaceId): UnitState {
-  return { seat, id, kind: "soldier", space, destination, nextSpace, departedAt: NOW - 10, arrivesAt: NOW + 10, damage: 0, heldDestination: null };
+  return { seat, id, kind: "soldier", space, destination, nextSpace, departedAt: NOW - 10, arrivesAt: NOW + 10, damage: 0, heldDestination: null, pausedAt: null };
 }
 
 /** A bearer outbound from `from` to `to`. */
 function bearer(seat: number, from: SpaceId, to: SpaceId): BearerState {
   return {
     seat, slot: 1, state: "outbound", messageId: "secret-message", orderId: null, route: [from, to],
-    fromIndex: 0, toIndex: 1, departedAt: NOW - 10, arrivesAt: NOW + 10,
+    fromIndex: 0, toIndex: 1, departedAt: NOW - 10, arrivesAt: NOW + 10, pausedAt: null, lostUntil: null,
   };
 }
 
@@ -193,7 +193,7 @@ describe("bearers under unit vision", () => {
   it("never shows another seat's waiting bearers", () => {
     const waiting: BearerState = {
       seat: 1, slot: 0, state: "at_hold", messageId: null, orderId: null, route: null,
-      fromIndex: null, toIndex: null, departedAt: null, arrivesAt: null,
+      fromIndex: null, toIndex: null, departedAt: null, arrivesAt: null, pausedAt: null, lostUntil: null,
     };
     const view = buildView(snapshot({ bearers: [waiting], units: [unit(0, "mine", "B_hold")] }), 0);
     assert.deepEqual(view.units.others, []);

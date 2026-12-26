@@ -118,8 +118,13 @@ describe("raids", () => {
   const scout = (id: string, space: string, seat = 0): Promise<string> =>
     spawnUnit(world, { gameId: id, seat, kind: "scout", space });
 
-  const raider = async (id: string, space: string): Promise<string> =>
-    (await qaSpawnUnit(world, id, { kind: "enemy", space })).unitId;
+  /** No raider appears on a hold (#419), but one can come to it, so a test puts it there after spawning it elsewhere. */
+  const raider = async (id: string, space: string): Promise<string> => {
+    const start = space.endsWith("_hold") ? "b2" : space;
+    const { unitId } = await qaSpawnUnit(world, id, { kind: "enemy", space: start });
+    await db.pool.query("UPDATE enemies SET space = $3 WHERE game_id = $1 AND id = $2", [id, unitId, space]);
+    return unitId;
+  };
 
   async function damage(id: string): Promise<[string, number][]> {
     const rows = await db.pool.query<{ space: string; damaged_at: string }>(

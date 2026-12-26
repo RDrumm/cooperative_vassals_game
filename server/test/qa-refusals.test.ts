@@ -175,9 +175,9 @@ describe("QA and player refusals kept from before #200", () => {
     const hidden = [
       await spawnUnit(world, { gameId: id, seat: 1, kind: "scout", space: "B_hold" }),
       await spawnUnit(world, { gameId: id, seat: 2, kind: "soldier", space: "C_hold" }),
-      await spawnEnemy(world, { gameId: id, space: "B_hold" }),
+      await spawnEnemy(world, { gameId: id, space: "b1" }),
       // Inside seat 0's vision, but seat 0 has no intel on it.
-      await spawnEnemy(world, { gameId: id, space: "A_hold" }),
+      await spawnEnemy(world, { gameId: id, space: "a1" }),
     ];
     await sendMessage(world, { gameId: id, fromSeat: 1, toSeat: 2, body: SECRET, accountId: NO_PLAYER, idempotencyKey: randomUUID() });
     return { id, hidden };
