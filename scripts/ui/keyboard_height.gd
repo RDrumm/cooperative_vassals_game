@@ -1,13 +1,14 @@
 class_name KeyboardHeight
 extends RefCounted
-## The on-screen keyboard height the layout believes (#439). Godot 4.7.2 on Android only stores a new
-## height while the keyboard animates, so a keyboard that goes without an animation in this
-## app (seen after a notification tap) leaves the old height, and the screen keeps room for a
-## keyboard that is not there. Only the app's own text fields can open a keyboard, so the height
-## counts only from the moment a `LineEdit` is edited until the height is 0 again (which keeps the
-## screen following the closing keyboard), and not once that field is gone with its screen.
-## Workaround for that engine behaviour. Remove when: a pinned Godot reports 0 whenever the keyboard
-## is not shown.
+## The on-screen keyboard height the layout believes (#439). Godot 4.7.2 on Android only
+## stores a new height while the keyboard animates, so a keyboard that goes without an animation
+## in this app leaves the old height, and the screen keeps room for a keyboard that is not there
+## (seen after a notification tap). Only the app's own text fields can open a keyboard, so the
+## height counts only from the moment a `LineEdit` is edited until the height is 0 again (which
+## keeps the screen following the closing keyboard), and not once that field is gone with its
+## screen.
+## Workaround for that engine behaviour. Remove when: a pinned Godot reports 0 whenever the
+## keyboard is not shown.
 
 var _read_px: Callable
 var _read_focus: Callable
