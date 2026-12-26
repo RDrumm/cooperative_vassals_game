@@ -38,6 +38,11 @@ export interface Ruleset {
   rough_terrain_time_percent: number;
   /** Hop time along an undamaged road, as a percentage of the time without a road (1 to 100). */
   road_time_percent: number;
+  /**
+   * The condition a damaged road acts as, 1 to 50 (MH-15, #442): a little speed-up, so travellers keep to it where the
+   * ways are otherwise equal. 10 with a `road_time_percent` of 50 makes a hop take 95% of the time without a road.
+   */
+  damaged_road_condition: number;
   /** Game days a seat's account may go without opening the game before it is kicked (MH-13; 3 by default). */
   inactivity_kick_days: number;
   /** Game hours a kick vote stays open before it expires (MH-13). */
@@ -155,7 +160,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 20,
+  version: 21,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   message_max_length: 280,
@@ -163,6 +168,8 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   unit_seconds_per_hop: 600,
   rough_terrain_time_percent: 200,
   road_time_percent: 50,
+  // Remove when: the designer sets the speed of a damaged road at playtest (MH-15).
+  damaged_road_condition: 10,
   unit_vision_radius_hops: 1,
   intel_rise_seconds: 3600,
   rough_intel_time_percent: 200,
@@ -245,6 +252,7 @@ const KEYS = Object.keys(DEFAULT_RULESET) as (keyof Ruleset)[];
 
 /** Settings whose whole-number range is not the usual 1 to 1000000. The map ones also bound how big a map can get. */
 const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
+  damaged_road_condition: [1, 50],
   soldier_health: [1, 100],
   raider_health: [1, 100],
   soldier_hit_percent: [0, 100],

@@ -267,6 +267,8 @@ function pathCases(): unknown {
     roughMiddle: pathMap([["0,0", "open"], ["1,0", "forest"], ["0,1", "open"], ["1,1", "open"]]),
     road: pathMap(open("0,0", "1,0", "0,1", "1,1"), [["0,0", "0,1", 100], ["0,1", "1,1", 100]]),
     brokenRoad: pathMap(open("0,0", "1,0", "0,1", "1,1"), [["0,0", "0,1", 0], ["0,1", "1,1", 0]]),
+    // The way through "1,0" is listed first, so only the damaged road's speed-up takes the other one.
+    damagedRoad: pathMap(open("0,0", "1,0", "0,1", "1,1"), [["0,0", "0,1", 10], ["0,1", "1,1", 10]]),
     lake: pathMap(row("lake")),
     mountainsWithoutRoad: pathMap([...row("mountains"), ["1,-1", "forest"], ["2,-1", "hills"]]),
     mountainRoad: pathMap(row("mountains"), [["0,0", "1,0", 100], ["1,0", "2,0", 100]]),
@@ -281,6 +283,7 @@ function pathCases(): unknown {
     ["rough ground is avoided", "roughMiddle", "0,0", "1,1"],
     ["a road is preferred", "road", "0,0", "1,1"],
     ["a road at condition 0 gives nothing", "brokenRoad", "0,0", "1,1"],
+    ["a damaged road is kept to where the ways are otherwise equal", "damagedRoad", "0,0", "1,1"],
     ["no way across a lake", "lake", "0,0", "2,0"],
     ["mountains are gone around", "mountainsWithoutRoad", "0,0", "2,0"],
     ["mountains are crossed by road", "mountainRoad", "0,0", "2,0"],
@@ -301,7 +304,7 @@ function pathCases(): unknown {
   const pace = unitPace(DEFAULT_RULESET);
   return {
     hopTimes: [false, true].flatMap((rough) =>
-      [null, 0, 1, 33, 37, 50, 99, 100].map((condition) => ({
+      [null, 0, 1, 10, 33, 37, 50, 99, 100].map((condition) => ({
         rough,
         condition,
         ms: hopTimeMs(pace, rough ? "rough" : "open", condition === null ? null : { condition }),
