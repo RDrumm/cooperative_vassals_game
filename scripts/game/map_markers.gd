@@ -128,13 +128,14 @@ static func lost_bearers(view: GameView) -> Array[GameView.OwnBearer]:
 	return lost
 
 
-## The line under the lost bearers: how long until each is due back, at `server_ms`; "" when the
-## server names no time.
+## The line under the lost bearers: how long until each is due back, at `server_ms`, in whole
+## minutes rounded up (at least one); "" when the server names no time.
 static func lost_bearer_text(view: GameView, server_ms: int) -> String:
 	var times: Array[String] = []
 	for bearer in lost_bearers(view):
 		if bearer.returns_at >= 0:
-			times.append(ServerClock.format_game_time(bearer.returns_at - server_ms))
+			var minutes := (maxi(bearer.returns_at - server_ms, 1) + 59999) / 60000
+			times.append(ServerClock.format_minutes(minutes))
 	return "" if times.is_empty() else "back %s" % ", ".join(times)
 
 

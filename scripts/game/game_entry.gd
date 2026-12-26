@@ -75,7 +75,7 @@ static func code_for(id: String) -> String:
 ## around the dots, never between a number and its word.
 func list_text() -> String:
 	var players := "1\u00a0player" if seat_count == 1 else "%d\u00a0players" % seat_count
-	var own := "you\u00a0are\u00a0%s" % seat_label(seat).replace(" ", "\u00a0")
+	var own := seat_label(seat).replace(" ", "\u00a0")
 	return "%s · %s · %s" % [game_label(), players, own]
 
 

@@ -1,8 +1,8 @@
 class_name FightsPanel
 extends VBoxContainer
 ## The game screen's "Fights" view (#417): the seat's past fights, the newest first, each a button
-## with where, when and how it ended. Pressing one shows or hides its hourly rounds. It only shows
-## what it is given; the game screen asks the server when the view is opened.
+## with where, how long ago and how it ended. Pressing one shows or hides its hourly rounds. It only
+## shows what it is given; the game screen asks the server when the view is opened.
 
 const LOADING_TEXT := "Loading past fights..."
 const EMPTY_TEXT := "No past fights."
@@ -13,10 +13,11 @@ var _view: GameView
 var _open: Dictionary[String, bool] = { }
 
 
-static func summary_text(view: GameView, fight: FightLog.Fight) -> String:
-	return "%s, game time %s\nRaiders destroyed: %d. Your Soldiers lost: %d, wounded: %d." % [
+## `now_ms` is the game time the fight's age is counted from.
+static func summary_text(view: GameView, fight: FightLog.Fight, now_ms: int) -> String:
+	return "%s, %s\nRaiders destroyed: %d. Your Soldiers lost: %d, wounded: %d." % [
 		_place(view, fight.space),
-		ServerClock.format_game_time(fight.ended_at),
+		ServerClock.format_ago(fight.ended_at, now_ms),
 		fight.raiders_destroyed,
 		fight.soldiers_lost,
 		fight.soldiers_wounded,
@@ -79,7 +80,7 @@ func _rebuild() -> void:
 		return
 	for fight in _log.fights:
 		var button := Button.new()
-		button.text = summary_text(_view, fight)
+		button.text = summary_text(_view, fight, _log.server_time)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.pressed.connect(_toggle.bind(fight.id))

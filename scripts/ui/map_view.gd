@@ -8,13 +8,13 @@ extends Control
 ## every hold and every town are marked, and the viewer's own hold is outlined. Roads are dashed
 ## when damaged, a dark overlay (baked into the mesh) covers every space outside the view's vision,
 ## the seat's intel is on each space, one disc is drawn per unit the view contains (a raider is a
-## horned diamond; fights, wounds, damaged spaces, stopped walkers and lost bearers are marked as
-## `MapWarArt` draws them, #421), the selected
-## moving unit has a line along every hex it will cross, inside and outside vision (`RouteFinder`),
-## an order not yet sent has a dashed line along the route it would give,
-## idle bearers are dots in the own hold, and travelling bearers are in the space they are in,
-## labelled with where they are going. A lighter progress marker moves along the edge from the
-## server clock; it is a testing aid that can be switched off with `show_progress`.
+## horned diamond; fights, wounds, damaged spaces and stopped walkers are marked as `MapWarArt`
+## draws them, #421), the selected moving unit has a line along every hex it will cross, inside and
+## outside vision (`RouteFinder`), an order not yet sent has a dashed line along the route it would
+## give, idle bearers are dots in the own hold, lost ones grey dots in the same row, and travelling
+## bearers are in the space they are in, labelled with where they are going. A lighter progress
+## marker moves along the edge from the server clock; it is a testing aid that can be switched off
+## with `show_progress`.
 ##
 ## Input: a drag pans, the mouse wheel and a two-finger pinch zoom (a touchpad pinch too), and a tap
 ## (a press and release that did not drag) on a hex emits `space_tapped`, at any zoom. A mouse
@@ -78,13 +78,14 @@ const MARKET_COLOR := Color(1.0, 0.82, 0.25)
 ## The walls of a town that nobody has claimed, to tell it from a seat's own.
 const UNCLAIMED_TOWN_COLOR := Color(0.85, 0.45, 0.75)
 const DESTINATION_COLOR := Color(1.0, 1.0, 1.0)
-## Where lost bearers are drawn and how far apart, in hex sizes.
-const LOST_OFFSET := Vector2(-0.45, 0.74)
-const LOST_STEP := 0.3
+## The baseline of the lost bearers' return times, in hex sizes below the hex's centre: under the
+## hex, clear of its intel line.
+const LOST_TEXT_Y := 1.15
 const OWN_COLOR := Color(0.15, 0.45, 0.85)
 const ALLY_COLOR := Color(0.15, 0.6, 0.25)
 const OWN_BEARER_COLOR := Color(0.3, 0.8, 1.0)
 const ALLY_BEARER_COLOR := Color(0.5, 1.0, 0.5)
+const LOST_BEARER_COLOR := Color(0.62, 0.62, 0.64)
 const INTEL_COLOR := Color(0.85, 0.85, 0.9)
 const FULL_INTEL_COLOR := Color(1.0, 0.9, 0.2)
 
@@ -504,7 +505,7 @@ func _draw() -> void:
 	_draw_fight_rings(radius)
 	_draw_units(camera, radius, server_ms)
 	_draw_bearers(camera, radius, server_ms)
-	_draw_lost_bearers(radius, server_ms)
+	_draw_lost_times(radius, server_ms)
 	_draw_fight_badges(radius)
 	if view.spaces.has(highlight_space):
 		_draw_outline(highlight_space, BORDER_COLOR, maxf(7.0, radius * 0.2))
@@ -559,7 +560,7 @@ func _draw_roads(radius: float) -> void:
 			draw_dashed_line(start, end, color, width, width * 1.5)
 
 
-## The outline and warning triangle of every damaged space on screen.
+## The outline of every damaged space on screen.
 func _draw_damage(radius: float) -> void:
 	var rect := Rect2(Vector2.ZERO, size).grow(radius * 2.0)
 	for space in view.damaged:
@@ -593,24 +594,13 @@ func _draw_fight_badges(radius: float) -> void:
 			MapWarArt.swords(self, at, radius)
 
 
-## A grey dot in the own hold for each lost bearer, with the time until it is due back under them.
-func _draw_lost_bearers(radius: float, server_ms: int) -> void:
+## The time until each lost bearer is due back, under the own hold that shows its grey dot.
+func _draw_lost_times(radius: float, server_ms: int) -> void:
 	var hold := view.hold_of(view.seat)
-	var lost := MapMarkers.lost_bearers(view)
-	if lost.is_empty() or not view.spaces.has(hold):
-		return
-	var first := MapLayout.center_of(hold, camera) + LOST_OFFSET * radius
-	var dot := bearer_radius(radius) * 1.15
-	for index in lost.size():
-		_draw_lost_bearer(first + Vector2(index * LOST_STEP, 0) * radius, dot)
 	var text := MapMarkers.lost_bearer_text(view, server_ms)
-	if radius >= DETAIL_MIN_SIZE and not text.is_empty():
-		var below := first + Vector2(-radius * 0.15, dot + radius * 0.3)
+	if radius >= DETAIL_MIN_SIZE and not text.is_empty() and view.spaces.has(hold):
+		var below := MapLayout.center_of(hold, camera) + Vector2(0, LOST_TEXT_Y) * radius
 		_draw_lost_text(below, text, radius)
-
-
-func _draw_lost_bearer(at: Vector2, dot: float) -> void:
-	MapWarArt.lost_bearer(self, at, dot)
 
 
 ## The market, every hold and every town that is on screen. Always drawn, since a 12-player map is
@@ -722,14 +712,15 @@ func _draw_outline(space: String, color: Color, width: float) -> void:
 	draw_polyline(points, color, width)
 
 
-## The pixel centres of the idle bearer dots: one in the own hold for each own bearer waiting there,
-## in a centred row. Empty when the view does not contain the hold. Needs `view`.
+## The pixel centres of the bearer dots in the own hold: one for each own bearer waiting there, then
+## one for each lost one, in a centred row. Empty when the view does not contain the hold. Needs
+## `view`.
 func idle_bearer_positions(on: MapCamera, radius: float) -> Array[Vector2]:
 	var positions: Array[Vector2] = []
 	var hold := view.hold_of(view.seat)
 	if not view.spaces.has(hold):
 		return positions
-	var count := BearerSummary.at_hold_count(view)
+	var count := BearerSummary.at_hold_count(view) + MapMarkers.lost_bearers(view).size()
 	var center := MapLayout.center_of(hold, on)
 	for index in count:
 		var x := (index - (count - 1) / 2.0) * IDLE_BEARER_STEP
@@ -738,8 +729,15 @@ func idle_bearer_positions(on: MapCamera, radius: float) -> Array[Vector2]:
 
 
 func _draw_idle_bearers(on: MapCamera, radius: float) -> void:
-	for at in idle_bearer_positions(on, radius):
-		draw_circle(at, radius * IDLE_BEARER_RADIUS, OWN_BEARER_COLOR)
+	var positions := idle_bearer_positions(on, radius)
+	var waiting := BearerSummary.at_hold_count(view)
+	for index in positions.size():
+		var color := OWN_BEARER_COLOR if index < waiting else LOST_BEARER_COLOR
+		_draw_idle_bearer(positions[index], radius * IDLE_BEARER_RADIUS, color)
+
+
+func _draw_idle_bearer(at: Vector2, dot: float, color: Color) -> void:
+	draw_circle(at, dot, color)
 
 
 ## The pixel points of the selected unit's route: from its disc through the centre of each hex it

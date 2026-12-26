@@ -268,7 +268,7 @@ func test_picker_fits_phone() -> void:
 	var games := 0
 	for control in _interactive(picker):
 		var button := control as Button
-		if button != null and button.text.contains("you\u00a0are\u00a0Seat"):
+		if button != null and button.text.contains("Seat"):
 			games += 1
 	assert_eq(games, 3, "every game listed")
 	_assert_fits_phone(frame, "picker")
@@ -288,7 +288,7 @@ func test_picker_long_list_scrolls_on_phone() -> void:
 		var button := node as Button
 		if button == null:
 			continue
-		if button.text.contains("you\u00a0are\u00a0Seat"):
+		if button.text.contains("Seat"):
 			games.append(button)
 		elif button.text == "Reload" or button.text == GamePickerScreen.SIGN_OUT_TEXT:
 			bottom.append(button)

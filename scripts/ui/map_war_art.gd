@@ -1,9 +1,9 @@
 class_name MapWarArt
 extends RefCounted
-## The shapes the map draws for raiders, fights, wounds, damaged spaces, stopped walkers and lost
-## bearers (#421). Each draws on the given canvas item at a pixel position; `MapView` decides what
-## to draw from the view. Sizes are in hex sizes (`radius`), with a smallest size in pixels where
-## the thing must still be seen on a phone when zoomed out.
+## The shapes the map draws for raiders, fights, wounds, damaged spaces and stopped walkers (#421).
+## Each draws on the given canvas item at a pixel position; `MapView` decides what to draw from the
+## view. Sizes are in hex sizes (`radius`), with a smallest size in pixels where the thing must
+## still be seen on a phone when zoomed out.
 
 const RAIDER_COLOR := Color(0.85, 0.1, 0.1)
 const HORN_COLOR := Color(0.98, 0.94, 0.85)
@@ -13,8 +13,6 @@ const DAMAGE_COLOR := Color(1.0, 0.5, 0.05)
 const DAMAGE_DARK := Color(0.1, 0.05, 0.02)
 const HEALTH_COLOR := Color(1.0, 0.3, 0.25)
 const MISSING_COLOR := Color(0.35, 0.35, 0.38)
-const LOST_COLOR := Color(0.62, 0.62, 0.64)
-const DARK := Color(0.1, 0.1, 0.12)
 ## Above this full health, one bar stands for the health instead of a box per point.
 const MAX_BOXES := 5
 
@@ -96,8 +94,8 @@ static func pause(on: CanvasItem, at: Vector2, radius: float) -> void:
 		on.draw_rect(Rect2(bar, Vector2(size * 0.36, size * 1.1)), Color.BLACK)
 
 
-## A damaged space: a broken orange outline and a cracked warning triangle. `corners` are the hex's
-## pixel corners; `color` is `DAMAGE_COLOR`, dimmed when the space is outside the vision.
+## A damaged space: a broken orange outline. `corners` are the hex's pixel corners;
+## `color` is `DAMAGE_COLOR`, dimmed when the space is outside the vision.
 static func damaged_space(
 		on: CanvasItem,
 		corners: PackedVector2Array,
@@ -109,30 +107,6 @@ static func damaged_space(
 		var from := corners[index].lerp(center, 0.1)
 		var to := corners[(index + 1) % corners.size()].lerp(center, 0.1)
 		on.draw_dashed_line(from, to, color, maxf(2.0, radius * 0.09), maxf(3.0, radius * 0.22))
-	var at := center + Vector2(-0.45, 0.35) * radius
-	var size := maxf(radius * 0.28, 5.0)
-	var triangle := PackedVector2Array(
-		[at + Vector2(0, -size), at + Vector2(size, size * 0.8), at + Vector2(-size, size * 0.8)],
-	)
-	on.draw_colored_polygon(triangle, color)
-	var crack := PackedVector2Array(
-		[
-			at + Vector2(0.05, -0.5) * size,
-			at + Vector2(-0.2, 0.1) * size,
-			at + Vector2(0.15, 0.25) * size,
-			at + Vector2(-0.05, 0.75) * size,
-		],
-	)
-	on.draw_polyline(crack, Color.BLACK, maxf(1.0, size * 0.18))
-
-
-## A grey crossed dot: a lost bearer at the hold.
-static func lost_bearer(on: CanvasItem, at: Vector2, size: float) -> void:
-	on.draw_circle(at, size + 1.5, Color.BLACK)
-	on.draw_circle(at, size, LOST_COLOR)
-	var arm := size * 0.6
-	on.draw_line(at + Vector2(-arm, -arm), at + Vector2(arm, arm), DARK, 2.0)
-	on.draw_line(at + Vector2(arm, -arm), at + Vector2(-arm, arm), DARK, 2.0)
 
 
 ## Where to centre a text of `width` that wants to be at `x`, so that it stays on a map that wide.
