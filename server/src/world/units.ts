@@ -80,9 +80,10 @@ export async function loadRoadConditions(
   db: pg.Pool | pg.PoolClient,
   gameId: string,
   map: WorldMap,
+  config: Pick<Ruleset, "damaged_road_condition">,
 ): Promise<RoadCondition[]> {
   const stored = await loadStoredRoadConditions(db, gameId);
-  return withDamage(map, stored, await loadDamagedSpaces(db, gameId));
+  return withDamage(map, stored, await loadDamagedSpaces(db, gameId), config.damaged_road_condition);
 }
 
 /** The road conditions a game has stored, without raid damage. */
@@ -107,7 +108,7 @@ interface Departure {
 
 /** The hop a unit would start now, from the road conditions as they are now. */
 async function planHop(client: pg.PoolClient, config: Ruleset, map: WorldMap, departure: Departure): Promise<Hop> {
-  const changed = await loadRoadConditions(client, departure.gameId, map);
+  const changed = await loadRoadConditions(client, departure.gameId, map, config);
   const hop = nextHop(unitPace(config), map, changed, departure.space, departure.destination);
   if (hop === null) {
     throw new Error(`No hop from ${departure.space} to ${departure.destination} (game ${departure.gameId})`);

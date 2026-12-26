@@ -29,20 +29,26 @@ export interface RoadCondition {
 }
 
 /**
- * The conditions in force: the stored ones, and 0 for every road into or out of a damaged space, whatever is stored for
- * it. Damage only hides a stored condition, so it is back once both ends are repaired.
+ * The conditions in force: the stored ones, and for every road into or out of a damaged space at most
+ * `damagedCondition`: a worse road stays as it is. Damage only hides a stored condition, so it is back once both ends
+ * are repaired.
  */
 export function withDamage(
   map: WorldMap,
   stored: readonly RoadCondition[],
   damaged: ReadonlySet<SpaceId>,
+  damagedCondition: number,
 ): RoadCondition[] {
   if (damaged.size === 0) {
     return [...stored];
   }
+  const conditions = conditionsByEdge(stored);
   const slowed = map.roads
     .filter(({ from, to }) => damaged.has(from) || damaged.has(to))
-    .map(({ from, to }) => ({ from, to, condition: 0 }));
+    .map((edge) => {
+      const condition = Math.min(withCondition(edge, conditions).road?.condition ?? 0, damagedCondition);
+      return { from: edge.from, to: edge.to, condition };
+    });
   return [...stored.filter(({ from, to }) => !damaged.has(from) && !damaged.has(to)), ...slowed];
 }
 
