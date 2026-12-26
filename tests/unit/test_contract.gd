@@ -55,8 +55,8 @@ func _poller(api: ApiClient) -> ViewPoller:
 
 
 ## The seat 0 view (refreshIntervalMs null) parses, and every field the client relies on is read:
-## envelope, map, own bearers (waiting and travelling), other seats' bearers in vision, and only
-## the messages seat 0 may see. The unit, intel and vision fields are in the test below.
+## envelope, map, own bearers (waiting, travelling and lost), other seats' bearers in vision, and
+## only the messages seat 0 may see. The unit, intel and vision fields are in the test below.
 func test_view_seat0_parses() -> void:
 	var view := GameView.parse(_golden("view_seat0.json"))
 	assert_not_null(view)
@@ -70,7 +70,9 @@ func test_view_seat0_parses() -> void:
 	assert_eq(view.edges.size(), 7)
 	assert_eq(view.edges[0].from_space, "-3,0")
 	assert_eq(view.edges[0].to_space, "-2,0")
-	assert_eq(view.own_bearers.size(), 2)
+	assert_eq(view.own_bearers.size(), 3)
+	assert_eq(view.own_bearers[2].state, "lost")
+	assert_null(view.own_bearers[2].travel)
 	assert_eq(view.own_bearers[0].state, "at_hold")
 	assert_null(view.own_bearers[0].travel)
 	var travel := view.own_bearers[1].travel

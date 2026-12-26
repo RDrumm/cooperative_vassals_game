@@ -33,8 +33,8 @@ import type { TestDatabase } from "./helpers.ts";
 const HOUR = 3_600_000;
 const BATCH = 6 * HOUR;
 const STAY = 72 * HOUR;
-/** The fixture's spaces outside the King's land. */
-const OPEN = SPACES.filter((space) => space !== "hub");
+/** Where a raider may appear: not the capital (`hub`) and not a seat's hold. */
+const OPEN = SPACES.filter((space) => space !== "hub" && !space.endsWith("_hold"));
 
 interface Stored {
   id: string;
@@ -44,7 +44,7 @@ interface Stored {
 }
 
 describe("where a raider may appear (pure)", () => {
-  /** Guards the places no raider ever is: the King's land, ground no unit can enter without a road, and a pocket no hold has a way to. */
+  /** Guards the places no raider ever appears: a seat's hold, the King's land, ground no unit can enter without a road, and a pocket no hold has a way to. */
   it("bans the King's land, impassable ground and pockets", () => {
     const map = worldOf(
       {
@@ -57,7 +57,7 @@ describe("where a raider may appear (pure)", () => {
       [["home", "ford", 100]],
       ["home"],
     );
-    assert.equal(raiderBan(map, ["home"], "home"), null);
+    assert.equal(raiderBan(map, ["home"], "home"), "hold");
     assert.equal(raiderBan(map, ["home"], "lake"), "impassable_space");
     assert.equal(raiderBan(map, ["home"], "ford"), null, "a river with a road can be entered");
     assert.equal(raiderBan(map, ["home"], "cut"), "unreachable_space");
@@ -165,16 +165,16 @@ describe("raiders in a game", () => {
     assert.ok(first.every((row) => (OPEN as readonly string[]).includes(row.space)));
     await pass(id, BATCH);
     const second = await raiders(id);
-    assert.equal(second.length, 6);
-    assert.equal(new Set(second.map((row) => row.space)).size, 6, "no space holds two");
+    assert.equal(second.length, 5, "two more: that is every open space");
+    assert.equal(new Set(second.map((row) => row.space)).size, 5, "no space holds two");
   });
 
   /** Guards the count's config and the frozen seats: with 2 per player a batch is twice the seats, frozen ones included. */
   it("counts every seat, frozen ones too, times the configured number", async () => {
-    const id = await game({ ruleset: { raiders_per_player_per_batch: 2 } });
+    const id = await game({ seats: 2, ruleset: { raiders_per_player_per_batch: 2 } });
     await db.pool.query("UPDATE seats SET frozen_reason = 'qa' WHERE game_id = $1 AND index = 1", [id]);
     await pass(id, BATCH);
-    assert.equal((await raiders(id)).length, 6);
+    assert.equal((await raiders(id)).length, 4);
   });
 
   /** Guards too few spaces: as many as fit appear, the rest are not owed, and batches go on. */
@@ -185,7 +185,7 @@ describe("raiders in a game", () => {
       await pass(id, BATCH);
       counts.push((await raiders(id)).length);
     }
-    assert.deepEqual(counts, [3, 6, 8, 8]);
+    assert.deepEqual(counts, [3, 5, 5, 5]);
   });
 
   /** Guards the stay: a raider is there until 72 hours after it appeared, then gone, leaving nothing behind. */
@@ -201,7 +201,7 @@ describe("raiders in a game", () => {
     const after = (await raiders(id)).map((row) => row.id);
     assert.ok(first.every((one) => !after.includes(one)));
     // The three spaces they freed, and no others, are filled again by the batch of the same instant.
-    assert.equal(after.length, 8);
+    assert.equal(after.length, 5);
   });
 
   /** Guards the lazy settle: a month settled at once gives the same raiders as settling at every batch. */
@@ -220,7 +220,11 @@ describe("raiders in a game", () => {
   /** Guards Must 7: the same rules key and events give the same raiders, and another key other ones. */
   it("follow from the rules key", async () => {
     const [key, other] = [randomBytes(32).fill(1), randomBytes(32).fill(2)];
-    const ids = [await game({ rulesKey: key }), await game({ rulesKey: key }), await game({ rulesKey: other })];
+    // One seat, so a batch is one raider and there are many ways to draw them.
+    const ids = [];
+    for (const rulesKey of [key, key, other]) {
+      ids.push(await game({ seats: 1, rulesKey }));
+    }
     const history: string[][] = [[], [], []];
     for (let batch = 0; batch < 6; batch += 1) {
       wall.advance(BATCH);
@@ -245,7 +249,7 @@ describe("raiders in a game", () => {
         seen.add(row.space);
       }
     }
-    assert.deepEqual([...seen].sort(), ["B_hold", "C_hold", "b1", "b2", "c1"]);
+    assert.deepEqual([...seen].sort(), ["b1", "b2", "c1"]);
   });
 
   /** Guards "another player's Scout does not count" in play: a Soldier of one seat beside another seat's Scout covers nothing. */
@@ -260,7 +264,7 @@ describe("raiders in a game", () => {
         seen.add(row.space);
       }
     }
-    assert.ok(["A_hold", "a1", "a2"].every((space) => seen.has(space)));
+    assert.ok(["a1", "a2"].every((space) => seen.has(space)));
   });
 
   /** Guards Must 4: a raider nobody has intel on appears and leaves without changing any view beyond the revision, time and the roads its raids damage (#418), and the revision moves at batch times whether or not anything appeared. */
@@ -302,10 +306,11 @@ describe("raiders in a game", () => {
     await spawnUnit(world, { gameId: id, seat: 0, kind: "soldier", space: "a1" });
     await spawnUnit(world, { gameId: id, seat: 0, kind: "scout", space: "a1" });
     await pass(id, HOUR);
-    const { unitId } = await qaSpawnUnit(world, id, { kind: "enemy", space: "A_hold" });
-    assert.deepEqual((await loadRevealView(world, id)).enemies, [{ id: unitId, space: "A_hold" }]);
+    const { unitId } = await qaSpawnUnit(world, id, { kind: "enemy", space: "a2" });
+    assert.deepEqual((await loadRevealView(world, id)).enemies, [{ id: unitId, space: "a2" }]);
     const refused = (code: string) => (error: unknown): boolean => (error as { code?: string }).code === code;
-    await assert.rejects(qaSpawnUnit(world, id, { kind: "enemy", space: "A_hold" }), refused("space_has_raider"));
+    await assert.rejects(qaSpawnUnit(world, id, { kind: "enemy", space: "a2" }), refused("space_has_raider"));
+    await assert.rejects(qaSpawnUnit(world, id, { kind: "enemy", space: "B_hold" }), refused("hold"));
     await assert.rejects(qaSpawnUnit(world, id, { kind: "enemy", space: "hub" }), refused("kings_land"));
     await assert.rejects(qaSpawnUnit(world, id, { kind: "enemy", space: "nowhere" }), refused("unknown_space"));
     const stored = await db.pool.query<{ rng_counter: string }>("SELECT rng_counter FROM games WHERE id = $1", [id]);

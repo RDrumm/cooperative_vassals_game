@@ -5,7 +5,7 @@
  * message's bearer heads for the recipient's hold, delivers there and heads home. An order's bearer (launched by
  * `orders.ts`) chases its unit: at every space it heads for the space the unit is in now. It hands the order over as
  * soon as the two are in the same space, whether the bearer or the unit arrived there, and heads home. Each is in the
- * space it left until it arrives (MH-22).
+ * space it left until it arrives (MH-22). A raider destroys it and a fight stops it (`noncombatants.ts`).
  */
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
@@ -18,11 +18,12 @@ import { bearerPace, fastestRoute } from "./movement.ts";
 import type { Ruleset } from "./ruleset.ts";
 import { runCommand } from "./settle.ts";
 import type { EventContext, EventHandlers, WorldDeps } from "./settle.ts";
+import { BEARER_ARRIVE, cancelBearerArrival, isDeadly, loseBearer } from "./noncombatants.ts";
 import { noteSeenDeliveries } from "./sightings.ts";
 import { loadRoadConditions, ownUnitSpace, receiveOrder } from "./units.ts";
-import type { OrderResult } from "./units.ts";
+import type { Moment, OrderResult } from "./units.ts";
 
-export const BEARER_ARRIVE = "bearer_arrive";
+export { BEARER_ARRIVE };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -75,7 +76,8 @@ export type BearerScheduler = (kind: string, dueAt: number, payload: { seat: num
 /**
  * Starts a hop now: picks the fastest route from where the bearer is under the current roads, stores it on the bearer and
  * queues the arrival, with the travel time fixed at this moment. A route is stored hold-first on the way home and walked
- * from its far end, so `route[0]` is always where a returning bearer is heading. Returns false, doing nothing, when
+ * from its far end, so `route[0]` is always where a returning bearer is heading. A hop with a fight at either end is
+ * stored paused, with no arrival queued, until the fight is over. Returns false, doing nothing, when
  * there is no hop to make; only a caller that can refuse its command uses this, every other one calls `startHop`.
  */
 export async function tryStartHop(
@@ -96,13 +98,21 @@ export async function tryStartHop(
   const fromIndex = returning ? route.length - 1 : 0;
   const toIndex = returning ? route.length - 2 : 1;
   const arrivesAt = hop.now + fastest.first.durationMs;
+  const fight = await client.query("SELECT 1 FROM fights WHERE game_id = $1 AND space = ANY($2)", [
+    gameId,
+    [hop.from, fastest.first.to],
+  ]);
+  const paused = fight.rows.length > 0;
   await client.query(
     `UPDATE bearers SET state = $4, message_id = $5, route = $6, from_index = $7, to_index = $8,
-       departed_at = $9, arrives_at = $10, order_id = $11
+       departed_at = $9, arrives_at = $10, order_id = $11, paused_at = $12
      WHERE game_id = $1 AND seat = $2 AND slot = $3`,
-    [gameId, hop.seat, hop.slot, hop.state, hop.messageId, route, fromIndex, toIndex, hop.now, arrivesAt, hop.orderId],
+    [gameId, hop.seat, hop.slot, hop.state, hop.messageId, route, fromIndex, toIndex, hop.now, arrivesAt, hop.orderId,
+      paused ? hop.now : null],
   );
-  await schedule(BEARER_ARRIVE, arrivesAt, { seat: hop.seat, slot: hop.slot });
+  if (!paused) {
+    await schedule(BEARER_ARRIVE, arrivesAt, { seat: hop.seat, slot: hop.slot });
+  }
   return true;
 }
 
@@ -282,6 +292,15 @@ async function onArrive(context: EventContext): Promise<ArrivalOutcome> {
 async function arriveAt(context: EventContext, { seat, slot, bearer }: BearerLookup, at: number): Promise<ArrivalOutcome> {
   const route = bearer.route as SpaceId[];
   const space = route[at] as SpaceId;
+  // It is in the space it entered from here on, whatever happens next.
+  await context.client.query(
+    "UPDATE bearers SET from_index = $4, to_index = $4, paused_at = NULL WHERE game_id = $1 AND seat = $2 AND slot = $3",
+    [context.gameId, seat, slot, at],
+  );
+  if (await isDeadly(context.client, context.gameId, space)) {
+    await loseBearer(context.client, momentOf(context), seat, slot);
+    return { seat, slot, at: space, result: "destroyed" };
+  }
   const hop = (state: Direction): Promise<void> =>
     startHop(
       context.client,
@@ -347,11 +366,14 @@ async function arriveAt(context: EventContext, { seat, slot, bearer }: BearerLoo
   return { seat, slot, at: space, result: "home" };
 }
 
+const momentOf = ({ gameId, config, map, now, schedule }: EventContext): Moment =>
+  ({ gameId, config, map, now, schedule });
+
 /** Puts a bearer back at its hold, carrying nothing. */
 async function restAtHold(context: BearerContext, seat: number, slot: number): Promise<void> {
   await context.client.query(
     `UPDATE bearers SET state = 'at_hold', message_id = NULL, order_id = NULL, route = NULL, from_index = NULL,
-       to_index = NULL, departed_at = NULL, arrives_at = NULL
+       to_index = NULL, departed_at = NULL, arrives_at = NULL, paused_at = NULL
      WHERE game_id = $1 AND seat = $2 AND slot = $3`,
     [context.gameId, seat, slot],
   );
@@ -457,21 +479,16 @@ export async function deliverToArrivedUnit(
   const delivered: UnitDelivery[] = [];
   for (const row of waiting.rows) {
     const { seat, slot, order_id: orderId } = row;
-    await cancelArrival(context.client, context.gameId, seat, slot);
+    await cancelBearerArrival(context.client, context.gameId, seat, slot);
+    // Its old step is over, so nothing the hand-over changes may set it going again.
+    await context.client.query(
+      "UPDATE bearers SET paused_at = NULL WHERE game_id = $1 AND seat = $2 AND slot = $3",
+      [context.gameId, seat, slot],
+    );
     const result = await handOver(context, { seat, slot, orderId, here: space }, row);
     delivered.push({ seat, slot, orderId, result });
   }
   return delivered;
-}
-
-/** Deletes a bearer's pending arrival and returns when it was due. */
-async function cancelArrival(client: pg.PoolClient, gameId: string, seat: number, slot: number): Promise<number[]> {
-  const cancelled = await client.query<{ due_at: string }>(
-    `DELETE FROM events WHERE game_id = $1 AND kind = $2 AND (payload->>'seat')::int = $3 AND (payload->>'slot')::int = $4
-     RETURNING due_at`,
-    [gameId, BEARER_ARRIVE, seat, slot],
-  );
-  return cancelled.rows.map((row) => Number(row.due_at));
 }
 
 /** What turning a bearer round needs; an event handler's context has it all. */
@@ -480,7 +497,7 @@ export type BearerContext = Pick<EventContext, "client" | "config" | "map" | "ga
 /**
  * Drops every message and order the seat has on the way out (a frozen seat, #301): each outbound bearer leaves its hop
  * and turns home empty from the space it is in, so nothing it carried is ever delivered. A returning bearer is left
- * alone, as its errand has already taken effect.
+ * alone, as its errand has already taken effect. One inside a fight turns but stays until the fight is over.
  */
 export async function dropOutboundBearers(context: BearerContext, seat: number): Promise<void> {
   const { client, gameId } = context;
@@ -492,7 +509,7 @@ export async function dropOutboundBearers(context: BearerContext, seat: number):
   );
   const hold = context.map.holdForSeat(seat);
   for (const { slot, space } of outbound.rows) {
-    await cancelArrival(client, gameId, seat, slot);
+    await cancelBearerArrival(client, gameId, seat, slot);
     if (space === hold) {
       await restAtHold(context, seat, slot);
     } else {
@@ -510,26 +527,24 @@ export interface DestroyBearerInput {
 }
 
 /**
- * Destroys a bearer: its pending arrival is cancelled and the bearer is deleted, so whatever it carried is lost (a
- * message stays undelivered, an order never reaches its unit) and nobody is told. Server-side only: no route calls it,
- * and the game rules that destroy bearers (MH-22) arrive in Milestone 6.
- *
- * Remove when: Milestone 6 respawns a destroyed bearer at its hold; until then the seat has one bearer fewer.
+ * Destroys a bearer as a raider would (`loseBearer`): whatever it carried is lost (a message stays undelivered, an
+ * order never reaches its unit) and it comes back at its hold later. Server-side only: no route calls it.
  */
 export async function destroyBearer(deps: WorldDeps, input: DestroyBearerInput): Promise<void> {
-  const done = await runCommand<true>(deps, input.gameId, async ({ client, game }) => {
+  const done = await runCommand<true>(deps, input.gameId, async ({ client, game, map, now }) => {
     if (game.status !== "running") {
       throw new AppError(409, "game_finished", "The game is over.");
     }
-    const deleted = await client.query("DELETE FROM bearers WHERE game_id = $1 AND seat = $2 AND slot = $3", [
-      game.id,
-      input.seat,
-      input.slot,
-    ]);
-    if (deleted.rowCount === 0) {
+    const found = await client.query(
+      "SELECT 1 FROM bearers WHERE game_id = $1 AND seat = $2 AND slot = $3 AND state <> 'lost'",
+      [game.id, input.seat, input.slot],
+    );
+    if (found.rows.length === 0) {
       throw new AppError(404, "bearer_not_found", "That bearer is not in this game.");
     }
-    await cancelArrival(client, game.id, input.seat, input.slot);
+    const schedule = (kind: string, dueAt: number, payload: Record<string, string | number>): Promise<void> =>
+      scheduleEvent(client, game.id, kind, dueAt, payload);
+    await loseBearer(client, { gameId: game.id, config: game.config, map, now, schedule }, input.seat, input.slot);
     return { value: true, changed: true };
   });
   if (done === null) {
@@ -554,7 +569,7 @@ async function onQaDeliverNow(context: EventContext): Promise<Json> {
   if (bearer.state !== "outbound" || bearer.route === null || bearer.message_id === null) {
     throw new AppError(409, "nothing_to_deliver", "That bearer is not carrying a message out.");
   }
-  const cancelled = await cancelArrival(context.client, context.gameId, seat, slot);
+  const cancelled = await cancelBearerArrival(context.client, context.gameId, seat, slot);
   const last = bearer.route.length - 1;
   const outcome = await arriveAt(context, found, last);
   // Record what was skipped: the pending arrival that was cancelled and the spaces the bearer never passed.

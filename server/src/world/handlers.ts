@@ -6,6 +6,7 @@ import { raiderHandlers } from "./enemies.ts";
 import { inactivityHandlers } from "./inactivity.ts";
 import { intelHandlers } from "./intel.ts";
 import { kickVoteHandlers } from "./kick-votes.ts";
+import { nonCombatantHandlers } from "./noncombatants.ts";
 import { qaHandlers } from "./qa.ts";
 import { raidHandlers } from "./raids.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
@@ -31,6 +32,7 @@ export const worldHandlers: EventHandlers = {
   ...raiderHandlers,
   ...raidHandlers,
   ...combatHandlers,
+  ...nonCombatantHandlers,
   ...inactivityHandlers,
   ...kickVoteHandlers,
 };

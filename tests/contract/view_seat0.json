@@ -191,6 +191,13 @@
           "arrivesAt": 3000,
           "destination": "3,-3"
         }
+      },
+      {
+        "slot": 2,
+        "state": "lost",
+        "messageId": null,
+        "travel": null,
+        "returnsAt": 86405000
       }
     ],
     "others": [
@@ -209,8 +216,9 @@
         "travel": {
           "from": "1,-1",
           "to": "2,-2",
-          "departedAt": 3000,
-          "arrivesAt": 6000,
+          "departedAt": 4000,
+          "arrivesAt": 7000,
+          "waiting": true,
           "destination": "3,-3"
         }
       }

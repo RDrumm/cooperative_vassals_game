@@ -1,0 +1,436 @@
+/**
+ * Covers bearers and Builders against raiders (#419, design MH-22): when they are destroyed, what protects them, how a
+ * fight stops them with their step's progress kept (held Soldiers too), when they come back, and what each seat is sent.
+ * The map is a road `A_hold`-`a1`-`a2`-`hub`-`b2`-`b1`-`B_hold`; a bearer's hop takes 10 minutes and a unit's 5.
+ */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { createAccount } from "../src/accounts.ts";
+import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
+import { destroyBearer, sendMessage } from "../src/world/bearers.ts";
+import { FakeWallClock } from "../src/world/clock.ts";
+import { createGame } from "../src/world/game.ts";
+import { worldHandlers } from "../src/world/handlers.ts";
+import { sendOrder } from "../src/world/orders.ts";
+import { qaDeliverNow, qaKickSeat, qaOrder, qaRemoveUnit, qaSetIntel, qaSpawnUnit } from "../src/world/qa.ts";
+import { loadRevealView } from "../src/world/qa-reveal.ts";
+import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
+import type { Ruleset } from "../src/world/ruleset.ts";
+import { NO_PLAYER } from "../src/world/seat-access.ts";
+import { settle } from "../src/world/settle.ts";
+import type { WorldDeps } from "../src/world/settle.ts";
+import { setUnitDestination, spawnUnit } from "../src/world/units.ts";
+import type { UnitKind } from "../src/world/units.ts";
+import { loadView } from "../src/world/view.ts";
+import type { OwnBearerView, OwnUnitView, SeatView } from "../src/world/view.ts";
+import { FIXTURE_MAP } from "./fixtures/map.ts";
+import { FLAT_GROUND, createTestDatabase } from "./helpers.ts";
+import type { TestDatabase } from "./helpers.ts";
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const HOP = 10 * MIN;
+const UNIT_HOP = 5 * MIN;
+const DAY = 24 * HOUR;
+
+/** Nobody ever hits, so a fight runs until a test ends it. */
+const NO_HITS: Partial<Ruleset> = { soldier_hit_percent: 0, raider_hit_percent: 0 };
+/** The raider always hits, the Soldiers never do, and one hit is enough. */
+const RAIDER_WINS: Partial<Ruleset> = { soldier_hit_percent: 0, raider_hit_percent: 100, soldier_health: 1 };
+
+describe("raiders against bearers and Builders", () => {
+  let db: TestDatabase;
+  let wall: FakeWallClock;
+  let world: WorldDeps;
+
+  beforeEach(async () => {
+    db = await createTestDatabase();
+    await runMigrations(db.pool, MIGRATIONS_DIR);
+    wall = new FakeWallClock();
+    world = { pool: db.pool, wall, handlers: worldHandlers };
+  });
+  afterEach(async () => {
+    await db.close();
+  });
+
+  const game = (ruleset: Partial<Ruleset> = NO_HITS, accountIds: string[] = []): Promise<string> =>
+    createGame(db.pool, wall, {
+      map: FIXTURE_MAP, seed: 1, sandbox: true, randomRaiders: false, rulesKey: Buffer.alloc(32, 7), accountIds,
+      // No raids, so a raider stays where a test puts it.
+      ruleset: { ...FLAT_GROUND, raid_interval_hours: 96, ...ruleset },
+    });
+
+  async function pass(id: string, ms: number): Promise<void> {
+    wall.advance(ms);
+    await settle(world, id);
+  }
+
+  async function view(id: string, seat = 0): Promise<SeatView> {
+    const seen = await loadView(world, id, seat, NO_PLAYER);
+    assert.ok(seen !== null);
+    return seen;
+  }
+
+  const unit = (id: string, kind: UnitKind, space: string, seat = 0): Promise<string> =>
+    spawnUnit(world, { gameId: id, seat, kind, space });
+
+  const raider = async (id: string, space: string): Promise<string> =>
+    (await qaSpawnUnit(world, id, { kind: "enemy", space })).unitId;
+
+  /** No raider appears on a hold, but one can come to it, so it is put there after appearing elsewhere. */
+  async function raiderOnHold(id: string, hold: string): Promise<string> {
+    const raiderId = await raider(id, "c1");
+    await db.pool.query("UPDATE enemies SET space = $3 WHERE game_id = $1 AND id = $2", [id, raiderId, hold]);
+    return raiderId;
+  }
+
+  /** A raider and a Soldier of `seat` with full intel: the fight has started when this returns. */
+  async function fight(id: string, space: string, seat = 2): Promise<{ soldierId: string; raiderId: string }> {
+    const soldierId = await unit(id, "soldier", space, seat);
+    const raiderId = await raider(id, space);
+    await qaSetIntel(world, id, seat, space, 100);
+    return { soldierId, raiderId };
+  }
+
+  const send = async (id: string, fromSeat = 0, toSeat = 1): Promise<string> =>
+    (await sendMessage(world, {
+      gameId: id, fromSeat, toSeat, body: "hello", accountId: NO_PLAYER, idempotencyKey: randomUUID(),
+    })).messageId;
+
+  const order = async (id: string, unitId: string, destination: string): Promise<void> => {
+    await sendOrder(world, {
+      gameId: id, fromSeat: 0, accountId: NO_PLAYER, unitId, destination, idempotencyKey: randomUUID(),
+    });
+  };
+
+  const bearer = async (id: string, seat = 0, slot = 0): Promise<OwnBearerView | undefined> =>
+    (await view(id, seat)).units.bearers.find((one) => one.slot === slot);
+
+  const own = async (id: string, unitId: string, seat = 0): Promise<OwnUnitView | undefined> =>
+    (await view(id, seat)).units.own.find((one) => one.id === unitId);
+
+  const state = async (id: string, seat = 0, slot = 0): Promise<string | undefined> => {
+    const rows = await db.pool.query<{ state: string }>(
+      "SELECT state FROM bearers WHERE game_id = $1 AND seat = $2 AND slot = $3",
+      [id, seat, slot],
+    );
+    return rows.rows[0]?.state;
+  };
+
+  async function builders(id: string, seat = 0): Promise<{ id: string; space: string }[]> {
+    const rows = await db.pool.query<{ id: string; space: string }>(
+      "SELECT id, space FROM units WHERE game_id = $1 AND seat = $2 AND kind = 'builder'",
+      [id, seat],
+    );
+    return rows.rows;
+  }
+
+  async function delivered(messageId: string): Promise<boolean> {
+    const rows = await db.pool.query<{ delivered_at: string | null }>(
+      "SELECT delivered_at FROM messages WHERE id = $1",
+      [messageId],
+    );
+    return rows.rows[0]?.delivered_at !== null;
+  }
+
+  /** Guards the designer's number: 1 day. */
+  it("brings them back after 24 hours by default", () => {
+    assert.equal(DEFAULT_RULESET.respawn_hours, 24);
+  });
+
+  /** Guards the way out: the bearer dies as it enters, the message is never delivered, the owner is sent a lost bearer with its return time and nothing else, others nothing, and it is back after 24 hours. */
+  it("destroy an outbound bearer that walks in, and bring it back", async () => {
+    const id = await game();
+    await raider(id, "a2");
+    const messageId = await send(id);
+    await pass(id, 2 * HOP - 1);
+    assert.equal(await state(id), "outbound");
+    await pass(id, 1);
+    assert.deepEqual(await bearer(id), {
+      slot: 0, state: "lost", messageId: null, travel: null, returnsAt: 2 * HOP + DAY,
+    });
+    for (const seat of [1, 2]) {
+      assert.deepEqual((await view(id, seat)).units.others, []);
+    }
+    assert.deepEqual((await view(id)).losses, []);
+    assert.equal(await delivered(messageId), false);
+    await assert.rejects(Promise.all([send(id), send(id)]), (error: unknown) =>
+      (error as { code?: string }).code === "no_bearer_available");
+    await pass(id, DAY - 1);
+    assert.equal(await state(id), "lost");
+    await pass(id, 1);
+    assert.deepEqual(await bearer(id), { slot: 0, state: "at_hold", messageId: null, travel: null });
+  });
+
+  /** Guards the way home: the message was delivered and stays so, but the sender never learns of it. */
+  it("destroy a returning bearer that walks in", async () => {
+    const id = await game();
+    const messageId = await send(id);
+    await pass(id, 6 * HOP);
+    await raider(id, "a2");
+    await pass(id, 20 * HOP);
+    assert.equal(await state(id), "lost");
+    assert.equal(await delivered(messageId), true);
+    assert.deepEqual((await view(id)).messages.map((message) => message.deliveredAt), [null]);
+  });
+
+  /** Guards an order: it never reaches its unit, and the unit's other order goes on unchanged. */
+  it("lose the order a destroyed bearer carries and change no other", async () => {
+    const id = await game();
+    const scout = await unit(id, "scout", "b1");
+    await qaOrder(world, id, scout, "B_hold");
+    await raider(id, "a1");
+    await order(id, scout, "c1");
+    await pass(id, 20 * HOP);
+    assert.equal(await state(id), "lost");
+    assert.equal((await own(id, scout))?.space, "B_hold");
+  });
+
+  /** Guards a raider appearing where a bearer is: it is in the space it left, and dies there at once. */
+  it("destroy a bearer in the space a raider appears on", async () => {
+    const id = await game();
+    await send(id);
+    await pass(id, HOP + MIN);
+    await raider(id, "a1");
+    assert.equal(await state(id), "lost");
+    assert.equal((await bearer(id))?.returnsAt, HOP + MIN + DAY);
+  });
+
+  /** Guards a Builder's loss: its owner learns which, when and where; the raider stays hidden; a new one with a new id appears at the hold after 24 hours, and the order on its way to the old one is dropped. */
+  it("destroy a Builder, tell its owner, and replace it", async () => {
+    const id = await game();
+    const old = await unit(id, "builder", "c1");
+    await order(id, old, "b1");
+    await pass(id, MIN);
+    const raiderId = await raider(id, "c1");
+    const seen = await view(id);
+    assert.deepEqual(seen.losses, [{ unitId: old, kind: "builder", space: "c1", lostAt: MIN }]);
+    assert.equal(JSON.stringify(seen).includes(raiderId), false);
+    assert.deepEqual((await view(id, 1)).losses, []);
+    await pass(id, DAY - 1);
+    assert.deepEqual(await builders(id), []);
+    await pass(id, 1);
+    const replacement = (await builders(id))[0] as { id: string; space: string };
+    assert.equal(replacement.space, "A_hold");
+    assert.notEqual(replacement.id, old);
+    await pass(id, DAY);
+    assert.deepEqual(await builders(id), [replacement]);
+  });
+
+  /** Guards the event log: a Builder destroyed as it enters a space is logged destroyed, at its destination or on the way past. */
+  it("log a Builder destroyed on arrival as destroyed", async () => {
+    for (const destination of ["a2", "hub"]) {
+      const id = await game();
+      await raider(id, "a2");
+      const builder = await unit(id, "builder", "a1");
+      await setUnitDestination(world, { gameId: id, unitId: builder, destination });
+      await pass(id, UNIT_HOP);
+      const rows = await db.pool.query<{ outcome: { result: string } }>(
+        "SELECT outcome FROM event_log WHERE game_id = $1 AND kind = 'unit_arrive'",
+        [id],
+      );
+      assert.deepEqual(rows.rows.map((row) => row.outcome.result), ["destroyed"], destination);
+    }
+  });
+
+  /** Guards who raiders ignore: a Scout walks in and stands there. */
+  it("leave Scouts alone", async () => {
+    const id = await game();
+    await raider(id, "a2");
+    const scout = await unit(id, "scout", "a1");
+    await setUnitDestination(world, { gameId: id, unitId: scout, destination: "a2" });
+    await pass(id, UNIT_HOP);
+    assert.equal((await own(id, scout))?.space, "a2");
+  });
+
+  /** Guards protection: any seat's Soldier, wounded or not and with no fight, saves those walking in and those the raider appears on, until it leaves; then they die. */
+  it("spare them while any Soldier is there, and no longer", async () => {
+    const id = await game();
+    const soldier = await unit(id, "soldier", "a2", 2);
+    await db.pool.query("UPDATE units SET damage = 1 WHERE game_id = $1 AND id = $2", [id, soldier]);
+    const standing = await unit(id, "builder", "a2");
+    await raider(id, "a2");
+    await send(id);
+    await pass(id, 2 * HOP);
+    assert.equal(await state(id), "outbound");
+    assert.equal((await own(id, standing))?.space, "a2");
+    await setUnitDestination(world, { gameId: id, unitId: soldier, destination: "a1" });
+    await pass(id, UNIT_HOP);
+    assert.equal(await state(id), "lost");
+    assert.equal(await own(id, standing), undefined);
+  });
+
+  /** Guards the other way a protector goes: removed. A protected bearer's message is still delivered if it has left first. */
+  it("destroy them when the last Soldier is removed", async () => {
+    const id = await game();
+    const soldier = await unit(id, "soldier", "a2", 1);
+    const builder = await unit(id, "builder", "a2");
+    await raider(id, "a2");
+    await qaRemoveUnit(world, id, soldier);
+    assert.equal(await own(id, builder), undefined);
+  });
+
+  /** Guards waiting outside a fight with the progress kept: a fight 4 minutes into a 10-minute step leaves 6 after it, the bearer is shown stopped to its owner and others, and it goes on and arrives. */
+  it("stop a bearer walking towards a fight and resume where it was", async () => {
+    const id = await game();
+    const messageId = await send(id);
+    await pass(id, HOP + 4 * MIN);
+    const { raiderId } = await fight(id, "a2");
+    await pass(id, HOUR);
+    const waiting = await bearer(id);
+    const now = HOP + 4 * MIN + HOUR;
+    assert.deepEqual(waiting?.travel, {
+      from: "a1", to: "a2", destination: "B_hold", departedAt: now - 4 * MIN, arrivesAt: now + 6 * MIN, waiting: true,
+    });
+    const other = (await view(id, 1)).units.others;
+    assert.deepEqual(other, [], "out of seat 1's vision");
+    assert.equal((await view(id, 2)).units.others[0]?.travel.waiting, true, "seat 2's Soldier sees it");
+    await qaRemoveUnit(world, id, raiderId);
+    await pass(id, 6 * MIN - 1);
+    assert.equal((await bearer(id))?.travel?.from, "a1");
+    assert.equal((await bearer(id))?.travel?.waiting, undefined);
+    await pass(id, 1);
+    assert.equal((await bearer(id))?.travel?.from, "a2");
+    await pass(id, DAY);
+    assert.equal(await delivered(messageId), true);
+  });
+
+  /** Guards a step begun while the fight runs: no progress until the fight ends, then the whole hop. */
+  it("make no progress on a step begun during the fight", async () => {
+    const id = await game();
+    const { raiderId } = await fight(id, "a1");
+    await send(id);
+    await pass(id, HOUR);
+    assert.deepEqual((await bearer(id))?.travel, {
+      from: "A_hold", to: "a1", destination: "B_hold", departedAt: HOUR, arrivesAt: HOUR + HOP, waiting: true,
+    });
+    await qaRemoveUnit(world, id, raiderId);
+    await pass(id, HOP);
+    assert.equal((await bearer(id))?.travel?.from, "a1");
+  });
+
+  /** Guards the end of a fight the raider wins: the one inside dies then, and the one that waited outside walks in and dies. */
+  it("destroy those inside a fight the raider wins, and those that then walk in", async () => {
+    const id = await game(RAIDER_WINS);
+    await send(id);
+    const walking = await unit(id, "builder", "a1");
+    await setUnitDestination(world, { gameId: id, unitId: walking, destination: "a2" });
+    await pass(id, MIN);
+    const inside = await unit(id, "builder", "a2");
+    await fight(id, "a2");
+    await pass(id, HOUR - 1);
+    assert.equal((await own(id, inside))?.space, "a2");
+    assert.equal((await own(id, walking))?.travel?.waiting, true);
+    await pass(id, 1);
+    assert.equal(await own(id, inside), undefined);
+    assert.equal((await own(id, walking))?.space, "a1");
+    await pass(id, UNIT_HOP - MIN);
+    assert.equal(await own(id, walking), undefined);
+  });
+
+  /** Guards a Builder inside a fight: ordered away it stays, and leaves when the raider is gone. */
+  it("keep a Builder in a fight until it ends", async () => {
+    const id = await game();
+    const builder = await unit(id, "builder", "a2");
+    const { raiderId } = await fight(id, "a2");
+    await qaOrder(world, id, builder, "a1");
+    await pass(id, HOUR);
+    assert.deepEqual([(await own(id, builder))?.space, (await own(id, builder))?.travel?.waiting], ["a2", true]);
+    await qaRemoveUnit(world, id, raiderId);
+    await pass(id, UNIT_HOP);
+    assert.equal((await own(id, builder))?.space, "a1");
+  });
+
+  /** Guards a held Soldier's progress: 2 minutes into a 5-minute step, 3 are left after the fight. */
+  it("keep a held Soldier's progress", async () => {
+    const id = await game();
+    const soldier = await unit(id, "soldier", "a2");
+    await raider(id, "a2");
+    await setUnitDestination(world, { gameId: id, unitId: soldier, destination: "hub" });
+    await pass(id, 2 * MIN);
+    await qaSetIntel(world, id, 0, "a2", 100);
+    assert.equal((await own(id, soldier))?.fighting, true);
+    await pass(id, HOUR);
+    const raiders = await db.pool.query<{ id: string }>("SELECT id FROM enemies WHERE game_id = $1", [id]);
+    await qaRemoveUnit(world, id, raiders.rows[0]?.id ?? "");
+    const travel = (await own(id, soldier))?.travel;
+    const now = 2 * MIN + HOUR;
+    assert.deepEqual([travel?.departedAt, travel?.arrivesAt], [now - 2 * MIN, now + 3 * MIN]);
+  });
+
+  /** Guards a new order during the fight: the step starts over, even to the same destination. */
+  it("start a held Soldier's step over when it is ordered during the fight", async () => {
+    const id = await game();
+    const soldier = await unit(id, "soldier", "a2");
+    const raiderId = await raider(id, "a2");
+    await setUnitDestination(world, { gameId: id, unitId: soldier, destination: "hub" });
+    await pass(id, 2 * MIN);
+    await qaSetIntel(world, id, 0, "a2", 100);
+    await qaOrder(world, id, soldier, "hub");
+    await qaRemoveUnit(world, id, raiderId);
+    assert.equal((await own(id, soldier))?.travel?.arrivesAt, 2 * MIN + UNIT_HOP);
+  });
+
+  /** Guards a hold a raider has won: those there die, no return time is sent, and they are back only once the raider is gone, however long after their day. */
+  it("keep them away while a raider is on their hold", async () => {
+    const id = await game(RAIDER_WINS);
+    const builder = await unit(id, "builder", "A_hold");
+    await unit(id, "soldier", "A_hold", 1);
+    const raiderId = await raiderOnHold(id, "A_hold");
+    await qaSetIntel(world, id, 1, "A_hold", 100);
+    await pass(id, HOUR);
+    assert.equal(await own(id, builder), undefined);
+    for (const slot of [0, 1]) {
+      assert.deepEqual(await bearer(id, 0, slot), {
+        slot, state: "lost", messageId: null, travel: null, returnsAt: null,
+      });
+    }
+    await pass(id, DAY + HOUR);
+    assert.equal(await state(id), "lost");
+    assert.deepEqual(await builders(id), []);
+    await qaRemoveUnit(world, id, raiderId);
+    assert.equal(await state(id), "at_hold");
+    assert.deepEqual((await builders(id)).map((one) => one.space), ["A_hold"]);
+  });
+
+  /** Guards the raider's own leaving as the event that lets them back. */
+  it("bring them back when the raider leaves their hold", async () => {
+    const id = await game();
+    await raiderOnHold(id, "A_hold");
+    await destroyBearer(world, { gameId: id, seat: 0, slot: 0 });
+    await pass(id, 72 * HOUR - 1);
+    assert.equal(await state(id), "lost");
+    await pass(id, 1);
+    assert.equal(await state(id), "at_hold");
+  });
+
+  /** Guards a frozen seat: its bearer in a fight turns for home but stays until the fight is over. */
+  it("do not let freezing pull a bearer out of a fight", async () => {
+    const account = await createAccount(db.pool, "Alice", 10);
+    const id = await game(NO_HITS, [account?.accountId ?? ""]);
+    await send(id);
+    await pass(id, HOP + MIN);
+    const { raiderId } = await fight(id, "a1");
+    await qaKickSeat(world, id, 0);
+    await pass(id, HOUR);
+    assert.equal(await state(id), "returning");
+    const waiting = (await view(id)).units.bearers.find((one) => one.slot === 0);
+    assert.deepEqual([waiting?.travel?.from, waiting?.travel?.waiting], ["a1", true]);
+    await qaRemoveUnit(world, id, raiderId);
+    await pass(id, HOP);
+    assert.equal(await state(id), "at_hold");
+  });
+
+  /** Guards the QA delivery: jumping to a hold a raider holds destroys the bearer and delivers nothing, and reveal-all shows it lost. */
+  it("destroy a bearer QA jumps into a raider", async () => {
+    const id = await game();
+    const messageId = await send(id);
+    await raiderOnHold(id, "B_hold");
+    await qaDeliverNow(world, id, 0, 0);
+    assert.equal(await state(id), "lost");
+    assert.equal(await delivered(messageId), false);
+    const reveal = await loadRevealView(world, id);
+    assert.equal(reveal.bearers.find((one) => one.seat === 0 && one.slot === 0)?.state, "lost");
+  });
+});

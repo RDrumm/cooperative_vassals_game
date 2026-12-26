@@ -102,13 +102,13 @@ draw from it (designer, 2026-12-25).
 - A `raider_batch` event, first queued at creation and then by itself, places one raider per seat
   (`raiders_per_player_per_batch`) every `raider_batch_hours`. Each takes one draw: an open space, in map order. A
   `raider_leave` event removes it after `raider_stay_hours`. A leaving adds to nothing.
-- Open: a unit can enter it, a seat's hold has a way to it, outside the King's land, no raider, and not covered (one
+- Open: a unit can enter it, a seat's hold has a way to it, outside the King's land, not any seat's hold (#419), no raider, and not covered (one
   seat's standing Soldier within 1 and that seat's full intel).
 - A seat is sent an enemy as `id` and `space`, where the space is in its vision and at its full intel; #416 adds fights.
 - The revision moves at every batch, also an empty one, and `raider_stay_hours` must be a multiple of
   `raider_batch_hours`, so a leaving falls on a batch time. The revision then says nothing about hidden raiders. The
   exception is a raider placed by QA in a sandbox game: it appears, is removed and leaves off the batch times.
-- QA `spawn ... enemy` ignores cover but refuses the King's land, ground no unit can enter and a space with a raider.
+- QA `spawn ... enemy` ignores cover but refuses the King's land, a hold, ground no unit can enter and a space with a raider.
   `remove` also cancels the leaving. `POST /qa/games` takes `raiders: false` (CLI `--no-raiders`); only a sandbox game
   can have random raiders off. A hand-made test map has them off unless a test asks.
 
@@ -119,8 +119,9 @@ draw from it (designer, 2026-12-25).
   seat has at full intel, holds moving Soldiers there and releases those whose fight is over. It runs after a unit
   appears, moves, stops or is removed, after a raider appears or is removed, and when intel is set or becomes full.
   Anything new that does one of these must call it.
-- A held Soldier has no travel columns; `units.held_destination` is where it goes next. An order to a fighting
-  Soldier only changes that. A step dropped at the start of a fight begins again from nothing (designer, 2026-12-25).
+- A held Soldier has no travel columns; `units.held_destination` is where it goes next, and `held_next`,
+  `held_done_ms` and `held_left_ms` keep the step it was on, which resumes after the fight (#419). An order to a
+  fighting Soldier changes the destination and clears the step, so it starts over (designer, 2026-12-25).
 - A `fight_round` event every `fight_round_hours` from the start: each Soldier rolls (in seat, id order), then the
   raider, then the Soldier it hit is drawn, then damage is applied. No command draws.
 - `units.damage` and `enemies.damage` hold lost health; full health and hit chances are ruleset numbers (version 16).
@@ -148,6 +149,26 @@ draw from it (designer, 2026-12-25).
 - A raider attacking a patrol moves to the Soldier's space and opens the fight itself (`openFight`), without the full
   intel that `syncFights` asks for.
 - A view carries the roads' conditions only: no damage time, raider or raid.
+
+**As built (#419, bearers and Builders against raiders).** `server/src/world/noncombatants.ts`; rules in
+`docs/design.md` MH-22.
+
+- `syncFights` also runs `syncNonCombatants`: it destroys bearers and Builders in a raider's space with no Soldier,
+  stops those with a fight where they are or where they are walking to, sets the others going again, and brings back
+  the destroyed ones that are due and whose hold has no raider. A bearer's arrival checks the space it enters itself,
+  before it delivers or hands over.
+- A stopped one keeps its travel columns with `paused_at` set and no arrival queued; resuming shifts both times by the
+  wait. A held Soldier keeps its step the same way in the `held_*` columns.
+- A destroyed bearer stays as a row in state `lost` with `lost_until`, carrying nothing. A destroyed Builder is deleted,
+  noted in `losses` with `returns_at`, and replaced by a unit with a new id, so orders to the old one are dropped. A
+  `noncombatant_respawn` event after `respawn_hours` (ruleset version 18) brings them back.
+- View: only the owner gets a `lost` bearer, as `slot`, `state` and `returnsAt` (null while a raider is on the hold,
+  which tells the owner that a hidden one still is there, and, when the bearer is back or gets a time again, that it
+  has left; accepted, designer, 2026-12-25). A stopped bearer or Builder has `travel.waiting`,
+  with times as if it went on at `serverTime`; others see the same. This can show that a fight runs in a space outside
+  the viewer's vision (accepted, 2026-12-25).
+- Accepted (designer, 2026-12-25): a lost one returning moves the revision 24 hours after the loss, off the batch
+  times, so a player could guess that someone lost one, not who or where.
 
 **Encounters.** Because movement is hop-based, "a raider and a bearer meet" is an event at a space's entry
 or when a battle starts there. There is no need to predict intersections on continuous paths.
@@ -408,8 +429,8 @@ drops the hop it is on and turns home from that space at once. So two walking he
 receives its order at send and the bearer never leaves, though one must be free. Because an outbound order bearer
 heads for its unit, **other seats that see it get `travel.destination` = `travel.to`** (decided 2026-11-29, #198); its
 owner gets the real destination, a returning one shows the sender's hold to everyone, and no view carries an order id or
-the unit a bearer is heading for. `destroyBearer` (server function, no route) deletes a bearer and its pending arrival,
-losing its payload. Remove when: Milestone 6 respawns destroyed bearers.
+the unit a bearer is heading for. `destroyBearer` (server function, no route) destroys a bearer as a raider does
+("As built (#419)" under A2).
 
 **As built (M3-T3).** Replaces M1-T5's hold-only vision. A seat has one combined vision: spaces within
 `vision_radius_hops` of its hold or within `unit_vision_radius_hops` of the space one of its own units is in

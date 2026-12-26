@@ -12,7 +12,9 @@
  * Nothing about the world outside a seat's vision is shown to it, apart from:
  * - every space and road, with its terrain and current condition;
  * - its own units, wherever they are;
- * - its own bearers waiting at its hold;
+ * - its own bearers waiting at its hold, and its own destroyed ones (#419, designer 2026-12-25): a `lost` entry with
+ *   when it is due back, or no time while a raider is on the hold, and nothing about where it died or what it carried.
+ *   No other seat is sent a destroyed bearer;
  * - which spaces are in its own vision (`vision`), so the client can draw fog; it follows from its hold and own units
  *   alone;
  * - its own intel levels;
@@ -43,6 +45,9 @@
  * enemy is shown only while its space is in vision and either at the seat's full intel or with a fight running there
  * (#416; designer, 2026-12-25: a running fight is visible to everyone who can see the space). A seat gets its own intel
  * levels (`intel.ts`) and nobody else's. Every seat sees the terrain and each road's current condition.
+ *
+ * A bearer or Builder that a fight has stopped carries `waiting` in its travel, with the times of its step as if it
+ * went on now.
  *
  * A Soldier's entry, own or another seat's, also carries its health, whether it is fighting and where a fight has held
  * it from going. A raider's entry carries its health and the fight only while it fights. A seat's `losses` are its own
@@ -77,7 +82,7 @@ import { visionOf } from "./vision.ts";
 export interface BearerState {
   seat: number;
   slot: number;
-  state: "at_hold" | "outbound" | "returning";
+  state: "at_hold" | "outbound" | "returning" | "lost";
   messageId: string | null;
   /** Set while the bearer carries an order, out and back. */
   orderId: string | null;
@@ -86,6 +91,10 @@ export interface BearerState {
   toIndex: number | null;
   departedAt: number | null;
   arrivesAt: number | null;
+  /** When a fight stopped it; null while it is not waiting. */
+  pausedAt: number | null;
+  /** While it is `lost`, the earliest time it is back. */
+  lostUntil: number | null;
 }
 
 export interface UnitState {
@@ -102,6 +111,8 @@ export interface UnitState {
   damage: number;
   /** Where a fight holds it from going. */
   heldDestination: SpaceId | null;
+  /** When a fight stopped it (a Builder); null while it is not waiting. */
+  pausedAt: number | null;
 }
 
 export interface EnemyState {
@@ -171,6 +182,18 @@ export interface WorldSnapshot {
   invite: Invite;
 }
 
+/** The step's two times: as stored, or for a stopped one, as if it went on at `serverTime`. */
+function stepTimes(departedAt: number, arrivesAt: number, pausedAt: number | null, serverTime: number): Pick<
+  Travel,
+  "departedAt" | "arrivesAt" | "waiting"
+> {
+  if (pausedAt === null) {
+    return { departedAt, arrivesAt };
+  }
+  const since = serverTime - pausedAt;
+  return { departedAt: departedAt + since, arrivesAt: arrivesAt + since, waiting: true };
+}
+
 /** A bearer's or unit's travel on its current edge. */
 export interface Travel {
   from: SpaceId;
@@ -178,14 +201,18 @@ export interface Travel {
   departedAt: number;
   arrivesAt: number;
   destination: SpaceId;
+  /** Sent while a fight has stopped it: the two times are then as if it went on at `serverTime`. */
+  waiting?: true;
 }
 
 export interface OwnBearerView {
   slot: number;
   state: BearerState["state"];
   messageId: string | null;
-  /** Null while the bearer waits at the hold. */
+  /** Null while the bearer waits at the hold, and while it is lost. */
   travel: Travel | null;
+  /** Sent for a `lost` bearer only: when it is due back, null while a raider is on the hold. */
+  returnsAt?: number | null;
 }
 
 export interface OtherBearerView {
@@ -285,7 +312,7 @@ export interface SeatView {
   inviteCode: string | null;
 }
 
-export function travelOf(bearer: BearerState): Travel | null {
+export function travelOf(bearer: BearerState, serverTime: number): Travel | null {
   const { route, fromIndex, toIndex, departedAt, arrivesAt } = bearer;
   if (route === null || fromIndex === null || toIndex === null || departedAt === null || arrivesAt === null) {
     return null;
@@ -296,22 +323,23 @@ export function travelOf(bearer: BearerState): Travel | null {
   if (from === undefined || to === undefined || destination === undefined) {
     return null;
   }
-  return { from, to, departedAt, arrivesAt, destination };
+  return { from, to, ...stepTimes(departedAt, arrivesAt, bearer.pausedAt, serverTime), destination };
 }
 
 /** What a unit's entry needs besides the unit. */
 export interface FightSources {
+  serverTime: number;
   config: Pick<Ruleset, "soldier_health" | "raider_health">;
   /** The spaces where a fight is running. */
   fights: ReadonlySet<SpaceId>;
 }
 
-export function ownUnitView(unit: UnitState, { config, fights }: FightSources): OwnUnitView {
+export function ownUnitView(unit: UnitState, { config, fights, serverTime }: FightSources): OwnUnitView {
   const { id, kind, space, destination, nextSpace, departedAt, arrivesAt, damage, heldDestination } = unit;
   const travel =
     destination === null || nextSpace === null || departedAt === null || arrivesAt === null
       ? null
-      : { from: space, to: nextSpace, departedAt, arrivesAt, destination };
+      : { from: space, to: nextSpace, ...stepTimes(departedAt, arrivesAt, unit.pausedAt, serverTime), destination };
   if (kind !== "soldier") {
     return { id, kind, space, travel };
   }
@@ -356,8 +384,18 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
   const vision = visionOf(snapshot, seat);
   const bearers: OwnBearerView[] = [];
   const others: OtherBearerView[] = [];
+  const hold = snapshot.map.holdForSeat(seat);
+  const raiderAtHold = snapshot.enemies.some((enemy) => enemy.space === hold);
   for (const bearer of snapshot.bearers) {
-    const travel = travelOf(bearer);
+    if (bearer.state === "lost") {
+      // Its owner's only, and only that it is gone and when it is due back.
+      if (bearer.seat === seat) {
+        const returnsAt = raiderAtHold ? null : bearer.lostUntil;
+        bearers.push({ slot: bearer.slot, state: "lost", messageId: null, travel: null, returnsAt });
+      }
+      continue;
+    }
+    const travel = travelOf(bearer, snapshot.serverTime);
     if (!vision.has(spaceOf(snapshot.map, bearer, travel))) {
       continue;
     }
@@ -376,7 +414,7 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
   // outgrows unit vision or intel can be full outside vision (QA "set intel", `qa.ts`).
   const full = new Set(intel.filter((entry) => entry.level === FULL_INTEL).map((entry) => entry.space));
   const fights = new Set(snapshot.fights);
-  const sources: FightSources = { config: snapshot.config, fights };
+  const sources: FightSources = { serverTime: snapshot.serverTime, config: snapshot.config, fights };
   return {
     serverTime: snapshot.serverTime,
     clockSpeed: snapshot.clockSpeed,
@@ -443,6 +481,8 @@ export interface BearerDbRow {
   to_index: number | null;
   departed_at: string | null;
   arrives_at: string | null;
+  paused_at: string | null;
+  lost_until: string | null;
 }
 
 export interface UnitDbRow {
@@ -456,6 +496,7 @@ export interface UnitDbRow {
   arrives_at: string | null;
   damage: number;
   held_destination: SpaceId | null;
+  paused_at: string | null;
 }
 
 export interface IntelDbRow {
@@ -480,6 +521,8 @@ export function bearerStateOf(row: BearerDbRow): BearerState {
     toIndex: row.to_index,
     departedAt: toNumber(row.departed_at),
     arrivesAt: toNumber(row.arrives_at),
+    pausedAt: toNumber(row.paused_at),
+    lostUntil: toNumber(row.lost_until),
   };
 }
 
@@ -495,6 +538,7 @@ export function unitStateOf(row: UnitDbRow): UnitState {
     arrivesAt: toNumber(row.arrives_at),
     damage: row.damage,
     heldDestination: row.held_destination,
+    pausedAt: toNumber(row.paused_at),
   };
 }
 
@@ -572,12 +616,14 @@ export async function loadView(
       return null;
     }
     const bearerRows = await client.query<BearerDbRow>(
-      `SELECT seat, slot, state, message_id, order_id, route, from_index, to_index, departed_at, arrives_at
+      `SELECT seat, slot, state, message_id, order_id, route, from_index, to_index, departed_at, arrives_at,
+         paused_at, lost_until
        FROM bearers WHERE game_id = $1 ORDER BY seat, slot`,
       [gameId],
     );
     const unitRows = await client.query<UnitDbRow>(
-      `SELECT seat, id, kind, space, destination, next_space, departed_at, arrives_at, damage, held_destination
+      `SELECT seat, id, kind, space, destination, next_space, departed_at, arrives_at, damage, held_destination,
+         paused_at
        FROM units WHERE game_id = $1 ORDER BY seat, id`,
       [gameId],
     );

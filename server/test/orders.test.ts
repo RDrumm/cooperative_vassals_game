@@ -539,8 +539,9 @@ describe("orders through bearers", () => {
     const before = (await loadGame(db.pool, gameId))?.revision ?? 0;
     await destroyBearer(world, { gameId, seat: 0, slot: 0 });
     assert.equal((await loadGame(db.pool, gameId))?.revision, before + 1);
-    assert.equal(await count("events"), 0);
-    assert.equal(await bearer(), undefined);
+    // Its arrival is gone; what is queued is its return (#419).
+    assert.equal(await count("events"), 1);
+    assert.equal((await bearer()).state, "lost");
     await advanceTo(20 * HOP);
     assert.deepEqual(await unit(id), { space: "hub", destination: null });
     assert.deepEqual(await results(), []);
