@@ -11,6 +11,7 @@ import type pg from "pg";
 import { hasFight, openFight, syncFights } from "./combat.ts";
 import { covering, inKingsLand, loadCoverSources, raiderSpaces } from "./enemies.ts";
 import type { SpaceId } from "./game-map.ts";
+import { syncRepairs } from "./repairs.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
 import { loadDamagedSpaces } from "./units.ts";
 
@@ -55,6 +56,8 @@ async function onRaid(context: EventContext): Promise<RaidOutcome> {
       now,
     ]);
     outcome.damaged = true;
+    // Builders in reach start on it.
+    await syncRepairs(client, { gameId, config: context.config, map, now, schedule: context.schedule });
     return outcome;
   }
 

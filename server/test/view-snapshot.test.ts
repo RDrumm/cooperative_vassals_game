@@ -25,7 +25,7 @@ const HOP_MS = 600_000;
 const VIEW_READS = {
   game: /FROM games WHERE id = \$1$/,
   bearers: /^SELECT seat, slot, state, message_id/,
-  units: /^SELECT seat, id, kind/,
+  units: /^SELECT u\.seat, u\.id, u\.kind/,
   // A settle reads this table too; only queries inside the view's transaction are counted.
   roads: /FROM road_conditions/,
   messages: /^SELECT id, sender_seat, recipient_seat, body/,

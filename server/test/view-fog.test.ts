@@ -25,11 +25,11 @@ function snapshot(parts: Partial<WorldSnapshot> = {}, config: Partial<ViewConfig
 }
 
 function unit(seat: number, id: string, space: SpaceId, kind: UnitState["kind"] = "soldier"): UnitState {
-  return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null };
+  return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, repair: null };
 }
 
 function moving(seat: number, id: string, space: SpaceId, nextSpace: SpaceId, destination: SpaceId): UnitState {
-  return { seat, id, kind: "soldier", space, destination, nextSpace, departedAt: NOW - 10, arrivesAt: NOW + 10, damage: 0, heldDestination: null, pausedAt: null };
+  return { seat, id, kind: "soldier", space, destination, nextSpace, departedAt: NOW - 10, arrivesAt: NOW + 10, damage: 0, heldDestination: null, pausedAt: null, repair: null };
 }
 
 /** A bearer outbound from `from` to `to`. */

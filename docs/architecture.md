@@ -170,6 +170,19 @@ draw from it (designer, 2026-12-25).
 - Accepted (designer, 2026-12-25): a lost one returning moves the revision 24 hours after the loss, off the batch
   times, so a player could guess that someone lost one, not who or where.
 
+**As built (#420, road repair).** `server/src/world/repairs.ts`; rules in `docs/design.md` MH-15.
+
+- `syncFights` also runs `syncRepairs`, and so does a raid that damages a space. It gives every standing Builder with
+  no fight in its space one damaged space in reach (`units.repairing`): its own, else the neighbour damaged longest
+  ago, else (equal times) the first in the map's order. The choice is made again on every change, so damage on its own
+  space takes a Builder over at once.
+- The progress is on the `space_damage` row: `work_left_ms` (one Builder's time), `workers` and `counted_at`. It is
+  rewritten only when the number of Builders on the space changes, and one `repair_done` event per space is queued for
+  when the work runs out. That event deletes the row. No draws.
+- `repair_hours` is ruleset config (version 19).
+- View: a seat's own Builder has `repair` (`space` and `doneAt`, or null). `doneAt` counts every Builder on the space,
+  seen or not (accepted, designer, 2026-12-25). No other seat is sent it.
+
 **Encounters.** Because movement is hop-based, "a raider and a bearer meet" is an event at a space's entry
 or when a battle starts there. There is no need to predict intersections on continuous paths.
 

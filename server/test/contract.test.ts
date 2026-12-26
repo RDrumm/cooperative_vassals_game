@@ -78,7 +78,7 @@ const E1 = "50000000-0000-4000-8000-000000000001";
 const E2 = "50000000-0000-4000-8000-000000000002";
 
 function idleUnit(seat: number, id: string, kind: UnitState["kind"], space: UnitState["space"]): UnitState {
-  return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null };
+  return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, repair: null };
 }
 
 /**
@@ -119,7 +119,7 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       idleUnit(0, U1, "scout", "3,-3"),
       {
         seat: 0, id: U2, kind: "soldier", space: "0,0", destination: "0,2", nextSpace: "0,1",
-        departedAt: 4000, arrivesAt: 904_000, damage: 0, heldDestination: null, pausedAt: null,
+        departedAt: 4000, arrivesAt: 904_000, damage: 0, heldDestination: null, pausedAt: null, repair: null,
       },
       idleUnit(1, U3, "builder", "-3,0"),
       idleUnit(2, U4, "soldier", "0,0"),
