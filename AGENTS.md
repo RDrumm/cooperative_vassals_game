@@ -26,7 +26,7 @@ Run these with bash (Git Bash on Windows).
 | Draw pages of generated maps as images into `build/map-workbench/` (no server or database; opens a small window, so it needs a display; options and saved sets in `docs/map-tuning.md`, `--help` lists them) | `node server/scripts/map-workbench.ts [--players 8] [--seeds 1-6] [--variant <settings>]...` |
 | Check a PR body's review section (no `Open` rows, summary matches, security block, no broken table: raw CR, split row, wrong cell count; CI runs it on PR edits and it is red by design while a review is in progress; `bash tools/review/check_pr_body.sh [--security-sensitive] <body file>`) | `gh pr view <N> --json body -q .body > /tmp/body.md && bash tools/review/check_pr_body.sh /tmp/body.md` |
 | Self-test that check (a good body and a failing body per rule) | `bash tools/review/check_pr_body_test.sh` |
-| Check sessions can call `/review-pr` (no `disable-model-invocation`, still forked as `pr-reviewer`; the auto-implement SESSION MODELS table has every role, no blank value, no model id or alias outside it; neither the table nor `pr-reviewer` names a model version; `pr-reviewer` is `model: opus`; `review-pr` sets no `model:` that would override the pin, states its mutant and heavy-run limits and never switches the branch it starts on; the skills keep the CI wording: the reviewer reads CI with one `gh pr checks --watch` and does not rerun the suites, the review starts beside CI, and nothing is ready on red CI; `auto-implement` keeps its two routes apart, with the baton, question and `Remove when:` rules, and each route pushes a fix round once; self-tests too) | `bash tools/review/skill_frontmatter_test.sh` |
+| Check sessions can call `/review-pr` (no `disable-model-invocation`, still forked as `pr-reviewer`; the auto-implement SESSION MODELS table has every role, no blank value, no model id or alias outside it, and the security review on the Opus family; neither the table nor `pr-reviewer` names a model version; `pr-reviewer` is `model: opus`; `review-pr` sets no `model:` that would override the pin, states its mutant and heavy-run limits and never switches the branch it starts on; the skills keep the CI wording: the reviewer reads CI with one `gh pr checks --watch` and does not rerun the suites, the review starts beside CI, and nothing is ready on red CI; `auto-implement` keeps its baton, question, worktree, security-review, finding-check and security-control rules, pushes a fix round once, and the removed second route stays removed; self-tests too) | `bash tools/review/skill_frontmatter_test.sh` |
 | Check CI's `server` gate: it needs every `server-*` job, is red rather than skipped when a part fails, and every server check is in a part (self-test included; also run in CI's `lint` job) | `bash tools/test/ci_server_gate_test.sh` |
 | Self-test the main-branch guard hook | `bash tools/git/guard_main_test.sh` |
 | Check the main folder (primary checkout) is on an up-to-date `main`: prints `up-to-date`, `behind`, `off-main`, `dirty`, `diverged`, `cannot-fetch` or `error`; runs `git fetch origin` but never switches, stashes, discards or fast-forwards; `--no-fetch` to skip the fetch (offline) | `bash tools/git/main_folder_check.sh [--no-fetch] [<folder>]` |
@@ -64,13 +64,13 @@ Run these with bash (Git Bash on Windows).
 A Claude Code SessionStart hook (`.claude/settings.json`) runs both `ensure.sh` scripts, and a second one warns
 when the main folder is off `main` or behind (`tools/git/main_folder_warn.sh`).
 `/review-pr <N>` runs an independent, read-only review of pull request N
-(`.claude/skills/review-pr/`); the designer types it, and orchestrator and review sessions call it with the Skill tool.
-`/auto-implement <issue>...` (master chat only; `.claude/skills/auto-implement/`) has two routes. Normally it asks for
-confirmation and starts one detached orchestrator session per issue, then relays nothing: the orchestrator runs the
-implementer as a subagent and the review through `/review-pr`, records the review and asks the designer in its own chat.
-Several numbers run as a serial queue, where the orchestrator of the issue being waited for sends the next one `GO`.
-A `security-sensitive` issue instead gets separate implementer, code review and security review sessions, relayed by the
-master chat, never in a queue. It never merges.
+(`.claude/skills/review-pr/`); the designer types it, and orchestrator sessions call it with the Skill tool.
+`/auto-implement <issue>...` (master chat only; `.claude/skills/auto-implement/`) asks for confirmation and starts one
+detached orchestrator session per issue, then relays nothing: the orchestrator runs the implementer as a subagent and
+the review through `/review-pr`, records the review and asks the designer in its own chat. For a `security-sensitive`
+issue it also runs `security-review` in a separate subagent and has a second one check each finding, then records that
+review too. Several numbers run as a serial queue, where the orchestrator of the issue being waited for sends the next
+one `GO`. It never merges.
 
 Push notifications (issues #57, #125): `docs/push.md` has the design, the designer's Firebase steps, the plugin pin
 and the on-device results. An Android build needs the git-ignored `google-services.json` in the project root.

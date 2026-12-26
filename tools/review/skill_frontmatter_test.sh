@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Checks that review sessions can call /review-pr with the Skill tool (#167): the skill's frontmatter must not set
+# Checks that orchestrator sessions can call /review-pr with the Skill tool (#167): the skill's frontmatter must not set
 # disable-model-invocation, and must keep the fork into the read-only pr-reviewer agent. Also checks that the
 # auto-implement skill keeps its SESSION MODELS table complete and names no model id outside it (#179), and that the
 # pr-reviewer agent stays on the Opus family (#360), that review-pr sets no `model:` (#361), and that the skills keep
-# the CI wording (#372). Neither the table nor the agent may name a model version (#379). Checks the two routes of
-# auto-implement and review-pr's limits on what it runs (#411), and that each route pushes a fix round once (#422).
+# the CI wording (#372). Neither the table nor the agent may name a model version (#379). Checks the orchestrator
+# session of auto-implement and review-pr's limits on what it runs (#411), that a fix round is pushed once (#422), and
+# the security review of a security-sensitive issue, which stays on the Opus family (#433).
 # Also checks the checks themselves by feeding them broken copies, which must fail.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,7 +19,7 @@ frontmatter() {
 	tr -d '\r' < "$1" | awk 'NR == 1 && $0 == "---" {f = 1; next} f && $0 == "---" {exit} f'
 }
 
-# Returns 0 when the file's frontmatter is what review sessions need.
+# Returns 0 when the file's frontmatter is what orchestrator sessions need.
 check_skill() {
 	local fm
 	fm="$(frontmatter "$1")"
@@ -83,11 +84,11 @@ models_table() { # models_table <in|out> <file>
 		mode == "out" { print }'
 }
 
-# Returns 0 when the SESSION MODELS table has a family name or `inherit` for each role, and no model id or alias appears anywhere
-# else in the file (including in other tables).
+# Returns 0 when the SESSION MODELS table has a family name or `inherit` for each role, the security review names the
+# Opus family, and no model id or alias appears anywhere else in the file (including in other tables).
 check_models() {
 	local f="$1" role val
-	for role in orchestrator implementer 'code review' 'security review'; do
+	for role in orchestrator implementer 'security review'; do
 		val="$(models_table in "$f" | awk -F'|' -v r="$role" '
 			{ k = $2; gsub(/^ +| +$/, "", k) }
 			k == r { v = $3; gsub(/[ `]/, "", v); print v; exit }')"
@@ -95,6 +96,9 @@ check_models() {
 		# Only `inherit` or a lowercase family name is valid: a versioned id would go stale (#379).
 		grep -Eq '^(inherit|opus|sonnet|haiku|fable)$' <<< "$val" ||
 			{ echo "  role '$role' has an invalid model '$val'"; return 1; }
+		# The orchestrator runs on a cheaper family, so `inherit` or that family would weaken this review (#433).
+		[[ "$role" != 'security review' || "$val" == opus ]] ||
+			{ echo "  the security review must be on the opus family, not '$val'"; return 1; }
 	done
 	# A model id or alias (lowercase, as passed to start_session) may appear only in the table; steps, notes and other
 	# tables point at it instead.
@@ -116,27 +120,32 @@ sed '/^| security review |/d' "$auto" > "$tmp/norole.md"
 expect_models "security review row removed" fail "$tmp/norole.md"
 sed '/^| orchestrator |/d' "$auto" > "$tmp/noorch.md"
 expect_models "orchestrator row removed" fail "$tmp/noorch.md" "role 'orchestrator' missing"
-sed 's/^| code review | .*$/| code review |  |/' "$auto" > "$tmp/blank.md"
+sed 's/^| implementer | .*$/| implementer |  |/' "$auto" > "$tmp/blank.md"
 expect_models "blank model value" fail "$tmp/blank.md"
-sed 's/^| implementer | .*$/| implementer | `` |/' "$auto" > "$tmp/empty.md"
+sed 's/^| orchestrator | .*$/| orchestrator | `` |/' "$auto" > "$tmp/empty.md"
 expect_models "empty model value" fail "$tmp/empty.md"
-sed 's/model per the implementer row of SESSION/model claude-sonnet-5-5 (SESSION/' "$auto" > "$tmp/named.md"
-grep -q 'model claude-sonnet-5-5 (SESSION' "$tmp/named.md" || { echo "FAIL: fixture named.md"; fail=1; }
+sed 's/per the implementer row of SESSION/claude-sonnet-5-5 (SESSION/' "$auto" > "$tmp/named.md"
+grep -q 'claude-sonnet-5-5 (SESSION' "$tmp/named.md" || { echo "FAIL: fixture named.md"; fail=1; }
 expect_models "a step names a model id" fail "$tmp/named.md"
-sed 's/model per the implementer row of SESSION/model `sonnet` (SESSION/' "$auto" > "$tmp/alias.md"
-grep -q 'model `sonnet` (SESSION' "$tmp/alias.md" || { echo "FAIL: fixture alias.md"; fail=1; }
+sed 's/per the implementer row of SESSION/`sonnet` (SESSION/' "$auto" > "$tmp/alias.md"
+grep -q '`sonnet` (SESSION' "$tmp/alias.md" || { echo "FAIL: fixture alias.md"; fail=1; }
 expect_models "a step names a model alias" fail "$tmp/alias.md"
 # An id in some other table (for example a REVIEW NOTE FORMAT example row) is not the SESSION MODELS table.
 { cat "$auto"; echo; echo '| other | `claude-opus-5-5` |'; } > "$tmp/othertable.md"
 expect_models "a model id in another table" fail "$tmp/othertable.md"
 # A role row moved out of the section no longer counts.
-{ grep -v '^| security review |' "$auto"; echo; echo '| security review | `inherit` |'; } > "$tmp/moved.md"
+{ grep -v '^| security review |' "$auto"; echo; echo '| security review | `opus` |'; } > "$tmp/moved.md"
 expect_models "a role row moved out of the section" fail "$tmp/moved.md"
-sed 's/^| code review | .*$/| code review | `TBD` |/' "$auto" > "$tmp/tbd.md"
+sed 's/^| implementer | .*$/| implementer | `TBD` |/' "$auto" > "$tmp/tbd.md"
 expect_models "model value TBD" fail "$tmp/tbd.md"
 sed 's/^| security review | .*$/| security review | `inheirt` |/' "$auto" > "$tmp/typo.md"
 expect_models "misspelled inherit" fail "$tmp/typo.md"
-for role in orchestrator implementer 'code review' 'security review'; do
+for val in inherit sonnet haiku fable; do
+	sed "s/^| security review | .*\$/| security review | \`$val\` |/" "$auto" > "$tmp/weak.md"
+	grep -q "^| security review | \`$val\` |" "$tmp/weak.md" || { echo "FAIL: fixture weak.md"; fail=1; }
+	expect_models "security review on $val" fail "$tmp/weak.md" "must be on the opus family"
+done
+for role in orchestrator implementer 'security review'; do
 	sed "s/^| $role | .*\$/| $role | \`claude-sonnet-5-6\` |/" "$auto" > "$tmp/versioned.md"
 	grep -q "^| $role | \`claude-sonnet-5-6\` |" "$tmp/versioned.md" || { echo "FAIL: fixture versioned.md"; fail=1; }
 	expect_models "versioned id in the $role row" fail "$tmp/versioned.md" "role '$role' has an invalid model"
@@ -146,7 +155,7 @@ done
 agent="$here/../../.claude/agents/pr-reviewer.md"
 
 # Returns 0 when the agent's frontmatter has exactly one `model:` line, `model: opus`. Without it the forked reviewer
-# would run on the review session's model; a versioned id would go stale (#379).
+# would run on the orchestrator's model; a versioned id would go stale (#379).
 check_pin() {
 	local val
 	val="$(frontmatter "$1" | grep '^model:')"
@@ -188,19 +197,20 @@ expect_pin "model pin in the prompt body only" fail "$tmp/bodypin.md" "no model 
 
 # --- CI wording (#372): reviews trust CI, sessions watch it once ---
 # Returns 0 when review-pr reads CI with one blocking watch and does not rerun the suites, and auto-implement tells the
-# implementer to watch CI once and the master chat not to wait for it before the review.
+# implementer not to wait for CI, to watch it once after fixes, and the orchestrator not to wait for it before the review.
 check_ci_wording() { # check_ci_wording <review-pr file> <auto-implement file>
 	grep -q 'gh pr checks \$pr --watch' "$1" || { echo "  review-pr has no 'gh pr checks \$pr --watch'"; return 1; }
 	grep -q 'do NOT rerun' "$1" || { echo "  review-pr does not forbid rerunning the suites"; return 1; }
 	grep -q 'tools/mutation/run.sh --since origin/main' "$1" || { echo "  review-pr drops the saved mutants"; return 1; }
 	grep -q 'regression check stays' "$1" || { echo "  review-pr drops the security-control regression check"; return 1; }
-	grep -q 'gh pr checks <pr> --watch' "$2" || { echo "  auto-implement brief has no 'gh pr checks <pr> --watch'"; return 1; }
-	grep -q 'without asking the designer or waiting for CI' "$2" || { echo "  master chat still waits for CI"; return 1; }
+	grep -q 'gh pr checks <pr> --watch' "$2" || { echo "  auto-implement has no 'gh pr checks <pr> --watch'"; return 1; }
+	grep -q 'without waiting for CI' "$2" || { echo "  the review waits for CI"; return 1; }
 	grep -q 'headRefOid,statusCheckRollup' "$1" || { echo "  review-pr does not compare the head commit"; return 1; }
-	grep -q 'the CI result with the commit it ran on' "$2" || { echo "  auto-implement DONE: has no CI result with commit"; return 1; }
-	grep -q 'Read CI once yourself' "$2" || { echo "  master chat has no single CI read"; return 1; }
+	grep -q 'Do not wait for CI' "$2" || { echo "  auto-implement brief waits for CI"; return 1; }
+	grep -q 'reports the result with the commit' "$2" || { echo "  no CI result with commit after fixes"; return 1; }
+	grep -q 'Read CI once yourself' "$2" || { echo "  no single CI read before ready"; return 1; }
 	grep -q 'wait about 30 seconds' "$1" || { echo "  review-pr has no retry for 'no checks'"; return 1; }
-	grep -q 'wait about 30 seconds' "$2" || { echo "  auto-implement brief has no retry for 'no checks'"; return 1; }
+	grep -q 'wait about 30 seconds' "$2" || { echo "  auto-implement fix step has no retry for 'no checks'"; return 1; }
 	return 0
 }
 expect_ci() { # expect_ci <description> <pass|fail> <review-pr file> <auto-implement file>
@@ -218,21 +228,23 @@ expect_ci "saved mutants dropped" fail "$tmp/nomut.md" "$auto"
 sed 's/regression check stays/check goes/' "$skill" > "$tmp/nosec.md"
 expect_ci "security-control regression check dropped" fail "$tmp/nosec.md" "$auto"
 sed 's/gh pr checks <pr> --watch/gh pr checks <pr>/' "$auto" > "$tmp/nobrief.md"
-expect_ci "implementer brief without the watch" fail "$skill" "$tmp/nobrief.md"
-sed 's/without asking the designer or waiting for CI/after CI is green/' "$auto" > "$tmp/wait.md"
-expect_ci "master chat waits for CI" fail "$skill" "$tmp/wait.md"
+expect_ci "fix step without the watch" fail "$skill" "$tmp/nobrief.md"
+sed 's/without waiting for CI/after CI is green/' "$auto" > "$tmp/wait.md"
+expect_ci "review waits for CI" fail "$skill" "$tmp/wait.md"
 sed 's/headRefOid,statusCheckRollup/headRefOid/' "$skill" > "$tmp/nohead.md"
 expect_ci "head commit not compared" fail "$tmp/nohead.md" "$auto"
-sed 's/the CI result with the commit it ran on/CI status/' "$auto" > "$tmp/nodone.md"
-expect_ci "DONE: without the CI commit" fail "$skill" "$tmp/nodone.md"
+sed 's/reports the result with the commit/reports back/' "$auto" > "$tmp/nodone.md"
+expect_ci "fix report without the CI commit" fail "$skill" "$tmp/nodone.md"
 sed 's/Read CI once yourself/Ask about CI/' "$auto" > "$tmp/noread.md"
-expect_ci "master chat does not read CI" fail "$skill" "$tmp/noread.md"
+expect_ci "CI not read before ready" fail "$skill" "$tmp/noread.md"
 sed 's/wait about 30 seconds/wait/' "$skill" > "$tmp/noretry.md"
 expect_ci "reviewer without the no-checks retry" fail "$tmp/noretry.md" "$auto"
 sed 's/wait about 30 seconds/wait/' "$auto" > "$tmp/noretrybrief.md"
-expect_ci "implementer brief without the no-checks retry" fail "$skill" "$tmp/noretrybrief.md"
+expect_ci "fix step without the no-checks retry" fail "$skill" "$tmp/noretrybrief.md"
+sed 's/Do not wait for CI/Wait for CI/' "$auto" > "$tmp/waitbrief.md"
+expect_ci "implementer brief waits for CI" fail "$skill" "$tmp/waitbrief.md"
 
-# --- the two routes and the limits on a review (#411) ---
+# --- the orchestrator session, the security review and the limits on a review (#411, #433) ---
 # Each rule is "<where>~<text that must be there>". <where> is a part of auto-implement or `review` (review-pr).
 # Matching is on the text with line breaks and repeated spaces folded to one space, so rewrapping does not matter.
 rules=(
@@ -241,36 +253,62 @@ rules=(
 	'SHARED RULES~At most 8 test processes at once in one issue'
 	'SHARED RULES~Do not raise `--jobs`'
 	'SHARED RULES~No full server suite locally'
-	'ROUTE A~`use_worktree` false, name `orch-<N>`'
-	'ROUTE A~mcp__ccd_session_mgmt__detach_session'
-	'ROUTE A~You relay nothing after that'
-	'ROUTE A~Never call `start_session`'
-	'ROUTE A~`isolation: worktree`'
-	'ROUTE A~invoke the `review-pr` skill with the Skill tool'
-	'ROUTE A~and the HEAVY RUNS rules'
-	'ROUTE A~Never change its findings or severities'
-	'ROUTE A~### Code review (forked pr-reviewer subagent, at <commit>)'
-	'ROUTE A~to the same implementer with `SendMessage`'
-	'ROUTE A~without waiting for CI'
-	'ROUTE A~Read CI once yourself'
-	'ROUTE A~Nothing is ready for merge on red or pending CI'
-	'ROUTE A~WHO SENDS GO: the orchestrator of the issue being waited FOR'
-	'ROUTE A~WAITING #<issue> local_<id> | after #<other> is <ready | merged>'
-	'ROUTE A~Ask the designer about every finding you would defer or drop'
-	'ROUTE A~Never merge and never enable auto-merge'
-	'ROUTE A~A fix round is pushed once'
-	'ROUTE A~Collect every finding to fix, the designer'\''s answers and any CI failure you already know of first'
-	'ROUTE A~Tell it to make every fix first and then push once'
-	'ROUTE A~A failed CI run may still need another push'
-	'ROUTE B~Remove when: the designer has approved a trial'
-	'ROUTE B~never in a queue'
-	'ROUTE B~secreview-$issue'
-	'ROUTE B~SECURITY-CONTROL WORK'
-	'ROUTE B~Wait for both reviews'
-	'ROUTE B~A fix round is pushed once'
-	'ROUTE B~Collect the findings to fix from both reviews and the designer'\''s answers first'
-	'ROUTE B~makes every fix first and then pushes once'
-	'ROUTE B~A failed CI run may still need another push'
+	# Security-control work (#433 moved it here from the removed second route).
+	'SHARED RULES~APPROACH NOTE FIRST. Before writing any code'
+	'SHARED RULES~NEVER WEAKEN. Everything the old version flagged or refused must still be flagged or refused'
+	'SHARED RULES~regression cases for the old behaviour exist and would fail if the old behaviour were weakened'
+	'SHARED RULES~a high-severity finding is never grouped'
+	'SHARED RULES~the orchestrator checks for such work that the approach note was answered'
+	'ORCHESTRATOR~`use_worktree` false, name `orch-<N>`'
+	'ORCHESTRATOR~mcp__ccd_session_mgmt__detach_session'
+	'ORCHESTRATOR~You relay nothing after that'
+	'ORCHESTRATOR~Never call `start_session`'
+	'ORCHESTRATOR~`isolation: worktree`'
+	'ORCHESTRATOR~invoke the `review-pr` skill with the Skill tool'
+	'ORCHESTRATOR~and the HEAVY RUNS rules'
+	'ORCHESTRATOR~Never change its findings or severities'
+	'ORCHESTRATOR~### Code review (forked pr-reviewer subagent, at <commit>)'
+	'ORCHESTRATOR~to the same implementer with `SendMessage`'
+	'ORCHESTRATOR~without waiting for CI'
+	'ORCHESTRATOR~Read CI once yourself'
+	'ORCHESTRATOR~Nothing is ready for merge on red or pending CI'
+	'ORCHESTRATOR~WHO SENDS GO: the orchestrator of the issue being waited FOR'
+	'ORCHESTRATOR~WAITING #<issue> local_<id> | after #<other> is <ready | merged>'
+	'ORCHESTRATOR~Ask the designer about every finding you would defer or drop'
+	'ORCHESTRATOR~Never merge and never enable auto-merge'
+	'ORCHESTRATOR~A fix round is pushed once'
+	'ORCHESTRATOR~Collect every finding to fix, the designer'\''s answers and any CI failure you already know of first'
+	'ORCHESTRATOR~Tell it to make every fix first and then push once'
+	'ORCHESTRATOR~A failed CI run may still need another push'
+	# The worktree the implementer works in (#433).
+	'ORCHESTRATOR~Nobody removes that worktree while the run needs it'
+	'ORCHESTRATOR~As your first action in your worktree, create an untracked file `KEEP-WORKTREE`'
+	'ORCHESTRATOR~Stage files by name, never with `git add -A`'
+	'ORCHESTRATOR~Also remove the security reviewer'\''s and the finding check'\''s worktrees'
+	'ORCHESTRATOR~the brief carries every question already answered, with the approved approach note'
+	'ORCHESTRATOR~Remove when: the Agent tool keeps the isolation worktree'
+	# The security review and its finding check (#433).
+	'ORCHESTRATOR~"security-control work: yes/no" as the designer confirmed it'
+	'ORCHESTRATOR~for a `security-sensitive` issue only: run it as under "Security review"'
+	'ORCHESTRATOR~`isolation: worktree` (so it is separate from the code review'
+	'ORCHESTRATOR~`model` per the security review row of SESSION MODELS. Its brief'
+	'ORCHESTRATOR~Start your report with the model you run on and the commit you reviewed'
+	'ORCHESTRATOR~Invoke the built-in `security-review` skill with the Skill tool'
+	'ORCHESTRATOR~change no code, push nothing and post nothing'
+	'ORCHESTRATOR~Never review by hand instead'
+	'ORCHESTRATOR~stop the run and tell the designer; nobody reviews by hand instead'
+	'ORCHESTRATOR~does not name the family of the security review row as its model, stop'
+	'ORCHESTRATOR~leaves out some kinds of finding on purpose'
+	'ORCHESTRATOR~Also check what the PR leaves behind'
+	'ORCHESTRATOR~Points 3 (for security-control work only) and 4 of "SECURITY-CONTROL WORK", quoted in full'
+	'ORCHESTRATOR~With no findings, skip this'
+	'ORCHESTRATOR~start a fresh Agent, `general-purpose`, `isolation: worktree`, `model` per the security review row'
+	'ORCHESTRATOR~A doubted finding is never removed silently'
+	'ORCHESTRATOR~Its answer starts with the model it runs on and the commit it checked'
+	'ORCHESTRATOR~stop and tell the designer, as for the security reviewer'
+	'ORCHESTRATOR~Wait for both reviews'
+	'ORCHESTRATOR~For a `security-sensitive` issue the security review block must exist'
+	'ORCHESTRATOR~with `--security-sensitive` for such an issue'
 	'review~MUTANT RUNS. A review makes these and no others'
 	'review~does NOT run the whole saved list'
 	'review~does NOT sweep the diff with new mutants'
@@ -282,12 +320,15 @@ rules=(
 	'review~do not run it again unchanged'
 	'review~The exception is a self-test script that the PR itself changes: run it once here too'
 )
-# Text that belongs to one route only and must not turn up in the other (a session never has to combine them).
-forbidden=(
-	'ROUTE A~secreview-'
-	'ROUTE A~impl-$issue'
-	'ROUTE B~orch-<N>'
-	'ROUTE B~WAITING #<issue>'
+# Text of the removed second route (separate sessions relayed by the master chat) that must not come back (#433).
+retired=(
+	'ROUTE B'
+	'Route B'
+	'secreview-'
+	'impl-$issue'
+	'never in a queue'
+	'refuse a `security-sensitive`'
+	'| code review |'
 )
 
 # The checks below start no program: files are read and folded by bash itself.
@@ -303,8 +344,7 @@ load_parts() { # load_parts <auto-implement file>
 		case "$line" in
 			'# SHARED RULES'*) name='SHARED RULES' ;;
 			'# STARTING '*) name='STARTING' ;;
-			'# ROUTE A '*) name='ROUTE A' ;;
-			'# ROUTE B '*) name='ROUTE B' ;;
+			'# ORCHESTRATOR SESSION'*) name='ORCHESTRATOR' ;;
 			'# '*) name="" ;;
 		esac
 		[[ -z "$name" ]] || raw[$name]+="$line "
@@ -331,21 +371,20 @@ fold_file() { # fold_file <file>
 	fold "${lines[*]}"
 }
 
-# Returns 0 when every rule holds; otherwise sets `why`.
+# Returns 0 when every rule holds and no retired text is left; otherwise sets `why`.
 check_routes() { # check_routes <review-pr file> <auto-implement file>
-	local rule where want banned
+	local rule where want whole
 	load_parts "$2"
 	fold_file "$1"; text[review]="$folded_text"
 	why=""
-	for rule in "${rules[@]}" "${forbidden[@]/#/!}"; do
-		where="${rule%%~*}" want="${rule#*~}" banned=0
-		[[ "$where" != '!'* ]] || { banned=1; where="${where#!}"; }
+	for rule in "${rules[@]}"; do
+		where="${rule%%~*}" want="${rule#*~}"
 		[[ -n "${text[$where]:-}" ]] || { why="no part '$where'"; return 1; }
-		if ((banned)); then
-			[[ "${text[$where]}" != *"$want"* ]] || { why="$where mentions '$want', which belongs to the other route"; return 1; }
-		else
-			[[ "${text[$where]}" == *"$want"* ]] || { why="$where lacks '$want'"; return 1; }
-		fi
+		[[ "${text[$where]}" == *"$want"* ]] || { why="$where lacks '$want'"; return 1; }
+	done
+	fold_file "$2"; whole="$folded_text"
+	for want in "${retired[@]}"; do
+		[[ "$whole" != *"$want"* ]] || { why="auto-implement has the retired text '$want'"; return 1; }
 	done
 	return 0
 }
@@ -355,7 +394,7 @@ expect_routes() { # expect_routes <description> <pass|fail> <review-pr file> <au
 	if [[ "$got" == "$2" && "$why" == *"${5:-}"* ]]; then echo "ok: $1"; else echo "FAIL: $1 (expected $2, got $got) $why"; fail=1; fi
 }
 
-expect_routes "the real skills' routes and limits" pass "$skill" "$auto"
+expect_routes "the real skills' rules and limits" pass "$skill" "$auto"
 # One broken copy per rule: the text is taken out of its own part (or review-pr) only, and the check must name it.
 # Each part is folded to one line, so a rule whose text is wrapped can be removed too. That is done once per part:
 # `folded` is the part itself and `others` the rest of auto-implement, unchanged.
@@ -363,7 +402,7 @@ declare -A folded others
 fold_file "$skill"; folded[review]="$folded_text"
 load_parts "$auto"
 mapfile -t auto_lines < "$auto"
-for where in 'SHARED RULES' 'ROUTE A' 'ROUTE B'; do
+for where in 'SHARED RULES' 'ORCHESTRATOR'; do
 	folded[$where]="${text[$where]}"
 	rest="" inside=0
 	for line in "${auto_lines[@]}"; do
@@ -384,32 +423,25 @@ for rule in "${rules[@]}"; do
 		expect_routes "$where without '$want'" fail "$skill" "$tmp/broken.md" "lacks '$want'"
 	fi
 done
-for rule in "${forbidden[@]}"; do
-	where="${rule%%~*}" want="${rule#*~}"
-	for line in "${auto_lines[@]}"; do
-		line="${line%$'\r'}"
-		printf '%s\n' "$line"
-		[[ "$line" != "# $where"* ]] || printf '%s\n' "$want"
-	done > "$tmp/mixed.md"
-	expect_routes "$where mentions '$want'" fail "$skill" "$tmp/mixed.md" "belongs to the other route"
+for want in "${retired[@]}"; do
+	printf '%s\n' "${auto_lines[@]}" "$want" > "$tmp/mixed.md"
+	expect_routes "retired '$want' is back" fail "$skill" "$tmp/mixed.md" "has the retired text '$want'"
 done
-sed 's/^# ROUTE A /# PART A /' "$auto" > "$tmp/nopart.md"
-expect_routes "Route A heading gone" fail "$skill" "$tmp/nopart.md" "no part 'ROUTE A'"
+sed 's/^# ORCHESTRATOR SESSION /# SOME SESSION /' "$auto" > "$tmp/nopart.md"
+expect_routes "orchestrator heading gone" fail "$skill" "$tmp/nopart.md" "no part 'ORCHESTRATOR'"
 
 # --- texts that must stay in one part of auto-implement (#411) ---
-# "<part>~<text>". Each text occurs once in its part, so losing that one place fails; a text both routes use is listed
-# for each. Matching is on the folded text of the part, like the rules above.
+# "<part>~<text>". Each text occurs once in its part, so losing that one place fails. Matching is on the folded text of
+# the part, like the rules above.
 kept='STARTING~a PR for it is already open or merged
-STARTING~refuse a `security-sensitive` issue with a one-line reason
+STARTING~refuse the whole queue if any number fails it
+STARTING~`security-sensitive` issue runs like any other, also in a queue
+STARTING~whether it is security-control work
 STARTING~Only a clear yes continues
-ROUTE A~After its fixes it runs `gh pr checks <pr> --watch` once
-ROUTE A~wait about 30 seconds with one sleep and run it once more) and reports
-ROUTE A~before you read any project file, run `bash tools/git/main_folder_check.sh`
-ROUTE A~You take over branch `<branch>`; create no new branch
-ROUTE B~After the PR is open, run `gh pr checks <pr> --watch` once
-ROUTE B~wait about 30 seconds with one sleep and run it once more, and report
-ROUTE B~APPROACH NOTE FIRST. Before writing any code
-ROUTE B~NEVER WEAKEN. Everything the old version flagged or refused must still be flagged or refused'
+ORCHESTRATOR~After its fixes it runs `gh pr checks <pr> --watch` once
+ORCHESTRATOR~wait about 30 seconds with one sleep and run it once more) and reports
+ORCHESTRATOR~before you read any project file, run `bash tools/git/main_folder_check.sh`
+ORCHESTRATOR~You take over branch `<branch>`; create no new branch'
 
 check_kept() { # check_kept <auto-implement file>
 	local lines line where want
@@ -437,15 +469,13 @@ broken_kept() {
 
 expect_kept "the real skill keeps its texts" pass "$auto"
 broken_kept "a PR already open is no longer refused" '/^- a PR for it is already open or merged;$/d' 'already open or merged'
-broken_kept "a queue accepts a security-sensitive issue" 's/refuse a `security-sensitive` issue/accept a `security-sensitive` issue/' 'refuse a `security-sensitive`'
+broken_kept "a queue takes an issue that fails step 1" 's/refuse the whole queue if any number fails it/go on/' 'refuse the whole queue'
+broken_kept "a security-sensitive issue is kept out of a queue" 's/runs like any other, also in a queue/runs alone/' 'also in a queue'
+broken_kept "the card does not say whether it is security-control work" 's/whether it is security-control work/what it is/' 'security-control work'
 broken_kept "the confirmation step is gone" 's/Only a clear yes continues\.//' 'Only a clear yes'
-broken_kept "Route A's fix step without the CI watch" 's/its fixes it runs `gh pr checks <pr> --watch` once/its fixes it looks at CI/' 'ROUTE A lacks'
-broken_kept "Route A's fix step without the retry" 's/wait about 30 seconds with one sleep and run it once more) and/wait) and/' 'ROUTE A lacks'
+broken_kept "the fix step without the CI watch" 's/its fixes it runs `gh pr checks <pr> --watch` once/its fixes it looks at CI/' 'ORCHESTRATOR lacks'
+broken_kept "the fix step without the retry" 's/wait about 30 seconds with one sleep and run it once more) and/wait) and/' 'ORCHESTRATOR lacks'
 broken_kept "the orchestrator reads before the freshness check" 's/before you read any project file, run/run/' 'before you read any project file'
 broken_kept "no rule for a replacement implementer" 's/You take over branch `<branch>`; create no new branch/Carry on/' 'You take over branch'
-broken_kept "Route B's brief without the CI watch" 's/After the PR is open, run `gh pr checks <pr> --watch` once/After the PR is open, look at CI/' 'ROUTE B lacks'
-broken_kept "Route B's brief without the no-checks retry" 's/no timer; if it reports no checks, wait about 30 seconds/no timer; wait/' 'ROUTE B lacks'
-broken_kept "the approach note rule is gone" 's/APPROACH NOTE FIRST\. Before writing any code/Before writing code/' 'APPROACH NOTE FIRST'
-broken_kept "the never-weaken rule is gone" 's/NEVER WEAKEN\. Everything the old version/Everything the old version/' 'NEVER WEAKEN'
 
 exit $fail
