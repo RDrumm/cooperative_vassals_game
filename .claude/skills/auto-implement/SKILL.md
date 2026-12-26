@@ -35,6 +35,7 @@ model, edit its row and nothing else; the text below only points here and never 
   model"). If you cannot tell which is newest, ask the designer. Rows never name a version (designer decision,
   2026-12-22: always the latest).
 - A family name, on the Agent tool (every subagent): pass the family name as `model`.
+- `inherit`: pass no `model`.
 - On `start_session`, a row cannot go above the starting chat's own model: a stronger model is ignored and the session
   inherits. On the Agent tool a subagent has run on a stronger family than its orchestrator (#415).
 - The `security review` row covers the security review and its finding check. It is never `inherit` or the
