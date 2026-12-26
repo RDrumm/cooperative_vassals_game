@@ -122,10 +122,24 @@
           "from": "-3,0"
         }
       ]
-    }
+    },
+    "damaged": [
+      "-2,0",
+      "0,1"
+    ]
   },
   "units": {
     "own": [
+      {
+        "id": "30000000-0000-4000-8000-000000000006",
+        "kind": "soldier",
+        "space": "2,-2",
+        "travel": null,
+        "health": 1,
+        "maxHealth": 2,
+        "fighting": true,
+        "heldDestination": null
+      },
       {
         "id": "30000000-0000-4000-8000-000000000003",
         "kind": "builder",
@@ -143,7 +157,15 @@
         "travel": null
       }
     ],
-    "enemies": [],
+    "enemies": [
+      {
+        "id": "50000000-0000-4000-8000-000000000001",
+        "space": "2,-2",
+        "health": 1,
+        "maxHealth": 1,
+        "fighting": true
+      }
+    ],
     "bearers": [
       {
         "slot": 0,
@@ -209,7 +231,14 @@
       "deliveredAt": 800
     }
   ],
-  "losses": [],
+  "losses": [
+    {
+      "unitId": "30000000-0000-4000-8000-0000000000f3",
+      "kind": "soldier",
+      "space": "2,-2",
+      "lostAt": 4500
+    }
+  ],
   "frozenSeats": [
     {
       "seat": 0,

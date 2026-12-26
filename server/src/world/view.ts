@@ -10,7 +10,8 @@
  * numbers.
  *
  * Nothing about the world outside a seat's vision is shown to it, apart from:
- * - every space and road, with its terrain and current condition;
+ * - every space and road, with its terrain and current condition, and which spaces are damaged (`map.damaged`, #421;
+ *   design: infrastructure damage is public): the space only, not when or by what;
  * - its own units, wherever they are;
  * - its own bearers waiting at its hold, and its own destroyed ones (#419, designer 2026-12-25): a `lost` entry with
  *   when it is due back, or no time while a raider is on the hold, and nothing about where it died or what it carried.
@@ -53,7 +54,8 @@
  * went on now.
  *
  * A Soldier's entry, own or another seat's, also carries its health, whether it is fighting and where a fight has held
- * it from going. A raider's entry carries its health and the fight only while it fights. A seat's `losses` are its own
+ * it from going. A raider's entry carries its health and the fight only while it fights. Beside each health is
+ * `maxHealth`, the game's rule for that kind, the same for everyone (#421). A seat's `losses` are its own
  * destroyed units; they are in no other seat's view and say nothing about what destroyed them.
  */
 import type pg from "pg";
@@ -78,7 +80,7 @@ import type { RoadCondition } from "./movement.ts";
 import type { Ruleset } from "./ruleset.ts";
 import { runCommand, settle } from "./settle.ts";
 import type { WorldDeps } from "./settle.ts";
-import { loadRoadConditions } from "./units.ts";
+import { loadDamagedSpaces, loadRoadConditions } from "./units.ts";
 import type { UnitKind } from "./units.ts";
 import { visionOf } from "./vision.ts";
 
@@ -181,6 +183,8 @@ export interface WorldSnapshot {
   fights: readonly SpaceId[];
   /** The viewing seat's destroyed units. */
   losses: readonly LossState[];
+  /** The damaged spaces (`space_damage`). */
+  damaged: ReadonlySet<SpaceId>;
   /** The road conditions that differ from the map's, raid damage included. */
   roads: readonly RoadCondition[];
   messages: readonly MessageView[];
@@ -239,8 +243,10 @@ export interface OwnUnitView {
   travel: Travel | null;
   /** Sent to the owner of a Builder only: what it is repairing, null when nothing. */
   repair?: Repair | null;
-  /** The last three are sent for Soldiers only. */
+  /** The last four are sent for Soldiers only. */
   health?: number;
+  /** A Soldier's full health in this game. */
+  maxHealth?: number;
   fighting?: boolean;
   /** Where the Soldier goes on to after its fight; null when nowhere. */
   heldDestination?: SpaceId | null;
@@ -254,8 +260,9 @@ export interface AllyUnitView extends Omit<OwnUnitView, "repair"> {
 export interface EnemyView {
   id: string;
   space: SpaceId;
-  /** Both sent only while it is fighting. */
+  /** These three are sent only while it is fighting. */
   health?: number;
+  maxHealth?: number;
   fighting?: true;
 }
 
@@ -297,6 +304,8 @@ export interface SeatView {
     spaces: readonly SpaceId[];
     terrain: Readonly<Record<SpaceId, Terrain>>;
     edges: readonly Edge[];
+    /** The damaged spaces, in map order; the same for every seat. */
+    damaged: SpaceId[];
     /** The market, the capital and every seat's holds and towns: public like terrain and roads (2026-12-16). */
     places: MapPlaces;
   };
@@ -359,7 +368,8 @@ export function ownUnitView(unit: UnitState, { config, fights, serverTime }: Fig
     return { id, kind, space, travel };
   }
   const health = config.soldier_health - damage;
-  return { id, kind, space, travel, health, fighting: fights.has(space), heldDestination };
+  const maxHealth = config.soldier_health;
+  return { id, kind, space, travel, health, maxHealth, fighting: fights.has(space), heldDestination };
 }
 
 /** Another seat's unit: its owner's entry without what a Builder is repairing. */
@@ -371,7 +381,10 @@ function allyUnitView(unit: UnitState, sources: FightSources): AllyUnitView {
 
 /** An enemy's entry, field by field, so nothing else a stored enemy gains later is sent by accident. */
 export function enemyView({ id, space, damage }: EnemyState, { config, fights }: FightSources): EnemyView {
-  return fights.has(space) ? { id, space, health: config.raider_health - damage, fighting: true } : { id, space };
+  if (!fights.has(space)) {
+    return { id, space };
+  }
+  return { id, space, health: config.raider_health - damage, maxHealth: config.raider_health, fighting: true };
 }
 
 /** The one space a bearer is in: its hold while waiting, the space it left until it arrives while travelling. */
@@ -451,6 +464,7 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
       terrain: snapshot.map.terrain,
       edges: currentEdges(snapshot.map, snapshot.roads),
       places: snapshot.map.places,
+      damaged: snapshot.map.spaces.filter((space) => snapshot.damaged.has(space)),
     },
     units: {
       own: snapshot.units.filter((unit) => unit.seat === seat).map((unit) => ownUnitView(unit, sources)),
@@ -683,7 +697,8 @@ export async function loadView(
       [gameId, seat],
     );
     const map = await loadMap(client, gameId);
-    // Raid damage is in these, and nothing else of it is sent: not when it happened, nor what did it.
+    // Raid damage is in these and in the damaged spaces, and nothing else of it is sent: not when, nor what did it.
+    const damaged = await loadDamagedSpaces(client, gameId);
     const roads = await loadRoadConditions(client, gameId, map);
     const frozenSeats = await loadFrozenSeats(client, gameId);
     const kickVotes = await loadKickVotes(client, gameId, seat);
@@ -710,6 +725,7 @@ export async function loadView(
           space: row.space,
           lostAt: Number(row.lost_at),
         })),
+        damaged,
         roads,
         messages,
         frozenSeats,

@@ -58,9 +58,10 @@ const SECRET = "the-hidden-body";
 /** Every field a view may carry. A new field fails the tests until the designer's table says who may see it. */
 const VIEW_KEYS = ["clockPaused", "clockSpeed", "frozenSeats", "intel", "inviteCode", "isHost", "kickVotes", "losses", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "units", "vision"];
 const UNITS_KEYS = ["allies", "bearers", "enemies", "others", "own"];
+const MAP_KEYS = ["damaged", "edges", "places", "spaces", "terrain", "version"];
 const UNIT_KEYS = ["id", "kind", "space", "travel"];
 /** A Soldier's entry also says how it is (#416): the table gives this to its owner and to everyone who sees it. */
-const SOLDIER_KEYS = [...UNIT_KEYS, "fighting", "health", "heldDestination"].sort();
+const SOLDIER_KEYS = [...UNIT_KEYS, "fighting", "health", "heldDestination", "maxHealth"].sort();
 const unitKeys = (unit: { kind: string }): string[] => (unit.kind === "soldier" ? SOLDIER_KEYS : UNIT_KEYS);
 
 /** What the world holds, for a check that no view says more than the table allows. */
@@ -73,6 +74,8 @@ interface Truth {
   enemies: { id: string; space: SpaceId }[];
   /** The spaces with a running fight. */
   fights: Set<SpaceId>;
+  /** Every damaged space. */
+  damaged: Set<SpaceId>;
   /** Every destroyed unit and the seat that lost it. */
   losses: { seat: number; unitId: string }[];
   /** Every space each seat has an intel row on. */
@@ -131,6 +134,13 @@ function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string)
   const vision = oracleVision(seat, truth.units);
   assert.deepEqual(Object.keys(view).sort(), VIEW_KEYS, `${label}: view fields`);
   assert.deepEqual(Object.keys(view.units).sort(), UNITS_KEYS, `${label}: unit lists`);
+  assert.deepEqual(Object.keys(view.map).sort(), MAP_KEYS, `${label}: map fields`);
+  // Damage is public (#421): every seat gets the same spaces, and only their ids.
+  assert.deepEqual([...view.map.damaged].sort(), [...truth.damaged].sort(), `${label}: damaged spaces`);
+  for (const enemy of view.units.enemies) {
+    const keys = truth.fights.has(enemy.space as SpaceId) ? ["fighting", "health", "id", "maxHealth", "space"] : ["id", "space"];
+    assert.deepEqual(Object.keys(enemy).sort(), keys, `${label}: enemy fields`);
+  }
   tally.shownFrozen += view.frozenSeats.length;
   for (const frozen of view.frozenSeats) {
     assert.deepEqual(Object.keys(frozen).sort(), ["reason", "seat"], `${label}: a frozen seat is only seat and reason`);
@@ -388,7 +398,7 @@ describe("information-model table", () => {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD, bearers: [bearer],
       units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, repair: null },
         { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, repair: null }],
-      enemies: [], intel: [], fights: [], losses: [], roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+      enemies: [], intel: [], fights: [], losses: [], damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
     };
     assert.equal(buildView(snapshot, 0).units.others[0]?.travel.destination, "hub");
     assert.equal(buildView(snapshot, 1).units.bearers[0]?.travel?.destination, "c1");
@@ -529,9 +539,10 @@ describe("property: no view holds what the table hides", () => {
     const frozenSeats: FrozenSeat[] = [0, 1, 2]
       .filter((seat) => seat === seed % 3 || rng.nextInt(3) === 0)
       .map((seat) => ({ seat, reason: pick(["inactivity", "vote", "qa"] as const) }));
+    const damaged = new Set(SPACES.filter(() => rng.nextInt(5) === 0));
     const snapshot: WorldSnapshot = {
       serverTime: 60, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD,
-      bearers, units, enemies, intel, fights, losses, roads: [], messages, frozenSeats, kickVotes: [],
+      bearers, units, enemies, intel, fights, losses, damaged, roads: [], messages, frozenSeats, kickVotes: [],
       // Any seat as host, or none; with a host, a code or (no server key) none.
       invite: pick([null, 0, 1, 2].map((hostSeat) => ({
         hostSeat,
@@ -554,7 +565,7 @@ describe("property: no view holds what the table hides", () => {
           space: bearer.route === null || bearer.fromIndex === null ? SEAT_HOLDS[bearer.seat] as SpaceId : bearer.route[bearer.fromIndex] as SpaceId,
         })),
         units: units.map((unit) => ({ id: unit.id, seat: unit.seat, space: unit.space as SpaceId })),
-        enemies, fights: new Set(fights), losses, intelSpaces,
+        enemies, fights: new Set(fights), damaged, losses, intelSpaces,
       },
     };
   }
@@ -623,6 +634,7 @@ describe("property: no view holds what the table hides", () => {
       const intel = await db.pool.query<{ seat: number; space: SpaceId }>(
         "SELECT seat, space FROM intel WHERE game_id = $1", [gameId]);
       const fights = await db.pool.query<{ space: SpaceId }>("SELECT space FROM fights WHERE game_id = $1", [gameId]);
+      const damaged = await db.pool.query<{ space: SpaceId }>("SELECT space FROM space_damage WHERE game_id = $1", [gameId]);
       const losses = await db.pool.query<{ seat: number; unitId: string }>(
         'SELECT seat, unit_id AS "unitId" FROM losses WHERE game_id = $1', [gameId]);
       const intelSpaces = new Map<number, Set<SpaceId>>();
@@ -639,6 +651,7 @@ describe("property: no view holds what the table hides", () => {
           space: row.route === null || row.from_index === null ? SEAT_HOLDS[row.seat] as SpaceId : row.route[row.from_index] as SpaceId,
         })),
         units: units.rows, enemies: enemies.rows, fights: new Set(fights.rows.map((row) => row.space)), losses: losses.rows,
+        damaged: new Set(damaged.rows.map((row) => row.space)),
         intelSpaces,
       };
     }

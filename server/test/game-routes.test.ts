@@ -198,6 +198,7 @@ describe("game routes", () => {
     // Everything that can change stays in.
     assert.deepEqual(map["edges"], full.body.map.edges);
     assert.deepEqual(map["places"], full.body.map.places);
+    assert.deepEqual(map["damaged"], []);
     assert.deepEqual(kept.body["units"], full.body.units);
   });
 

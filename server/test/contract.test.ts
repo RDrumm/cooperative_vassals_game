@@ -74,6 +74,11 @@ const U1 = "30000000-0000-4000-8000-000000000001";
 const U2 = "30000000-0000-4000-8000-000000000002";
 const U3 = "30000000-0000-4000-8000-000000000003";
 const U4 = "30000000-0000-4000-8000-000000000004";
+const U5 = "30000000-0000-4000-8000-000000000005";
+const U6 = "30000000-0000-4000-8000-000000000006";
+const L1 = "30000000-0000-4000-8000-0000000000f1";
+const L2 = "30000000-0000-4000-8000-0000000000f2";
+const L3 = "30000000-0000-4000-8000-0000000000f3";
 const E1 = "50000000-0000-4000-8000-000000000001";
 const E2 = "50000000-0000-4000-8000-000000000002";
 
@@ -83,7 +88,8 @@ function idleUnit(seat: number, id: string, kind: UnitState["kind"], space: Unit
 
 /**
  * One fixed world: seat 0 and seat 1 each have a bearer on the road, seat 2's bearer is seen only by seat 1. Seat 0 has
- * an idle and a moving unit, seats 1 and 2 one idle unit each, and one road is damaged. Seat 0 holds one enemy's space
+ * an idle and a moving unit and a repairing Builder, seats 1 and 2 idle units, two spaces and one road are damaged,
+ * a fight runs at "2,-2" with a wounded Soldier of seat 1, and seats 0 and 1 have lost units. Seat 0 holds one enemy's space
  * at full intel and so sees it; seat 1's intel is draining.
  * Seat 0 also has a destroyed bearer, and a fight has stopped seat 2's (#419).
  * The fixture is synthetic: it is not a state the server can reach (seat 0 is frozen while also the host and the target of
@@ -109,8 +115,13 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
     frozenSeats: [{ seat: 0, reason: "vote" }, { seat: 1, reason: "qa" }, { seat: 2, reason: "inactivity" }],
     // Seat 0 is the host: the code is in its view and not in seat 1's.
     invite: { hostSeat: 0, code: "K7QM-2XPA" },
-    fights: [],
-    losses: [],
+    fights: ["2,-2"],
+    losses: [
+      { seat: 0, unitId: L1, kind: "soldier", space: "1,-1", lostAt: 3000 },
+      { seat: 0, unitId: L2, kind: "builder", space: "0,1", lostAt: 4000 },
+      { seat: 1, unitId: L3, kind: "soldier", space: "2,-2", lostAt: 4500 },
+    ],
+    damaged: new Set(["0,1", "-2,0"]),
     kickVotes: [
       { voteId: V1, target: 1, yes: 2, needed: 3, youVoted: true },
       { voteId: V2, target: 0, yes: 0, needed: 2, youVoted: false },
@@ -121,6 +132,8 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
         seat: 0, id: U2, kind: "soldier", space: "0,0", destination: "0,2", nextSpace: "0,1",
         departedAt: 4000, arrivesAt: 904_000, damage: 0, heldDestination: null, pausedAt: null, repair: null,
       },
+      { ...idleUnit(0, U5, "builder", "0,1"), repair: { space: "0,1", doneAt: 3_605_000 } },
+      { ...idleUnit(1, U6, "soldier", "2,-2"), damage: 1 },
       idleUnit(1, U3, "builder", "-3,0"),
       idleUnit(2, U4, "soldier", "0,0"),
     ],
