@@ -26,6 +26,7 @@ func _view_body() -> Dictionary:
 			"spaces": ["-3,0", "-2,0", "3,-3"],
 			"terrain": { "-3,0": "open", "-2,0": "open", "3,-3": "open" },
 			"edges": [{ "from": "-3,0", "to": "-2,0", "road": null }],
+			"damaged": [],
 			"places": {
 				"market": "0,0",
 				"capital": ["0,0"],
@@ -34,6 +35,7 @@ func _view_body() -> Dictionary:
 				"roadExits": [],
 			},
 		},
+		"losses": [],
 		"vision": ["-3,0", "-2,0"],
 		"intel": [],
 		"units": {

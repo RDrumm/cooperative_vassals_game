@@ -188,11 +188,16 @@ func test_game_list_prunes_games_that_are_gone() -> void:
 	var list: Array[GameView.Message] = [message]
 	InboxSeen.new(SEEN_PATH, "acc-1", GAME_ID).mark_seen(list)
 	InboxSeen.new(SEEN_PATH, "acc-1", "gone").mark_seen(list)
+	var losses := SEEN_PATH.get_basename() + "_losses.json"
+	var lost: Array[String] = ["u1"]
+	SeenIds.new(losses, "acc-1", "gone").add(lost)
 	var main := _signed_in_main()
 	_queue(200, '{"games":[{"gameId":"%s","seat":0,"seatCount":3}],"removed":[]}' % GAME_ID)
 	main._show_picker()
 	assert_eq(InboxSeen.new(SEEN_PATH, "acc-1", GAME_ID).unseen_count(list), 0)
 	assert_eq(InboxSeen.new(SEEN_PATH, "acc-1", "gone").unseen_count(list), 1)
+	assert_false(SeenIds.new(losses, "acc-1", "gone").has("u1"), "seen losses are pruned too")
+	DirAccess.remove_absolute(losses)
 
 
 ## A successful answer without a game list says nothing about which games are gone.

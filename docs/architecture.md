@@ -148,7 +148,8 @@ draw from it (designer, 2026-12-25).
   space, which units, bearers, views and reveal-all all read. A stored condition is back once both ends are clear.
 - A raider attacking a patrol moves to the Soldier's space and opens the fight itself (`openFight`), without the full
   intel that `syncFights` asks for.
-- A view carries the roads' conditions only: no damage time, raider or raid.
+- A view carries the roads' conditions and, since #421, the damaged spaces (`map.damaged`): no damage time, raider or
+  raid.
 
 **As built (#419, bearers and Builders against raiders).** `server/src/world/noncombatants.ts`; rules in
 `docs/design.md` MH-22.
@@ -182,6 +183,15 @@ draw from it (designer, 2026-12-25).
 - `repair_hours` is ruleset config (version 19).
 - View: a seat's own Builder has `repair` (`space` and `doneAt`, or null). `doneAt` counts every Builder on the space,
   seen or not (accepted, designer, 2026-12-25). No other seat is sent it.
+
+**As built (#421, raiders and fights in the app).** Design: the 2026-12-25 rows for #421 in `docs/design.md`.
+
+- The view gained `map.damaged` (every damaged space, in map order, the same for every seat; the roads alone cannot
+  tell a damaged space from one whose road neighbours are all damaged) and `maxHealth` beside every `health`.
+- Client: `MapView` draws the marks with `MapWarArt`, working out from the view alone what to mark (`MapMarkers`).
+  `OrderDraft.prompt` says how a selected unit is, and `LossNotice` shows the newest loss not yet seen.
+- Seen losses are the lost units' ids in a file on the device (`SeenIds`, the base of `InboxSeen`), per account and
+  game, beside the seen messages. No server state.
 
 **Encounters.** Because movement is hop-based, "a raider and a bearer meet" is an event at a space's entry
 or when a battle starts there. There is no need to predict intersections on continuous paths.

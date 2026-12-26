@@ -57,6 +57,7 @@ func _game_screen(frame: Control) -> GameScreen:
 			"spaces": ["-3,0", "3,-3"],
 			"terrain": { "-3,0": "open", "3,-3": "open" },
 			"edges": [],
+			"damaged": [],
 			"places": { "market": "", "capital": [], "holds": [], "towns": [], "roadExits": [] },
 		},
 		"units": {
@@ -66,6 +67,7 @@ func _game_screen(frame: Control) -> GameScreen:
 			"bearers": [],
 			"others": [],
 		},
+		"losses": [],
 		"vision": [],
 		"intel": [],
 		"frozenSeats": [], "kickVotes": [], "isHost": false, "inviteCode": null,

@@ -4,8 +4,8 @@
  * out of it loses its speed-up (`movement.ts`), until it is repaired. A protected one, covered as in `enemies.ts`, is
  * not: the raider goes to a protecting Soldier and a fight starts, intel or not.
  *
- * Every seat sees the roads' conditions and nothing else of a raid: not what did the damage, nor when. Random draws
- * happen only here, in the event. The raid events are queued with the raider (`enemies.ts`).
+ * Every seat sees the roads' conditions and the damaged spaces (#421), nothing else of a raid: not what did it, nor
+ * when. Random draws happen only here, in the event. The raid events are queued with the raider (`enemies.ts`).
  */
 import type pg from "pg";
 import { hasFight, openFight, syncFights } from "./combat.ts";

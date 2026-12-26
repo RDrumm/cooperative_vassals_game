@@ -95,14 +95,37 @@ func can_send(view: GameView) -> bool:
 	return not sending and not destination.is_empty() and selected(view) != null
 
 
-## The question or instruction for the order row, or "" when nothing is selected.
-func prompt(view: GameView) -> String:
+## The question or instruction for the order row, or "" when nothing is selected. Before a
+## destination is chosen it also says how the unit is (#421); `server_ms` times a repair, and is the
+## view's own time when left out.
+func prompt(view: GameView, server_ms: int = -1) -> String:
 	var unit := selected(view)
 	if unit == null:
 		return ""
 	var label := unit_name(view, unit)
 	if destination.is_empty():
-		return "%s at %s: tap a destination" % [label, MapMarkers.space_label(view, unit.space)]
+		var now := server_ms if server_ms >= 0 else view.server_time
+		var condition := condition_text(view, unit, now)
+		var here := MapMarkers.space_label(view, unit.space)
+		if condition.is_empty():
+			return "%s at %s: tap a destination" % [label, here]
+		var ask := "Tap where to go after the fight" if unit.fighting else "Tap a destination"
+		return "%s at %s: %s.\n%s" % [label, here, condition, ask]
 	if destination == unit.space:
 		return "Stop %s at %s?" % [label, MapMarkers.space_label(view, unit.space)]
-	return "Send %s to %s?" % [label, MapMarkers.space_label(view, destination)]
+	var later := " after the fight" if unit.fighting else ""
+	return "Send %s to %s%s?" % [label, MapMarkers.space_label(view, destination), later]
+
+
+## What is special about an own unit right now: fighting, wounded, repairing or stopped by a
+## fight; "" when nothing is.
+static func condition_text(view: GameView, unit: GameView.Unit, server_ms: int) -> String:
+	if unit.fighting or MapMarkers.is_wounded(unit):
+		var state := "fighting" if unit.fighting else "wounded"
+		return "%s. Health %d of %d, not patrolling" % [state, unit.health, unit.max_health]
+	if unit.travel != null and unit.travel.waiting:
+		return "stopped by a fight"
+	if not unit.repair_space.is_empty():
+		var left := ServerClock.format_game_time(unit.repair_done_at - server_ms)
+		return "repairing %s, %s left" % [MapMarkers.space_label(view, unit.repair_space), left]
+	return ""

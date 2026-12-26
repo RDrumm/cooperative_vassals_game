@@ -49,6 +49,7 @@ func _view_result(revision: int, server_time: int = 1000) -> ApiResult:
 				"spaces": ["-3,0"],
 				"terrain": { "-3,0": "open" },
 				"edges": [],
+				"damaged": [],
 				"places": { "market": "", "capital": [], "holds": [], "towns": [], "roadExits": [] },
 			},
 			"units": {
@@ -58,6 +59,7 @@ func _view_result(revision: int, server_time: int = 1000) -> ApiResult:
 				"bearers": [],
 				"others": [],
 			},
+			"losses": [],
 			"vision": [],
 			"intel": [],
 			"frozenSeats": [], "kickVotes": [], "isHost": false, "inviteCode": null,

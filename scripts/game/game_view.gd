@@ -15,6 +15,8 @@ class Travel:
 	var departed_at: int = 0
 	var arrives_at: int = 0
 	var destination: String = ""
+	## True while a fight has stopped a bearer or Builder; the times are then as if it went on now.
+	var waiting: bool = false
 
 	## 0.0 at departure to 1.0 at arrival, from the given server time.
 	func progress(server_ms: int) -> float:
@@ -28,8 +30,10 @@ class OwnBearer:
 	extends RefCounted
 	var slot: int = 0
 	var state: String = ""
-	## Null while the bearer waits at the hold.
+	## Null while the bearer waits at the hold, and while it is lost.
 	var travel: Travel = null
+	## When a `lost` bearer is due back, or -1 when the server names no time.
+	var returns_at: int = -1
 
 
 class OtherBearer:
@@ -49,12 +53,32 @@ class Unit:
 	var space: String = ""
 	## Null while the unit is not moving.
 	var travel: Travel = null
+	## A Soldier's health and its full health, or -1 for other units.
+	var health: int = -1
+	var max_health: int = -1
+	var fighting: bool = false
+	## What an own Builder is repairing ("" for nothing) and when that is done.
+	var repair_space: String = ""
+	var repair_done_at: int = -1
 
 
 class Enemy:
 	extends RefCounted
 	var id: String = ""
 	var space: String = ""
+	## Sent only while it fights: -1 otherwise.
+	var health: int = -1
+	var max_health: int = -1
+	var fighting: bool = false
+
+
+## A unit the seat lost (#421).
+class Loss:
+	extends RefCounted
+	var unit_id: String = ""
+	var kind: String = ""
+	var space: String = ""
+	var lost_at: int = 0
 
 
 ## The viewing seat's own intel on one space, as it was at the view's `server_time`.
@@ -155,6 +179,10 @@ var vision: Array[String] = []
 var own_units: Array[Unit] = []
 var ally_units: Array[Unit] = []
 var enemies: Array[Enemy] = []
+## The damaged spaces, the same for every seat.
+var damaged: Array[String] = []
+## The seat's destroyed units, oldest first.
+var losses: Array[Loss] = []
 var intel: Array[Intel] = []
 var own_bearers: Array[OwnBearer] = []
 var others: Array[OtherBearer] = []
@@ -376,6 +404,11 @@ static func parse(body: Dictionary, known: GameView = null) -> GameView:
 		var bearer := OwnBearer.new()
 		bearer.slot = int(bearer_dict["slot"])
 		bearer.state = str(bearer_dict["state"])
+		var returns: Variant = bearer_dict.get("returnsAt")
+		if returns != null:
+			if not is_num(returns):
+				return null
+			bearer.returns_at = int(returns)
 		var travel_value: Variant = bearer_dict.get("travel")
 		if travel_value != null:
 			bearer.travel = _parse_travel(travel_value)
@@ -402,7 +435,57 @@ static func parse(body: Dictionary, known: GameView = null) -> GameView:
 		view.messages.append(message)
 	if not _parse_seats(body, view):
 		return null
+	if not (_parse_damaged(view, map_dict.get("damaged")) and _parse_losses(view, body.get("losses"))):
+		return null
 	return view
+
+
+static func _parse_damaged(view: GameView, value: Variant) -> bool:
+	if not value is Array:
+		return false
+	var list: Array = value
+	for space: Variant in list:
+		if not space is String:
+			return false
+		view.damaged.append(str(space))
+	return true
+
+
+static func _parse_losses(view: GameView, value: Variant) -> bool:
+	if not value is Array:
+		return false
+	var list: Array = value
+	for raw: Variant in list:
+		if not raw is Dictionary:
+			return false
+		var data: Dictionary = raw
+		for key: String in ["unitId", "kind", "space"]:
+			if not data.get(key) is String:
+				return false
+		if not is_num(data.get("lostAt")):
+			return false
+		var loss := Loss.new()
+		loss.unit_id = str(data["unitId"])
+		loss.kind = str(data["kind"])
+		loss.space = str(data["space"])
+		loss.lost_at = int(data["lostAt"])
+		view.losses.append(loss)
+	return true
+
+
+## `health`, `maxHealth` and `fighting` of a unit or raider, sent together or not at all, into
+## `target` (a `Unit` or an `Enemy`); false when they are malformed.
+static func _parse_health(data: Dictionary, target: Object) -> bool:
+	if not data.has("health"):
+		return true
+	if not (is_num(data["health"]) and is_num(data.get("maxHealth"))):
+		return false
+	if not data.get("fighting") is bool:
+		return false
+	target.set("health", int(data["health"]))
+	target.set("max_health", int(data["maxHealth"]))
+	target.set("fighting", data["fighting"])
+	return true
 
 
 ## Frozen seats, open kick votes, `isHost` and `inviteCode` (all always sent; the code may be null).
@@ -501,6 +584,17 @@ static func _parse_unit(raw: Variant, seat_index: int) -> Unit:
 		unit.travel = _parse_travel(data["travel"])
 		if unit.travel == null:
 			return null
+	if not _parse_health(data, unit):
+		return null
+	var repair: Variant = data.get("repair")
+	if repair != null:
+		if not repair is Dictionary:
+			return null
+		var repair_dict: Dictionary = repair
+		if not (repair_dict.get("space") is String and is_num(repair_dict.get("doneAt"))):
+			return null
+		unit.repair_space = str(repair_dict["space"])
+		unit.repair_done_at = int(repair_dict["doneAt"])
 	return unit
 
 
@@ -513,6 +607,8 @@ static func _parse_enemy(raw: Variant) -> Enemy:
 	var enemy := Enemy.new()
 	enemy.id = str(data["id"])
 	enemy.space = str(data["space"])
+	if not _parse_health(data, enemy):
+		return null
 	return enemy
 
 
@@ -555,6 +651,10 @@ static func _parse_travel(raw: Variant) -> Travel:
 	travel.destination = str(data["destination"])
 	travel.departed_at = int(data["departedAt"])
 	travel.arrives_at = int(data["arrivesAt"])
+	var waiting: Variant = data.get("waiting", false)
+	if not waiting is bool:
+		return null
+	travel.waiting = waiting
 	return travel
 
 

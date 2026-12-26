@@ -132,10 +132,10 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
         seat: 0, id: U2, kind: "soldier", space: "0,0", destination: "0,2", nextSpace: "0,1",
         departedAt: 4000, arrivesAt: 904_000, damage: 0, heldDestination: null, pausedAt: null, repair: null,
       },
-      { ...idleUnit(0, U5, "builder", "0,1"), repair: { space: "0,1", doneAt: 3_605_000 } },
-      { ...idleUnit(1, U6, "soldier", "2,-2"), damage: 1 },
+      { ...idleUnit(0, U5, "builder", "0,0"), repair: { space: "0,1", doneAt: 3_605_000 } },
       idleUnit(1, U3, "builder", "-3,0"),
       idleUnit(2, U4, "soldier", "0,0"),
+      { ...idleUnit(1, U6, "soldier", "2,-2"), damage: 1 },
     ],
     roads: [{ from: "-2,0", to: "-1,0", condition: 40 }],
     enemies: [

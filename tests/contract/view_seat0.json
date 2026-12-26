@@ -155,7 +155,7 @@
       {
         "id": "30000000-0000-4000-8000-000000000005",
         "kind": "builder",
-        "space": "0,1",
+        "space": "0,0",
         "travel": null,
         "repair": {
           "space": "0,1",
@@ -164,17 +164,6 @@
       }
     ],
     "allies": [
-      {
-        "seat": 1,
-        "id": "30000000-0000-4000-8000-000000000006",
-        "kind": "soldier",
-        "space": "2,-2",
-        "travel": null,
-        "health": 1,
-        "maxHealth": 2,
-        "fighting": true,
-        "heldDestination": null
-      },
       {
         "seat": 1,
         "id": "30000000-0000-4000-8000-000000000003",
@@ -191,6 +180,17 @@
         "health": 2,
         "maxHealth": 2,
         "fighting": false,
+        "heldDestination": null
+      },
+      {
+        "seat": 1,
+        "id": "30000000-0000-4000-8000-000000000006",
+        "kind": "soldier",
+        "space": "2,-2",
+        "travel": null,
+        "health": 1,
+        "maxHealth": 2,
+        "fighting": true,
         "heldDestination": null
       }
     ],
@@ -262,8 +262,7 @@
     "1,-1",
     "2,-2",
     "3,-3",
-    "0,1",
-    "0,2"
+    "0,1"
   ],
   "intel": [
     {
