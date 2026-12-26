@@ -117,6 +117,7 @@ func test_the_golden_log_parses() -> void:
 	var fight_log := FightLog.parse(body)
 	assert_not_null(fight_log)
 	assert_eq(fight_log.seat, 0)
+	assert_eq(fight_log.server_time, 20_000_000)
 	assert_eq(fight_log.fights.size(), 2)
 	var older := fight_log.fights[1]
 	assert_eq(older.space, "2,-2")
@@ -134,6 +135,9 @@ func test_the_golden_log_parses() -> void:
 func test_a_malformed_answer_is_refused() -> void:
 	assert_not_null(FightLog.parse(_log_body([_fight([_round()])])))
 	assert_null(FightLog.parse({ "seat": 0 }))
+	var no_time := _log_body([_fight([_round()])])
+	no_time.erase("serverTime")
+	assert_null(FightLog.parse(no_time), "only serverTime is missing")
 	assert_null(FightLog.parse(_log_body([{ "id": "f1" }])))
 	var no_struck := _round()
 	no_struck.erase("struck")

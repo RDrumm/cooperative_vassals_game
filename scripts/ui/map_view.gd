@@ -48,7 +48,9 @@ const ROUTE_WIDTH := 3.0
 const PREVIEW_DASH := 0.25
 const PREVIEW_DASH_MIN := 3.0
 const PREVIEW_DASH_MAX := 10.0
-const IDLE_BEARER_Y := 0.48
+## The bearer dots' row in the own hold: under the intel line and the health boxes of a second row
+## of discs, near the hex's lower corner.
+const IDLE_BEARER_Y := 0.86
 const IDLE_BEARER_RADIUS := 0.055
 const IDLE_BEARER_STEP := 0.16
 ## The intel line: its baseline, and in hex sizes its font size, the gap before the arrow and half
@@ -78,9 +80,6 @@ const MARKET_COLOR := Color(1.0, 0.82, 0.25)
 ## The walls of a town that nobody has claimed, to tell it from a seat's own.
 const UNCLAIMED_TOWN_COLOR := Color(0.85, 0.45, 0.75)
 const DESTINATION_COLOR := Color(1.0, 1.0, 1.0)
-## The baseline of the lost bearers' return times, in hex sizes below the hex's centre: under the
-## hex, clear of its intel line.
-const LOST_TEXT_Y := 1.15
 const OWN_COLOR := Color(0.15, 0.45, 0.85)
 const ALLY_COLOR := Color(0.15, 0.6, 0.25)
 const OWN_BEARER_COLOR := Color(0.3, 0.8, 1.0)
@@ -501,9 +500,10 @@ func _draw() -> void:
 	if radius >= DETAIL_MIN_SIZE:
 		_draw_details(visible, radius, server_ms)
 	_draw_own_hold(radius)
-	_draw_idle_bearers(camera, radius)
 	_draw_fight_rings(radius)
 	_draw_units(camera, radius, server_ms)
+	# After the rings and discs, so that neither covers a dot.
+	_draw_idle_bearers(camera, radius)
 	_draw_bearers(camera, radius, server_ms)
 	_draw_lost_times(radius, server_ms)
 	_draw_fight_badges(radius)
@@ -599,7 +599,9 @@ func _draw_lost_times(radius: float, server_ms: int) -> void:
 	var hold := view.hold_of(view.seat)
 	var text := MapMarkers.lost_bearer_text(view, server_ms)
 	if radius >= DETAIL_MIN_SIZE and not text.is_empty() and view.spaces.has(hold):
-		var below := MapLayout.center_of(hold, camera) + Vector2(0, LOST_TEXT_Y) * radius
+		var dots_end := (IDLE_BEARER_Y + IDLE_BEARER_RADIUS) * radius
+		var drop := Vector2(0, MapWarArt.lost_text_baseline(radius, dots_end))
+		var below := MapLayout.center_of(hold, camera) + drop
 		_draw_lost_text(below, text, radius)
 
 
@@ -969,7 +971,7 @@ func _draw_text(at: Vector2, text: String, radius: float, color: Color) -> void:
 
 ## The time under the lost dots, moved sideways as far as needed to stay on the map.
 func _draw_lost_text(at: Vector2, text: String, radius: float) -> void:
-	var font_size := clampi(roundi(radius * 0.8 * 0.26), 8, 18)
+	var font_size := MapWarArt.lost_text_size(radius)
 	var font := ThemeDB.fallback_font
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var x := MapWarArt.text_center_inside(at.x, width, size.x)

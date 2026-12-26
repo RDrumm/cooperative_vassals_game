@@ -149,17 +149,16 @@ func test_intel_line_stays_inside_the_hex() -> void:
 				assert_true(inside, "%s at hex size %.1f: %s" % [text, radius, point])
 
 
-## Down the hex nothing overlaps: both disc rows end above the idle bearer dots, and the dots end
-## above the intel line.
+## Down the hex nothing overlaps: both disc rows end above the intel line, and the bearer dots are
+## under it.
 func test_discs_dots_and_intel_do_not_overlap() -> void:
 	var discs_end := MapMarkers.SECOND_ROW_Y + MapView.DISC_RADIUS
 	var dots_start := MapView.IDLE_BEARER_Y - MapView.IDLE_BEARER_RADIUS
-	var dots_end := MapView.IDLE_BEARER_Y + MapView.IDLE_BEARER_RADIUS
-	assert_lte(discs_end, dots_start)
 	for area: Rect2 in [Rect2(0, 0, 360, 360), Rect2(0, 0, 900, 900)]:
 		var radius := _camera(area).hex_size
 		var bounds: Rect2 = MapView.intel_layout(radius, "100%")["bounds"]
-		assert_lte(dots_end, bounds.position.y / radius, "hex size %.1f" % radius)
+		assert_lte(discs_end, bounds.position.y / radius, "hex size %.1f" % radius)
+		assert_lte(bounds.end.y / radius, dots_start, "hex size %.1f" % radius)
 
 
 ## A camera showing one hex, "0,0", fitted into `area`.

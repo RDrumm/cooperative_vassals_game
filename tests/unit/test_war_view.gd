@@ -210,6 +210,34 @@ func test_lost_bearers_share_the_row_of_those_at_home() -> void:
 	assert_has(drawn, "lost text")
 
 
+## In a full hold of wounded Soldiers, the bearer dots are clear of every disc's health boxes and
+## above the return time, and they are drawn after the discs so nothing hides them.
+func test_bearer_dots_stay_visible_in_a_full_hold() -> void:
+	var view := _view()
+	for index in 6:
+		view.own_units.append(_unit("s%d" % index, "-3,0", 1))
+	view.own_bearers = [_lost(HOUR_MS), _lost(HOUR_MS)]
+	var drawn := await _drawn(view)
+	assert_gt(drawn.find("lost"), drawn.find("health s5"), "dots after the discs")
+	var map: MapView = autofree(MapView.new())
+	map.size = SIZE
+	map.view = view
+	for hex: float in [MapView.DETAIL_MIN_SIZE, 23.0, 40.0, 90.0]:
+		map.camera.hex_size = hex
+		var center := MapLayout.center_of("-3,0", map.camera)
+		var reach := MapView.IDLE_BEARER_RADIUS * hex
+		for at in map.idle_bearer_positions(map.camera, hex):
+			var dot := Rect2(at - Vector2(reach, reach), Vector2(reach, reach) * 2.0)
+			for marker in MapMarkers.for_view(view):
+				var disc := MapView.disc_center(marker, map.camera)
+				var frame := MapWarArt.health_frame(disc, hex, marker.unit.max_health)
+				assert_false(frame.intersects(dot), "%s at hex %.0f" % [marker.unit.id, hex])
+			var digits := MapWarArt.lost_text_size(hex) * 0.75
+			var baseline := MapWarArt.lost_text_baseline(hex, dot.end.y - center.y)
+			var text_top := center.y + baseline - digits
+			assert_lte(dot.end.y, text_top, "return time at hex %.0f" % hex)
+
+
 ## A lost bearer is a grey dot at the hold with the time until it is back, and no time when the
 ## server names none. It is not counted as waiting at the hold.
 func test_lost_bearer_shows_time_only_when_sent() -> void:

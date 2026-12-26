@@ -290,7 +290,7 @@ func _build() -> void:
 	composer.add_child(TouchLayout.touch_sized(_send_button))
 
 
-## The panel over the bottom of the map that holds the order row while the inbox is collapsed. It
+## The panel over the bottom of the map that holds the order row while the lists are hidden. It
 ## stops taps, drags and the mouse wheel, so none of them reaches the map under it, and it is under
 ## the map's two buttons, which stay tappable when the keyboard leaves the map very short.
 func _build_order_overlay() -> void:

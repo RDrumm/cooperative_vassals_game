@@ -15,6 +15,9 @@ const HEALTH_COLOR := Color(1.0, 0.3, 0.25)
 const MISSING_COLOR := Color(0.35, 0.35, 0.38)
 ## Above this full health, one bar stands for the health instead of a box per point.
 const MAX_BOXES := 5
+## The least the baseline of the lost bearers' return times lies below the hex's centre, in hex
+## sizes: under the hex.
+const LOST_TEXT_Y := 1.2
 
 
 ## A horned red diamond; `size` is the diamond's half height.
@@ -65,13 +68,29 @@ static func swords(on: CanvasItem, at: Vector2, radius: float) -> void:
 		on.draw_line(guard - across, guard + across, Color.BLACK, maxf(1.0, size * 0.2))
 
 
+## The black frame around the health boxes of a disc at `at`.
+static func health_frame(at: Vector2, radius: float, full: int) -> Rect2:
+	var box := _health_box(radius)
+	var width := box.x * _health_boxes(full)
+	var top_left := at + Vector2(-width / 2.0, radius * 0.28)
+	return Rect2(top_left - Vector2(1.5, 1.5), Vector2(width, box.y) + Vector2(3, 3))
+
+
+static func _health_box(radius: float) -> Vector2:
+	return Vector2(maxf(radius * 0.2, 4.0), maxf(radius * 0.16, 3.0))
+
+
+static func _health_boxes(full: int) -> int:
+	return full if full <= MAX_BOXES else 2
+
+
 ## Health boxes under a wounded Soldier's disc: red for what is left, grey for what is lost.
 static func health(on: CanvasItem, at: Vector2, radius: float, left: int, full: int) -> void:
-	var box := Vector2(maxf(radius * 0.2, 4.0), maxf(radius * 0.16, 3.0))
-	var boxes := full if full <= MAX_BOXES else 2
+	var box := _health_box(radius)
+	var boxes := _health_boxes(full)
 	var width := box.x * boxes
-	var top_left := at + Vector2(-width / 2.0, radius * 0.28)
-	var frame := Rect2(top_left - Vector2(1.5, 1.5), Vector2(width, box.y) + Vector2(3, 3))
+	var frame := health_frame(at, radius, full)
+	var top_left := frame.position + Vector2(1.5, 1.5)
 	on.draw_rect(frame, Color.BLACK)
 	if full > MAX_BOXES:
 		var filled := width * clampf(float(left) / float(full), 0.0, 1.0)
@@ -107,6 +126,17 @@ static func damaged_space(
 		var from := corners[index].lerp(center, 0.1)
 		var to := corners[(index + 1) % corners.size()].lerp(center, 0.1)
 		on.draw_dashed_line(from, to, color, maxf(2.0, radius * 0.09), maxf(3.0, radius * 0.22))
+
+
+static func lost_text_size(radius: float) -> int:
+	return clampi(roundi(radius * 0.8 * 0.26), 8, 18)
+
+
+## How far below the hex's centre, in pixels, the baseline of the return times lies: far enough that
+## the digits, about three quarters of the font size tall, clear the bearer dots, which end
+## `dots_end` pixels below the centre.
+static func lost_text_baseline(radius: float, dots_end: float) -> float:
+	return maxf(LOST_TEXT_Y * radius, dots_end + lost_text_size(radius) * 0.75 + 2.0)
 
 
 ## Where to centre a text of `width` that wants to be at `x`, so that it stays on a map that wide.
