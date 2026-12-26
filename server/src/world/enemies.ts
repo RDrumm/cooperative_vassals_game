@@ -1,9 +1,9 @@
 /**
  * Enemies (design MH-06, #415): for now raiders only. Every batch time, one raider per seat appears, each on its own
  * space drawn with equal chance from those where a raider may appear, and leaves after its stay. A space is closed to
- * them when a unit cannot get there, in the King's land, on any seat's hold (#419), when it has a raider already, or while it is covered: patrolled
- * by a seat's standing Soldier and at full intel from that same seat's Scouts. A wounded or fighting Soldier does not
- * patrol (#416).
+ * them when a unit cannot get there, in the King's land, on any seat's hold (#419), when it has a raider already, or
+ * while it is covered: patrolled by a seat's standing Soldier and at full intel from that same seat's Scouts. A
+ * wounded or fighting Soldier does not patrol (#416).
  *
  * Enemies belong to no seat. A raider stays where it appeared unless a raid takes it to a patrol (`raids.ts`). A seat
  * sees one only where the space is in its vision and either at its full intel or with a fight running (`view.ts`); when
@@ -11,9 +11,11 @@
  * (`combat.ts`).
  *
  * Batches run whether or not they place anyone, and a stay is a whole number of batch intervals (`ruleset.ts`), so
- * appearing and leaving move the revision at times that say nothing about raiders. Two things move it off the batch
- * times: a raider placed by QA in a sandbox game, which appears, is removed and leaves when it happens to, and the
- * rounds of a fight, from which a player could guess that one runs somewhere (accepted by the designer, 2026-12-25).
+ * appearing and leaving move the revision at times that say nothing about raiders. Other things do move it off the
+ * batch times, among them: a raider placed by QA in a sandbox game, which appears, is removed and leaves when it
+ * happens to; the rounds of a fight, from which a player could guess that one runs somewhere; and a destroyed bearer
+ * or Builder coming back 24 hours after its loss, from which a player could guess that someone lost one (both accepted
+ * by the designer, 2026-12-25).
  * Random draws happen only in events: the batch here, and the raid.
  */
 import type pg from "pg";

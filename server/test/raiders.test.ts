@@ -33,7 +33,6 @@ import type { TestDatabase } from "./helpers.ts";
 const HOUR = 3_600_000;
 const BATCH = 6 * HOUR;
 const STAY = 72 * HOUR;
-/** The fixture's spaces outside the King's land. */
 /** Where a raider may appear: not the capital (`hub`) and not a seat's hold. */
 const OPEN = SPACES.filter((space) => space !== "hub" && !space.endsWith("_hold"));
 

@@ -163,9 +163,12 @@ draw from it (designer, 2026-12-25).
   noted in `losses` with `returns_at`, and replaced by a unit with a new id, so orders to the old one are dropped. A
   `noncombatant_respawn` event after `respawn_hours` (ruleset version 18) brings them back.
 - View: only the owner gets a `lost` bearer, as `slot`, `state` and `returnsAt` (null while a raider is on the hold,
-  which tells the owner that one still is; designer, 2026-12-25). A stopped bearer or Builder has `travel.waiting`,
+  which tells the owner that a hidden one still is there, and, when the bearer is back or gets a time again, that it
+  has left; accepted, designer, 2026-12-25). A stopped bearer or Builder has `travel.waiting`,
   with times as if it went on at `serverTime`; others see the same. This can show that a fight runs in a space outside
   the viewer's vision (accepted, 2026-12-25).
+- Accepted (designer, 2026-12-25): a lost one returning moves the revision 24 hours after the loss, off the batch
+  times, so a player could guess that someone lost one, not who or where.
 
 **Encounters.** Because movement is hop-based, "a raider and a bearer meet" is an event at a space's entry
 or when a battle starts there. There is no need to predict intersections on continuous paths.

@@ -457,8 +457,8 @@ export function setRoadCondition(deps: WorldDeps, input: SetRoadConditionInput):
 export type ArrivalOutcome = {
   unitId: string;
   at: SpaceId;
-  /** `held`: a fight caught the Soldier here, on its way to somewhere else (#416). */
-  result: "onward" | "arrived" | "held";
+  /** `held`: a fight caught the Soldier here, on its way to somewhere else (#416). `destroyed`: a raider got it (#419). */
+  result: "onward" | "arrived" | "held" | "destroyed";
 };
 
 /** A unit reached the end of a hop: it enters that space, then stops there or starts the next hop. */
@@ -471,13 +471,18 @@ export async function onUnitArrive(context: EventContext): Promise<ArrivalOutcom
   const at = unit.next_space;
   const { gameId, config, map, now, schedule } = context;
   const moment: Moment = { gameId, config, map, now, schedule };
+  // A Builder that walked into a raider is gone once the hop's end has been brought up to date.
+  const gone = async (): Promise<boolean> => (await lockUnit(context.client, gameId, unitId)) === undefined;
   if (at === unit.destination) {
     await stopUnit(context.client, unitId, at, moment);
-    return { unitId, at, result: "arrived" };
+    return { unitId, at, result: (await gone()) ? "destroyed" : "arrived" };
   }
   const departure = { gameId: context.gameId, unitId, space: at, destination: unit.destination, now: context.now };
   const hop = await planHop(context.client, context.config, context.map, departure);
   await startHop(context.client, departure, hop, moment);
+  if (await gone()) {
+    return { unitId, at, result: "destroyed" };
+  }
   // Starting the step syncs the fights, which drops it again for a Soldier caught by one.
   const held = unit.kind === "soldier" && (await hasFight(context.client, gameId, at));
   return { unitId, at, result: held ? "held" : "onward" };

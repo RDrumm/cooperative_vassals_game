@@ -85,6 +85,7 @@ function idleUnit(seat: number, id: string, kind: UnitState["kind"], space: Unit
  * One fixed world: seat 0 and seat 1 each have a bearer on the road, seat 2's bearer is seen only by seat 1. Seat 0 has
  * an idle and a moving unit, seats 1 and 2 one idle unit each, and one road is damaged. Seat 0 holds one enemy's space
  * at full intel and so sees it; seat 1's intel is draining.
+ * Seat 0 also has a destroyed bearer, and a fight has stopped seat 2's (#419).
  * The fixture is synthetic: it is not a state the server can reach (seat 0 is frozen while also the host and the target of
  * an open kick vote), chosen so each view carries a different mix of freeze reasons.
  */
@@ -140,6 +141,7 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
         route: ["-3,0", "-2,0", "-1,0", "0,0", "1,-1", "2,-2", "3,-3"],
         fromIndex: 0, toIndex: 1, departedAt: 1000, arrivesAt: 3000, pausedAt: null, lostUntil: null,
       },
+      { ...atHold(0, 2), state: "lost", lostUntil: 86_405_000 },
       atHold(1, 0),
       {
         seat: 1, slot: 1, state: "returning", messageId: M2, orderId: null,
@@ -149,7 +151,7 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       {
         seat: 2, slot: 0, state: "outbound", messageId: M3, orderId: null,
         route: ["0,2", "0,1", "0,0", "1,-1", "2,-2", "3,-3"],
-        fromIndex: 3, toIndex: 4, departedAt: 3000, arrivesAt: 6000, pausedAt: null, lostUntil: null,
+        fromIndex: 3, toIndex: 4, departedAt: 3000, arrivesAt: 6000, pausedAt: 4000, lostUntil: null,
       },
     ],
   };

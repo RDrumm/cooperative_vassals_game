@@ -323,7 +323,7 @@ export function travelOf(bearer: BearerState, serverTime: number): Travel | null
   if (from === undefined || to === undefined || destination === undefined) {
     return null;
   }
-  return { from, to, destination, ...stepTimes(departedAt, arrivesAt, bearer.pausedAt, serverTime) };
+  return { from, to, ...stepTimes(departedAt, arrivesAt, bearer.pausedAt, serverTime), destination };
 }
 
 /** What a unit's entry needs besides the unit. */
@@ -339,7 +339,7 @@ export function ownUnitView(unit: UnitState, { config, fights, serverTime }: Fig
   const travel =
     destination === null || nextSpace === null || departedAt === null || arrivesAt === null
       ? null
-      : { from: space, to: nextSpace, destination, ...stepTimes(departedAt, arrivesAt, unit.pausedAt, serverTime) };
+      : { from: space, to: nextSpace, ...stepTimes(departedAt, arrivesAt, unit.pausedAt, serverTime), destination };
   if (kind !== "soldier") {
     return { id, kind, space, travel };
   }

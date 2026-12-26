@@ -218,6 +218,22 @@ describe("raiders against bearers and Builders", () => {
     assert.deepEqual(await builders(id), [replacement]);
   });
 
+  /** Guards the event log: a Builder destroyed as it enters a space is logged destroyed, at its destination or on the way past. */
+  it("log a Builder destroyed on arrival as destroyed", async () => {
+    for (const destination of ["a2", "hub"]) {
+      const id = await game();
+      await raider(id, "a2");
+      const builder = await unit(id, "builder", "a1");
+      await setUnitDestination(world, { gameId: id, unitId: builder, destination });
+      await pass(id, UNIT_HOP);
+      const rows = await db.pool.query<{ outcome: { result: string } }>(
+        "SELECT outcome FROM event_log WHERE game_id = $1 AND kind = 'unit_arrive'",
+        [id],
+      );
+      assert.deepEqual(rows.rows.map((row) => row.outcome.result), ["destroyed"], destination);
+    }
+  });
+
   /** Guards who raiders ignore: a Scout walks in and stands there. */
   it("leave Scouts alone", async () => {
     const id = await game();
