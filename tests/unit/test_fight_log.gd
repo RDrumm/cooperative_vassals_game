@@ -117,6 +117,7 @@ func test_the_golden_log_parses() -> void:
 	var fight_log := FightLog.parse(body)
 	assert_not_null(fight_log)
 	assert_eq(fight_log.seat, 0)
+	assert_eq(fight_log.server_time, 20_000_000)
 	assert_eq(fight_log.fights.size(), 2)
 	var older := fight_log.fights[1]
 	assert_eq(older.space, "2,-2")
@@ -134,6 +135,9 @@ func test_the_golden_log_parses() -> void:
 func test_a_malformed_answer_is_refused() -> void:
 	assert_not_null(FightLog.parse(_log_body([_fight([_round()])])))
 	assert_null(FightLog.parse({ "seat": 0 }))
+	var no_time := _log_body([_fight([_round()])])
+	no_time.erase("serverTime")
+	assert_null(FightLog.parse(no_time), "only serverTime is missing")
 	assert_null(FightLog.parse(_log_body([{ "id": "f1" }])))
 	var no_struck := _round()
 	no_struck.erase("struck")
@@ -141,7 +145,8 @@ func test_a_malformed_answer_is_refused() -> void:
 	assert_null(FightLog.parse(_log_body([_fight([_round({ "struck": { "seat": 1 } })])])))
 
 
-## The entry says where, when and how it ended; a round says the seat's rolls, whose Soldier was
+## The entry says where, how long ago and how it ended (#456); a round says the seat's rolls, whose
+## Soldier was
 ## hit and what became of it.
 func test_what_an_entry_and_a_round_say() -> void:
 	var fight_log := FightLog.parse(
@@ -158,8 +163,9 @@ func test_what_an_entry_and_a_round_say() -> void:
 		),
 	)
 	var fight := fight_log.fights[0]
-	var summary := FightsPanel.summary_text(null, fight)
-	assert_string_contains(summary, "a2, game time %s" % ServerClock.format_game_time(7_200_000))
+	var summary := FightsPanel.summary_text(null, fight, 7_200_000 + 5 * 60_000)
+	assert_string_contains(summary, "a2, 5 min ago")
+	assert_false(summary.contains("game time"))
 	assert_string_contains(summary, "Raiders destroyed: 1.")
 	assert_string_contains(summary, "lost: 2, wounded: 3.")
 	assert_string_contains(FightsPanel.round_text(0, fight.rounds[0]), "rolling: 2, hits: 1.")
@@ -180,6 +186,7 @@ func test_the_fights_button_lists_fights_and_opens_rounds() -> void:
 	api.queue(_view_result())
 	var screen := await _open_screen(api)
 	api.queue(ApiResult.success(200, _log_body([_fight([_round()])])))
+	screen.set_inbox_collapsed(false)
 	var toggle := _button(screen, GameScreen.FIGHTS_TEXT)
 	toggle.button_pressed = true
 	await wait_process_frames(2)
@@ -193,6 +200,77 @@ func test_the_fights_button_lists_fights_and_opens_rounds() -> void:
 	_button(screen, "the market").pressed.emit()
 	assert_false(_shown(screen).contains("rolling"))
 	toggle.button_pressed = false
+	assert_string_contains(_shown(screen), "Received")
+
+
+## A fight's age reads in minutes, then hours and minutes, then whole days, rounded down (#456).
+func test_format_ago() -> void:
+	var rows := {
+		-1000: "just now",
+		59_999: "just now",
+		60_000: "1 min ago",
+		3_599_999: "59 min ago",
+		3_600_000: "1 h ago",
+		7_500_000: "2 h 5 min ago",
+		86_399_999: "23 h 59 min ago",
+		86_400_000: "1 day ago",
+		604_800_000: "7 days ago",
+	}
+	for ms: int in rows:
+		assert_eq(ServerClock.format_ago(1000, 1000 + ms), rows[ms], "%d ms" % ms)
+
+
+## The list counts each fight's age from the time the server answered with.
+func test_the_list_counts_from_the_servers_time() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view_result())
+	var screen := await _open_screen(api)
+	var body := _log_body([_fight([_round()])])
+	body["serverTime"] = 7_200_000 + 3 * 3_600_000
+	api.queue(ApiResult.success(200, body))
+	_button(screen, GameScreen.FIGHTS_TEXT).button_pressed = true
+	await wait_process_frames(2)
+	assert_not_null(_button(screen, "the market, 3 h ago"))
+
+
+## Opening "Fights" over a collapsed inbox shows the fights and no messages, and closing it leaves
+## the inbox collapsed with the map as tall as before (#440).
+func test_fights_leaves_a_collapsed_inbox_collapsed() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view_result())
+	var screen := await _open_screen(api)
+	var map: Control = screen.find_children("*", "Control", true, false).filter(
+		func(node: Node) -> bool: return node is MapView
+	)[0]
+	var height := map.size.y
+	var toggle := _button(screen, GameScreen.FIGHTS_TEXT)
+	api.queue(ApiResult.success(200, _log_body([])))
+	toggle.button_pressed = true
+	await wait_process_frames(2)
+	assert_true(screen.is_inbox_collapsed())
+	assert_string_contains(_shown(screen), FightsPanel.EMPTY_TEXT)
+	assert_false(_shown(screen).contains("Received"))
+	assert_lt(map.size.y, height, "the list takes its room from the map")
+	toggle.button_pressed = false
+	await wait_process_frames(2)
+	assert_true(screen.is_inbox_collapsed())
+	assert_false(_shown(screen).contains(FightsPanel.EMPTY_TEXT))
+	assert_almost_eq(map.size.y, height, 0.5)
+
+
+## The inbox button over an open Fights list and a collapsed inbox closes the list and shows the
+## messages.
+func test_the_inbox_button_over_fights_shows_the_messages() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view_result())
+	var screen := await _open_screen(api)
+	var toggle := _button(screen, GameScreen.FIGHTS_TEXT)
+	api.queue(ApiResult.success(200, _log_body([])))
+	toggle.button_pressed = true
+	await wait_process_frames(2)
+	_button(screen, GameScreen.INBOX_SHOW_TEXT).pressed.emit()
+	assert_false(toggle.button_pressed)
+	assert_false(screen.is_inbox_collapsed())
 	assert_string_contains(_shown(screen), "Received")
 
 

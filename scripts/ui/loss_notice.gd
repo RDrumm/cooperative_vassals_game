@@ -2,8 +2,9 @@ class_name LossNotice
 extends PanelContainer
 ## The amber strip over the top of the map that tells the player of a lost Soldier or Builder
 ## (#421): the unit, the space and the game time of the newest loss not yet seen, with how many are
-## waiting, "Show" and a cross. It only reports presses; the game screen marks the loss seen and
-## moves the map. A loss stays until one of the two is pressed, also over a restart (`SeenIds`).
+## waiting, "Show" and a cross. It only reports presses; "Show" makes the game screen move the map
+## and the cross makes it mark the loss seen. A loss stays until the cross is pressed, also over a
+## restart (`SeenIds`).
 
 signal show_pressed(loss: GameView.Loss)
 signal dismiss_pressed(loss: GameView.Loss)

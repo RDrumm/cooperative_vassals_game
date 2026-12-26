@@ -126,19 +126,19 @@ hold or in the King's land, and the game also adds its own every 6 game hours.
    `dev.sh qa advance 1h` rolls one round. A Soldier usually wins unhurt. To see a wounded Soldier (two health boxes)
    or the loss notice, place more raiders and fight again: a raider hits 1 time in 10.
 4. **Let one raid a road.** Place a raider beside a road, with no Soldier on or next to that road space:
-   `dev.sh qa spawn enemy <q,r>`, then `dev.sh qa advance 1d`. A damaged space has an orange outline, a warning
-   triangle and broken orange roads.
+   `dev.sh qa spawn enemy <q,r>`, then `dev.sh qa advance 1d`. A damaged space has an orange outline and broken
+   orange roads.
 5. **Repair it.** Tap your Builder, send it to the damaged space and `dev.sh qa advance 10m` until it stands there (one
    already next to the damage works on it from where it is). Select it to read the time left, then
    `dev.sh qa advance 4h`. The marks go.
 6. **Lose a bearer or Builder.** Send your Builder to a raider's space with no Soldier on it and advance until it gets
    there: the strip names the loss. For a bearer, send a message to seat 1, find the space it is in with
-   `dev.sh qa reveal` and put a raider on it: a grey dot at your hold shows the time until it is back.
+   `dev.sh qa reveal` and put a raider on it: a grey dot beside your waiting bearers shows it, with the time until it is back.
 
 ## The Milestone 1 click-through
 
 1. `bash tools/local/dev.sh up --players 3`. Each window shows "Your games" with one game; open it. The game screen
-   shows the game's name, "You are Seat N", a small "ID <first 8 characters>", the game time, the hex map (your hold outlined,
+   shows the game's name, "Seat N", a small "ID <first 8 characters>", the game time, the hex map (your hold outlined,
    fog outside your vision), the composer (recipient, message, Send) and the Received and Sent lists. The view
    refreshes every 5 seconds.
 2. In window 1 pick the recipient seat for window 2, type a message, press Send. A bearer leaves seat 0's hold on the

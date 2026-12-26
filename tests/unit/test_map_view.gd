@@ -60,7 +60,7 @@ func test_one_dot_per_bearer_at_the_hold() -> void:
 		return
 	var offsets: Array[float] = [-0.16, 0.0, 0.16]
 	for index in 3:
-		var expected := center + Vector2(offsets[index], 0.48) * radius
+		var expected := center + Vector2(offsets[index], MapView.IDLE_BEARER_Y) * radius
 		assert_almost_eq(positions[index], expected, Vector2(0.01, 0.01), "dot %d" % index)
 
 

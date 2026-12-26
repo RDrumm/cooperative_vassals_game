@@ -96,7 +96,7 @@ bash tools/android/install.sh                                              # ins
   keystore, and checks the APK's manifest with `aapt2`.
 - The app starts at "Choose your name" (a new account on your server). A debug build shows a **Check server** button in
   a strip along the top, above the screens: it calls `/health` on the baked-in URL and shows the build label, the server URL and the
-  result. From the PC, the same check works against any build or URL:
+  result, which closes with its ✕ or by itself after 10 seconds. From the PC, the same check works against any build or URL:
 
   ```bash
   .godot-engine/4.7.2-stable/Godot_v4.7.2-stable_win64_console.exe --headless --path . -- --check-server

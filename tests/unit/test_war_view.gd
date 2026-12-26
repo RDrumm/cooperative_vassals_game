@@ -42,9 +42,10 @@ class RecordingMap:
 		drawn.append("damaged %s" % space)
 		super(space, center, radius)
 
-	func _draw_lost_bearer(at: Vector2, dot: float) -> void:
-		drawn.append("lost")
-		super(at, dot)
+	func _draw_idle_bearer(at: Vector2, dot: float, color: Color) -> void:
+		var grey := color == MapView.LOST_BEARER_COLOR
+		drawn.append("lost" if grey else "home")
+		super(at, dot, color)
 
 
 ## Loads one golden contract file.
@@ -183,32 +184,58 @@ func test_stopped_bearer_stays_in_its_space() -> void:
 	assert_eq(MapLayout.space_of(travel, travel.arrives_at + HOUR_MS), travel.to_space)
 
 
-## The lost dots are clear of every unit disc and its health boxes in a full hold, and the time
-## under them stays on the map at either edge.
-func test_lost_bearers_stay_clear_of_units_and_on_the_map() -> void:
+## Lost bearers are grey dots in the same row as the ones at home, after them, and the row is
+## centred as one (#449). The time under them is drawn and stays on the map at either edge.
+func test_lost_bearers_share_the_row_of_those_at_home() -> void:
 	var view := _view()
-	for index in 6:
-		view.own_units.append(_unit("s%d" % index, "-3,0", 1))
-	view.own_bearers = [_lost(HOUR_MS), _lost(HOUR_MS)]
+	var home := GameView.OwnBearer.new()
+	home.state = "at_hold"
+	view.own_bearers = [_lost(HOUR_MS), home, _lost(HOUR_MS)]
+	var drawn := await _drawn(view)
+	# The map may draw more than once, so only the first drawing's row is read.
+	assert_eq(drawn.filter(_is_bearer_dot).slice(0, 3), ["home", "lost", "lost"])
 	var map: MapView = autofree(MapView.new())
 	map.size = SIZE
 	map.view = view
 	var hex := map.camera.hex_size
-	var dot := MapView.bearer_radius(hex) * 1.15
-	var center := MapLayout.center_of("-3,0", map.camera)
-	for marker in MapMarkers.for_view(view):
-		var disc := MapView.disc_center(marker, map.camera)
-		var lowest := disc.y + hex * (MapView.DISC_RADIUS + 0.1)
-		for index in 2:
-			var at := center + (MapView.LOST_OFFSET + Vector2(index * MapView.LOST_STEP, 0)) * hex
-			assert_true(
-				at.y - dot >= lowest or absf(at.x - disc.x) > hex * MapView.DISC_RADIUS + dot,
-				"dot %d and %s" % [index, marker.unit.id],
-			)
+	var positions := map.idle_bearer_positions(map.camera, hex)
+	assert_eq(positions.size(), 3)
+	for index in 3:
+		var from_center := positions[index] - MapLayout.center_of("-3,0", map.camera)
+		var expected := Vector2((index - 1) * MapView.IDLE_BEARER_STEP, MapView.IDLE_BEARER_Y)
+		assert_almost_eq(from_center / hex, expected, Vector2(0.01, 0.01), "dot %d" % index)
 	assert_eq(MapWarArt.text_center_inside(5.0, 60.0, SIZE.x), 33.0)
 	assert_eq(MapWarArt.text_center_inside(SIZE.x, 60.0, SIZE.x), SIZE.x - 33.0)
 	assert_eq(MapWarArt.text_center_inside(100.0, 60.0, SIZE.x), 100.0)
-	assert_has(await _drawn(view), "lost text")
+	assert_has(drawn, "lost text")
+
+
+## In a full hold of wounded Soldiers, the bearer dots are clear of every disc's health boxes and
+## above the return time, and they are drawn after the discs so nothing hides them.
+func test_bearer_dots_stay_visible_in_a_full_hold() -> void:
+	var view := _view()
+	for index in 6:
+		view.own_units.append(_unit("s%d" % index, "-3,0", 1))
+	view.own_bearers = [_lost(HOUR_MS), _lost(HOUR_MS)]
+	var drawn := await _drawn(view)
+	assert_gt(drawn.find("lost"), drawn.find("health s5"), "dots after the discs")
+	var map: MapView = autofree(MapView.new())
+	map.size = SIZE
+	map.view = view
+	for hex: float in [MapView.DETAIL_MIN_SIZE, 23.0, 40.0, 90.0]:
+		map.camera.hex_size = hex
+		var center := MapLayout.center_of("-3,0", map.camera)
+		var reach := MapView.IDLE_BEARER_RADIUS * hex
+		for at in map.idle_bearer_positions(map.camera, hex):
+			var dot := Rect2(at - Vector2(reach, reach), Vector2(reach, reach) * 2.0)
+			for marker in MapMarkers.for_view(view):
+				var disc := MapView.disc_center(marker, map.camera)
+				var frame := MapWarArt.health_frame(disc, hex, marker.unit.max_health)
+				assert_false(frame.intersects(dot), "%s at hex %.0f" % [marker.unit.id, hex])
+			var digits := MapWarArt.lost_text_size(hex) * 0.75
+			var baseline := MapWarArt.lost_text_baseline(hex, dot.end.y - center.y)
+			var text_top := center.y + baseline - digits
+			assert_lte(dot.end.y, text_top, "return time at hex %.0f" % hex)
 
 
 ## A lost bearer is a grey dot at the hold with the time until it is back, and no time when the
@@ -217,11 +244,32 @@ func test_lost_bearer_shows_time_only_when_sent() -> void:
 	var view := _view()
 	view.own_bearers = [_lost(HOUR_MS + 62000)]
 	assert_has(await _drawn(view), "lost")
-	assert_eq(MapMarkers.lost_bearer_text(view, 0), "back 1:01:02")
+	assert_eq(MapMarkers.lost_bearer_text(view, 0), "back 1 h 2 min")
 	view.own_bearers = [_lost(-1)]
 	assert_eq(MapMarkers.lost_bearer_text(view, 0), "")
 	assert_has(await _drawn(view), "lost")
 	assert_eq(BearerSummary.at_hold_count(view), 0)
+
+
+## The time until a lost bearer is back is in whole minutes, rounded up, and never below one (#461).
+func test_lost_bearer_time_is_whole_minutes_rounded_up() -> void:
+	var view := _view()
+	var rows: Dictionary[int, String] = {
+		-5000: "back 1 min",
+		1: "back 1 min",
+		30_000: "back 1 min",
+		60_000: "back 1 min",
+		60_001: "back 2 min",
+		HOUR_MS - 1: "back 1 h",
+		24 * HOUR_MS: "back 24 h",
+	}
+	for left: int in rows:
+		view.own_bearers = [_lost(10_000_000 + left)]
+		assert_eq(MapMarkers.lost_bearer_text(view, 10_000_000), rows[left], "%d ms" % left)
+
+
+func _is_bearer_dot(mark: String) -> bool:
+	return mark == "home" or mark == "lost"
 
 
 ## Selecting a fighting Soldier says so with its health, a wounded one that it is wounded, and both

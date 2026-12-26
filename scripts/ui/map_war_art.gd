@@ -1,9 +1,9 @@
 class_name MapWarArt
 extends RefCounted
-## The shapes the map draws for raiders, fights, wounds, damaged spaces, stopped walkers and lost
-## bearers (#421). Each draws on the given canvas item at a pixel position; `MapView` decides what
-## to draw from the view. Sizes are in hex sizes (`radius`), with a smallest size in pixels where
-## the thing must still be seen on a phone when zoomed out.
+## The shapes the map draws for raiders, fights, wounds, damaged spaces and stopped walkers (#421).
+## Each draws on the given canvas item at a pixel position; `MapView` decides what to draw from the
+## view. Sizes are in hex sizes (`radius`), with a smallest size in pixels where the thing must
+## still be seen on a phone when zoomed out.
 
 const RAIDER_COLOR := Color(0.85, 0.1, 0.1)
 const HORN_COLOR := Color(0.98, 0.94, 0.85)
@@ -13,10 +13,11 @@ const DAMAGE_COLOR := Color(1.0, 0.5, 0.05)
 const DAMAGE_DARK := Color(0.1, 0.05, 0.02)
 const HEALTH_COLOR := Color(1.0, 0.3, 0.25)
 const MISSING_COLOR := Color(0.35, 0.35, 0.38)
-const LOST_COLOR := Color(0.62, 0.62, 0.64)
-const DARK := Color(0.1, 0.1, 0.12)
 ## Above this full health, one bar stands for the health instead of a box per point.
 const MAX_BOXES := 5
+## The least the baseline of the lost bearers' return times lies below the hex's centre, in hex
+## sizes: under the hex.
+const LOST_TEXT_Y := 1.2
 
 
 ## A horned red diamond; `size` is the diamond's half height.
@@ -67,13 +68,29 @@ static func swords(on: CanvasItem, at: Vector2, radius: float) -> void:
 		on.draw_line(guard - across, guard + across, Color.BLACK, maxf(1.0, size * 0.2))
 
 
+## The black frame around the health boxes of a disc at `at`.
+static func health_frame(at: Vector2, radius: float, full: int) -> Rect2:
+	var box := _health_box(radius)
+	var width := box.x * _health_boxes(full)
+	var top_left := at + Vector2(-width / 2.0, radius * 0.28)
+	return Rect2(top_left - Vector2(1.5, 1.5), Vector2(width, box.y) + Vector2(3, 3))
+
+
+static func _health_box(radius: float) -> Vector2:
+	return Vector2(maxf(radius * 0.2, 4.0), maxf(radius * 0.16, 3.0))
+
+
+static func _health_boxes(full: int) -> int:
+	return full if full <= MAX_BOXES else 2
+
+
 ## Health boxes under a wounded Soldier's disc: red for what is left, grey for what is lost.
 static func health(on: CanvasItem, at: Vector2, radius: float, left: int, full: int) -> void:
-	var box := Vector2(maxf(radius * 0.2, 4.0), maxf(radius * 0.16, 3.0))
-	var boxes := full if full <= MAX_BOXES else 2
+	var box := _health_box(radius)
+	var boxes := _health_boxes(full)
 	var width := box.x * boxes
-	var top_left := at + Vector2(-width / 2.0, radius * 0.28)
-	var frame := Rect2(top_left - Vector2(1.5, 1.5), Vector2(width, box.y) + Vector2(3, 3))
+	var frame := health_frame(at, radius, full)
+	var top_left := frame.position + Vector2(1.5, 1.5)
 	on.draw_rect(frame, Color.BLACK)
 	if full > MAX_BOXES:
 		var filled := width * clampf(float(left) / float(full), 0.0, 1.0)
@@ -96,8 +113,8 @@ static func pause(on: CanvasItem, at: Vector2, radius: float) -> void:
 		on.draw_rect(Rect2(bar, Vector2(size * 0.36, size * 1.1)), Color.BLACK)
 
 
-## A damaged space: a broken orange outline and a cracked warning triangle. `corners` are the hex's
-## pixel corners; `color` is `DAMAGE_COLOR`, dimmed when the space is outside the vision.
+## A damaged space: a broken orange outline. `corners` are the hex's pixel corners;
+## `color` is `DAMAGE_COLOR`, dimmed when the space is outside the vision.
 static func damaged_space(
 		on: CanvasItem,
 		corners: PackedVector2Array,
@@ -109,30 +126,17 @@ static func damaged_space(
 		var from := corners[index].lerp(center, 0.1)
 		var to := corners[(index + 1) % corners.size()].lerp(center, 0.1)
 		on.draw_dashed_line(from, to, color, maxf(2.0, radius * 0.09), maxf(3.0, radius * 0.22))
-	var at := center + Vector2(-0.45, 0.35) * radius
-	var size := maxf(radius * 0.28, 5.0)
-	var triangle := PackedVector2Array(
-		[at + Vector2(0, -size), at + Vector2(size, size * 0.8), at + Vector2(-size, size * 0.8)],
-	)
-	on.draw_colored_polygon(triangle, color)
-	var crack := PackedVector2Array(
-		[
-			at + Vector2(0.05, -0.5) * size,
-			at + Vector2(-0.2, 0.1) * size,
-			at + Vector2(0.15, 0.25) * size,
-			at + Vector2(-0.05, 0.75) * size,
-		],
-	)
-	on.draw_polyline(crack, Color.BLACK, maxf(1.0, size * 0.18))
 
 
-## A grey crossed dot: a lost bearer at the hold.
-static func lost_bearer(on: CanvasItem, at: Vector2, size: float) -> void:
-	on.draw_circle(at, size + 1.5, Color.BLACK)
-	on.draw_circle(at, size, LOST_COLOR)
-	var arm := size * 0.6
-	on.draw_line(at + Vector2(-arm, -arm), at + Vector2(arm, arm), DARK, 2.0)
-	on.draw_line(at + Vector2(arm, -arm), at + Vector2(-arm, arm), DARK, 2.0)
+static func lost_text_size(radius: float) -> int:
+	return clampi(roundi(radius * 0.8 * 0.26), 8, 18)
+
+
+## How far below the hex's centre, in pixels, the baseline of the return times lies: far enough that
+## the digits, about three quarters of the font size tall, clear the bearer dots, which end
+## `dots_end` pixels below the centre.
+static func lost_text_baseline(radius: float, dots_end: float) -> float:
+	return maxf(LOST_TEXT_Y * radius, dots_end + lost_text_size(radius) * 0.75 + 2.0)
 
 
 ## Where to centre a text of `width` that wants to be at `x`, so that it stays on a map that wide.

@@ -73,10 +73,10 @@ func test_picker_lists_and_selects() -> void:
 	var game_button: Button = null
 	for node in buttons:
 		var button: Button = node as Button
-		if button != null and button.text.contains("you\u00a0are\u00a0Seat"):
+		if button != null and button.text.contains("Seat"):
 			game_button = button
 	assert_not_null(game_button)
-	assert_eq(game_button.text, "Owlbanner Holt · 3\u00a0players · you\u00a0are\u00a0Seat\u00a01")
+	assert_eq(game_button.text, "Owlbanner Holt · 3\u00a0players · Seat\u00a01")
 	game_button.pressed.emit()
 	assert_signal_emitted(picker, "game_selected")
 
@@ -224,7 +224,7 @@ func _header_texts(game_id: String) -> Array[String]:
 	var texts: Array[String] = []
 	for node in screen.find_children("*", "Label", true, false):
 		var seat: Label = node as Label
-		if seat != null and seat.text == "You are Seat 0":
+		if seat != null and seat.text == "Seat 0":
 			var game: Label = seat.get_parent().get_child(seat.get_index() - 1) as Label
 			if game != null:
 				texts.assign([game.text, seat.text])
@@ -235,9 +235,9 @@ func _header_texts(game_id: String) -> Array[String]:
 ## different games at the same seat can be told apart (#232, #399).
 func test_game_screen_header_names_the_game_next_to_the_seat() -> void:
 	var first: Array[String] = await _header_texts("abcdef123456")
-	assert_eq(first, ["Owlbanner Holt", "You are Seat 0"] as Array[String])
+	assert_eq(first, ["Owlbanner Holt", "Seat 0"] as Array[String])
 	var second: Array[String] = await _header_texts("0f9e8d7c-6b5a-4321")
-	assert_eq(second, ["The Embered Furlongs", "You are Seat 0"] as Array[String])
+	assert_eq(second, ["The Embered Furlongs", "Seat 0"] as Array[String])
 
 
 ## The 8-character code stays readable on the game screen, smaller than the other header text.
@@ -265,7 +265,7 @@ func test_game_screen_header_shows_the_code_small() -> void:
 ## An id too short to make a name is shown whole in the header rather than padded or failing.
 func test_game_screen_header_shows_a_short_id_whole() -> void:
 	var texts: Array[String] = await _header_texts("g1")
-	assert_eq(texts, ["Game g1", "You are Seat 0"] as Array[String])
+	assert_eq(texts, ["Game g1", "Seat 0"] as Array[String])
 
 
 func _sign_out_buttons(picker: GamePickerScreen) -> Array[Button]:

@@ -1,7 +1,7 @@
 extends GutTest
 ## Covers the loss notice (#421): the newest unseen loss is named with unit, space and time, "Show"
-## moves the map there, either button marks it seen, and a seen one does not come back, also after
-## the screen is opened again or a later view still lists it.
+## only moves the map there (#447), the cross marks it seen, and a seen one does not come back, also
+## after the screen is opened again or a later view still lists it.
 
 const STORE_PATH := "user://test_loss_notice.json"
 const SEEN_PATH := "user://test_loss_notice_seen.json"
@@ -58,15 +58,28 @@ func _map(screen: GameScreen) -> MapView:
 	)[0]
 
 
-## The newest loss shows first with how many wait; Show outlines its space and moves on to the next,
-## the cross clears the last, and both stay cleared on a new screen.
-func test_show_and_dismiss_mark_losses_seen() -> void:
+## The newest loss shows first with how many wait; Show outlines its space and leaves the notice as
+## it was, also for a screen opened again (#447).
+func test_show_moves_the_map_and_keeps_the_notice() -> void:
 	var screen := await _screen(FakeApiClient.new())
 	var notice := _notice(screen)
+	var newest := "Builder lost at 0,1\ngame time 0:00:04  (1 of 2)"
 	assert_true(notice.visible)
-	assert_eq(notice.text(), "Builder lost at 0,1\ngame time 0:00:04  (1 of 2)")
+	assert_eq(notice.text(), newest)
 	notice.show_button().pressed.emit()
 	assert_eq(_map(screen).highlight_space, "0,1")
+	assert_true(notice.visible)
+	assert_eq(notice.text(), newest)
+	var again := await _screen(FakeApiClient.new())
+	assert_eq(_notice(again).text(), newest)
+
+
+## The cross clears the shown loss and moves on to the next one, and cleared losses stay cleared on
+## a new screen.
+func test_the_cross_marks_losses_seen() -> void:
+	var screen := await _screen(FakeApiClient.new())
+	var notice := _notice(screen)
+	notice.dismiss_button().pressed.emit()
 	assert_eq(notice.text(), "Soldier lost at 1,-1\ngame time 0:00:03")
 	notice.dismiss_button().pressed.emit()
 	assert_false(notice.visible)
@@ -74,7 +87,7 @@ func test_show_and_dismiss_mark_losses_seen() -> void:
 	assert_false(_notice(again).visible, "seen losses do not come back")
 
 
-## A loss stays while neither button is pressed, also on a screen opened again.
+## A loss stays while its cross is not pressed, also on a screen opened again.
 func test_unpressed_notice_comes_back() -> void:
 	var first := await _screen(FakeApiClient.new())
 	assert_true(_notice(first).visible)

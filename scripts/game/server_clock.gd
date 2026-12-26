@@ -27,6 +27,27 @@ static func format_game_time(ms: int) -> String:
 	return "%d:%02d:%02d" % [total / 3600, (total / 60) % 60, total % 60]
 
 
+## "5 min", "2 h" or "2 h 5 min" for a number of whole minutes.
+static func format_minutes(minutes: int) -> String:
+	if minutes < 60:
+		return "%d min" % minutes
+	if minutes % 60 == 0:
+		return "%d h" % (minutes / 60)
+	return "%d h %d min" % [minutes / 60, minutes % 60]
+
+
+## How long before `now_ms` the game time `then_ms` was, rounded down: "just now", "5 min ago",
+## "2 h 5 min ago", and from a day on whole days.
+static func format_ago(then_ms: int, now_ms: int) -> String:
+	var minutes := maxi(now_ms - then_ms, 0) / 60000
+	if minutes < 1:
+		return "just now"
+	if minutes < 24 * 60:
+		return "%s ago" % format_minutes(minutes)
+	var days := minutes / (24 * 60)
+	return "1 day ago" if days == 1 else "%d days ago" % days
+
+
 ## Records that the server said it was `server_time_ms` when the device clock read `device_ms`, with
 ## the game clock running at `p_speed` times real time (or held still when `p_paused`). A view
 ## carries both; between views the clock follows them, so progress moves smoothly at any speed.

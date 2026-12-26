@@ -32,15 +32,19 @@ class Fight:
 
 ## The seat the list is for.
 var seat: int = 0
+## Game time when the server answered.
+var server_time: int = 0
 var fights: Array[Fight] = []
 
 
 static func parse(body: Dictionary) -> FightLog:
 	var list_value: Variant = body.get("fights")
-	if not (GameView.is_num(body.get("seat")) and list_value is Array):
+	var numbers_ok := GameView.is_num(body.get("seat")) and GameView.is_num(body.get("serverTime"))
+	if not (numbers_ok and list_value is Array):
 		return null
 	var log := FightLog.new()
 	log.seat = int(body["seat"])
+	log.server_time = int(body["serverTime"])
 	var list: Array = list_value
 	for raw: Variant in list:
 		var fight := _parse_fight(raw)
