@@ -479,7 +479,7 @@ describe("buildView with units", () => {
   const units: UnitState[] = SPACES.flatMap((space, index) =>
     [0, 1, 2].map((seat) => ({
       seat, id: `unit-${String(seat)}-${String(index)}`, kind: "soldier" as const, space,
-      destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null,
+      destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, repair: null,
     })),
   );
   const world: WorldSnapshot = {

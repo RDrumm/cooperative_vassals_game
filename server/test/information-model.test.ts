@@ -217,7 +217,8 @@ function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string)
     assert.notEqual(other.seat, seat);
   }
   for (const own of view.units.own) {
-    assert.deepEqual(Object.keys(own).sort(), unitKeys(own), `${label}: own unit fields`);
+    const ownKeys = own.kind === "builder" ? [...unitKeys(own), "repair"].sort() : unitKeys(own);
+    assert.deepEqual(Object.keys(own).sort(), ownKeys, `${label}: own unit fields`);
   }
   for (const ally of view.units.allies) {
     assert.deepEqual(Object.keys(ally).sort(), [...unitKeys(ally), "seat"].sort(), `${label}: ally fields`);
@@ -385,8 +386,8 @@ describe("information-model table", () => {
     };
     const snapshot: WorldSnapshot = {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD, bearers: [bearer],
-      units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null },
-        { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null }],
+      units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, repair: null },
+        { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, repair: null }],
       enemies: [], intel: [], fights: [], losses: [], roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
     };
     assert.equal(buildView(snapshot, 0).units.others[0]?.travel.destination, "hub");
@@ -487,7 +488,7 @@ describe("property: no view holds what the table hides", () => {
         seat: rng.nextInt(3), id: token("unit", index), kind, space,
         destination: next, nextSpace: next, departedAt: next === null ? null : 0, arrivesAt: next === null ? null : 100,
         damage: kind === "soldier" ? rng.nextInt(2) : 0,
-        heldDestination: held && rng.nextInt(2) === 0 ? pick(UNIT_SPACES.filter((other) => other !== space)) : null, pausedAt: null,
+        heldDestination: held && rng.nextInt(2) === 0 ? pick(UNIT_SPACES.filter((other) => other !== space)) : null, pausedAt: null, repair: null,
       });
     }
     const messages: MessageView[] = [];

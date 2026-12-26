@@ -46,6 +46,9 @@
  * (#416; designer, 2026-12-25: a running fight is visible to everyone who can see the space). A seat gets its own intel
  * levels (`intel.ts`) and nobody else's. Every seat sees the terrain and each road's current condition.
  *
+ * A seat's own Builder carries `repair`: the space it is repairing and when that is done, counting every Builder on
+ * it, those the seat cannot see included (#420; accepted by the designer, 2026-12-25). No other seat gets it.
+ *
  * A bearer or Builder that a fight has stopped carries `waiting` in its travel, with the times of its step as if it
  * went on now.
  *
@@ -113,6 +116,13 @@ export interface UnitState {
   heldDestination: SpaceId | null;
   /** When a fight stopped it (a Builder); null while it is not waiting. */
   pausedAt: number | null;
+  /** What a Builder is repairing and when that is done, with the Builders now on it; null when nothing. */
+  repair: Repair | null;
+}
+
+export interface Repair {
+  space: SpaceId;
+  doneAt: number;
 }
 
 export interface EnemyState {
@@ -227,6 +237,8 @@ export interface OwnUnitView {
   space: SpaceId;
   /** Null while the unit is not moving. */
   travel: Travel | null;
+  /** Sent to the owner of a Builder only: what it is repairing, null when nothing. */
+  repair?: Repair | null;
   /** The last three are sent for Soldiers only. */
   health?: number;
   fighting?: boolean;
@@ -234,8 +246,8 @@ export interface OwnUnitView {
   heldDestination?: SpaceId | null;
 }
 
-/** Another seat's unit, seen because the space it is in is in vision. */
-export interface AllyUnitView extends OwnUnitView {
+/** Another seat's unit, seen because the space it is in is in vision. What a Builder repairs is not sent. */
+export interface AllyUnitView extends Omit<OwnUnitView, "repair"> {
   seat: number;
 }
 
@@ -340,11 +352,21 @@ export function ownUnitView(unit: UnitState, { config, fights, serverTime }: Fig
     destination === null || nextSpace === null || departedAt === null || arrivesAt === null
       ? null
       : { from: space, to: nextSpace, ...stepTimes(departedAt, arrivesAt, unit.pausedAt, serverTime), destination };
+  if (kind === "builder") {
+    return { id, kind, space, travel, repair: unit.repair };
+  }
   if (kind !== "soldier") {
     return { id, kind, space, travel };
   }
   const health = config.soldier_health - damage;
   return { id, kind, space, travel, health, fighting: fights.has(space), heldDestination };
+}
+
+/** Another seat's unit: its owner's entry without what a Builder is repairing. */
+function allyUnitView(unit: UnitState, sources: FightSources): AllyUnitView {
+  const entry = ownUnitView(unit, sources);
+  delete entry.repair;
+  return { seat: unit.seat, ...entry };
 }
 
 /** An enemy's entry, field by field, so nothing else a stored enemy gains later is sent by accident. */
@@ -434,7 +456,7 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
       own: snapshot.units.filter((unit) => unit.seat === seat).map((unit) => ownUnitView(unit, sources)),
       allies: snapshot.units
         .filter((unit) => unit.seat !== seat && vision.has(unit.space))
-        .map((unit) => ({ seat: unit.seat, ...ownUnitView(unit, sources) })),
+        .map((unit) => allyUnitView(unit, sources)),
       enemies: snapshot.enemies
         .filter((enemy) => vision.has(enemy.space) && (full.has(enemy.space) || fights.has(enemy.space)))
         .map((enemy) => enemyView(enemy, sources)),
@@ -497,6 +519,9 @@ export interface UnitDbRow {
   damage: number;
   held_destination: SpaceId | null;
   paused_at: string | null;
+  repairing: SpaceId | null;
+  /** When its repair is done, from the damaged space's row (`repairs.ts`). */
+  repair_done_at: string | null;
 }
 
 export interface IntelDbRow {
@@ -539,7 +564,26 @@ export function unitStateOf(row: UnitDbRow): UnitState {
     damage: row.damage,
     heldDestination: row.held_destination,
     pausedAt: toNumber(row.paused_at),
+    repair:
+      row.repairing === null || row.repair_done_at === null
+        ? null
+        : { space: row.repairing, doneAt: Number(row.repair_done_at) },
   };
+}
+
+/** Every unit of the game, as `unitStateOf` reads it, with the order number for the QA reveal. */
+export async function loadUnitRows(db: pg.Pool | pg.PoolClient, gameId: string): Promise<(UnitDbRow & { order_seq: string | null })[]> {
+  // The done time is worked out as `repairs.ts` queues it.
+  const result = await db.query<UnitDbRow & { order_seq: string | null }>(
+    `SELECT u.seat, u.id, u.kind, u.space, u.destination, u.next_space, u.departed_at, u.arrives_at, u.damage,
+       u.held_destination, u.paused_at, u.repairing, u.order_seq,
+       d.counted_at + (d.work_left_ms + d.workers - 1) / d.workers AS repair_done_at
+     FROM units u LEFT JOIN space_damage d
+       ON d.game_id = u.game_id AND d.space = u.repairing AND d.kind = 'road' AND d.workers > 0
+     WHERE u.game_id = $1 ORDER BY u.seat, u.id`,
+    [gameId],
+  );
+  return result.rows;
 }
 
 /** The spaces of a game where a fight is running. */
@@ -621,12 +665,7 @@ export async function loadView(
        FROM bearers WHERE game_id = $1 ORDER BY seat, slot`,
       [gameId],
     );
-    const unitRows = await client.query<UnitDbRow>(
-      `SELECT seat, id, kind, space, destination, next_space, departed_at, arrives_at, damage, held_destination,
-         paused_at
-       FROM units WHERE game_id = $1 ORDER BY seat, id`,
-      [gameId],
-    );
+    const unitRows = await loadUnitRows(client, gameId);
     const enemyRows = await client.query<EnemyState>(
       "SELECT id, space, damage FROM enemies WHERE game_id = $1 ORDER BY id",
       [gameId],
@@ -660,7 +699,7 @@ export async function loadView(
         config: game.config,
         map,
         bearers: bearerRows.rows.map(bearerStateOf),
-        units: unitRows.rows.map(unitStateOf),
+        units: unitRows.map(unitStateOf),
         enemies: enemyRows.rows,
         intel: intelRows.rows.map(intelStateOf),
         fights,

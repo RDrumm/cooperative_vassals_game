@@ -23,12 +23,13 @@ import {
   intelStateOf,
   enemyView,
   loadFights,
+  loadUnitRows,
   ownUnitView,
   travelOf,
   unitStateOf,
 } from "./view.ts";
 import { visionOf } from "./vision.ts";
-import type { BearerDbRow, BearerState, EnemyState, EnemyView, IntelDbRow, IntelView, OwnUnitView, Travel, UnitDbRow } from "./view.ts";
+import type { BearerDbRow, BearerState, EnemyState, EnemyView, IntelDbRow, IntelView, OwnUnitView, Travel } from "./view.ts";
 
 export interface RevealSeat {
   seat: number;
@@ -100,12 +101,7 @@ async function read(client: pg.PoolClient, deps: WorldDeps, gameId: string): Pro
      FROM bearers WHERE game_id = $1 ORDER BY seat, slot`,
     [gameId],
   );
-  const unitRows = await client.query<UnitDbRow & { order_seq: string | null }>(
-    `SELECT seat, id, kind, space, destination, next_space, departed_at, arrives_at, damage, held_destination, paused_at,
-       order_seq
-     FROM units WHERE game_id = $1 ORDER BY seat, id`,
-    [gameId],
-  );
+  const unitRows = await loadUnitRows(client, gameId);
   const enemies = await client.query<EnemyState>(
     "SELECT id, space, damage FROM enemies WHERE game_id = $1 ORDER BY id",
     [gameId],
@@ -145,7 +141,7 @@ async function read(client: pg.PoolClient, deps: WorldDeps, gameId: string): Pro
     serverTime,
     config: game.config,
     map,
-    units: unitRows.rows.map(unitStateOf),
+    units: unitRows.map(unitStateOf),
     intel: intelRows.rows.map(intelStateOf),
   };
   return {
@@ -161,7 +157,7 @@ async function read(client: pg.PoolClient, deps: WorldDeps, gameId: string): Pro
       vision: [...visionOf(snapshot, seat.index)].sort(),
       intel: intelOf(snapshot, seat.index),
     })),
-    units: unitRows.rows.map((row) => ({
+    units: unitRows.map((row) => ({
       seat: row.seat,
       ...ownUnitView(unitStateOf(row), fights),
       orderSeq: row.order_seq === null ? null : Number(row.order_seq),

@@ -53,6 +53,8 @@ export interface Ruleset {
    * intervals.
    */
   raid_interval_hours: number;
+  /** Game hours one Builder needs to repair a damaged space; more on the same space divide it (#420). */
+  repair_hours: number;
   /** How long after it is destroyed a bearer or Builder is back at its hold (#419). */
   respawn_hours: number;
   /** Health of an unwounded Soldier and of a raider (MH-16). */
@@ -151,7 +153,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 18,
+  version: 19,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   message_max_length: 280,
@@ -173,6 +175,8 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   raider_stay_hours: 72,
   // Not a placeholder: once a day (designer, 2026-12-24).
   raid_interval_hours: 24,
+  // Not a placeholder: 4 hours (designer, 2026-12-25).
+  repair_hours: 4,
   // Not a placeholder: 1 day (designer, 2026-12-24).
   respawn_hours: 24,
   // Not placeholders: health, dice and round length are the designer's (2026-12-24).

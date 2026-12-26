@@ -3,7 +3,7 @@
  * there. It starts when a Soldier's own seat has the space at full intel, or when a raider attacks a patrol
  * (`raids.ts`, #418). From then on nobody leaves: a Soldier that was moving is held, and continues when the fight is
  * over, with the progress it had made on its step. It ends when the raider or every Soldier is gone. Bearers and
- * Builders are not in it; `syncFights` also runs their rules (`noncombatants.ts`).
+ * Builders are not in it; `syncFights` also runs their rules (`noncombatants.ts`) and road repair (`repairs.ts`).
  *
  * Who is in a fight is not stored: it is the Soldiers and the raider in a space that has a `fights` row. `syncFights`
  * keeps the rows and the held Soldiers in line with where everyone is, so anything that moves, adds or removes a
@@ -16,6 +16,7 @@ import { removeEnemy } from "./enemies.ts";
 import { scheduleEvent } from "./game.ts";
 import { FULL_INTEL, intelGround, intelLevelAt } from "./intel.ts";
 import { syncNonCombatants } from "./noncombatants.ts";
+import { syncRepairs } from "./repairs.ts";
 import type { SpaceId } from "./game-map.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
@@ -139,6 +140,8 @@ export async function syncFights(client: pg.PoolClient, moment: Moment): Promise
   await holdSoldiers(client, moment.gameId, moment.now);
   await releaseSoldiers(client, moment);
   await syncNonCombatants(client, moment);
+  // After those, so it sees which Builders are left and which fights run.
+  await syncRepairs(client, moment);
 }
 
 const rolls = (context: EventContext, percent: number): boolean =>
