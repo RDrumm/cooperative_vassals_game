@@ -10,7 +10,7 @@ import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
-import { fastestRoute, unitPace, withDamage } from "../src/world/movement.ts";
+import { bearerPace, fastestRoute, hopTimeMs, unitPace, withDamage } from "../src/world/movement.ts";
 import { qaRemoveUnit, qaSpawnUnit } from "../src/world/qa.ts";
 import { DEFAULT_RULESET, RulesetError, resolveRuleset } from "../src/world/ruleset.ts";
 import type { Ruleset } from "../src/world/ruleset.ts";
@@ -41,22 +41,73 @@ describe("raid settings", () => {
 
 describe("road damage (pure)", () => {
   const conditions = (damaged: string[], stored: Parameters<typeof withDamage>[1] = []): string[] =>
-    withDamage(FIXTURE_WORLD, stored, new Set(damaged))
+    withDamage(FIXTURE_WORLD, stored, new Set(damaged), 10)
       .map((road) => `${road.from} ${road.to} ${String(road.condition)}`)
       .sort();
 
   /** Guards two damaged spaces side by side: every road touching either is slowed, once, and the road between them stays slowed until both are repaired. */
   it("slows every road into or out of a damaged space, until neither end is damaged", () => {
-    assert.deepEqual(conditions(["a1", "a2"]), ["A_hold a1 0", "a1 a2 0", "a2 hub 0"]);
-    assert.deepEqual(conditions(["a2"]), ["a1 a2 0", "a2 hub 0"]);
+    assert.deepEqual(conditions(["a1", "a2"]), ["A_hold a1 10", "a1 a2 10", "a2 hub 10"]);
+    assert.deepEqual(conditions(["a2"]), ["a1 a2 10", "a2 hub 10"]);
     assert.deepEqual(conditions([]), []);
   });
 
   /** Guards that damage hides a stored condition instead of replacing it, so a repair gives back what was there. */
   it("keeps stored conditions for after the repair", () => {
     const stored = [{ from: "a1", to: "a2", condition: 70 }, { from: "b2", to: "b1", condition: 30 }];
-    assert.deepEqual(conditions(["a2"], stored), ["a1 a2 0", "a2 hub 0", "b2 b1 30"]);
+    assert.deepEqual(conditions(["a2"], stored), ["a1 a2 10", "a2 hub 10", "b2 b1 30"]);
     assert.deepEqual(conditions([], stored), ["a1 a2 70", "b2 b1 30"]);
+  });
+
+  /** Guards that damage never speeds a road up: one stored, or on the map, below the damaged value keeps its own. */
+  it("leaves a road worse than a damaged one as it is", () => {
+    const stored = [{ from: "a1", to: "a2", condition: 3 }];
+    assert.deepEqual(conditions(["a2"], stored), ["a1 a2 3", "a2 hub 10"]);
+    const map = worldOf({ west: { q: 0, r: 0 }, east: { q: 1, r: 0 } }, {}, [["west", "east", 0]]);
+    assert.deepEqual(withDamage(map, [], new Set(["east"]), 10), [{ from: "west", to: "east", condition: 0 }]);
+  });
+
+  /**
+   * Guards what the damaged road's small speed-up is for (#442): units and bearers keep to it where the ways are
+   * otherwise equal, although the way without a road is listed first and would win a tie.
+   */
+  it("draws units and bearers along a damaged road rather than an equal way without one", () => {
+    const map = worldOf(
+      { start: { q: 0, r: 0 }, open: { q: 1, r: 0 }, road: { q: 0, r: 1 }, end: { q: 1, r: 1 } },
+      {},
+      [["start", "road", 100], ["road", "end", 100]],
+    );
+    const roads = withDamage(map, [], new Set(["road"]), DEFAULT_RULESET.damaged_road_condition);
+    for (const pace of [unitPace(DEFAULT_RULESET), bearerPace(DEFAULT_RULESET)]) {
+      assert.deepEqual(fastestRoute(pace, map, roads, "start", "end")?.path, ["start", "road", "end"]);
+    }
+  });
+
+  /**
+   * Guards the size of that speed-up: 95% of the time without a road, far from an undamaged road's 50%, and still a
+   * difference after rounding to milliseconds at the shortest hop time a ruleset can have.
+   */
+  it("times a damaged road just under no road, and well over an undamaged one", () => {
+    const damaged = { condition: DEFAULT_RULESET.damaged_road_condition };
+    const pace = unitPace(DEFAULT_RULESET);
+    assert.equal(hopTimeMs(pace, "open", damaged), 570_000);
+    assert.equal(hopTimeMs(pace, "open", null), 600_000);
+    assert.equal(hopTimeMs(pace, "open", { condition: 100 }), 300_000);
+    assert.equal(hopTimeMs({ ...pace, seconds_per_hop: 1 }, "open", damaged), 950);
+  });
+
+  /**
+   * Guards the setting's range: a damaged road's condition is never 0 and at most half a whole road's. It is then a
+   * little faster than none, except where `road_time_percent` is at or near 100 or hop times are so short that rounding
+   * hides the difference.
+   */
+  it("takes a damaged road condition from 1 to 50", () => {
+    for (const damaged_road_condition of [0, 51, 1.5]) {
+      assert.throws(() => resolveRuleset({ damaged_road_condition }), RulesetError);
+    }
+    for (const damaged_road_condition of [1, 50]) {
+      assert.equal(resolveRuleset({ damaged_road_condition }).damaged_road_condition, damaged_road_condition);
+    }
   });
 
   /** Guards that a damaged road never blocks travel: a way over mountains is still there, only slower. */
@@ -68,7 +119,7 @@ describe("road damage (pure)", () => {
     );
     const pace = unitPace(DEFAULT_RULESET);
     const whole = fastestRoute(pace, map, [], "west", "east");
-    const damaged = fastestRoute(pace, map, withDamage(map, [], new Set(["peak"])), "west", "east");
+    const damaged = fastestRoute(pace, map, withDamage(map, [], new Set(["peak"]), 10), "west", "east");
     assert.ok(whole !== null && damaged !== null);
     assert.deepEqual(damaged.path, ["west", "peak", "east"]);
     assert.ok(damaged.first.durationMs > whole.first.durationMs);
@@ -153,7 +204,7 @@ describe("raids", () => {
   }
 
   const slowed = (seen: SeatView): string[] =>
-    seen.map.edges.filter((edge) => edge.road?.condition === 0).map((edge) => `${edge.from} ${edge.to}`).sort();
+    seen.map.edges.filter((edge) => edge.road?.condition === 10).map((edge) => `${edge.from} ${edge.to}`).sort();
 
   /** Guards the first raid a day after appearing, and what every seat then sees: the roads' condition, and nothing of the hidden raider. */
   it("damage an unprotected road space a day after the raider appears", async () => {
@@ -216,7 +267,7 @@ describe("raids", () => {
     assert.equal(await picked(3), seen[3]);
   });
 
-  /** Guards travel: the step under way at the raid keeps its timing, and the next one has lost the road's speed-up. */
+  /** Guards travel: the step under way at the raid keeps its timing, and the next one has lost nearly all of the road's speed-up. */
   it("slow the steps started after the damage, not the one under way", async () => {
     const id = await game({ road_time_percent: 50, unit_seconds_per_hop: 600 });
     await raider(id, "A_hold");
@@ -228,7 +279,7 @@ describe("raids", () => {
     assert.equal(during?.travel?.arrivesAt, DAY + 150_000);
     await pass(id, 150_000);
     const after = (await view(id, 0)).units.own.find((unit) => unit.id === unitId);
-    assert.deepEqual([after?.space, after?.travel?.arrivesAt], ["a1", DAY + 150_000 + 600_000]);
+    assert.deepEqual([after?.space, after?.travel?.arrivesAt], ["a1", DAY + 150_000 + 570_000]);
   });
 
   /** Guards that a condition stored while a space is damaged does not show until the repair, and is not lost. */
@@ -239,7 +290,7 @@ describe("raids", () => {
     await setRoadCondition(world, { gameId: id, between: ["a1", "a2"], condition: 40 });
     const onEdge = async (): Promise<number | undefined> =>
       (await view(id, 0)).map.edges.find((edge) => edge.from === "a1" && edge.to === "a2")?.road?.condition;
-    assert.equal(await onEdge(), 0);
+    assert.equal(await onEdge(), 10);
     await db.pool.query("DELETE FROM space_damage WHERE game_id = $1", [id]);
     assert.equal(await onEdge(), 40);
   });

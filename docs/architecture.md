@@ -144,8 +144,9 @@ draw from it (designer, 2026-12-25).
   picks the protecting space when none that the raider can reach is the target: each such space is as likely as another,
   however many Soldiers stand there (designer, 2026-12-25).
 - Damage is a `space_damage` row (game, space, kind `road`, `damaged_at`); repair (#420) deletes it, and Milestone 7
-  adds kinds. `road_conditions` is not written: `loadRoadConditions` lays condition 0 over every road touching a damaged
-  space, which units, bearers, views and reveal-all all read. A stored condition is back once both ends are clear.
+  adds kinds. `road_conditions` is not written: `loadRoadConditions` lowers every road touching a damaged
+  space to at most `damaged_road_condition` (ruleset version 21, #442; 10, so a hop takes 95% of the time without a
+  road), which units, bearers, views and reveal-all all read. A stored condition is back once both ends are clear.
 - A raider attacking a patrol moves to the Soldier's space and opens the fight itself (`openFight`), without the full
   intel that `syncFights` asks for.
 - A view carries the roads' conditions and, since #421, the damaged spaces (`map.damaged`): no damage time, raider or

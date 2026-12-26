@@ -17,6 +17,11 @@
     },
     {
       "rough": false,
+      "condition": 10,
+      "ms": 570000
+    },
+    {
+      "rough": false,
       "condition": 33,
       "ms": 501000
     },
@@ -54,6 +59,11 @@
       "rough": true,
       "condition": 1,
       "ms": 1194000
+    },
+    {
+      "rough": true,
+      "condition": 10,
+      "ms": 1140000
     },
     {
       "rough": true,
@@ -176,6 +186,32 @@
           "from": "0,1",
           "to": "1,1",
           "condition": 0
+        }
+      ]
+    },
+    "damagedRoad": {
+      "spaces": [
+        "0,0",
+        "1,0",
+        "0,1",
+        "1,1"
+      ],
+      "terrain": {
+        "0,0": "open",
+        "1,0": "open",
+        "0,1": "open",
+        "1,1": "open"
+      },
+      "roads": [
+        {
+          "from": "0,0",
+          "to": "0,1",
+          "condition": 10
+        },
+        {
+          "from": "0,1",
+          "to": "1,1",
+          "condition": 10
         }
       ]
     },
@@ -884,6 +920,17 @@
       "path": [
         "0,0",
         "1,0",
+        "1,1"
+      ]
+    },
+    {
+      "name": "a damaged road is kept to where the ways are otherwise equal",
+      "map": "damagedRoad",
+      "from": "0,0",
+      "destination": "1,1",
+      "path": [
+        "0,0",
+        "0,1",
         "1,1"
       ]
     },

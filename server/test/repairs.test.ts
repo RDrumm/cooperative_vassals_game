@@ -301,7 +301,7 @@ describe("road repair", () => {
     await builder(id, "A_hold");
     await damage(id, "a1", "a2");
     await pass(id, REPAIR);
-    const slow = (await view(id)).map.edges.filter((edge) => edge.road?.condition === 0);
+    const slow = (await view(id)).map.edges.filter((edge) => edge.road?.condition === DEFAULT_RULESET.damaged_road_condition);
     assert.deepEqual(slow.map((edge) => `${edge.from} ${edge.to}`).sort(), ["a1 a2", "a2 hub"]);
   });
 
@@ -313,7 +313,8 @@ describe("road repair", () => {
     await pass(id, REPAIR - MIN);
     const walker = await unit(id, "soldier", "A_hold");
     await setUnitDestination(world, { gameId: id, unitId: walker, destination: "a2" });
-    const arrivesAt = REPAIR - MIN + 2 * UNIT_HOP;
+    // Started while damaged, so it takes 95% of the 10 minutes without a road.
+    const arrivesAt = REPAIR - MIN + 9.5 * MIN;
     assert.equal((await own(id, walker))?.travel?.arrivesAt, arrivesAt);
     await pass(id, MIN);
     assert.deepEqual(await damaged(id), []);

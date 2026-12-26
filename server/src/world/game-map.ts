@@ -13,7 +13,7 @@ export type Terrain = MapTerrain;
 /** How slow a space is to enter or scout: every terrain but `open` counts as rough. */
 export type Ground = "open" | "rough";
 
-/** A road on an edge. `condition` is a whole percentage: 100 is undamaged, 0 gives no speed-up at all. */
+/** A road on an edge. `condition` is a whole percentage: 100 is undamaged, 0 gives no speed-up at all. Raid damage lowers it to the ruleset's `damaged_road_condition`. */
 export interface Road {
   condition: number;
 }

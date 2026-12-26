@@ -1,7 +1,7 @@
 /**
  * Raids (design MH-06 and MH-15, #418). Once a day a raider picks a random space with a road among those beside it that
  * are not damaged yet, outside the King's land. An unprotected one is damaged (`space_damage`): every road step into or
- * out of it loses its speed-up (`movement.ts`), until it is repaired. A protected one, covered as in `enemies.ts`, is
+ * out of it loses nearly all of its speed-up (`movement.ts`), until it is repaired. A protected one, covered as in `enemies.ts`, is
  * not: the raider goes to a protecting Soldier and a fight starts, intel or not.
  *
  * Every seat sees the roads' conditions and the damaged spaces (#421), nothing else of a raid: not what did it, nor

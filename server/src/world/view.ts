@@ -710,7 +710,7 @@ export async function loadView(
     const map = await loadMap(client, gameId);
     // Raid damage is in these and in the damaged spaces, and nothing else of it is sent: not when, nor what did it.
     const damaged = await loadDamagedSpaces(client, gameId);
-    const roads = await loadRoadConditions(client, gameId, map);
+    const roads = await loadRoadConditions(client, gameId, map, game.config);
     const frozenSeats = await loadFrozenSeats(client, gameId);
     const kickVotes = await loadKickVotes(client, gameId, seat);
     const messages = await queryVisibleMessages(client, gameId, seat);
