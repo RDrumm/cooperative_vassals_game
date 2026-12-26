@@ -1,7 +1,7 @@
 /**
  * Regression tests written before the combat log (#417): what a seat's view hides about a fight stays hidden, and a
  * fight's history is in nobody's view. They pass before and after the log exists. The route the log added is checked
- * in `fight-log.test.ts`; here only that a caller with no seat gets `game_not_found` from it.
+ * in `fight-log.test.ts`, error code included; here only that a caller with no seat gets a 404 from it.
  */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -79,7 +79,7 @@ describe("what the combat log must not change", () => {
     }
   });
 
-  /** Guards existence: an account with no seat in the game gets the same 404 for its fights as for an unknown game. */
+  /** Guards existence: an account with no seat in the game gets a 404 for its fights, as for an unknown game. */
   it("answers 404 for the fights of a game without a seat", async () => {
     const id = await game();
     const app = await buildApp({ config: testConfig(), pool: db.pool, wall });

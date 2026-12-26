@@ -18,6 +18,7 @@ import { createGame, loadGame } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
 import { DAY_MS, kickSeat } from "../src/world/inactivity.ts";
 import { sendOrder } from "../src/world/orders.ts";
+import { loadFightLog } from "../src/world/fight-log.ts";
 import { qaPause, qaResume, qaSetSpeed } from "../src/world/qa.ts";
 import { settle } from "../src/world/settle.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
@@ -269,14 +270,14 @@ describe("the inactivity kick", () => {
     assert.equal(typeof omitted, "function");
   });
 
-  /** Guards the refusals: the kicked account gets the non-member 404 on view, messages and orders, replays included. */
-  it("refuses the kicked account on view, messages and orders", async () => {
+  /** Guards the refusals: the kicked account gets the non-member 404 on view, fights, messages and orders, replays included. */
+  it("refuses the kicked account on view, fights, messages and orders", async () => {
     const unitId = await spawnUnit(world, { gameId, seat: 0, kind: "soldier", space: "hub" });
     const sent = message();
     assert.equal((await call("messages", alice(), gameId, sent)).status, 200);
     await pass(N);
     const order = { unitId, destination: "a1", idempotencyKey: randomUUID() };
-    for (const [route, payload] of [["view", undefined], ["messages", sent], ["messages", message()], ["orders", order]] as const) {
+    for (const [route, payload] of [["view", undefined], ["fights", undefined], ["messages", sent], ["messages", message()], ["orders", order]] as const) {
       const reply = await call(route, alice(), gameId, payload);
       assert.equal(reply.status, 404, route);
       assert.deepEqual(reply.body, NOT_FOUND, route);
@@ -285,7 +286,7 @@ describe("the inactivity kick", () => {
     assert.deepEqual(list.json(), { games: [], removed: [{ gameId }] });
   });
 
-  for (const route of ["view", "messages", "orders"] as const) {
+  for (const route of ["view", "fights", "messages", "orders"] as const) {
     /**
      * Guards the race between the access check and the settle: when the request itself is what settles the kick, it
      * is refused, nothing of it is kept, and the kick is.
@@ -295,6 +296,7 @@ describe("the inactivity kick", () => {
       wall.advance(N);
       const payload = {
         view: undefined,
+        fights: undefined,
         messages: message(),
         orders: { unitId, destination: "a1", idempotencyKey: randomUUID() },
       }[route];
@@ -309,8 +311,8 @@ describe("the inactivity kick", () => {
     });
   }
 
-  /** Guards the view's snapshot: a kick committing between the settle and the read still hides the view. */
-  it("refuses a view when the kick commits before the read", async () => {
+  /** The test database's pool, with seat 0 kicked just before the next snapshot read begins. */
+  function kickingBeforeTheRead(): { pool: pg.Pool; kicked: () => boolean } {
     let kicked = false;
     const pool = {
       query: db.pool.query.bind(db.pool),
@@ -335,8 +337,21 @@ describe("the inactivity kick", () => {
         } as unknown as pg.PoolClient;
       },
     } as unknown as pg.Pool;
+    return { pool, kicked: () => kicked };
+  }
+
+  /** Guards the view's snapshot: a kick committing between the settle and the read still hides the view. */
+  it("refuses a view when the kick commits before the read", async () => {
+    const { pool, kicked } = kickingBeforeTheRead();
     assert.equal(await loadView({ ...world, pool }, gameId, 0, alice().id), null);
-    assert.ok(kicked);
+    assert.ok(kicked());
+  });
+
+  /** Guards the fight list's snapshot: a kick committing between the settle and the read refuses it too. */
+  it("refuses the fights when the kick commits before the read", async () => {
+    const { pool, kicked } = kickingBeforeTheRead();
+    await assert.rejects(loadFightLog({ ...world, pool }, gameId, 0, alice().id), { code: "game_not_found" });
+    assert.ok(kicked());
   });
 
   /** Guards "permanent": no write can seat the kicked account in that game again; other accounts and games are free. */

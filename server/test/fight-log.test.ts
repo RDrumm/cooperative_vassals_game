@@ -5,6 +5,7 @@
  * test needs to know the dice; the rules key is fixed.
  */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { buildApp } from "../src/app.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
@@ -268,6 +269,63 @@ describe("combat log", () => {
       }
       assert.deepEqual(answers.map((answer) => [answer.seat, answer.fights.length]), [[0, 1], [1, 0]]);
       assert.deepEqual(await opened(), before);
+    } finally {
+      await app.close();
+    }
+  });
+
+  /** Guards a seat that changes hands: the player who claims it reads its list, and the former holder, like an account that never had a seat and a game that does not exist, gets game_not_found. */
+  it("gives the list to a seat's new holder and not its former one", async () => {
+    const qaToken = "qa-token-0123456789-abcdef";
+    const app = await buildApp({ config: testConfig({ qaEnabled: true, qaToken }), pool: db.pool, wall });
+    try {
+      const register = async (name: string): Promise<{ account_id: string; authorization: string }> => {
+        const response = await app.inject({ method: "POST", url: "/accounts", payload: { name } });
+        const { account_id, token } = response.json<{ account_id: string; token: string }>();
+        return { account_id, authorization: `Bearer ${token}` };
+      };
+      const alice = await register("Alice");
+      const bob = await register("Bob");
+      const carol = await register("Carol");
+      const id = await game(SOLDIERS_WIN, [alice.account_id, bob.account_id]);
+      await soldier(id, 0);
+      await raid(id);
+      await pass(id, 1);
+      const get = async (url: string, authorization: string): Promise<{ status: number; body: unknown }> => {
+        const response = await app.inject({ method: "GET", url, headers: { authorization } });
+        return { status: response.statusCode, body: response.json<unknown>() };
+      };
+      const own = await get(`/games/${id}/fights`, alice.authorization);
+      assert.equal((own.body as FightLog).fights.length, 1);
+
+      const kicked = await app.inject({
+        method: "POST",
+        url: `/qa/games/${id}/seats/0/kick`,
+        headers: { "x-qa-token": qaToken },
+        payload: {},
+      });
+      assert.ok(kicked.statusCode < 300, kicked.body);
+      const { inviteCode } = (await get(`/games/${id}/view`, bob.authorization)).body as { inviteCode: string };
+      const claimed = await app.inject({
+        method: "POST",
+        url: "/claims",
+        headers: { authorization: carol.authorization },
+        payload: { code: inviteCode, idempotencyKey: randomUUID() },
+      });
+      assert.deepEqual(claimed.json<unknown>(), { gameId: id, seat: 0 });
+
+      const inherited = await get(`/games/${id}/fights`, carol.authorization);
+      assert.equal(inherited.status, 200);
+      assert.deepEqual((inherited.body as FightLog).fights, (own.body as FightLog).fights);
+      for (const [url, authorization] of [
+        [`/games/${id}/fights`, alice.authorization],
+        [`/games/${id}/fights`, (await register("Eve")).authorization],
+        [`/games/${randomUUID()}/fights`, carol.authorization],
+      ] as const) {
+        const refused = await get(url, authorization);
+        assert.equal(refused.status, 404, url);
+        assert.equal((refused.body as { error: { code: string } }).error.code, "game_not_found", url);
+      }
     } finally {
       await app.close();
     }
