@@ -346,7 +346,7 @@ host-created games (Milestone 10), terrain limiting buildings (Milestone 7).
 ## Milestone 6 – Raiders, combat and repair
 
 **Slice.** Raiders appear where scouting and patrols are missing, stay put, raid adjacent spaces, can be found by
-Scouts and killed by Soldiers, a raided road gives no speed-up, and Builders repair it. Bearers, Wagons and
+Scouts and killed by Soldiers, a raided road loses nearly all of its speed-up, and Builders repair it. Bearers, Wagons and
 Builders are destroyed under the non-combatant rules.
 
 **Design questions (answered 2026-12-24; see MH-06, MH-10, MH-15 and MH-16 in `docs/design.md`).** Raiders stay put
@@ -359,7 +359,7 @@ destruction and replacement; *Must* – QA: force a raider, force a fight; *Shou
 *Later* – raider movement (OQ-29).
 
 **You click through.** Force a raider, find it with a Scout, send a Soldier, watch the fight resolve over time.
-Watch a raid take away a road's speed-up so a bearer is slower, then repair it.
+Watch a raid take away nearly all of a road's speed-up so a bearer is slower, then repair it.
 
 ---
 

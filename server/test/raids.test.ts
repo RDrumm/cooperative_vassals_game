@@ -96,7 +96,11 @@ describe("road damage (pure)", () => {
     assert.equal(hopTimeMs({ ...pace, seconds_per_hop: 1 }, "open", damaged), 950);
   });
 
-  /** Guards the setting: a damaged road is always a little faster than none, and at most half as much as a whole one. */
+  /**
+   * Guards the setting's range: a damaged road's condition is never 0 and at most half a whole road's. It is then a
+   * little faster than none, except where `road_time_percent` is at or near 100 or hop times are so short that rounding
+   * hides the difference.
+   */
   it("takes a damaged road condition from 1 to 50", () => {
     for (const damaged_road_condition of [0, 51, 1.5]) {
       assert.throws(() => resolveRuleset({ damaged_road_condition }), RulesetError);
