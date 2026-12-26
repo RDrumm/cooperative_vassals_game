@@ -3,8 +3,9 @@
  *
  * - In a raider's space with no Soldier of any seat there, it is destroyed, whether it walked in, the raider appeared,
  *   or the last Soldier left or fell.
- * - While a fight runs in its space, or in the space it is walking to, it stands still and keeps the progress of its
- *   step (`paused_at`); it goes on when the fight is over.
+ * - While a fight runs in its space, or in the space it is walking to, it stands still (`paused_at`) and goes on when
+ *   the fight is over. In the fight (its own space) it keeps the progress of its step and makes none. Outside it, waiting
+ *   to enter (`waiting_outside`), its progress goes on building up to `WAITING_CAP_PERCENT` of the step (#443).
  * - A destroyed one comes back at its seat's hold `respawn_hours` later, or once no raider is on the hold. A bearer is
  *   kept as `lost` meanwhile, carrying nothing; a Builder is noted in `losses` and replaced by a new one, so orders to
  *   the old one are dropped.
@@ -23,7 +24,26 @@ export const RESPAWN = "noncombatant_respawn";
 /** Kept here rather than in `bearers.ts`, which would make the two import each other. */
 export const BEARER_ARRIVE = "bearer_arrive";
 
+/** How far a step gets while its walker waits outside a fight: short of the whole, so it never enters meanwhile. */
+export const WAITING_CAP_PERCENT = 99;
+
 const HOUR_MS = 3_600_000;
+
+/**
+ * Game milliseconds of its step that a stopped bearer or Builder has walked at `now`. A step already past the cap when
+ * it stopped keeps what it had. `rebaseStopped` has the same sum in SQL.
+ */
+export function walkedMs(
+  step: { departedAt: number; arrivesAt: number; pausedAt: number; waitingOutside: boolean },
+  now: number,
+): number {
+  const stopped = step.pausedAt - step.departedAt;
+  if (!step.waitingOutside) {
+    return stopped;
+  }
+  const cap = Math.floor(((step.arrivesAt - step.departedAt) * WAITING_CAP_PERCENT) / 100);
+  return Math.max(stopped, Math.min(now - step.departedAt, cap));
+}
 
 /** Whether a non-combatant in the space is destroyed: a raider is there and no Soldier of any seat. */
 export async function isDeadly(client: pg.PoolClient, gameId: string, space: SpaceId): Promise<boolean> {
@@ -118,8 +138,29 @@ const BEARER_BY_FIGHT = `EXISTS (SELECT 1 FROM fights f WHERE f.game_id = b.game
 const BUILDER_BY_FIGHT = `EXISTS (SELECT 1 FROM fights f WHERE f.game_id = u.game_id
   AND f.space IN (u.space, u.next_space))`;
 
-/** Stops the walking ones a fight is in the way of and sets the others going again, with the progress they had. */
+/**
+ * Moves a stopped one's step to `now`: the two times become those of a step stopped just now with the progress it has
+ * (`walkedMs`). The caller then says afresh whether it is outside the fight.
+ */
+async function rebaseStopped(client: pg.PoolClient, gameId: string, now: number): Promise<void> {
+  for (const table of ["bearers", "units"]) {
+    await client.query(
+      `UPDATE ${table} SET departed_at = $2 - walked, arrives_at = $2 - walked + (arrives_at - departed_at),
+         paused_at = $2
+       FROM (SELECT ctid AS row, CASE WHEN waiting_outside
+           THEN GREATEST(paused_at - departed_at, LEAST($2 - departed_at, (arrives_at - departed_at) * $3 / 100))
+           ELSE paused_at - departed_at END AS walked
+         FROM ${table} WHERE game_id = $1 AND paused_at IS NOT NULL) stopped
+       WHERE ${table}.ctid = stopped.row`,
+      [gameId, now, WAITING_CAP_PERCENT],
+    );
+  }
+}
+
+/** Stops the walking ones a fight is in the way of and sets the others going again, with the progress they have. */
 async function pauseAndResume(client: pg.PoolClient, { gameId, now, schedule }: Moment): Promise<void> {
+  // First, under what was so until now: a fight that just started or ended counts from here.
+  await rebaseStopped(client, gameId, now);
   const stoppedBearers = await client.query<{ seat: number; slot: number }>(
     `UPDATE bearers b SET paused_at = $2 WHERE b.game_id = $1 AND b.state IN ('outbound', 'returning')
        AND b.paused_at IS NULL AND ${BEARER_BY_FIGHT} RETURNING b.seat, b.slot`,
@@ -140,27 +181,35 @@ async function pauseAndResume(client: pg.PoolClient, { gameId, now, schedule }: 
       id,
     ]);
   }
+  await client.query(
+    `UPDATE bearers b SET waiting_outside = NOT EXISTS (SELECT 1 FROM fights f WHERE f.game_id = b.game_id
+       AND f.space = b.route[b.from_index + 1]) WHERE b.game_id = $1 AND b.paused_at IS NOT NULL`,
+    [gameId],
+  );
+  await client.query(
+    `UPDATE units u SET waiting_outside = NOT EXISTS (SELECT 1 FROM fights f WHERE f.game_id = u.game_id
+       AND f.space = u.space) WHERE u.game_id = $1 AND u.paused_at IS NOT NULL`,
+    [gameId],
+  );
 
   const bearers = await client.query<{ seat: number; slot: number; arrives_at: string }>(
     `WITH resumed AS (
-       UPDATE bearers b SET departed_at = departed_at + ($2 - paused_at), arrives_at = arrives_at + ($2 - paused_at),
-         paused_at = NULL
+       UPDATE bearers b SET paused_at = NULL
        WHERE b.game_id = $1 AND b.paused_at IS NOT NULL AND NOT ${BEARER_BY_FIGHT}
        RETURNING b.seat, b.slot, b.arrives_at)
      SELECT * FROM resumed ORDER BY seat, slot`,
-    [gameId, now],
+    [gameId],
   );
   for (const { seat, slot, arrives_at: arrivesAt } of bearers.rows) {
     await schedule(BEARER_ARRIVE, Number(arrivesAt), { seat, slot });
   }
   const builders = await client.query<{ id: string; arrives_at: string }>(
     `WITH resumed AS (
-       UPDATE units u SET departed_at = departed_at + ($2 - paused_at), arrives_at = arrives_at + ($2 - paused_at),
-         paused_at = NULL
+       UPDATE units u SET paused_at = NULL
        WHERE u.game_id = $1 AND u.paused_at IS NOT NULL AND NOT ${BUILDER_BY_FIGHT}
        RETURNING u.seat, u.id, u.arrives_at)
      SELECT * FROM resumed ORDER BY seat, id`,
-    [gameId, now],
+    [gameId],
   );
   for (const { id, arrives_at: arrivesAt } of builders.rows) {
     await schedule(UNIT_ARRIVE, Number(arrivesAt), { unitId: id });

@@ -97,7 +97,7 @@ async function read(client: pg.PoolClient, deps: WorldDeps, gameId: string): Pro
   const map = await loadMap(client, gameId);
   const bearerRows = await client.query<BearerDbRow>(
     `SELECT seat, slot, state, message_id, order_id, route, from_index, to_index, departed_at, arrives_at, paused_at,
-       lost_until
+       waiting_outside, lost_until
      FROM bearers WHERE game_id = $1 ORDER BY seat, slot`,
     [gameId],
   );

@@ -51,7 +51,7 @@
  * it, those the seat cannot see included (#420; accepted by the designer, 2026-12-25). No other seat gets it.
  *
  * A bearer or Builder that a fight has stopped carries `waiting` in its travel, with the times of its step as if it
- * went on now.
+ * went on now with the progress it has by now (`walkedMs`; one waiting outside the fight gains some, #443).
  *
  * A Soldier's entry, own or another seat's, also carries its health, whether it is fighting and where a fight has held
  * it from going. A raider's entry carries its health and the fight only while it fights. Beside each health is
@@ -62,6 +62,7 @@ import type pg from "pg";
 import { GameClock } from "./clock.ts";
 import { queryVisibleMessages } from "./bearers.ts";
 import type { MessageView } from "./bearers.ts";
+import { walkedMs } from "./noncombatants.ts";
 import { loadGame } from "./game.ts";
 import { gameTransaction } from "./game-gate.ts";
 import { recordOpened } from "./inactivity.ts";
@@ -98,6 +99,8 @@ export interface BearerState {
   arrivesAt: number | null;
   /** When a fight stopped it; null while it is not waiting. */
   pausedAt: number | null;
+  /** Waiting with no fight where it is, so it has gained progress since `pausedAt`; unused while not waiting. */
+  waitingOutside: boolean;
   /** While it is `lost`, the earliest time it is back. */
   lostUntil: number | null;
 }
@@ -118,6 +121,8 @@ export interface UnitState {
   heldDestination: SpaceId | null;
   /** When a fight stopped it (a Builder); null while it is not waiting. */
   pausedAt: number | null;
+  /** As for a bearer. */
+  waitingOutside: boolean;
   /** What a Builder is repairing and when that is done, with the Builders now on it; null when nothing. */
   repair: Repair | null;
 }
@@ -197,15 +202,17 @@ export interface WorldSnapshot {
 }
 
 /** The step's two times: as stored, or for a stopped one, as if it went on at `serverTime`. */
-function stepTimes(departedAt: number, arrivesAt: number, pausedAt: number | null, serverTime: number): Pick<
-  Travel,
-  "departedAt" | "arrivesAt" | "waiting"
-> {
+function stepTimes(
+  departedAt: number,
+  arrivesAt: number,
+  { pausedAt, waitingOutside }: Pick<BearerState, "pausedAt" | "waitingOutside">,
+  serverTime: number,
+): Pick<Travel, "departedAt" | "arrivesAt" | "waiting"> {
   if (pausedAt === null) {
     return { departedAt, arrivesAt };
   }
-  const since = serverTime - pausedAt;
-  return { departedAt: departedAt + since, arrivesAt: arrivesAt + since, waiting: true };
+  const departed = serverTime - walkedMs({ departedAt, arrivesAt, pausedAt, waitingOutside }, serverTime);
+  return { departedAt: departed, arrivesAt: departed + (arrivesAt - departedAt), waiting: true };
 }
 
 /** A bearer's or unit's travel on its current edge. */
@@ -344,7 +351,7 @@ export function travelOf(bearer: BearerState, serverTime: number): Travel | null
   if (from === undefined || to === undefined || destination === undefined) {
     return null;
   }
-  return { from, to, ...stepTimes(departedAt, arrivesAt, bearer.pausedAt, serverTime), destination };
+  return { from, to, ...stepTimes(departedAt, arrivesAt, bearer, serverTime), destination };
 }
 
 /** What a unit's entry needs besides the unit. */
@@ -360,7 +367,7 @@ export function ownUnitView(unit: UnitState, { config, fights, serverTime }: Fig
   const travel =
     destination === null || nextSpace === null || departedAt === null || arrivesAt === null
       ? null
-      : { from: space, to: nextSpace, ...stepTimes(departedAt, arrivesAt, unit.pausedAt, serverTime), destination };
+      : { from: space, to: nextSpace, ...stepTimes(departedAt, arrivesAt, unit, serverTime), destination };
   if (kind === "builder") {
     return { id, kind, space, travel, repair: unit.repair };
   }
@@ -518,6 +525,7 @@ export interface BearerDbRow {
   departed_at: string | null;
   arrives_at: string | null;
   paused_at: string | null;
+  waiting_outside: boolean;
   lost_until: string | null;
 }
 
@@ -533,6 +541,7 @@ export interface UnitDbRow {
   damage: number;
   held_destination: SpaceId | null;
   paused_at: string | null;
+  waiting_outside: boolean;
   repairing: SpaceId | null;
   /** When its repair is done, from the damaged space's row (`repairs.ts`). */
   repair_done_at: string | null;
@@ -561,6 +570,7 @@ export function bearerStateOf(row: BearerDbRow): BearerState {
     departedAt: toNumber(row.departed_at),
     arrivesAt: toNumber(row.arrives_at),
     pausedAt: toNumber(row.paused_at),
+    waitingOutside: row.waiting_outside,
     lostUntil: toNumber(row.lost_until),
   };
 }
@@ -578,6 +588,7 @@ export function unitStateOf(row: UnitDbRow): UnitState {
     damage: row.damage,
     heldDestination: row.held_destination,
     pausedAt: toNumber(row.paused_at),
+    waitingOutside: row.waiting_outside,
     repair:
       row.repairing === null || row.repair_done_at === null
         ? null
@@ -590,7 +601,7 @@ export async function loadUnitRows(db: pg.Pool | pg.PoolClient, gameId: string):
   // The done time is worked out as `repairs.ts` queues it.
   const result = await db.query<UnitDbRow & { order_seq: string | null }>(
     `SELECT u.seat, u.id, u.kind, u.space, u.destination, u.next_space, u.departed_at, u.arrives_at, u.damage,
-       u.held_destination, u.paused_at, u.repairing, u.order_seq,
+       u.held_destination, u.paused_at, u.waiting_outside, u.repairing, u.order_seq,
        d.counted_at + (d.work_left_ms + d.workers - 1) / d.workers AS repair_done_at
      FROM units u LEFT JOIN space_damage d
        ON d.game_id = u.game_id AND d.space = u.repairing AND d.kind = 'road' AND d.workers > 0
@@ -675,7 +686,7 @@ export async function loadView(
     }
     const bearerRows = await client.query<BearerDbRow>(
       `SELECT seat, slot, state, message_id, order_id, route, from_index, to_index, departed_at, arrives_at,
-         paused_at, lost_until
+         paused_at, waiting_outside, lost_until
        FROM bearers WHERE game_id = $1 ORDER BY seat, slot`,
       [gameId],
     );

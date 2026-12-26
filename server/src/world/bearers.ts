@@ -98,17 +98,18 @@ export async function tryStartHop(
   const fromIndex = returning ? route.length - 1 : 0;
   const toIndex = returning ? route.length - 2 : 1;
   const arrivesAt = hop.now + fastest.first.durationMs;
-  const fight = await client.query("SELECT 1 FROM fights WHERE game_id = $1 AND space = ANY($2)", [
-    gameId,
-    [hop.from, fastest.first.to],
-  ]);
-  const paused = fight.rows.length > 0;
+  const fought = await client.query<{ space: SpaceId }>(
+    "SELECT space FROM fights WHERE game_id = $1 AND space = ANY($2)",
+    [gameId, [hop.from, fastest.first.to]],
+  );
+  const paused = fought.rows.length > 0;
+  const outside = paused && !fought.rows.some((row) => row.space === hop.from);
   await client.query(
     `UPDATE bearers SET state = $4, message_id = $5, route = $6, from_index = $7, to_index = $8,
-       departed_at = $9, arrives_at = $10, order_id = $11, paused_at = $12
+       departed_at = $9, arrives_at = $10, order_id = $11, paused_at = $12, waiting_outside = $13
      WHERE game_id = $1 AND seat = $2 AND slot = $3`,
     [gameId, hop.seat, hop.slot, hop.state, hop.messageId, route, fromIndex, toIndex, hop.now, arrivesAt, hop.orderId,
-      paused ? hop.now : null],
+      paused ? hop.now : null, outside],
   );
   if (!paused) {
     await schedule(BEARER_ARRIVE, arrivesAt, { seat: hop.seat, slot: hop.slot });

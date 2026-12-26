@@ -1,6 +1,7 @@
 /**
  * Covers bearers and Builders against raiders (#419, design MH-22): when they are destroyed, what protects them, how a
- * fight stops them with their step's progress kept (held Soldiers too), when they come back, and what each seat is sent.
+ * fight stops them (progress gained outside the fight up to 99%, none inside it; held Soldiers keep theirs), when
+ * they come back, and what each seat is sent.
  * The map is a road `A_hold`-`a1`-`a2`-`hub`-`b2`-`b1`-`B_hold`; a bearer's hop takes 10 minutes and a unit's 5.
  */
 import assert from "node:assert/strict";
@@ -271,23 +272,22 @@ describe("raiders against bearers and Builders", () => {
     assert.equal(await own(id, builder), undefined);
   });
 
-  /** Guards waiting outside a fight with the progress kept: a fight 4 minutes into a 10-minute step leaves 6 after it, the bearer is shown stopped to its owner and others, and it goes on and arrives. */
-  it("stop a bearer walking towards a fight and resume where it was", async () => {
+  /** Guards progress gained while waiting outside a fight: 4 minutes into a 10-minute step and 2 minutes waiting leave 4 after it; the bearer is shown stopped to its owner and others, and it goes on and arrives. */
+  it("gain progress while waiting to walk into a fight, and go on from there", async () => {
     const id = await game();
     const messageId = await send(id);
     await pass(id, HOP + 4 * MIN);
     const { raiderId } = await fight(id, "a2");
-    await pass(id, HOUR);
-    const waiting = await bearer(id);
-    const now = HOP + 4 * MIN + HOUR;
-    assert.deepEqual(waiting?.travel, {
-      from: "a1", to: "a2", destination: "B_hold", departedAt: now - 4 * MIN, arrivesAt: now + 6 * MIN, waiting: true,
+    await pass(id, 2 * MIN);
+    const now = HOP + 6 * MIN;
+    assert.deepEqual((await bearer(id))?.travel, {
+      from: "a1", to: "a2", destination: "B_hold", departedAt: now - 6 * MIN, arrivesAt: now + 4 * MIN, waiting: true,
     });
     const other = (await view(id, 1)).units.others;
     assert.deepEqual(other, [], "out of seat 1's vision");
     assert.equal((await view(id, 2)).units.others[0]?.travel.waiting, true, "seat 2's Soldier sees it");
     await qaRemoveUnit(world, id, raiderId);
-    await pass(id, 6 * MIN - 1);
+    await pass(id, 4 * MIN - 1);
     assert.equal((await bearer(id))?.travel?.from, "a1");
     assert.equal((await bearer(id))?.travel?.waiting, undefined);
     await pass(id, 1);
@@ -296,18 +296,81 @@ describe("raiders against bearers and Builders", () => {
     assert.equal(await delivered(messageId), true);
   });
 
-  /** Guards a step begun while the fight runs: no progress until the fight ends, then the whole hop. */
-  it("make no progress on a step begun during the fight", async () => {
+  /** Guards the cap on a step begun during the fight: progress builds from nothing to 99% and no further, the bearer never enters, and 1% of the step is left once the fight ends. */
+  it("stop gaining at 99% and never enter while the fight runs", async () => {
     const id = await game();
     const { raiderId } = await fight(id, "a1");
     await send(id);
-    await pass(id, HOUR);
+    await pass(id, 3 * MIN);
     assert.deepEqual((await bearer(id))?.travel, {
-      from: "A_hold", to: "a1", destination: "B_hold", departedAt: HOUR, arrivesAt: HOUR + HOP, waiting: true,
+      from: "A_hold", to: "a1", destination: "B_hold", departedAt: 0, arrivesAt: HOP, waiting: true,
+    });
+    await pass(id, DAY);
+    const now = DAY + 3 * MIN;
+    const done = (HOP * 99) / 100;
+    assert.deepEqual((await bearer(id))?.travel, {
+      from: "A_hold", to: "a1", destination: "B_hold", departedAt: now - done, arrivesAt: now - done + HOP, waiting: true,
     });
     await qaRemoveUnit(world, id, raiderId);
-    await pass(id, HOP);
+    await pass(id, HOP - done - 1);
+    assert.equal((await bearer(id))?.travel?.from, "A_hold");
+    await pass(id, 1);
     assert.equal((await bearer(id))?.travel?.from, "a1");
+  });
+
+  /** Guards a Builder, which gains the same way: a waiting one enters 1% of its step after the fight. */
+  it("let a waiting Builder gain progress up to 99%", async () => {
+    const id = await game();
+    const walking = await unit(id, "builder", "a1");
+    await setUnitDestination(world, { gameId: id, unitId: walking, destination: "a2" });
+    await pass(id, MIN);
+    const { raiderId } = await fight(id, "a2");
+    await pass(id, 2 * MIN);
+    assert.equal((await own(id, walking))?.travel?.departedAt, 0, "3 of the 5 minutes");
+    await pass(id, HOUR);
+    await qaRemoveUnit(world, id, raiderId);
+    await pass(id, UNIT_HOP / 100 - 1);
+    assert.equal((await own(id, walking))?.space, "a1");
+    await pass(id, 1);
+    assert.equal((await own(id, walking))?.space, "a2");
+  });
+
+  /** Guards a step already past 99% when a fight stops it: it keeps what it had and gains no more. */
+  it("keep progress past 99% as it was", async () => {
+    const id = await game();
+    await send(id);
+    const done = HOP - 1000;
+    await pass(id, done);
+    await fight(id, "a1");
+    await pass(id, HOUR);
+    assert.equal((await bearer(id))?.travel?.departedAt, HOUR);
+  });
+
+  /** Guards the changes between the two situations: progress is gained while the fight is ahead, none while one also runs where the unit is, and again once only the one ahead is left. */
+  it("gain only while the fight is ahead and not where they are", async () => {
+    const id = await game();
+    const walking = await unit(id, "builder", "a1");
+    await setUnitDestination(world, { gameId: id, unitId: walking, destination: "a2" });
+    await pass(id, MIN);
+    const ahead = await fight(id, "a2");
+    const walked = async (): Promise<number> => {
+      const travel = (await own(id, walking))?.travel;
+      assert.equal(travel?.waiting, true);
+      return (await view(id)).serverTime - travel.departedAt;
+    };
+    await pass(id, MIN);
+    assert.equal(await walked(), 2 * MIN);
+    const around = await fight(id, "a1");
+    await pass(id, HOUR);
+    assert.equal(await walked(), 2 * MIN);
+    await qaRemoveUnit(world, id, around.raiderId);
+    await pass(id, MIN);
+    assert.equal(await walked(), 3 * MIN);
+    await qaRemoveUnit(world, id, ahead.raiderId);
+    await pass(id, 2 * MIN - 1);
+    assert.equal((await own(id, walking))?.space, "a1");
+    await pass(id, 1);
+    assert.equal((await own(id, walking))?.space, "a2");
   });
 
   /** Guards the end of a fight the raider wins: the one inside dies then, and the one that waited outside walks in and dies. */
@@ -329,7 +392,7 @@ describe("raiders against bearers and Builders", () => {
     assert.equal(await own(id, walking), undefined);
   });
 
-  /** Guards a Builder inside a fight: ordered away it stays, and leaves when the raider is gone. */
+  /** Guards a Builder inside a fight: ordered away it stays, gains nothing, and takes the whole step once the raider is gone. */
   it("keep a Builder in a fight until it ends", async () => {
     const id = await game();
     const builder = await unit(id, "builder", "a2");
@@ -337,8 +400,11 @@ describe("raiders against bearers and Builders", () => {
     await qaOrder(world, id, builder, "a1");
     await pass(id, HOUR);
     assert.deepEqual([(await own(id, builder))?.space, (await own(id, builder))?.travel?.waiting], ["a2", true]);
+    assert.equal((await own(id, builder))?.travel?.departedAt, HOUR);
     await qaRemoveUnit(world, id, raiderId);
-    await pass(id, UNIT_HOP);
+    await pass(id, UNIT_HOP - 1);
+    assert.equal((await own(id, builder))?.space, "a2");
+    await pass(id, 1);
     assert.equal((await own(id, builder))?.space, "a1");
   });
 
