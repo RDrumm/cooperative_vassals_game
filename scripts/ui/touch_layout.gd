@@ -11,6 +11,9 @@ const MIN_TOUCH_SIZE := 48.0
 ## The dpi at which one dp is one pixel (Android's baseline density).
 const BASE_DPI := 160.0
 
+## One for the whole app: `main.gd` and `game_screen.gd` must believe the same height.
+static var _keyboard := KeyboardHeight.new(_reported_keyboard_px, _focus_owner)
+
 
 ## True on a phone (any mobile export); the phone-only scaling and insets apply only then.
 static func is_phone() -> bool:
@@ -19,8 +22,17 @@ static func is_phone() -> bool:
 
 ## The on-screen keyboard's height in screen pixels, 0 while it is closed. Only a phone has one;
 ## elsewhere the display server is not asked, as it reports an error without keyboard support.
+## Not the reported height as it is: see `KeyboardHeight`.
 static func keyboard_height() -> int:
-	return DisplayServer.virtual_keyboard_get_height() if is_phone() else 0
+	return _keyboard.current() if is_phone() else 0
+
+
+static func _reported_keyboard_px() -> int:
+	return DisplayServer.virtual_keyboard_get_height()
+
+
+static func _focus_owner() -> Control:
+	return (Engine.get_main_loop() as SceneTree).root.gui_get_focus_owner()
 
 
 ## Physical pixels per UI unit for a screen of `dpi`. Never below 1, so a low or unknown dpi keeps
