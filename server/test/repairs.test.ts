@@ -24,7 +24,7 @@ import { setUnitDestination, spawnUnit } from "../src/world/units.ts";
 import type { UnitKind } from "../src/world/units.ts";
 import { loadView } from "../src/world/view.ts";
 import type { OwnUnitView, SeatView } from "../src/world/view.ts";
-import { FIXTURE_MAP } from "./fixtures/map.ts";
+import { FIXTURE_MAP, SPACES } from "./fixtures/map.ts";
 import { FLAT_GROUND, createTestDatabase } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -49,9 +49,9 @@ describe("road repair", () => {
     await db.close();
   });
 
-  const game = (ruleset: Partial<Ruleset> = {}): Promise<string> =>
+  const game = (ruleset: Partial<Ruleset> = {}, map = FIXTURE_MAP): Promise<string> =>
     createGame(db.pool, wall, {
-      map: FIXTURE_MAP, seed: 1, sandbox: true, randomRaiders: false, rulesKey: Buffer.alloc(32, 7),
+      map, seed: 1, sandbox: true, randomRaiders: false, rulesKey: Buffer.alloc(32, 7),
       // No raids unless a test asks, and nobody hits, so a fight runs until a test ends it.
       ruleset: { ...FLAT_GROUND, raid_interval_hours: 96, soldier_hit_percent: 0, raider_hit_percent: 0, ...ruleset },
     });
@@ -153,12 +153,13 @@ describe("road repair", () => {
     assert.equal(await repairing(id, one), null);
   });
 
-  /** Guards a tie, which raids at one moment make: the first in the map's order, the same every time. */
+  /** Guards a tie, which raids at one moment make: the first in the map's order, not the first direction looked in. */
   it("takes the first in the map's order of two damaged together", async () => {
-    const id = await game();
+    // The same map listed backwards, so `c1` comes before `a2`, which is looked at first around `hub`.
+    const id = await game({}, { ...FIXTURE_MAP, spaces: [...SPACES].reverse() });
     const one = await builder(id, "hub");
-    await damage(id, "c1", "a2");
-    assert.equal((await repairing(id, one))?.space, "a2");
+    await damage(id, "a2", "c1");
+    assert.equal((await repairing(id, one))?.space, "c1");
   });
 
   /** Guards the designer's rule that Builders add up, whoever owns them: 2 hours, 1 h 20 min, 1 hour. */
@@ -302,6 +303,52 @@ describe("road repair", () => {
     await pass(id, REPAIR);
     const slow = (await view(id)).map.edges.filter((edge) => edge.road?.condition === 0);
     assert.deepEqual(slow.map((edge) => `${edge.from} ${edge.to}`).sort(), ["a1 a2", "a2 hub"]);
+  });
+
+  /** Guards the step under way: a repair finishing during it leaves its arrival time, and the next step is fast again. */
+  it("keeps the timing of a step under way when the repair finishes", async () => {
+    const id = await game({ road_time_percent: 50, unit_seconds_per_hop: 600 });
+    await builder(id, "a1");
+    await damage(id, "a1");
+    await pass(id, REPAIR - MIN);
+    const walker = await unit(id, "soldier", "A_hold");
+    await setUnitDestination(world, { gameId: id, unitId: walker, destination: "a2" });
+    const arrivesAt = REPAIR - MIN + 2 * UNIT_HOP;
+    assert.equal((await own(id, walker))?.travel?.arrivesAt, arrivesAt);
+    await pass(id, MIN);
+    assert.deepEqual(await damaged(id), []);
+    assert.equal((await own(id, walker))?.travel?.arrivesAt, arrivesAt);
+    await pass(id, arrivesAt - REPAIR);
+    assert.equal((await own(id, walker))?.travel?.arrivesAt, arrivesAt + UNIT_HOP);
+  });
+
+  /** Guards a new raid during a repair: the raid event's damage is taken up at once and the first keeps its progress. */
+  it("takes up a raid that comes during a repair", async () => {
+    const id = await game({ raid_interval_hours: 24 });
+    const one = await builder(id, "a1");
+    // A raider on `a2` can raid only `a1`.
+    await qaSpawnUnit(world, id, { kind: "enemy", space: "a2" });
+    await pass(id, DAY - HOUR);
+    await damage(id, "a2");
+    assert.deepEqual(await repairing(id, one), { space: "a2", doneAt: DAY - HOUR + REPAIR });
+    await pass(id, HOUR);
+    assert.deepEqual(await damaged(id), ["a1", "a2"]);
+    assert.deepEqual(await repairing(id, one), { space: "a1", doneAt: DAY + REPAIR });
+    await pass(id, REPAIR);
+    assert.deepEqual(await repairing(id, one), { space: "a2", doneAt: DAY + REPAIR + 3 * HOUR });
+  });
+
+  /** Guards the designer's rule that a Builder with a walking order, held up by a fight ahead, does not repair. */
+  it("does not repair while a fight ahead holds up its walk", async () => {
+    const id = await game();
+    const one = await builder(id, "A_hold");
+    await setUnitDestination(world, { gameId: id, unitId: one, destination: "a2" });
+    await fight(id, "a1");
+    assert.equal((await own(id, one))?.travel?.waiting, true);
+    await damage(id, "A_hold");
+    assert.equal(await repairing(id, one), null);
+    await pass(id, DAY);
+    assert.deepEqual(await damaged(id), ["A_hold"]);
   });
 
   /** Guards that settling again changes nothing and leaves one pending finish per space under repair. */

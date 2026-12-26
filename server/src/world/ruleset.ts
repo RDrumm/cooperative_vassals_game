@@ -175,7 +175,7 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   raider_stay_hours: 72,
   // Not a placeholder: once a day (designer, 2026-12-24).
   raid_interval_hours: 24,
-  // Not a placeholder: 4 hours (designer, 2026-12-25).
+  // Not a placeholder: 4 hours (designer, 2026-12-24).
   repair_hours: 4,
   // Not a placeholder: 1 day (designer, 2026-12-24).
   respawn_hours: 24,
