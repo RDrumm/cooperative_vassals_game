@@ -1,5 +1,6 @@
 /** Creating games and reading their rows. Every read of the ruleset comes from the game's own stored snapshot. */
 import type pg from "pg";
+import { startHealing } from "./combat.ts";
 import { startRaiders } from "./enemies.ts";
 import { startInactivityTimer } from "./inactivity.ts";
 import { createInvite } from "./invites.ts";
@@ -73,6 +74,11 @@ export interface CreateGameOptions {
    * so a test of another rule has nothing random in its queue.
    */
   randomRaiders?: boolean;
+  /**
+   * For tests only: whether a hand-made map (tests only) queues the daily healing (#416). Every game on a generated map
+   * heals; on a hand-made one only a test that asks, so a test of another rule has no standing event in its queue.
+   */
+  dailyHealing?: boolean;
   /** Overrides applied on top of the default ruleset for the game's size; the result is validated. */
   ruleset?: Partial<Ruleset>;
 }
@@ -215,6 +221,9 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
     await refreshIntel({ client, gameId: id, config, map, now: 0, schedule });
     if (randomRaiders) {
       await startRaiders(client, config, id);
+    }
+    if (options.dailyHealing ?? fixture === undefined) {
+      await startHealing(client, config, id);
     }
     // The host is seat 0 (designer, 2026-12-13); with no player there, the game has no host.
     if (options.accountIds?.[0] !== undefined) {

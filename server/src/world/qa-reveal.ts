@@ -21,12 +21,14 @@ import {
   bearerStateOf,
   intelOf,
   intelStateOf,
+  enemyView,
+  loadFights,
   ownUnitView,
   travelOf,
   unitStateOf,
 } from "./view.ts";
 import { visionOf } from "./vision.ts";
-import type { BearerDbRow, BearerState, EnemyState, IntelDbRow, IntelView, OwnUnitView, Travel, UnitDbRow } from "./view.ts";
+import type { BearerDbRow, BearerState, EnemyState, EnemyView, IntelDbRow, IntelView, OwnUnitView, Travel, UnitDbRow } from "./view.ts";
 
 export interface RevealSeat {
   seat: number;
@@ -79,7 +81,7 @@ export interface RevealView {
   map: { spaces: readonly SpaceId[]; terrain: Readonly<Record<SpaceId, Terrain>>; edges: readonly Edge[] };
   seats: RevealSeat[];
   units: RevealUnit[];
-  enemies: EnemyState[];
+  enemies: EnemyView[];
   bearers: RevealBearer[];
   orders: RevealOrder[];
   messages: RevealMessage[];
@@ -98,13 +100,15 @@ async function read(client: pg.PoolClient, deps: WorldDeps, gameId: string): Pro
     [gameId],
   );
   const unitRows = await client.query<UnitDbRow & { order_seq: string | null }>(
-    `SELECT seat, id, kind, space, destination, next_space, departed_at, arrives_at, order_seq
+    `SELECT seat, id, kind, space, destination, next_space, departed_at, arrives_at, damage, held_destination, order_seq
      FROM units WHERE game_id = $1 ORDER BY seat, id`,
     [gameId],
   );
-  const enemies = await client.query<EnemyState>("SELECT id, space FROM enemies WHERE game_id = $1 ORDER BY id", [
-    gameId,
-  ]);
+  const enemies = await client.query<EnemyState>(
+    "SELECT id, space, damage FROM enemies WHERE game_id = $1 ORDER BY id",
+    [gameId],
+  );
+  const fights = { config: game.config, fights: new Set(await loadFights(client, gameId)) };
   const intelRows = await client.query<IntelDbRow>(
     "SELECT seat, space, level, since, rising FROM intel WHERE game_id = $1 ORDER BY seat, space",
     [gameId],
@@ -156,10 +160,10 @@ async function read(client: pg.PoolClient, deps: WorldDeps, gameId: string): Pro
     })),
     units: unitRows.rows.map((row) => ({
       seat: row.seat,
-      ...ownUnitView(unitStateOf(row)),
+      ...ownUnitView(unitStateOf(row), fights),
       orderSeq: row.order_seq === null ? null : Number(row.order_seq),
     })),
-    enemies: enemies.rows,
+    enemies: enemies.rows.map((enemy) => enemyView(enemy, fights)),
     bearers: bearerRows.rows.map(bearerStateOf).map((bearer) => ({
       seat: bearer.seat,
       slot: bearer.slot,

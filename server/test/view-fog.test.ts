@@ -20,16 +20,16 @@ const NOW = 50_000_000;
 function snapshot(parts: Partial<WorldSnapshot> = {}, config: Partial<ViewConfig> = {}): WorldSnapshot {
   return {
     serverTime: NOW, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: { ...DEFAULT_RULESET, ...config }, map: FIXTURE_WORLD,
-    bearers: [], units: [], enemies: [], intel: [], roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null }, ...parts,
+    bearers: [], units: [], enemies: [], intel: [], fights: [], losses: [], roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null }, ...parts,
   };
 }
 
 function unit(seat: number, id: string, space: SpaceId, kind: UnitState["kind"] = "soldier"): UnitState {
-  return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null };
+  return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null };
 }
 
 function moving(seat: number, id: string, space: SpaceId, nextSpace: SpaceId, destination: SpaceId): UnitState {
-  return { seat, id, kind: "soldier", space, destination, nextSpace, departedAt: NOW - 10, arrivesAt: NOW + 10 };
+  return { seat, id, kind: "soldier", space, destination, nextSpace, departedAt: NOW - 10, arrivesAt: NOW + 10, damage: 0, heldDestination: null };
 }
 
 /** A bearer outbound from `from` to `to`. */
@@ -73,12 +73,15 @@ describe("unit vision", () => {
   it("gets nothing from other seats' units, enemies or bearers", () => {
     const world = snapshot({
       units: [unit(1, "ally", "a2", "scout")],
-      enemies: [{ id: "enemy", space: "a2" }],
+      enemies: [{ id: "enemy", space: "a2", damage: 0 }],
       bearers: [bearer(0, "a2", "hub"), bearer(1, "a2", "hub")],
     });
     assert.deepEqual([...visionOf(world, 0)].sort(), ["A_hold", "a1", "a2"]);
   });
 });
+
+/** What the entry of an unwounded Soldier that is not fighting adds (#416). */
+const WELL = { health: 2, fighting: false, heldDestination: null };
 
 describe("allied units", () => {
   /** Guards allied visibility exhaustively: with the viewer's unit in any space, another seat's unit is listed exactly when the space it is in is in vision, for every unit kind. */
@@ -90,7 +93,7 @@ describe("allied units", () => {
           const expected = within("A_hold", 2, theirs) || within(mine, 1, theirs);
           assert.deepEqual(
             view.units.allies,
-            expected ? [{ seat: 1, id: "theirs", kind, space: theirs, travel: null }] : [],
+            expected ? [{ seat: 1, id: "theirs", kind, space: theirs, travel: null, ...(kind === "soldier" ? WELL : {}) }] : [],
             `mine ${mine}, theirs ${theirs}`,
           );
           assert.equal(JSON.stringify(view).includes('"theirs"'), expected);
@@ -104,17 +107,17 @@ describe("allied units", () => {
   it("gives a moving ally's edge, times and full destination", () => {
     const view = buildView(snapshot({ units: [moving(2, "theirs", "a2", "hub", "B_hold")] }), 0);
     assert.deepEqual(view.units.allies, [{
-      seat: 2, id: "theirs", kind: "soldier", space: "a2",
+      seat: 2, id: "theirs", kind: "soldier", space: "a2", ...WELL,
       travel: { from: "a2", to: "hub", departedAt: NOW - 10, arrivesAt: NOW + 10, destination: "B_hold" },
     }]);
     assert.deepEqual(buildView(snapshot({ units: [moving(2, "theirs", "hub", "a2", "A_hold")] }), 0).units.allies, []);
   });
 
-  /** Guards that extra stored fields never reach another seat: an ally entry holds exactly the five view fields. */
+  /** Guards that extra stored fields never reach another seat: an ally entry holds only the view fields. */
   it("sends only the view fields of an ally", () => {
     const stored = { ...unit(1, "theirs", "a1"), orderSeq: 12345 } as UnitState;
     const [ally] = buildView(snapshot({ units: [stored] }), 0).units.allies;
-    assert.deepEqual(Object.keys(ally ?? {}).sort(), ["id", "kind", "seat", "space", "travel"]);
+    assert.deepEqual(Object.keys(ally ?? {}).sort(), ["fighting", "health", "heldDestination", "id", "kind", "seat", "space", "travel"]);
   });
 
   /** Guards "vision is the only way to see a friendly unit": full intel on a space outside vision shows neither the unit nor a bearer there. */
@@ -144,7 +147,7 @@ describe("the view's vision list", () => {
     const empty = buildView(snapshot(), 0).vision;
     const busy = buildView(snapshot({
       units: [unit(1, "ally", "b1", "scout"), unit(2, "other", "c1")],
-      enemies: [{ id: "enemy", space: "b2" }],
+      enemies: [{ id: "enemy", space: "b2", damage: 0 }],
       bearers: [bearer(0, "b1", "B_hold"), bearer(1, "b2", "b1")],
       intel: [held(0, "b1"), held(1, "C_hold")],
     }), 0).vision;
@@ -199,7 +202,7 @@ describe("bearers under unit vision", () => {
 });
 
 describe("enemies", () => {
-  const enemy: EnemyState = { id: "enemy-id", space: "b1" };
+  const enemy: EnemyState = { id: "enemy-id", space: "b1", damage: 0 };
   const watcher = unit(0, "mine", "b2");
   const drain = DEFAULT_RULESET.intel_drain_seconds * 1000;
   const intelCases: { label: string; intel: SeatIntelState[]; full: boolean }[] = [
@@ -229,7 +232,7 @@ describe("enemies", () => {
       for (const seen of [true, false]) {
         const view = buildView(snapshot({ enemies: [enemy], intel, units: seen ? [watcher] : [] }), 0);
         const shown = seen && full;
-        assert.deepEqual(view.units.enemies, shown ? [enemy] : [], `${label}, in vision ${String(seen)}`);
+        assert.deepEqual(view.units.enemies, shown ? [{ id: enemy.id, space: enemy.space }] : [], `${label}, in vision ${String(seen)}`);
         assert.equal(JSON.stringify(view).includes("enemy-id"), shown);
       }
     }
@@ -237,7 +240,9 @@ describe("enemies", () => {
 
   /** Guards the count secret: enemies outside vision or without full intel leave the whole view exactly as if they were not there. */
   it("leaves no trace when hidden", () => {
-    const hidden: EnemyState[] = [{ id: "e1", space: "c1" }, { id: "e2", space: "b2" }, { id: "e3", space: "C_hold" }];
+    const hidden: EnemyState[] = [
+      { id: "e1", space: "c1", damage: 0 }, { id: "e2", space: "b2", damage: 0 }, { id: "e3", space: "C_hold", damage: 0 },
+    ];
     const base = { units: [watcher], intel: [held(0, "C_hold")] };
     assert.deepEqual(buildView(snapshot({ ...base, enemies: hidden }), 0), buildView(snapshot(base), 0));
   });
@@ -246,7 +251,36 @@ describe("enemies", () => {
   it("sends only the id and space", () => {
     const stored = { ...enemy, lifetime: 99 } as EnemyState;
     const view = buildView(snapshot({ enemies: [stored], intel: [held(0, "b1")], units: [watcher] }), 0);
-    assert.deepEqual(view.units.enemies, [enemy]);
+    assert.deepEqual(view.units.enemies, [{ id: enemy.id, space: enemy.space }]);
+  });
+});
+
+describe("fights and losses", () => {
+  /** Guards the second filter on losses: a snapshot that holds another seat's loss still shows the viewer only its own, field by field. */
+  it("lists only the viewer's own losses", () => {
+    const losses = [
+      { seat: 0, unitId: "mine", kind: "soldier" as const, space: "a2", lostAt: 5 },
+      { seat: 1, unitId: "theirs", kind: "soldier" as const, space: "b2", lostAt: 6 },
+    ];
+    const view = buildView(snapshot({ losses }), 0);
+    assert.deepEqual(view.losses, [{ unitId: "mine", kind: "soldier", space: "a2", lostAt: 5 }]);
+  });
+
+  /** Guards that a fight shows the raider of its own space only: a raider elsewhere in the viewer's vision stays hidden. */
+  it("shows no other raider because a fight runs", () => {
+    const enemies = [{ id: "fought", space: "a2", damage: 0 }, { id: "hidden", space: "a1", damage: 0 }];
+    const view = buildView(snapshot({ enemies, fights: ["a2"], units: [unit(0, "mine", "a1")] }), 0);
+    assert.deepEqual(view.units.enemies.map((enemy) => enemy.id), ["fought"]);
+    assert.equal(JSON.stringify(view).includes("hidden"), false);
+  });
+
+  /** Guards a running fight's two-sided rule: its raider is listed with its health to a seat that can see the space, without intel, and not at all to one that cannot. */
+  it("shows a fighting raider by vision alone", () => {
+    const near = buildView(snapshot({ enemies: [{ id: "e1", space: "a2", damage: 0 }], fights: ["a2"], units: [unit(0, "mine", "a1")] }), 0);
+    assert.deepEqual(near.units.enemies, [{ id: "e1", space: "a2", health: 1, fighting: true }]);
+    const far = buildView(snapshot({ enemies: [{ id: "e1", space: "b1", damage: 0 }], fights: ["b1"] }), 0);
+    assert.deepEqual(far.units.enemies, []);
+    assert.deepEqual(far, buildView(snapshot({ fights: ["b1"] }), 0));
   });
 });
 

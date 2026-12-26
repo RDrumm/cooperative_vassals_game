@@ -48,6 +48,16 @@ export interface Ruleset {
   raiders_per_player_per_batch: number;
   /** Game hours a raider stays; a whole number of batch intervals (MH-06). */
   raider_stay_hours: number;
+  /** Health of an unwounded Soldier and of a raider (MH-16). */
+  soldier_health: number;
+  raider_health: number;
+  /** The chance each round that a Soldier or a raider hits, in percent, in steps of 10: the dice have ten sides. */
+  soldier_hit_percent: number;
+  raider_hit_percent: number;
+  /** Game hours a round takes, the first one too. */
+  fight_round_hours: number;
+  /** Game hours between the moments that heal the wounded, the first one that long after the start. */
+  heal_interval_hours: number;
   /** The map (`mapgen.ts`): hex steps wanted between neighbouring holds. */
   map_hold_spacing_hexes: number;
   /** Hex steps from the market to the rim of the capital. */
@@ -134,7 +144,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 15,
+  version: 16,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   message_max_length: 280,
@@ -154,6 +164,14 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   raider_batch_hours: 6,
   raiders_per_player_per_batch: 1,
   raider_stay_hours: 72,
+  // Not placeholders: health, dice and round length are the designer's (2026-12-24).
+  soldier_health: 2,
+  raider_health: 1,
+  soldier_hit_percent: 50,
+  raider_hit_percent: 10,
+  fight_round_hours: 1,
+  // Once a day (designer, 2026-12-24). Remove when: Milestone 7 adds upkeep, which pays for healing at this moment.
+  heal_interval_hours: 24,
   ...MAP_LAYOUTS[DEFAULT_PLAYER_COUNT],
   // Not placeholders: 2 towns and one unit of each kind are the designer's (2026-12-14).
   map_towns_per_domain: 2,
@@ -208,6 +226,10 @@ const KEYS = Object.keys(DEFAULT_RULESET) as (keyof Ruleset)[];
 
 /** Settings whose whole-number range is not the usual 1 to 1000000. The map ones also bound how big a map can get. */
 const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
+  soldier_health: [1, 100],
+  raider_health: [1, 100],
+  soldier_hit_percent: [0, 100],
+  raider_hit_percent: [0, 100],
   map_hold_spacing_hexes: [2, 30],
   map_capital_radius_hexes: [0, 20],
   map_outer_width_hexes: [1, 30],
@@ -300,6 +322,12 @@ export function parseRuleset(raw: unknown): Ruleset {
   if (typeof batch === "number" && typeof stay === "number" && batch >= 1 && stay % batch !== 0) {
     // Otherwise a raider leaving would move the revision at a time when nothing else does, and tell of a hidden one.
     problems.push("raider_stay_hours must be a whole multiple of raider_batch_hours");
+  }
+  for (const key of ["soldier_hit_percent", "raider_hit_percent"] as const) {
+    const chance = record[key];
+    if (typeof chance === "number" && Number.isSafeInteger(chance) && chance % 10 !== 0) {
+      problems.push(`${key} must be a multiple of 10: the dice have ten sides`);
+    }
   }
   const road = record["road_time_percent"];
   if (typeof road === "number" && road > 100 && road <= 1_000_000) {

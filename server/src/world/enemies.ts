@@ -2,16 +2,22 @@
  * Enemies (design MH-06, #415): for now raiders only. Every batch time, one raider per seat appears, each on its own
  * space drawn with equal chance from those where a raider may appear, and leaves after its stay. A space is closed to
  * them when a unit cannot get there, in the King's land, when it has a raider already, or while it is covered: patrolled
- * by a seat's standing Soldier and at full intel from that same seat's Scouts.
+ * by a seat's standing Soldier and at full intel from that same seat's Scouts. A wounded or fighting Soldier does not
+ * patrol (#416).
  *
- * Enemies belong to no seat and do not move. A seat sees one only where the space is in its vision and at its full
- * intel (`view.ts`); the other columns never leave the server. Batches run whether or not they place anyone, and a stay
- * is a whole number of batch intervals (`ruleset.ts`), so the revision moves at times that say nothing about raiders.
- * The exception is a raider placed by QA in a sandbox game: it appears, is removed and leaves off the batch times.
+ * Enemies belong to no seat and do not move. A seat sees one only where the space is in its vision and either at its
+ * full intel or with a fight running (`view.ts`); when it appeared and leaves never leaves the server. One that is
+ * fighting when its stay ends leaves when the fight is over (`combat.ts`).
+ *
+ * Batches run whether or not they place anyone, and a stay is a whole number of batch intervals (`ruleset.ts`), so
+ * appearing and leaving move the revision at times that say nothing about raiders. Two things move it off the batch
+ * times: a raider placed by QA in a sandbox game, which appears, is removed and leaves when it happens to, and the
+ * rounds of a fight, from which a player could guess that one runs somewhere (accepted by the designer, 2026-12-25).
  * Random draws happen only in the batch event.
  */
 import type pg from "pg";
 import { AppError } from "../errors.ts";
+import { syncFights } from "./combat.ts";
 import { scheduleEvent } from "./game.ts";
 import { FULL_INTEL, intelGround, intelLevelAt } from "./intel.ts";
 import type { IntelConfig, IntelState } from "./intel.ts";
@@ -52,7 +58,10 @@ export interface CoverSources {
   intel: readonly (IntelState & { seat: number; space: SpaceId })[];
 }
 
-/** The spaces some one seat both patrols and has at full intel: no raider appears there. */
+/**
+ * The spaces some one seat both patrols and has at full intel: no raider appears there. `units` holds only those able to
+ * patrol; a standing Soldier among them does.
+ */
 export function coveredSpaces({ map, config, now, units, intel }: CoverSources): Set<SpaceId> {
   const full = new Set<string>();
   for (const state of intel) {
@@ -132,7 +141,9 @@ export async function createRaider(moment: RaiderMoment, space: SpaceId, id?: st
   if ((await raiderSpaces(client, gameId)).has(space)) {
     throw new AppError(409, "space_has_raider", "That space already has a raider.");
   }
-  return insertRaider(moment, space, id);
+  const enemyId = await insertRaider(moment, space, id);
+  await syncFights(client, moment);
+  return enemyId;
 }
 
 /**
@@ -161,7 +172,9 @@ async function onRaiderBatch(context: EventContext): Promise<{ appeared: string[
   const { client, gameId, config, map, now, rng, schedule } = context;
   const holds = await seatHolds(client, gameId, map);
   const units = await client.query<CoverSources["units"][number]>(
-    "SELECT seat, kind, space, destination FROM units WHERE game_id = $1",
+    // Only those that can patrol: not the wounded, nor anyone in a fight.
+    `SELECT u.seat, u.kind, u.space, u.destination FROM units u WHERE u.game_id = $1 AND u.damage = 0
+       AND NOT EXISTS (SELECT 1 FROM fights f WHERE f.game_id = u.game_id AND f.space = u.space)`,
     [gameId],
   );
   const intel = await client.query<{ seat: number; space: SpaceId; level: number; since: string; rising: boolean }>(
@@ -186,14 +199,20 @@ async function onRaiderBatch(context: EventContext): Promise<{ appeared: string[
     const [space] = open.splice(rng.nextInt(open.length), 1) as [SpaceId];
     appeared.push(await insertRaider({ client, gameId, config, map, now, schedule }, space));
   }
+  // A new raider can be beside a Soldier that does not patrol (wounded or moving) and whose seat has full intel.
+  await syncFights(client, { gameId, config, map, now, schedule });
   await schedule(RAIDER_BATCH, now + batchMs(config));
   return { appeared };
 }
 
-/** A raider's stay is over. It adds to nothing (MH-06). */
+/** A raider's stay is over. It adds to nothing (MH-06). One that is fighting stays until the fight is over (#416). */
 async function onRaiderLeave(context: EventContext): Promise<{ enemyId: string }> {
   const { enemyId } = context.event.payload as { enemyId: string };
-  await context.client.query("DELETE FROM enemies WHERE game_id = $1 AND id = $2", [context.gameId, enemyId]);
+  await context.client.query(
+    `DELETE FROM enemies e WHERE e.game_id = $1 AND e.id = $2
+       AND NOT EXISTS (SELECT 1 FROM fights f WHERE f.game_id = e.game_id AND f.space = e.space)`,
+    [context.gameId, enemyId],
+  );
   return { enemyId };
 }
 

@@ -78,7 +78,7 @@ const E1 = "50000000-0000-4000-8000-000000000001";
 const E2 = "50000000-0000-4000-8000-000000000002";
 
 function idleUnit(seat: number, id: string, kind: UnitState["kind"], space: UnitState["space"]): UnitState {
-  return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null };
+  return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null };
 }
 
 /**
@@ -108,6 +108,8 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
     frozenSeats: [{ seat: 0, reason: "vote" }, { seat: 1, reason: "qa" }, { seat: 2, reason: "inactivity" }],
     // Seat 0 is the host: the code is in its view and not in seat 1's.
     invite: { hostSeat: 0, code: "K7QM-2XPA" },
+    fights: [],
+    losses: [],
     kickVotes: [
       { voteId: V1, target: 1, yes: 2, needed: 3, youVoted: true },
       { voteId: V2, target: 0, yes: 0, needed: 2, youVoted: false },
@@ -116,15 +118,15 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       idleUnit(0, U1, "scout", "3,-3"),
       {
         seat: 0, id: U2, kind: "soldier", space: "0,0", destination: "0,2", nextSpace: "0,1",
-        departedAt: 4000, arrivesAt: 904_000,
+        departedAt: 4000, arrivesAt: 904_000, damage: 0, heldDestination: null,
       },
       idleUnit(1, U3, "builder", "-3,0"),
       idleUnit(2, U4, "soldier", "0,0"),
     ],
     roads: [{ from: "-2,0", to: "-1,0", condition: 40 }],
     enemies: [
-      { id: E1, space: "2,-2" },
-      { id: E2, space: "0,2" },
+      { id: E1, space: "2,-2", damage: 0 },
+      { id: E2, space: "0,2", damage: 0 },
     ],
     intel: [
       { seat: 0, space: "2,-2", level: FULL_INTEL, since: 2000, rising: true },

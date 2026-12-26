@@ -40,8 +40,13 @@
  *
  * Units (design MH-02, MH-03; decided 2026-11-29): a seat sees its own units live, everywhere. Another seat's unit is
  * shown while the space it is in is in vision, with its full destination; vision alone decides, intel never does. An
- * enemy is shown only while its space is both in vision and at the seat's full intel. A seat gets its own intel levels
- * (`intel.ts`) and nobody else's. Every seat sees the terrain and each road's current condition.
+ * enemy is shown only while its space is in vision and either at the seat's full intel or with a fight running there
+ * (#416; designer, 2026-12-25: a running fight is visible to everyone who can see the space). A seat gets its own intel
+ * levels (`intel.ts`) and nobody else's. Every seat sees the terrain and each road's current condition.
+ *
+ * A Soldier's entry, own or another seat's, also carries its health, whether it is fighting and where a fight has held
+ * it from going. A raider's entry carries its health and the fight only while it fights. A seat's `losses` are its own
+ * destroyed units; they are in no other seat's view and say nothing about what destroyed them.
  */
 import type pg from "pg";
 import { GameClock } from "./clock.ts";
@@ -93,11 +98,25 @@ export interface UnitState {
   nextSpace: SpaceId | null;
   departedAt: number | null;
   arrivesAt: number | null;
+  /** Health lost. */
+  damage: number;
+  /** Where a fight holds it from going. */
+  heldDestination: SpaceId | null;
 }
 
 export interface EnemyState {
   id: string;
   space: SpaceId;
+  /** Health lost. */
+  damage: number;
+}
+
+export interface LossState {
+  seat: number;
+  unitId: string;
+  kind: UnitKind;
+  space: SpaceId;
+  lostAt: number;
 }
 
 export interface FrozenSeat {
@@ -117,6 +136,8 @@ export type ViewConfig = Pick<
   | "intel_rise_seconds"
   | "rough_intel_time_percent"
   | "intel_drain_seconds"
+  | "soldier_health"
+  | "raider_health"
 >;
 
 /** Everything `buildView` needs; it may hold other seats' secrets, which is why the function filters. */
@@ -135,6 +156,10 @@ export interface WorldSnapshot {
   units: readonly UnitState[];
   enemies: readonly EnemyState[];
   intel: readonly SeatIntelState[];
+  /** The spaces where a fight is running. */
+  fights: readonly SpaceId[];
+  /** The viewing seat's destroyed units. */
+  losses: readonly LossState[];
   /** The road conditions this game has changed from the map's. */
   roads: readonly RoadCondition[];
   messages: readonly MessageView[];
@@ -175,6 +200,11 @@ export interface OwnUnitView {
   space: SpaceId;
   /** Null while the unit is not moving. */
   travel: Travel | null;
+  /** The last three are sent for Soldiers only. */
+  health?: number;
+  fighting?: boolean;
+  /** Where the Soldier goes on to after its fight; null when nowhere. */
+  heldDestination?: SpaceId | null;
 }
 
 /** Another seat's unit, seen because the space it is in is in vision. */
@@ -185,6 +215,17 @@ export interface AllyUnitView extends OwnUnitView {
 export interface EnemyView {
   id: string;
   space: SpaceId;
+  /** Both sent only while it is fighting. */
+  health?: number;
+  fighting?: true;
+}
+
+/** A unit the viewing seat lost. */
+export interface LossView {
+  unitId: string;
+  kind: UnitKind;
+  space: SpaceId;
+  lostAt: number;
 }
 
 /** The viewing seat's own intel on one space. */
@@ -232,6 +273,8 @@ export interface SeatView {
   vision: SpaceId[];
   intel: IntelView[];
   messages: MessageView[];
+  /** The viewing seat's destroyed units, oldest first. */
+  losses: LossView[];
   /** The other seats that are frozen, in seat order (#301). */
   frozenSeats: FrozenSeat[];
   /** The open kick votes, in target seat order (#300); the one with `target` equal to `seat` is against this seat. */
@@ -256,13 +299,29 @@ export function travelOf(bearer: BearerState): Travel | null {
   return { from, to, departedAt, arrivesAt, destination };
 }
 
-export function ownUnitView(unit: UnitState): OwnUnitView {
-  const { id, kind, space, destination, nextSpace, departedAt, arrivesAt } = unit;
+/** What a unit's entry needs besides the unit. */
+export interface FightSources {
+  config: Pick<Ruleset, "soldier_health" | "raider_health">;
+  /** The spaces where a fight is running. */
+  fights: ReadonlySet<SpaceId>;
+}
+
+export function ownUnitView(unit: UnitState, { config, fights }: FightSources): OwnUnitView {
+  const { id, kind, space, destination, nextSpace, departedAt, arrivesAt, damage, heldDestination } = unit;
   const travel =
     destination === null || nextSpace === null || departedAt === null || arrivesAt === null
       ? null
       : { from: space, to: nextSpace, departedAt, arrivesAt, destination };
-  return { id, kind, space, travel };
+  if (kind !== "soldier") {
+    return { id, kind, space, travel };
+  }
+  const health = config.soldier_health - damage;
+  return { id, kind, space, travel, health, fighting: fights.has(space), heldDestination };
+}
+
+/** An enemy's entry, field by field, so nothing else a stored enemy gains later is sent by accident. */
+export function enemyView({ id, space, damage }: EnemyState, { config, fights }: FightSources): EnemyView {
+  return fights.has(space) ? { id, space, health: config.raider_health - damage, fighting: true } : { id, space };
 }
 
 /** The one space a bearer is in: its hold while waiting, the space it left until it arrives while travelling. */
@@ -316,6 +375,8 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
   // Scout is there. It is kept because it is the designer's rule (2026-11-29), and it starts to matter if the reach
   // outgrows unit vision or intel can be full outside vision (QA "set intel", `qa.ts`).
   const full = new Set(intel.filter((entry) => entry.level === FULL_INTEL).map((entry) => entry.space));
+  const fights = new Set(snapshot.fights);
+  const sources: FightSources = { config: snapshot.config, fights };
   return {
     serverTime: snapshot.serverTime,
     clockSpeed: snapshot.clockSpeed,
@@ -332,14 +393,13 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
       places: snapshot.map.places,
     },
     units: {
-      own: snapshot.units.filter((unit) => unit.seat === seat).map(ownUnitView),
+      own: snapshot.units.filter((unit) => unit.seat === seat).map((unit) => ownUnitView(unit, sources)),
       allies: snapshot.units
         .filter((unit) => unit.seat !== seat && vision.has(unit.space))
-        .map((unit) => ({ seat: unit.seat, ...ownUnitView(unit) })),
-      // Field by field, so nothing else a stored enemy gains later is sent by accident.
+        .map((unit) => ({ seat: unit.seat, ...ownUnitView(unit, sources) })),
       enemies: snapshot.enemies
-        .filter((enemy) => vision.has(enemy.space) && full.has(enemy.space))
-        .map(({ id, space }) => ({ id, space })),
+        .filter((enemy) => vision.has(enemy.space) && (full.has(enemy.space) || fights.has(enemy.space)))
+        .map((enemy) => enemyView(enemy, sources)),
       bearers,
       others,
     },
@@ -348,6 +408,10 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
     messages: snapshot.messages.filter(
       (message) => message.fromSeat === seat || (message.toSeat === seat && message.deliveredAt !== null),
     ),
+    // Filtered again, though only the seat's own rows are read, and field by field.
+    losses: snapshot.losses
+      .filter((loss) => loss.seat === seat)
+      .map(({ unitId, kind, space, lostAt }) => ({ unitId, kind, space, lostAt })),
     // Field by field, as for enemies.
     frozenSeats: snapshot.frozenSeats
       .filter((frozen) => frozen.seat !== seat)
@@ -390,6 +454,8 @@ export interface UnitDbRow {
   next_space: SpaceId | null;
   departed_at: string | null;
   arrives_at: string | null;
+  damage: number;
+  held_destination: SpaceId | null;
 }
 
 export interface IntelDbRow {
@@ -427,7 +493,17 @@ export function unitStateOf(row: UnitDbRow): UnitState {
     nextSpace: row.next_space,
     departedAt: toNumber(row.departed_at),
     arrivesAt: toNumber(row.arrives_at),
+    damage: row.damage,
+    heldDestination: row.held_destination,
   };
+}
+
+/** The spaces of a game where a fight is running. */
+export async function loadFights(db: pg.Pool | pg.PoolClient, gameId: string): Promise<SpaceId[]> {
+  const result = await db.query<{ space: SpaceId }>("SELECT space FROM fights WHERE game_id = $1 ORDER BY space", [
+    gameId,
+  ]);
+  return result.rows.map((row) => row.space);
 }
 
 export function intelStateOf(row: IntelDbRow): SeatIntelState {
@@ -501,13 +577,20 @@ export async function loadView(
       [gameId],
     );
     const unitRows = await client.query<UnitDbRow>(
-      `SELECT seat, id, kind, space, destination, next_space, departed_at, arrives_at
+      `SELECT seat, id, kind, space, destination, next_space, departed_at, arrives_at, damage, held_destination
        FROM units WHERE game_id = $1 ORDER BY seat, id`,
       [gameId],
     );
     const enemyRows = await client.query<EnemyState>(
-      "SELECT id, space FROM enemies WHERE game_id = $1 ORDER BY id",
+      "SELECT id, space, damage FROM enemies WHERE game_id = $1 ORDER BY id",
       [gameId],
+    );
+    const fights = await loadFights(client, gameId);
+    // Only the viewing seat's rows are read at all, as for intel.
+    const lossRows = await client.query<{ seat: number; unit_id: string; kind: UnitKind; space: SpaceId; lost_at: string }>(
+      `SELECT seat, unit_id, kind, space, lost_at FROM losses
+       WHERE game_id = $1 AND seat = $2 ORDER BY lost_at, unit_id`,
+      [gameId, seat],
     );
     // Only the viewing seat's rows are read at all; `buildView` filters by seat again.
     const intelRows = await client.query<IntelDbRow>(
@@ -533,6 +616,14 @@ export async function loadView(
         units: unitRows.rows.map(unitStateOf),
         enemies: enemyRows.rows,
         intel: intelRows.rows.map(intelStateOf),
+        fights,
+        losses: lossRows.rows.map((row) => ({
+          seat: row.seat,
+          unitId: row.unit_id,
+          kind: row.kind,
+          space: row.space,
+          lostAt: Number(row.lost_at),
+        })),
         roads,
         messages,
         frozenSeats,

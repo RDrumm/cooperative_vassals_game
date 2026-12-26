@@ -207,6 +207,7 @@
       "deliveredAt": 800
     }
   ],
+  "losses": [],
   "frozenSeats": [
     {
       "seat": 0,

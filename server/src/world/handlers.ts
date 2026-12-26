@@ -1,6 +1,7 @@
 /** Every event handler the server's world uses, in one table. */
 import { bearerHandlers, deliverToArrivedUnit } from "./bearers.ts";
 import type { UnitDelivery } from "./bearers.ts";
+import { combatHandlers } from "./combat.ts";
 import { raiderHandlers } from "./enemies.ts";
 import { inactivityHandlers } from "./inactivity.ts";
 import { intelHandlers } from "./intel.ts";
@@ -27,6 +28,7 @@ export const worldHandlers: EventHandlers = {
   [UNIT_ARRIVE]: onUnitArriveWithOrders,
   ...intelHandlers,
   ...raiderHandlers,
+  ...combatHandlers,
   ...inactivityHandlers,
   ...kickVoteHandlers,
 };
