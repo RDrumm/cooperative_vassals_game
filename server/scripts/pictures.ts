@@ -161,10 +161,15 @@ export interface Situation {
   destination: string | null;
 }
 
-/** Picks the spaces of the standard situation from the seat's view. The same view gives the same spaces. */
-export function planSituation(view: ViewJson): Situation {
+/**
+ * Picks the spaces of the standard situation from the seat's view; the same view gives the same spaces. `holdSpace` is
+ * the seat's hold for a version whose view does not name it. Space names that are not hex coordinates (the fixed map
+ * before Milestone 5) are told apart by road steps alone.
+ */
+export function planSituation(view: ViewJson, holdSpace?: string): Situation {
   const places = view.map.places;
-  const hold = places?.holds?.find((entry) => entry.seat === view.seat)?.space ?? view.units.own[0]?.space;
+  const hold =
+    places?.holds?.find((entry) => entry.seat === view.seat)?.space ?? holdSpace ?? view.units.own[0]?.space;
   if (hold === undefined) {
     throw new Error("The view names no hold and no unit, so there is nowhere to set up.");
   }
@@ -198,7 +203,7 @@ export function planSituation(view: ViewJson): Situation {
   }
   const stepsTo = (space: string): number => steps.get(space) as number;
   const kingsLand = new Set([places?.market ?? "", ...(places?.capital ?? [])]);
-  const holds = new Set((places?.holds ?? []).map((entry) => entry.space));
+  const holds = new Set([hold, ...(places?.holds ?? []).map((entry) => entry.space)]);
   const open = queue.filter((space) => !kingsLand.has(space) && !holds.has(space));
   const soldiers = open.filter((space) => stepsTo(space) === 1).slice(0, 2);
   const scout = open.find((space) => stepsTo(space) === 2) ?? null;
@@ -214,7 +219,7 @@ export function planSituation(view: ViewJson): Situation {
     .sort((a, b) => targets(a) - targets(b) || stepsTo(a) - stepsTo(b))
     .slice(0, 10);
   const from = soldiers[0] ?? hold;
-  const destination = open.find((space) => stepsTo(space) >= 4 && hexDistance(space, from) >= 3) ?? null;
+  const destination = open.find((space) => stepsTo(space) >= 4 && !(hexDistance(space, from) < 3)) ?? null;
   return { hold, soldiers, scout, fight, raids, destination };
 }
 
@@ -296,7 +301,13 @@ export async function buildShots(api: Api, accountId: string): Promise<Shot[]> {
     }
     return [...shots.values()];
   }
-  const plan = planSituation(first);
+  let holdSpace: string | undefined;
+  if (first.map.places === undefined) {
+    const reply = await api("GET", `${game}/reveal`);
+    const seats = reply.status === 200 ? (reply.body as { seats: { seat: number; holdSpace?: string }[] }).seats : [];
+    holdSpace = seats.find((seat) => seat.seat === first.seat)?.holdSpace;
+  }
+  const plan = planSituation(first, holdSpace);
   const intel = async (space: string): Promise<void> => {
     // Versions without intel have no such route.
     await api("POST", `${game}/intel`, { seat: 0, space, percent: 100 });
@@ -328,7 +339,8 @@ export async function buildShots(api: Api, accountId: string): Promise<Shot[]> {
   set("06-fight", fought ? { space: plan.fight as string } : { skip: hasUnits ? "this version has no fights" : noUnits });
 
   let damaged: string | null = null;
-  let noRaids = "no road near the hold could be raided";
+  // Raids came with fights, so a version without the one has not the other.
+  let noRaids = fought ? "no road near the hold could be raided" : "this version has no raids";
   for (const space of hasUnits ? plan.raids : []) {
     const reply = await spawnUnit("enemy", space);
     if (reply.status >= 300) {
@@ -380,7 +392,6 @@ export interface Child {
 
 export interface RunOptions {
   cwd?: string;
-  shell?: boolean;
 }
 
 /** Everything that leaves the process, so the self-test can fake it. */
@@ -562,7 +573,8 @@ async function take(host: Host, started: Started, root: string, args: Args, out:
   const godot = findGodot(roots, readFileSync(join(checkout, ".godot-version"), "utf8").trim());
   if (!existsSync(join(checkout, "server", "node_modules"))) {
     host.log("Installing server dependencies (npm ci) ...");
-    must(host, "npm", ["ci"], { cwd: join(checkout, "server"), shell: true });
+    // npm is a batch file on Windows, which only the command prompt runs.
+    must(host, "cmd", ["/d", "/c", "npm ci"], { cwd: join(checkout, "server") });
   }
   host.log("Importing the project ...");
   const importArgs = ["--headless", "--path", checkout, "--import"];

@@ -309,6 +309,24 @@ describe("the standard pictures: setup", () => {
     assert.ok(!plan.raids.includes("0,5"), "a space 2 from the fighting Soldier is protected");
   });
 
+  /**
+   * The fixed map before Milestone 5 has named spaces and a view without places or starting units: the hold comes from
+   * the reveal, and the units and the order are still set up.
+   */
+  it("sets up on the old fixed map, taking the hold from the reveal", () => {
+    const spaces = ["A_hold", "a1", "a2", "hub", "b2"];
+    const old: ViewJson = {
+      seat: 0,
+      map: { spaces, edges: spaces.slice(1).map((to, i) => ({ from: spaces[i] as string, to, road: {} })) },
+      units: { own: [] },
+    };
+    const plan = planSituation(old, "A_hold");
+    assert.deepEqual(plan.soldiers, ["a1"]);
+    assert.equal(plan.scout, "a2");
+    assert.equal(plan.destination, "b2");
+    assert.throws(() => planSituation(old), /no hold and no unit/);
+  });
+
   /** Old servers listened on every interface; their temporary copy must not reach the home network. */
   it("makes an old server listen on this machine only", () => {
     assert.equal(listenLocally('app.listen({ port, host: "0.0.0.0" })'), 'app.listen({ port, host: "127.0.0.1" })');
