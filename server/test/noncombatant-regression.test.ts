@@ -64,7 +64,8 @@ describe("what destroying bearers must not show", () => {
   it("tells nobody what a destroyed bearer carried or where it was", async () => {
     const id = await game();
     const messageId = await send(id);
-    await pass(id, HOP);
+    // At "hub", three hops from the hold: outside the sender's vision (#444 gives the place only inside it).
+    await pass(id, 3 * HOP);
     await destroyBearer(world, { gameId: id, seat: 0, slot: 0 });
     await pass(id, 20 * HOP);
     for (const seat of [1, 2]) {
@@ -74,7 +75,7 @@ describe("what destroying bearers must not show", () => {
     }
     const own = await view(id, 0);
     assert.deepEqual(own.messages.map((message) => message.deliveredAt), [null]);
-    assert.deepEqual(own.losses, []);
+    assert.ok(own.losses.every((loss) => (loss.space as string | null) === null), "no loss names the place");
     assert.ok(own.units.bearers.every((bearer) => bearer.messageId === null && bearer.travel === null));
   });
 
@@ -86,6 +87,52 @@ describe("what destroying bearers must not show", () => {
     await destroyBearer(world, { gameId: id, seat: 0, slot: 0 });
     await pass(id, 20 * HOP);
     assert.deepEqual((await view(id, 0)).messages.map((message) => message.deliveredAt), [null]);
+  });
+
+  /** Guards a death in front of other seats: one whose unit stands where the bearer dies, and the recipient, get no lost bearer, loss, message, push or place. */
+  it("tells no other seat of a death it can see", async () => {
+    const id = await game();
+    await qaSpawnUnit(world, id, { kind: "soldier", space: "hub", seat: 1 });
+    await qaSpawnUnit(world, id, { kind: "soldier", space: "hub", seat: 2 });
+    const messageId = await send(id);
+    await pass(id, 3 * HOP);
+    await destroyBearer(world, { gameId: id, seat: 0, slot: 0 });
+    await pass(id, HOP);
+    for (const seat of [1, 2]) {
+      const seen = await view(id, seat);
+      assert.deepEqual([seen.units.others, seen.units.bearers.filter((one) => one.state === "lost")], [[], []]);
+      assert.deepEqual([seen.messages, seen.losses], [[], []], `seat ${String(seat)}`);
+      assert.equal(JSON.stringify(seen).includes(messageId), false);
+    }
+    const pushes = await db.pool.query("SELECT 1 FROM push_outbox WHERE game_id = $1", [id]);
+    assert.equal(pushes.rows.length, 0);
+  });
+
+  /** Guards the two sides of a delivery the sender never saw: killed on the way out or on the way home, the sender's message has the same fields and values. */
+  it("gives the sender the same message whether the bearer died going out or coming home", async () => {
+    const seen: unknown[] = [];
+    for (const hops of [3, 7]) {
+      const id = await game();
+      await send(id);
+      await pass(id, hops * HOP);
+      await destroyBearer(world, { gameId: id, seat: 0, slot: 0 });
+      await pass(id, 20 * HOP);
+      seen.push((await view(id, 0)).messages.map((message) => ({ ...message, id: "", sentAt: 0 })));
+    }
+    assert.deepEqual(seen[0], seen[1]);
+  });
+
+  /** Guards the recipient of a delivered message whose bearer then dies: its entry keeps exactly the fields it had. */
+  it("leaves the recipient's message as it was when the bearer dies going home", async () => {
+    const id = await game();
+    await send(id);
+    await pass(id, 6 * HOP);
+    const before = (await view(id, 1)).messages;
+    await destroyBearer(world, { gameId: id, seat: 0, slot: 0 });
+    await pass(id, HOP);
+    const after = (await view(id, 1)).messages;
+    assert.deepEqual(after, before);
+    assert.deepEqual(Object.keys(after[0] ?? {}).sort(), ["body", "deliveredAt", "fromSeat", "id", "sentAt", "toSeat"]);
   });
 
   /** Guards a bearer walking into a raider nobody scouted: no seat is sent the raider at any step. */
