@@ -208,8 +208,8 @@ draw from it (designer, 2026-12-25).
   it) answers `{serverTime, seat, fights}`, the newest first. The view is unchanged and the log moves no revision.
 - `fight_log_hours` (ruleset version 20) after an entry ends it is left out; old rows are deleted when a later round is
   written. There is no expiry event.
-- Client: the game screen's "Fights" button shows `FightsPanel` in place of the inbox and asks each time it is opened.
-  A collapsed inbox stays collapsed (#440).
+- Client: the game screen's "Fights" button shows `FightsPanel` and asks each time it is opened. The inbox, Seats and
+  Fights share one space and at most one is open (#473).
 
 **Encounters.** Because movement is hop-based, "a raider and a bearer meet" is an event at a space's entry
 or when a battle starts there. There is no need to predict intersections on continuous paths.

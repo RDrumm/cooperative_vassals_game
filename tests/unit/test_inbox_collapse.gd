@@ -1,8 +1,8 @@
 extends GutTest
 ## Covers the collapsible inbox on the game screen (#369): it opens collapsed, one tap on the badge
 ## expands and collapses it, the map takes the freed height, the badge counts messages not yet seen,
-## a new message does not expand it, the state survives polls, Seats expands it, and the count is
-## right after the screen is opened again (#370).
+## a new message does not expand it, the state survives polls, only one of the inbox, Seats and
+## Fights is open at a time (#473), and the count is right after the screen is opened again (#370).
 
 const STORE_PATH := "user://test_inbox_collapse.json"
 const SEEN_PATH := "user://test_inbox_collapse_seen.json"
@@ -71,6 +71,18 @@ func _open(api: FakeApiClient, seen: InboxSeen = InboxSeen.new()) -> GameScreen:
 
 func _badge(screen: GameScreen) -> Button:
 	return screen.find_child("InboxToggle", true, false) as Button
+
+
+func _header_button(screen: GameScreen, text: String) -> Button:
+	for node in screen.find_children("*", "Button", true, false):
+		var button: Button = node as Button
+		if button != null and button.text == text:
+			return button
+	return null
+
+
+func _seats_panel(screen: GameScreen) -> SeatsPanel:
+	return screen.find_children("*", "SeatsPanel", true, false)[0]
 
 
 func _map_height(screen: GameScreen) -> float:
@@ -160,38 +172,67 @@ func test_state_is_kept_across_polls() -> void:
 	assert_true(screen.is_inbox_collapsed())
 
 
-## Pressing Seats while the inbox is collapsed expands it so the panel can be seen.
-func test_seats_button_expands_a_collapsed_inbox() -> void:
+## Pressing Seats over a collapsed inbox shows the panel without opening the inbox, and closing it
+## gives the map its height back.
+func test_seats_does_not_open_the_inbox() -> void:
 	var api := FakeApiClient.new()
-	api.queue(_view(1, []))
+	api.queue(_view(1, [_message("m1")]))
 	var screen := await _open(api)
-	screen.set_inbox_collapsed(true)
-	for node in screen.find_children("*", "Button", true, false):
-		var button: Button = node as Button
-		if button != null and button.text == GameScreen.SEATS_TEXT:
-			button.button_pressed = true
-	assert_false(screen.is_inbox_collapsed())
-
-
-## While the Seats panel hides the lists, messages do not count as seen: collapsing from there keeps
-## the count, and the Seats button is released so it does not stay pressed over a hidden panel.
-func test_seats_open_does_not_mark_seen_and_collapse_releases_seats() -> void:
-	var api := FakeApiClient.new()
-	api.queue(_view(1, []))
-	var screen := await _open(api)
-	var seats: Button = null
-	for node in screen.find_children("*", "Button", true, false):
-		var button: Button = node as Button
-		if button != null and button.text == GameScreen.SEATS_TEXT:
-			seats = button
+	var height := _map_height(screen)
+	var seats := _header_button(screen, GameScreen.SEATS_TEXT)
 	seats.button_pressed = true
-	api.queue(_view(2, [_message("m1"), _message("m2")]))
-	screen.refresh_now()
 	await wait_process_frames(2)
-	_badge(screen).pressed.emit()
 	assert_true(screen.is_inbox_collapsed())
-	assert_false(seats.button_pressed, "collapsing releases Seats")
-	assert_eq(_badge(screen).text, "Inbox (2 new)", "messages hidden by Seats were not seen")
+	assert_true(_seats_panel(screen).is_visible_in_tree())
+	assert_lt(_map_height(screen), height, "the panel takes its room from the map")
+	assert_eq(_badge(screen).text, "Inbox (1 new)", "the message was not seen")
+	seats.button_pressed = false
+	await wait_process_frames(2)
+	assert_true(screen.is_inbox_collapsed())
+	assert_false(_seats_panel(screen).is_visible_in_tree())
+	assert_almost_eq(_map_height(screen), height, 0.5)
+
+
+## Opening Seats or Fights closes an open inbox, which stays closed when that panel is closed; a
+## message arriving meanwhile is not marked seen.
+func test_a_panel_closes_the_inbox_for_good() -> void:
+	for text: String in [GameScreen.SEATS_TEXT, GameScreen.FIGHTS_TEXT]:
+		var api := FakeApiClient.new()
+		api.queue(_view(1, []))
+		var screen := await _open(api)
+		var height := _map_height(screen)
+		screen.set_inbox_collapsed(false)
+		var button := _header_button(screen, text)
+		if text == GameScreen.FIGHTS_TEXT:
+			api.queue(ApiResult.failure(503, "game_busy", "Busy."))
+		button.button_pressed = true
+		assert_true(screen.is_inbox_collapsed(), text)
+		assert_eq(_badge(screen).text, "Inbox", text)
+		await wait_process_frames(2)
+		api.queue(_view(2, [_message("m1")]))
+		screen.refresh_now()
+		await wait_process_frames(2)
+		assert_eq(_badge(screen).text, "Inbox (1 new)", text)
+		button.button_pressed = false
+		await wait_process_frames(2)
+		assert_true(screen.is_inbox_collapsed(), text)
+		assert_almost_eq(_map_height(screen), height, 0.5, text)
+		screen.free()
+
+
+## The inbox button over an open Seats panel closes it and shows the messages, which are then seen.
+func test_the_inbox_button_over_seats_closes_seats() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view(1, [_message("m1")]))
+	var screen := await _open(api)
+	var seats := _header_button(screen, GameScreen.SEATS_TEXT)
+	seats.button_pressed = true
+	_badge(screen).pressed.emit()
+	assert_false(screen.is_inbox_collapsed())
+	assert_false(seats.button_pressed)
+	assert_false(_seats_panel(screen).is_visible_in_tree())
+	_badge(screen).pressed.emit()
+	assert_eq(_badge(screen).text, "Inbox")
 
 
 ## A screen opened again shows the saved count before the inbox is opened; opening the inbox clears

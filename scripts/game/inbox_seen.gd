@@ -2,8 +2,8 @@ class_name InboxSeen
 extends SeenIds
 ## Which received messages the player has seen, for the unread count on the collapsed inbox (#369).
 ## A message is seen once the message lists were on screen with it. The game screen opens with the
-## inbox collapsed, so messages stay unseen until the player opens it; while the Seats panel stands
-## in for the lists nothing is marked either. `SeenIds` keeps and saves the ids; never message text.
+## inbox collapsed, so messages stay unseen until the player opens it. `SeenIds` keeps and saves the
+## ids; never message text.
 
 const DEFAULT_PATH := "user://seen_messages.json"
 
