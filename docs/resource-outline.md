@@ -1,16 +1,16 @@
 # Resource outline
 
-**Status: settled by the designer on 2026-12-23.** It says what the map generator needs to
-know to place resources (Milestone 7). `docs/design.md` records the decisions (section 5 and
-the 2026-12-23 rows of its decision log); this file has the detail. All numbers are placeholders.
+**Status: settled by the designer on 2026-12-23, updated with their answers of 2026-12-27.** It says what the map generator needs to
+know to place resources (Milestone 7A). `docs/design.md` records the decisions (section 5, MH-25 and
+the 2026-12-23 and 2026-12-27 rows of its decision log); this file has the detail. All numbers are placeholders.
 
 Marks: **[D]** in `docs/design.md` before this outline, **[You]** said or agreed to by the designer, **[S]** a suggestion the
 designer accepted as a starting point when settling the outline, without confirming it item by item.
 
 ## Resources
 
-Raw resources come from the map, refined ones are made from raw and open to everyone, and advanced ones need a special
-building that only some players have [You].
+Raw resources come from the map, refined ones are made from raw in towns and are open to everyone, and advanced ones
+need a special building that only some players have [You].
 
 | Tier | Resource | What spends it | Made by | Where on the map | Who gets it |
 | --- | --- | --- | --- | --- | --- |
@@ -20,10 +20,10 @@ building that only some players have [You].
 | Raw | Stone | Cut stone [S] | Quarry [You] | Deposits on hills [S], mostly outer [S] | Several players, never just one [You] |
 | Raw | Ore | Metal [S] | Mine [S] | Deposits on hills beside mountains [You], mostly outer [S] | Several players, never just one [You] |
 | Raw | Gold | Training basic Soldiers [You]; unit upkeep, maybe off-map goods at the market [You, not final] | Population of holds and towns, automatically; also gold mines [You] | Mines: rare deposits on outer hills [S] | Population gold: everyone. Mines: several players, never just one [You] |
-| Refined | Food | Stored for sieges [D]; training basic Soldiers [You]; unit upkeep [S] | Grain or fish [S] | - | Everyone can refine it [You] |
-| Refined | Wood | Training basic Soldiers [You]; buildings, weapons, tools [S] | Logs [S] | - | Everyone can refine it [You] |
-| Refined | Cut stone | Stronger buildings, fortifications [S] | Stone [S] | - | Everyone can refine it [You] |
-| Refined | Metal | Weapons, tools, fortifications [S] | Ore [S] | - | Everyone can refine it [You] |
+| Refined | Food | Stored for sieges [D]; training basic Soldiers [You]; unit upkeep [S] | Grain or fish [S] | - | Everyone can refine it, in their towns [You] |
+| Refined | Wood | Training basic Soldiers [You]; buildings, weapons, tools [S] | Logs [S] | - | Everyone can refine it, in their towns [You] |
+| Refined | Cut stone | Stronger buildings, fortifications [S] | Stone [S] | - | Everyone can refine it, in their towns [You] |
+| Refined | Metal | Weapons, tools, fortifications [S] | Ore [S] | - | Everyone can refine it, in their towns [You] |
 | Advanced | Weapons | Makes Soldiers stronger; one-time or lasting cost undecided [You] | Smithy: metal and wood [S] | - | 1 maker per 4 players [You] |
 | Advanced | Horses | Faster bearers, later cavalry [You] | Stable: grain [S] | - | 1 maker per 4 players [You] |
 | Advanced | Tools | Faster repairs, better production [You] | Workshop: metal and wood [S] | - | 1 maker per 4 players [You] |
@@ -50,22 +50,35 @@ building that only some players have [You].
 
 ## How resources move
 
-- Goods go by Wagon from the building to the nearest town its owner holds, then on to the hold. There is no maximum
-  range; a longer route is more dangerous [You].
+Intervals, rates, caps and the portion a raid takes are placeholders in the ruleset config.
+
+- Goods go by Wagon from the building to the nearest town its owner holds. There is no maximum range; a longer route
+  is more dangerous [You].
+- Towns refine. Each has its own store without a limit. Goods being refined stay in the town, and everything not being
+  used goes to the hold by Wagon at regular intervals, the gold of the town's population included [You].
+- Only the raw surplus a town cannot keep up with goes to the hold unrefined. What does not fit in the hold's supply
+  is lost [You]. The gold of the hold's own population goes straight into the supply [You].
+- A town asks for goods from the hold itself, and they come by Wagon. The player changes how often on the town's
+  panel, at once and without a bearer [You]. A town asks only when it has refining capacity to spare (assumed, not
+  decided by the designer).
+- Supply Wagons from the hold also claim outer towns and bring building materials [You]. Sending one needs no bearer
+  (assumed, not decided by the designer).
+- Raids take a portion of what a town, building or build site stores. The hold's supply is safe [You].
 - A building shows the route its Wagons will take. Wagons leave a path that is very slightly faster than the ground
   under it, so later routes tend to share it [You, as an idea].
 - Anyone may build on any source. Revisit this if racing for sources becomes a problem [You].
 - Sources never run out [You].
 
-## Buildings and archetypes
+## Buildings
 
-- Special buildings are assigned at the start, probably through player archetypes that give unique schematics,
-  bonuses or both [You, not final].
+- For a resource building, a Wagon brings the materials from the hold to a build site, and a Builder standing there
+  builds over time. The build site exists on the map like a building and can be raided [You].
+- Each player is dealt one special building at random at the start, with no other bonus for now [You].
 - Advanced buildings have an on/off toggle for now; basic refining needs no action [You].
 - Basic Soldiers need no weapons: they cost food, wood and gold [You].
 - Everyone starts with a small stock of wood, enough for a few first buildings or units [You].
 
 ## Left for later (the map does not depend on it)
 
-Where refining happens, how often Wagons leave, how much can wait at a town, archetype details, off-map goods at the market, whether weapons are a lasting cost, path details, and all costs,
-amounts and rates.
+Where special buildings stand and how they get their goods, off-map goods at the market, whether weapons are a lasting
+cost, path details, and all costs, amounts, rates, caps and intervals.
