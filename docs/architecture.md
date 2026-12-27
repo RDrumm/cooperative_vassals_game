@@ -313,8 +313,8 @@ limits (`map_fair_*_percent`), the outer towns' travel times, open ground for `m
 towns, every two towns at least 3 steps apart (`TOWN_STEPS`, #445), hills near each seat's outer towns, and forest and hills beside mountains near `map_access_seats` seats. Near is a
 trip of at most `map_near_minutes` to a town, over hexes with no road, hold or town. The score adds, for each travel
 limit, how far the slowest seat is behind the fastest as a share of the limit. The builder aims for the rules: for each
-kind of town it finds every possible site with its road and travel time, draws random sets of sites for each seat, and
-(never placing a town within 2 steps of another) takes each seat's set from one band of times that all seats can meet. `createGame` runs all this on a worker thread
+kind of town it finds every possible site with its road and travel time, draws random sets of sites for each seat (no town
+within 2 steps of another), and takes each seat's set from one band of times that all seats can meet. `createGame` runs all this on a worker thread
 (`map-thread.ts`, `map-worker.ts`), so the server goes on answering; 30 candidates take about 0.25 s with 4 players and
 0.5 s with 8. One thread is started for each game being created.
 
