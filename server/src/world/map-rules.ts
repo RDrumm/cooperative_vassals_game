@@ -77,7 +77,9 @@ export function measureMap({ map, mainRoads }: BuiltMap, config: Ruleset): MapMe
     forest: [],
     oreHills: [],
   };
-  const allTowns = map.domains.flatMap((domain) => [...domain.towns, ...domain.outerTowns]).map(parseSpaceId);
+  const allTowns = map.domains.flatMap((domain, seat) =>
+    [...domain.towns, ...domain.outerTowns].map((id) => ({ seat, hex: parseSpaceId(id) })),
+  );
   map.domains.forEach((domain, seat) => {
     const fromHold = times.from(grid.numberOf(domain.hold));
     const to = (id: string): number => fromHold[grid.numberOf(id)] as number;
@@ -87,11 +89,12 @@ export function measureMap({ map, mainRoads }: BuiltMap, config: Ruleset): MapMe
     measures.towns.push(sum(domain.towns.map(to)));
     measures.outer.push(sum(outerTrips));
     measures.outerTrips.push(outerTrips);
-    const gaps = [...domain.towns, ...domain.outerTowns].flatMap((id) => {
-      const town = parseSpaceId(id);
-      // A town is 0 steps from itself only, as no two share a hex.
-      return allTowns.map((other) => hexDistance(town, other)).filter((steps) => steps > 0);
-    });
+    // A town is left out by its place in the list, so that two on one hex are 0 steps apart.
+    const gaps = allTowns.flatMap((town, at) =>
+      town.seat === seat
+        ? allTowns.filter((_, other) => other !== at).map((other) => hexDistance(town.hex, other.hex))
+        : [],
+    );
     measures.townGap.push(Math.min(...gaps));
     const road = mainRoads[seat] as string[];
     measures.edge.push(

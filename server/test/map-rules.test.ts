@@ -144,6 +144,9 @@ describe("map rules", () => {
     // Own starting towns 4 apart; seat 1's outer town is 2 from seat 0's first; seats 2 and 3 are far off.
     assert.deepEqual(gap([[["0,4", "4,4"], []], [[], ["0,6"]], [["-8,0"], []], [[], []]]), [2, 2, 12, Infinity]);
     assert.deepEqual(gap([[["0,4"], ["0,7"]], [[], []], [[], []], [[], []]]), [3, Infinity, Infinity, Infinity]);
+    // Two towns on one hex are 0 steps apart, whether of one seat or of two.
+    assert.deepEqual(gap([[["0,4"], ["0,4"]], [[], []], [[], []], [[], []]]), [0, Infinity, Infinity, Infinity]);
+    assert.deepEqual(gap([[["0,4"], []], [["0,4"], []], [[], []], [[], []]]), [0, 0, Infinity, Infinity]);
   });
 
   /** Guards the score: nothing for a map with equal trips, and more the further a seat is behind, each by its limit. */

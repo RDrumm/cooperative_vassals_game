@@ -15,9 +15,10 @@ export const CENTRE = { q: 0, r: 0 };
 
 /**
  * The candidates of seeds 0 up to `seeds` that could be built, each with its seed. Under settings that crowd the map a
- * candidate may have no room for its towns (they are kept apart, #445), and a game tries another; at most half may.
+ * candidate may have no room for its towns (they are kept apart, #445), and a game tries another. Fails when fewer than
+ * `least` percent of the seeds build.
  */
-export function builtMaps(seeds: number, players: number, config: Ruleset): [number, GameMap][] {
+export function builtMaps(seeds: number, players: number, config: Ruleset, least: number): [number, GameMap][] {
   const maps = Array.from({ length: seeds }, (_, seed) => seed).flatMap((seed): [number, GameMap][] => {
     try {
       return [[seed, generateMap(seed, players, config)]];
@@ -28,7 +29,7 @@ export function builtMaps(seeds: number, players: number, config: Ruleset): [num
       return [];
     }
   });
-  assert.ok(maps.length * 2 >= seeds, `only ${String(maps.length)} of ${String(seeds)} candidates built`);
+  assert.ok(maps.length * 100 >= seeds * least, `only ${String(maps.length)} of ${String(seeds)} candidates built`);
   return maps;
 }
 

@@ -107,6 +107,9 @@ The same for both sizes (placeholders, but for the towns and starting units):
 A `map_outer_width_hexes` below 4 often has no room for the outer towns, so maps are refused unless
 `map_outer_towns_per_domain` is 0.
 
+With 8 players, 5 or 6 starting towns per player (`map_towns_per_domain`) can no longer make a game: they do not fit
+with 2 spaces between towns (#445). The allowed range is still 0 to 6; narrowing it is deferred (#512).
+
 Since #394 a game's map is the best of `map_candidates` maps that meet the rules of `docs/map-generation-plan.md`, with
 towns chosen for even trips. The workbench draws those, so a page takes longer: about half a second for each 8-player
 map. The fair limits and counts are the designer's; "near" and the number of candidates are placeholders.
