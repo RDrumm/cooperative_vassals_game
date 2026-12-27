@@ -7,7 +7,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
 import { QA_DELIVER_NOW } from "./bearers.ts";
-import { syncFights } from "./combat.ts";
+import { hasFight, syncFights } from "./combat.ts";
 import { createRaider, removeEnemy } from "./enemies.ts";
 import { createGame, loadGame, loadSeats, scheduleEvent } from "./game.ts";
 import type { GameStatus, Json } from "./game.ts";
@@ -17,6 +17,8 @@ import { FULL_INTEL, setIntel } from "./intel.ts";
 import type { StoredMap } from "./game-map.ts";
 import { DEFAULT_PLAYER_COUNT } from "./ruleset.ts";
 import { orderAtOnce } from "./orders.ts";
+import { raid } from "./raids.ts";
+import type { RaidOutcome } from "./raids.ts";
 import { logAction, runCommand, runQaAction, settle } from "./settle.ts";
 import type { EventContext, EventHandlers, SettleResult, WorldDeps } from "./settle.ts";
 import { createUnit, removeUnit, requireSeat, requireSpace } from "./units.ts";
@@ -45,6 +47,7 @@ export const QA_EVENT_ORDER = "qa_order";
 export const QA_EVENT_SET_INTEL = "qa_set_intel";
 export const QA_EVENT_KICK_SEAT = "qa_kick_seat";
 export const QA_EVENT_SET_LAST_OPENED = "qa_set_last_opened";
+export const QA_EVENT_RAID = "qa_raid";
 
 /** The kind a QA spawn takes besides the unit kinds: a raider (#415). */
 export const ENEMY_KIND = "enemy";
@@ -86,6 +89,27 @@ async function onRemoveUnit(context: EventContext): Promise<Json> {
     return { unitId, removed: ENEMY_KIND };
   }
   throw unitNotFound();
+}
+
+const raiderNotFound = (): AppError => new AppError(404, "raider_not_found", "That raider is not in this game.");
+
+/** What a QA raid did. `fighting` tells a raid skipped for a fight from one that found nothing to do. */
+export type QaRaidOutcome = Pick<RaidOutcome, "target" | "damaged" | "movedTo"> & { fighting: boolean };
+
+/** A raid at once (#466), by the same rules as a raider's own; its queued raids stay as they were. */
+async function onRaidNow(context: EventContext): Promise<Json> {
+  const { enemyId } = context.event.payload as { enemyId: string };
+  const found = await context.client.query<{ space: string }>(
+    "SELECT space FROM enemies WHERE game_id = $1 AND id = $2 AND kind = 'raider'",
+    [context.gameId, enemyId],
+  );
+  const from = found.rows[0]?.space;
+  if (from === undefined) {
+    throw raiderNotFound();
+  }
+  // Asked before the raid, which may start a fight itself.
+  const fighting = await hasFight(context.client, context.gameId, from);
+  return { ...(await raid(context, enemyId)), fighting };
 }
 
 async function onOrder(context: EventContext): Promise<Json> {
@@ -147,6 +171,7 @@ export const qaHandlers: EventHandlers = {
   [QA_EVENT_SET_INTEL]: onSetIntel,
   [QA_EVENT_KICK_SEAT]: onKickSeat,
   [QA_EVENT_SET_LAST_OPENED]: onSetLastOpened,
+  [QA_EVENT_RAID]: onRaidNow,
   [QA_EVENT_CREATE_GAME]: (context) => {
     const accountIds = (context.event.payload as { accountIds: string[] }).accountIds;
     return { seats: (context.event.payload as { seats?: number }).seats ?? QA_DEFAULT_SEATS, accountIds };
@@ -380,6 +405,27 @@ export async function qaRemoveUnit(
   const id = unitId.toLowerCase();
   const result = await runQaEvent(deps, gameId, QA_EVENT_REMOVE_UNIT, { unitId: id });
   return { ...result, unitId: id };
+}
+
+/** Makes a raider raid now; it happens in this call, and the answer says what it did, as the event log holds it. */
+export async function qaRaid(
+  deps: WorldDeps,
+  gameId: string,
+  raiderId: string,
+): Promise<QaClockResult & { unitId: string; raid: QaRaidOutcome }> {
+  if (!UUID.test(raiderId)) {
+    await requireSandbox(deps.pool, gameId);
+    throw raiderNotFound();
+  }
+  const id = raiderId.toLowerCase();
+  const raidId = randomUUID();
+  const result = await runQaEvent(deps, gameId, QA_EVENT_RAID, { enemyId: id, raidId });
+  const logged = await deps.pool.query<{ outcome: QaRaidOutcome }>(
+    "SELECT outcome FROM event_log WHERE game_id = $1 AND kind = $2 AND payload->>'raidId' = $3",
+    [gameId, QA_EVENT_RAID, raidId],
+  );
+  const { target, damaged, movedTo, fighting } = (logged.rows[0] as { outcome: QaRaidOutcome }).outcome;
+  return { ...result, unitId: id, raid: { target, damaged, movedTo, fighting } };
 }
 
 /** Gives a unit an order with no bearer; it applies in this call. */
