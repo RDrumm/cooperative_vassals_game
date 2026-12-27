@@ -17,6 +17,7 @@ import { FULL_INTEL, setIntel } from "./intel.ts";
 import type { StoredMap } from "./game-map.ts";
 import { DEFAULT_PLAYER_COUNT } from "./ruleset.ts";
 import { orderAtOnce } from "./orders.ts";
+import { raid } from "./raids.ts";
 import { logAction, runCommand, runQaAction, settle } from "./settle.ts";
 import type { EventContext, EventHandlers, SettleResult, WorldDeps } from "./settle.ts";
 import { createUnit, removeUnit, requireSeat, requireSpace } from "./units.ts";
@@ -45,6 +46,7 @@ export const QA_EVENT_ORDER = "qa_order";
 export const QA_EVENT_SET_INTEL = "qa_set_intel";
 export const QA_EVENT_KICK_SEAT = "qa_kick_seat";
 export const QA_EVENT_SET_LAST_OPENED = "qa_set_last_opened";
+export const QA_EVENT_RAID = "qa_raid";
 
 /** The kind a QA spawn takes besides the unit kinds: a raider (#415). */
 export const ENEMY_KIND = "enemy";
@@ -86,6 +88,21 @@ async function onRemoveUnit(context: EventContext): Promise<Json> {
     return { unitId, removed: ENEMY_KIND };
   }
   throw unitNotFound();
+}
+
+const raiderNotFound = (): AppError => new AppError(404, "raider_not_found", "That raider is not in this game.");
+
+/** A raid at once (#466), by the same rules as a raider's own; its queued raids stay as they were. */
+async function onRaidNow(context: EventContext): Promise<Json> {
+  const { enemyId } = context.event.payload as { enemyId: string };
+  const found = await context.client.query("SELECT 1 FROM enemies WHERE game_id = $1 AND id = $2 AND kind = 'raider'", [
+    context.gameId,
+    enemyId,
+  ]);
+  if (found.rows.length === 0) {
+    throw raiderNotFound();
+  }
+  return raid(context, enemyId);
 }
 
 async function onOrder(context: EventContext): Promise<Json> {
@@ -147,6 +164,7 @@ export const qaHandlers: EventHandlers = {
   [QA_EVENT_SET_INTEL]: onSetIntel,
   [QA_EVENT_KICK_SEAT]: onKickSeat,
   [QA_EVENT_SET_LAST_OPENED]: onSetLastOpened,
+  [QA_EVENT_RAID]: onRaidNow,
   [QA_EVENT_CREATE_GAME]: (context) => {
     const accountIds = (context.event.payload as { accountIds: string[] }).accountIds;
     return { seats: (context.event.payload as { seats?: number }).seats ?? QA_DEFAULT_SEATS, accountIds };
@@ -379,6 +397,21 @@ export async function qaRemoveUnit(
   }
   const id = unitId.toLowerCase();
   const result = await runQaEvent(deps, gameId, QA_EVENT_REMOVE_UNIT, { unitId: id });
+  return { ...result, unitId: id };
+}
+
+/** Makes a raider raid now; it happens in this call. */
+export async function qaRaid(
+  deps: WorldDeps,
+  gameId: string,
+  raiderId: string,
+): Promise<QaClockResult & { unitId: string }> {
+  if (!UUID.test(raiderId)) {
+    await requireSandbox(deps.pool, gameId);
+    throw raiderNotFound();
+  }
+  const id = raiderId.toLowerCase();
+  const result = await runQaEvent(deps, gameId, QA_EVENT_RAID, { enemyId: id });
   return { ...result, unitId: id };
 }
 

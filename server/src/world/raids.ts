@@ -7,7 +7,8 @@
  * (#441).
  *
  * Every seat sees the roads' conditions and the damaged spaces (#421), nothing else of a raid: not what did it, nor
- * when. Random draws happen only here, in the event. The raid events are queued with the raider (`enemies.ts`).
+ * when. Random draws happen only here, in the event. The raid events are queued with the raider (`enemies.ts`); a QA
+ * command can make an extra raid at once (`qa.ts`, #466).
  */
 import type pg from "pg";
 import { hasFight, openFight, syncFights } from "./combat.ts";
@@ -22,9 +23,9 @@ export const RAIDER_RAID = "raider_raid";
 /** `target` is null when there was nothing to raid; `movedTo` is where the raider attacked a patrol, its own space included. */
 type RaidOutcome = { enemyId: string; target: SpaceId | null; damaged: boolean; movedTo: SpaceId | null };
 
-async function onRaid(context: EventContext): Promise<RaidOutcome> {
+/** One raid by the raider, now. Does nothing when the game has no such raider or it is in a fight. */
+export async function raid(context: EventContext, enemyId: string): Promise<RaidOutcome> {
   const { client, gameId, map, now, rng } = context;
-  const { enemyId } = context.event.payload as { enemyId: string };
   const outcome: RaidOutcome = { enemyId, target: null, damaged: false, movedTo: null };
   const found = await client.query<{ space: SpaceId }>(
     "SELECT space FROM enemies WHERE game_id = $1 AND id = $2 AND kind = 'raider'",
@@ -98,5 +99,5 @@ async function attack(client: pg.PoolClient, context: EventContext, enemyId: str
 }
 
 export const raidHandlers: EventHandlers = {
-  [RAIDER_RAID]: onRaid,
+  [RAIDER_RAID]: (context) => raid(context, (context.event.payload as { enemyId: string }).enemyId),
 };
