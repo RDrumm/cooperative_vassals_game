@@ -1,0 +1,324 @@
+/** Covers the standard pictures command (`scripts/pictures.ts`, #477): the file names and the page, a picture a version does not have, stopping only what the command started, and how the situation is set up. Docker, the server and the game window are fakes, so no display, database or Docker is needed; `tools/pictures/take_pictures.gd` itself only runs in a window and is not covered. */
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { PICTURES, buildShots, findGodot, historyPage, listenLocally, parseArgs, planSituation, run } from "../scripts/pictures.ts";
+import type { Api, Child, Host, Shot, ViewJson } from "../scripts/pictures.ts";
+
+const NAMES = [
+  "01-game-list",
+  "02-map-player",
+  "03-map-revealed",
+  "04-hold",
+  "05-order",
+  "06-fight",
+  "07-damaged-road",
+  "08-phone",
+];
+const CONTAINER = "container-of-this-run";
+
+/** What the faked version of the game can do; a route it lacks answers 404. */
+interface Version {
+  reveal: boolean;
+  raid: boolean;
+  combat: boolean;
+  maxSeats: number;
+}
+
+const NEWEST: Version = { reveal: true, raid: true, combat: true, maxSeats: 8 };
+
+/** A straight road south from the hold, and a side road far from it to raid. */
+function view(fighting: boolean): ViewJson {
+  const road = ["0,0", "0,1", "0,2", "0,3", "0,4", "0,5", "0,6", "0,7", "0,8"];
+  return {
+    seat: 0,
+    map: {
+      spaces: road,
+      edges: road.slice(1).map((to, i) => ({ from: road[i] as string, to, road: {} })),
+      places: { market: "9,9", capital: [], holds: [{ seat: 0, space: "0,0" }] },
+    },
+    units: {
+      own: [{ id: "soldier-1", kind: "soldier", space: "0,1" }],
+      enemies: fighting ? [{ space: "0,3", fighting: true }] : [],
+    },
+  };
+}
+
+function fakeApi(version: Version, calls: string[] = []): Api {
+  return async (method, path, body) => {
+    calls.push(`${method} ${path}`);
+    const answer = (status: number, reply: unknown = {}): Promise<{ status: number; body: unknown }> =>
+      Promise.resolve({ status, body: reply });
+    if (path === "/accounts") {
+      return answer(201, { account_id: "account", token: "token" });
+    }
+    if (path === "/qa/games") {
+      const seats = (body as { seats: number }).seats;
+      return seats > version.maxSeats ? answer(400) : answer(201, { id: "game" });
+    }
+    if (path.endsWith("/view/0")) {
+      return answer(200, view(version.combat && calls.some((call) => call.endsWith("/units"))));
+    }
+    if (path.endsWith("/units")) {
+      return answer(201, { unitId: "raider" });
+    }
+    if (path.endsWith("/raid")) {
+      return version.raid ? answer(200, { raid: { damaged: true, target: "0,7" } }) : answer(404);
+    }
+    if (path.endsWith("/reveal")) {
+      const units = [
+        { id: "a", kind: "soldier", space: "0,1", seat: 0 },
+        { id: "b", kind: "scout", space: "0,8", seat: 1 },
+      ];
+      return version.reveal
+        ? answer(200, { map: { edges: [] }, units, enemies: [], seats: [{ seat: 0, intel: [] }] })
+        : answer(404);
+    }
+    return answer(200);
+  };
+}
+
+let root: string;
+let lines: string[];
+let commands: string[];
+let killed: number;
+let workFolder: string;
+
+interface Fake {
+  version?: Version;
+  /** What the game window does instead of saving every planned picture. */
+  draw?: (folder: string, interrupt: () => void) => number;
+  dockerRunFails?: boolean;
+}
+
+function host(fake: Fake = {}): Host {
+  const api = fakeApi(fake.version ?? NEWEST);
+  let interrupt = (): void => {};
+  return {
+    platform: "win32",
+    log: (line): void => {
+      lines.push(line);
+    },
+    run: (program, args): { status: number; stdout: string } => {
+      commands.push(`${program} ${args.join(" ")}`);
+      if (program === "docker" && args[0] === "run") {
+        return fake.dockerRunFails === true ? { status: 1, stdout: "" } : { status: 0, stdout: `${CONTAINER}\n` };
+      }
+      if (program === "docker" && args[0] === "port") {
+        return { status: 0, stdout: "127.0.0.1:50000\n" };
+      }
+      return { status: program === "git" ? 1 : 0, stdout: "" };
+    },
+    start: (): Child => {
+      commands.push("start server");
+      return {
+        kill: (): void => {
+          killed++;
+        },
+        exited: (): boolean => false,
+      };
+    },
+    draw: (_program, args): Promise<number> => {
+      const plan = JSON.parse(readFileSync(args.at(-1) as string, "utf8")) as { out: string; shots: Shot[] };
+      workFolder = dirname(plan.out);
+      if (fake.draw !== undefined) {
+        return Promise.resolve(fake.draw(plan.out, interrupt));
+      }
+      const results = plan.shots.map((shot) => {
+        if (shot.skip === undefined) {
+          writeFileSync(join(plan.out, `${shot.name}.png`), `new ${shot.name}`);
+        }
+        return JSON.stringify({ name: shot.name, skip: shot.skip });
+      });
+      writeFileSync(join(plan.out, "results.jsonl"), results.join("\n"));
+      return Promise.resolve(0);
+    },
+    freePort: (): Promise<number> => Promise.resolve(50001),
+    fetch: async (url, init): Promise<{ status: number; json: () => Promise<unknown> }> => {
+      const path = new URL(url).pathname;
+      if (path === "/health") {
+        return { status: 200, json: () => Promise.resolve({}) };
+      }
+      const body = typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
+      const reply = await api(init?.method === "POST" || path === "/accounts" ? "POST" : "GET", path, body);
+      return { status: reply.status, json: () => Promise.resolve(reply.body) };
+    },
+    sleep: (): Promise<void> => Promise.resolve(),
+    onInterrupt: (stop): (() => void) => {
+      interrupt = stop;
+      return (): void => {};
+    },
+  };
+}
+
+function write(path: string, text: string): void {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), text);
+}
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "pictures-test-"));
+  lines = [];
+  commands = [];
+  killed = 0;
+  workFolder = "";
+  write(".godot-version", "4.7.2-stable\n");
+  write("project.godot", '[application]\n\nconfig/name="A Game"\n');
+  write(".godot-engine/4.7.2-stable/Godot_v4.7.2-stable_win64.exe", "");
+  write(".godot-engine/4.7.2-stable/Godot_v4.7.2-stable_win64_console.exe", "");
+  mkdirSync(join(root, "server", "node_modules"), { recursive: true });
+});
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+const set = (): string => join(root, "docs", "history", "milestone-6");
+const page = (): string => readFileSync(join(root, "docs", "history", "README.md"), "utf8");
+const removals = (): string[] => commands.filter((command) => /^docker (rm|stop|kill|compose)/.test(command));
+const take = (fake?: Fake): Promise<number> => run(["--milestone", "6"], root, host(fake));
+
+describe("the standard pictures: files and page", () => {
+  /** The file names are the same in every set, so two sets can be laid side by side; renaming one breaks that. */
+  it("saves each picture under its fixed name and shows it on the page with its caption", async () => {
+    assert.equal(await take(), 0, lines.join("\n"));
+    assert.deepEqual(readdirSync(set()).sort(), NAMES.map((name) => `${name}.png`));
+    assert.deepEqual(PICTURES.map(({ name }) => name), NAMES);
+    for (const { name, caption } of PICTURES) {
+      assert.ok(page().includes(`![${caption}](milestone-6/${name}.png)`), name);
+    }
+    assert.ok(!page().includes("Not in this version"));
+  });
+
+  /** The page runs from the oldest milestone to the newest, with 8B after 8 and 10 after 9, and keeps a written note. */
+  it("orders the milestones by number and carries each folder's note", () => {
+    for (const folder of ["milestone-10", "milestone-8B", "milestone-8", "milestone-9", "not-a-set"]) {
+      write(`history/${folder}/01-game-list.png`, "");
+    }
+    write("history/milestone-1/NOTE.md", "This version did not run.\n");
+    const text = historyPage(join(root, "history"));
+    assert.deepEqual(text.match(/^## .*$/gm), [
+      "## Milestone 1",
+      "## Milestone 8",
+      "## Milestone 8B",
+      "## Milestone 9",
+      "## Milestone 10",
+    ]);
+    assert.ok(text.includes("## Milestone 1\n\nThis version did not run.\n\n## Milestone 8"));
+    assert.ok(!text.includes("not-a-set"));
+  });
+
+  /** A milestone name goes into a folder path, so anything but a number with an optional letter is refused. */
+  it("refuses a missing or odd milestone and unknown arguments, starting nothing", async () => {
+    for (const argv of [[], ["--milestone"], ["--milestone", "../6"], ["--milestone", "6", "--seed", "1"]]) {
+      assert.equal(await run(argv, root, host()), 2, argv.join(" "));
+    }
+    assert.deepEqual(commands, []);
+    assert.deepEqual(parseArgs(["--milestone", "8B", "--ref", "abc"]), { milestone: "8B", ref: "abc", page: false });
+  });
+
+  /** `--page` rewrites the page after a set was removed or a note added, without opening anything. */
+  it("rewrites only the page with --page", async () => {
+    assert.equal(await run(["--page"], root, host()), 0);
+    assert.deepEqual(commands, []);
+    assert.ok(existsSync(join(root, "docs", "history", "README.md")));
+  });
+});
+
+describe("the standard pictures: a version that lacks something", () => {
+  /** A missing feature skips its picture with the reason; an earlier run's file must not pass for this version's. */
+  it("skips the picture, says why, drops the stale file and lists it on the page", async () => {
+    write("docs/history/milestone-6/07-damaged-road.png", "stale");
+    assert.equal(await take({ version: { ...NEWEST, raid: false, reveal: false } }), 0, lines.join("\n"));
+    assert.ok(lines.includes("Skipped 07-damaged-road: this version has no raids"), lines.join("\n"));
+    assert.ok(lines.includes("Skipped 03-map-revealed: this version has no way to show everything"));
+    assert.ok(!existsSync(join(set(), "07-damaged-road.png")));
+    assert.ok(existsSync(join(set(), "06-fight.png")));
+    assert.ok(page().includes("Not in this version: The whole map with nothing hidden. A damaged road."));
+  });
+
+  /** Before Milestone 5 a game has at most 3 seats and no fights; the set is still taken. */
+  it("falls back to 3 seats and skips the fight where raiders do not fight", async () => {
+    const calls: string[] = [];
+    const shots = await buildShots(fakeApi({ reveal: false, raid: false, combat: false, maxSeats: 3 }, calls), "a");
+    assert.equal(calls.filter((call) => call === "POST /qa/games").length, 2);
+    assert.equal(shots.find((shot) => shot.name === "06-fight")?.skip, "this version has no fights");
+    assert.equal(shots.find((shot) => shot.name === "04-hold")?.skip, undefined);
+    assert.deepEqual(shots.map((shot) => shot.name), NAMES);
+  });
+
+  /** The picture with nothing hidden has every space in vision and every seat's units, the others' as allies. */
+  it("builds the revealed view from every seat's units", async () => {
+    const shots = await buildShots(fakeApi(NEWEST), "a");
+    const revealed = shots.find((shot) => shot.name === "03-map-revealed")?.view;
+    assert.deepEqual(revealed?.vision, view(false).map.spaces);
+    assert.equal(revealed.units.own.length, 1);
+    assert.equal(revealed.units.allies?.length, 1);
+  });
+});
+
+describe("the standard pictures: what gets stopped", () => {
+  /** Only the container and server this run started are removed; nothing is stopped by name or through compose. */
+  it("removes its own container, server and temporary folder after a run", async () => {
+    assert.equal(await take(), 0, lines.join("\n"));
+    assert.deepEqual(removals(), [`docker rm -f -v ${CONTAINER}`]);
+    assert.equal(killed, 1);
+    assert.ok(workFolder !== "" && !existsSync(workFolder));
+  });
+
+  /** A failed window run still cleans up, and leaves the pictures of the run before as they were. */
+  it("cleans up and keeps the earlier set when the game fails", async () => {
+    write("docs/history/milestone-6/01-game-list.png", "earlier");
+    assert.equal(await take({ draw: () => 1 }), 1);
+    assert.deepEqual(removals(), [`docker rm -f -v ${CONTAINER}`]);
+    assert.equal(killed, 1);
+    assert.equal(readFileSync(join(set(), "01-game-list.png"), "utf8"), "earlier");
+    assert.ok(!existsSync(join(root, "docs", "history", "README.md")));
+  });
+
+  /** Ctrl+C while the window is open stops what was started, and the ending run does not stop it a second time. */
+  it("stops everything once on an interrupt", async () => {
+    const draw = (_folder: string, interrupt: () => void): number => {
+      interrupt();
+      return 1;
+    };
+    assert.equal(await take({ draw }), 1);
+    assert.deepEqual(removals(), [`docker rm -f -v ${CONTAINER}`]);
+    assert.equal(killed, 1);
+  });
+
+  /** When the database never started there is nothing of this run's to remove, so no container is touched. */
+  it("removes no container and starts no server when its database fails to start", async () => {
+    assert.equal(await take({ dockerRunFails: true }), 1);
+    assert.deepEqual(removals(), []);
+    assert.ok(!commands.includes("start server"));
+  });
+});
+
+describe("the standard pictures: setup", () => {
+  /** The same map gives the same places; the raider is tried out of every Soldier's reach, or it would fight. */
+  it("picks the same spaces from the same view, with the raid away from the Soldiers", () => {
+    const plan = planSituation(view(false));
+    assert.deepEqual(planSituation(view(false)), plan);
+    assert.equal(plan.hold, "0,0");
+    assert.deepEqual(plan.soldiers, ["0,1"]);
+    assert.equal(plan.fight, "0,3");
+    assert.equal(plan.raids[0], "0,8");
+    assert.ok(!plan.raids.includes("0,5"), "a space 2 from the fighting Soldier is protected");
+  });
+
+  /** Old servers listened on every interface; their temporary copy must not reach the home network. */
+  it("makes an old server listen on this machine only", () => {
+    assert.equal(listenLocally('app.listen({ port, host: "0.0.0.0" })'), 'app.listen({ port, host: "127.0.0.1" })');
+    assert.equal(listenLocally("app.listen({ port, host: config.host })"), "app.listen({ port, host: config.host })");
+  });
+
+  /** An installed engine is used, the exact version first, then one of its minor series; nothing is downloaded. */
+  it("finds the installed Godot and says how to install a missing one", () => {
+    assert.ok(findGodot([root], "4.7.2-stable").gui.endsWith("Godot_v4.7.2-stable_win64.exe"));
+    assert.ok(findGodot([join(root, "none"), root], "4.7-stable").gui.endsWith("Godot_v4.7.2-stable_win64.exe"));
+    assert.throws(() => findGodot([root], "5.0-stable"), /ensure\.sh/);
+  });
+});

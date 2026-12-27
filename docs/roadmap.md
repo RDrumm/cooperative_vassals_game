@@ -21,7 +21,7 @@ Design: `docs/design.md`. Architecture: `docs/architecture.md`. Reuse: `docs/reu
 ## Milestone close-out
 
 Run this when a milestone's last task is merged, before the click-through hand-off. Aim for about 30 minutes for
-steps 1 to 7, plus about 30 for the hygiene sweep (step 8) and a few for the snapshot (step 9). It is a standing step
+steps 1 to 7, plus about 30 for the hygiene sweep (step 8) and a few for the snapshot and pictures (steps 9 and 10). It is a standing step
 for every milestone (decision 2026-11-07, from the Milestone 1 test audit #101, which found tests that pass without
 the rule they name). Its job is to keep the tests honest, (step 8) the repo free of leftovers and (step 9) its growth
 visible.
@@ -122,6 +122,11 @@ visible.
    fails. *Why:* growth that no single PR shows becomes visible as a trend. The method (what counts, how tests are
    counted) is in the script's header. `docs/stats/milestone-2.md` is the first: the Milestone 2 close-out snapshot,
    which replaced the baseline of 2026-11-11 (in git history: commit 8d5b4f2).
+10. **Pictures of the game** (a few minutes; decision 2026-12-26, #477). On Windows with Docker running, when the
+    designer is not testing: `node server/scripts/pictures.ts --milestone <N>`. It saves the standard pictures into
+    `docs/history/milestone-<N>/` and rewrites `docs/history/README.md`. Look at each picture for anything that is not
+    the game, show the set to the designer, and commit it only after their yes (the repository is public).
+    *Why:* shows how the game changed; the step 9 snapshot holds numbers only.
 
 Then the close-out steps we already practise: triage leftover Should and review-item issues (do, move to a later
 milestone, or drop, keeping their names), tick the tracking issue, and close the tracking issue and the GitHub
