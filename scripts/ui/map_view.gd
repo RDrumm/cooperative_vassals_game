@@ -11,11 +11,10 @@ extends Control
 ## horned diamond; fights, wounds, damaged spaces and stopped walkers are marked as `MapWarArt`
 ## draws them, #421), a badge marks each space the seat's own Builders are repairing (#451), the
 ## selected moving unit has a line along every hex it will cross, inside and outside vision
-## (`RouteFinder`), an order not yet sent has a dashed line along the route it would
-## give, idle bearers are dots in the own hold, lost ones grey dots in the same row, and travelling
-## bearers are in the space they are in, labelled with where they are going. A lighter progress
-## marker moves along the edge from the server clock; it is a testing aid that can be switched off
-## with `show_progress`.
+## (`RouteFinder`), an order not yet sent has a dashed line along the route it would give, idle
+## bearers are dots in the own hold, lost ones grey dots in the same row, and travelling bearers are
+## in the space they are in, labelled with where they are going. A lighter progress marker moves
+## along the edge from the server clock; it is a testing aid switched off with `show_progress`.
 ##
 ## Input: a drag pans, the mouse wheel and a two-finger pinch zoom (a touchpad pinch too), and a tap
 ## (a press and release that did not drag) on a hex emits `space_tapped`, at any zoom. A mouse
@@ -25,6 +24,8 @@ extends Control
 
 ## `unit_id` is the own unit whose disc a mouse clicked, or "" (always "" for a touch).
 signal space_tapped(space: String, unit_id: String)
+## Sent while drawing, before the discs: what is drawn then lies under them and their health boxes.
+signal under_units
 
 const MARGIN := 4.0
 ## How many hexes show across the shorter side when a game opens.
@@ -102,6 +103,8 @@ var covered_bottom: float = 0.0:
 	set(value):
 		covered_bottom = value
 		camera.covered_bottom = value
+## Where the last tap was pressed, in pixels, for what lies over the map (#454).
+var tapped_at := Vector2.ZERO
 ## The route of the selected unit, and the view and unit it was worked out for.
 var _route: Array[String] = []
 var _route_key: Array = []
@@ -248,6 +251,7 @@ func _on_button(press: InputEventMouseButton) -> void:
 		accept_event()
 		highlight_space = ""
 		var unit_id := "" if _press_emulated else own_unit_at(_press_at)
+		tapped_at = _press_at
 		space_tapped.emit(space, unit_id)
 
 
@@ -497,6 +501,7 @@ func _draw() -> void:
 		_draw_details(visible, radius, server_ms)
 	_draw_own_hold(radius)
 	_draw_fight_rings(radius)
+	under_units.emit()
 	_draw_units(camera, radius, server_ms)
 	# After the rings and discs, so that neither covers a dot.
 	_draw_idle_bearers(camera, radius)

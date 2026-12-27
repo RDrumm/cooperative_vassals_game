@@ -31,6 +31,9 @@ extends Control
 ## Losses (#421): a `LossNotice` over the top of the map, under its two buttons, names the newest
 ## lost unit not yet seen; "Show" moves the map there, and only its cross marks it seen (saved on
 ## the device, `loss_seen`).
+## Gravestones (#454): `MapLossMarks` marks where a Soldier or Builder was lost; a tap on one, while
+## no destination is being chosen, also opens `LossInfo` under the notice. What the tap does on the
+## map (selecting a unit) still happens. "Remove" is saved on the device (`loss_removed`).
 ## Network loss (#42): a `ConnectionBanner` at the top shows while polls cannot reach the server.
 ## The poller keeps polling at its normal interval, and the next answer from the server hides it. A
 ## send is never resent by itself, so a send that cannot get through says so in the status line
@@ -71,6 +74,8 @@ var write_clipboard := Callable(DisplayServer, "clipboard_set")
 var inbox_seen := InboxSeen.new()
 ## The unit ids of the losses already seen; `main.gd` passes the saved ones.
 var loss_seen := SeenIds.new()
+## The unit ids of the losses whose gravestone was removed; `main.gd` passes the saved ones.
+var loss_removed := SeenIds.new()
 ## Opens with the message lists showing; `main.gd` sets it for a tapped notification.
 var start_inbox_expanded := false
 
@@ -78,6 +83,8 @@ var _poller: ViewPoller
 var _draft := MessageDraft.new()
 var _map: MapView
 var _loss_notice: LossNotice
+var _loss_marks: MapLossMarks
+var _loss_info: LossInfo
 var _time_label: Label
 var _status_label: Label
 var _banner: ConnectionBanner
@@ -151,6 +158,8 @@ func _process(delta: float) -> void:
 		var now := _poller.clock.now_ms(ServerClock.device_now_ms())
 		_time_label.text = "Game time %s" % ServerClock.format_game_time(now)
 		_order_bar.update_prompt(_orders, _poller.view, now)
+		if _loss_info.visible:
+			_show_loss_info(_loss_info.space)
 
 
 func _build() -> void:
@@ -233,6 +242,10 @@ func _build() -> void:
 	_loss_notice.show_pressed.connect(_on_loss_show)
 	_loss_notice.dismiss_pressed.connect(_on_loss_dismissed)
 	_map.add_child(_loss_notice)
+	_loss_info = LossInfo.new()
+	_loss_info.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_loss_info.remove_pressed.connect(_on_loss_mark_removed)
+	_map.add_child(_loss_info)
 
 	# While the lists show, the order row shares their part of the screen, and while they do not it
 	# lies over the map (`_place_order_bar`): showing it never resizes the map under the
@@ -270,6 +283,7 @@ func _build() -> void:
 	_order_bar.cancel_pressed.connect(_on_order_cancelled)
 	_below.add_child(_order_bar)
 	_build_order_overlay()
+	_loss_marks = MapLossMarks.new(_map, loss_removed)
 
 	var composer := HBoxContainer.new()
 	root.add_child(composer)
@@ -522,12 +536,31 @@ func _on_loss_dismissed(loss: GameView.Loss) -> void:
 	_loss_notice.show_view(_poller.view, loss_seen)
 
 
+## Opens, updates or closes the gravestone's info, under the loss notice when that shows.
+func _show_loss_info(space: String) -> void:
+	if space.is_empty():
+		_loss_info.close()
+		return
+	var now := _poller.clock.now_ms(ServerClock.device_now_ms())
+	_loss_info.show_space(_poller.view, space, now, loss_removed)
+	var notice_height := _loss_notice.size.y if _loss_notice.visible else 0.0
+	_loss_info.offset_top = LOSS_NOTICE_TOP + notice_height
+
+
+func _on_loss_mark_removed(unit_ids: Array[String]) -> void:
+	loss_removed.add(unit_ids)
+	_loss_info.close()
+
+
 func _on_space_tapped(space: String, unit_id: String = "") -> void:
 	var keyboard_px: int = read_keyboard_height.call()
 	if keyboard_px > 0 or _removed:
 		return
 	var was_selecting := _orders.is_selecting()
 	_orders.tap(_poller.view, space, unit_id)
+	# A tap that chooses a destination opens nothing; any other tap off a stone closes.
+	var stone := "" if was_selecting else _loss_marks.space_of_tap(_map.tapped_at)
+	_show_loss_info(stone)
 	if not was_selecting and _orders.is_selecting() and _status_label.text == ORDER_SENT_TEXT:
 		_status_label.text = ""
 	_update_order_bar()

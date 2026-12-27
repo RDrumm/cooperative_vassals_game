@@ -204,6 +204,9 @@ destroyed before migration 0029 have no mark or row.
   `OrderDraft.prompt` says how a selected unit is, and `LossNotice` shows the newest loss not yet seen.
 - Seen losses are the lost units' ids in a file on the device (`SeenIds`, the base of `InboxSeen`), per account and
   game, beside the seen messages. No server state.
+- #454: `MapLossMarks` draws a gravestone on the map, under the discs, where a Soldier or Builder was lost, and
+  `LossInfo` shows who and when. Removed stones are unit ids in a second `SeenIds` file (`_loss_marks.json`), apart
+  from the seen losses. No server state.
 
 **As built (#417, combat log).** `server/src/world/fight-log.ts`; rules in `docs/design.md` MH-16.
 

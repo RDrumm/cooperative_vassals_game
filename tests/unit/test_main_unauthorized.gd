@@ -181,6 +181,16 @@ func test_game_screen_saves_seen_ids_for_the_account() -> void:
 	assert_eq(_open_game(main).inbox_seen.unseen_count(shown), 0)
 
 
+## A game opened through `Main` saves removed gravestones in their own file, for this account and
+## game, so that they stay removed.
+func test_opened_game_saves_removed_stones() -> void:
+	var screen := _open_game(_signed_in_main())
+	var removed := screen.loss_removed
+	assert_eq(removed.path, SEEN_PATH.get_basename() + "_loss_marks.json")
+	assert_eq(removed.account_id, "acc-1")
+	assert_eq(removed.game_id, GAME_ID)
+
+
 ## A loaded game list drops the saved ids of a game the account no longer has, and keeps the rest.
 func test_game_list_prunes_games_that_are_gone() -> void:
 	var message := GameView.Message.new()
@@ -191,13 +201,17 @@ func test_game_list_prunes_games_that_are_gone() -> void:
 	var losses := SEEN_PATH.get_basename() + "_losses.json"
 	var lost: Array[String] = ["u1"]
 	SeenIds.new(losses, "acc-1", "gone").add(lost)
+	var marks := SEEN_PATH.get_basename() + "_loss_marks.json"
+	SeenIds.new(marks, "acc-1", "gone").add(lost)
 	var main := _signed_in_main()
 	_queue(200, '{"games":[{"gameId":"%s","seat":0,"seatCount":3}],"removed":[]}' % GAME_ID)
 	main._show_picker()
 	assert_eq(InboxSeen.new(SEEN_PATH, "acc-1", GAME_ID).unseen_count(list), 0)
 	assert_eq(InboxSeen.new(SEEN_PATH, "acc-1", "gone").unseen_count(list), 1)
 	assert_false(SeenIds.new(losses, "acc-1", "gone").has("u1"), "seen losses are pruned too")
+	assert_false(SeenIds.new(marks, "acc-1", "gone").has("u1"), "removed stones too")
 	DirAccess.remove_absolute(losses)
+	DirAccess.remove_absolute(marks)
 
 
 ## A successful answer without a game list says nothing about which games are gone.
