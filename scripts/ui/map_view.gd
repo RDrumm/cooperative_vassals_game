@@ -102,6 +102,8 @@ var covered_bottom: float = 0.0:
 	set(value):
 		covered_bottom = value
 		camera.covered_bottom = value
+## Where the last tap was pressed, in pixels, for what lies over the map (#454).
+var tapped_at := Vector2.ZERO
 ## The route of the selected unit, and the view and unit it was worked out for.
 var _route: Array[String] = []
 var _route_key: Array = []
@@ -248,6 +250,7 @@ func _on_button(press: InputEventMouseButton) -> void:
 		accept_event()
 		highlight_space = ""
 		var unit_id := "" if _press_emulated else own_unit_at(_press_at)
+		tapped_at = _press_at
 		space_tapped.emit(space, unit_id)
 
 

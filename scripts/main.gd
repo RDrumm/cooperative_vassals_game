@@ -131,6 +131,11 @@ func _seen_losses_path() -> String:
 	return _seen_path().get_basename() + "_losses.json"
 
 
+## Where the removed gravestones are saved (#454), beside the seen losses but apart from them.
+func _removed_losses_path() -> String:
+	return _seen_path().get_basename() + "_loss_marks.json"
+
+
 func _show_first_run(notice: String) -> void:
 	var screen := FirstRunScreen.new()
 	screen.session = _session
@@ -185,6 +190,7 @@ func _show_picker() -> void:
 func _prune_seen(game_ids: Array[String]) -> void:
 	InboxSeen.prune(_seen_path(), _session.account_id, game_ids)
 	SeenIds.prune(_seen_losses_path(), _session.account_id, game_ids)
+	SeenIds.prune(_removed_losses_path(), _session.account_id, game_ids)
 
 
 ## Debug-only sign-out: the server forgets this device's push token (best effort) before the
@@ -201,6 +207,7 @@ func _show_game(entry: GameEntry, inbox_expanded: bool = false) -> void:
 	screen.start_inbox_expanded = inbox_expanded
 	screen.inbox_seen = InboxSeen.new(_seen_path(), _session.account_id, entry.game_id)
 	screen.loss_seen = SeenIds.new(_seen_losses_path(), _session.account_id, entry.game_id)
+	screen.loss_removed = SeenIds.new(_removed_losses_path(), _session.account_id, entry.game_id)
 	screen.back_requested.connect(_show_picker)
 	_swap_to(screen)
 

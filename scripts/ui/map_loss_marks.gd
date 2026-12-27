@@ -1,0 +1,128 @@
+class_name MapLossMarks
+extends Control
+## The gravestones on the map where the player lost a Soldier or Builder (#454): a layer over
+## `MapView` that takes no input. One stone per space, with a count when more were lost there, for
+## `LIFETIME_MS` of game time from each loss or until the player removes it. A bearer's loss, and
+## one in a space the view does not contain, gets none. `space_of_tap` says which stone a tap on
+## the map belongs to; it never takes the tap from the map.
+
+## Three days of game time.
+const LIFETIME_MS := 3 * 24 * 60 * 60 * 1000
+const KINDS: Array[String] = ["soldier", "builder"]
+## Where the stone sits, in hex sizes from the hex's centre: lower left, clear of a single row of
+## discs and of the intel line. With two rows of discs it moves down.
+const OFFSET := Vector2(-0.58, 0.44)
+const CROWDED_OFFSET := Vector2(-0.5, 0.56)
+const STONE_COLOR := Color(0.82, 0.82, 0.86)
+const INK_COLOR := Color(0.12, 0.12, 0.15)
+
+var map: MapView
+## The unit ids of the losses whose stone the player removed.
+var removed := SeenIds.new()
+
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _process(_delta: float) -> void:
+	queue_redraw()
+
+
+## The losses that have a stone at game time `now_ms`, by space, newest first in each.
+static func by_space(view: GameView, now_ms: int, gone: SeenIds) -> Dictionary[String, Array]:
+	var found: Dictionary[String, Array] = { }
+	for loss in view.losses:
+		if not KINDS.has(loss.kind) or gone.has(loss.unit_id):
+			continue
+		if not MapLayout.has_space(loss.space) or not view.spaces.has(loss.space):
+			continue
+		if now_ms - loss.lost_at >= LIFETIME_MS:
+			continue
+		if not found.has(loss.space):
+			found[loss.space] = []
+		found[loss.space].push_front(loss)
+	return found
+
+
+static func offset_for(discs: int) -> Vector2:
+	return CROWDED_OFFSET if discs > MapMarkers.DISCS_PER_ROW else OFFSET
+
+
+## The stone's radius in pixels; a crowded hex has less room for it.
+static func stone_size(radius: float, discs: int) -> float:
+	var part := 0.13 if discs > MapMarkers.DISCS_PER_ROW else 0.17
+	return maxf(radius * part, 6.0)
+
+
+## The pixel centre of the stone in `space`.
+func stone_center(space: String) -> Vector2:
+	var offset := offset_for(MapMarkers.disc_count(map.view, space))
+	return MapLayout.center_of(space, map.camera) + offset * map.camera.hex_size
+
+
+## The space whose stone a tap at the pixel `point` is on, or "": a tap in the hex of a stone, or
+## within half a touch target of the stone itself, the nearest stone winning.
+func space_of_tap(point: Vector2) -> String:
+	if map.view == null or map.clock == null or not map.camera.is_valid():
+		return ""
+	var marks := by_space(map.view, _now_ms(), removed)
+	var tapped := MapLayout.space_at(point, map.camera)
+	if marks.has(tapped):
+		return tapped
+	var nearest := ""
+	var reach := TouchLayout.MIN_TOUCH_SIZE / 2.0
+	for space: String in marks:
+		var distance := point.distance_to(stone_center(space))
+		if distance <= reach:
+			nearest = space
+			reach = distance
+	return nearest
+
+
+func _draw() -> void:
+	if map.view == null or map.clock == null or not map.camera.is_valid():
+		return
+	var marks := by_space(map.view, _now_ms(), removed)
+	for space: String in marks:
+		var discs := MapMarkers.disc_count(map.view, space)
+		var badge := stone_size(map.camera.hex_size, discs)
+		_draw_stone(space, stone_center(space), badge, marks[space].size())
+
+
+func _now_ms() -> int:
+	return map.clock.now_ms(ServerClock.device_now_ms())
+
+
+## A gravestone with a cross, or with the number of losses when there are more than one. `size_px`
+## is half its height. A method, so that a test can see what is drawn.
+func _draw_stone(_space: String, at: Vector2, size_px: float, count: int) -> void:
+	var outline := _stone_shape(at, size_px + 1.5)
+	draw_colored_polygon(outline, Color.BLACK)
+	draw_colored_polygon(_stone_shape(at, size_px), STONE_COLOR)
+	if count > 1:
+		var font := ThemeDB.fallback_font
+		var font_size := maxi(roundi(size_px * 1.5), 9)
+		var text := str(count)
+		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var start := at + Vector2(-width / 2.0, font_size * 0.38)
+		draw_string(font, start, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, INK_COLOR)
+		return
+	var width_px := maxf(1.5, size_px * 0.22)
+	draw_line(at + Vector2(0, -0.5) * size_px, at + Vector2(0, 0.6) * size_px, INK_COLOR, width_px)
+	var arm := Vector2(0.4, 0.0) * size_px
+	var cross := at + Vector2(0, -0.15) * size_px
+	draw_line(cross - arm, cross + arm, INK_COLOR, width_px)
+
+
+## An upright slab with a rounded top.
+static func _stone_shape(at: Vector2, half: float) -> PackedVector2Array:
+	var width := half * 0.8
+	var shoulder := at.y - half + width
+	var points := PackedVector2Array([Vector2(at.x - width, at.y + half)])
+	for step in 9:
+		var angle := PI + PI * step / 8.0
+		points.append(Vector2(at.x, shoulder) + Vector2.from_angle(angle) * width)
+	points.append(Vector2(at.x + width, at.y + half))
+	return points

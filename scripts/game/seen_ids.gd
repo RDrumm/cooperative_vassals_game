@@ -1,6 +1,7 @@
 class_name SeenIds
 extends RefCounted
-## Ids the player has already seen (`InboxSeen` for messages, #369; loss notices, #421), saved on
+## Ids the player has already seen (`InboxSeen` for messages, #369; loss notices, #421) or removed
+## (gravestones, #454), saved on
 ## this device (#370) per account and game in a JSON file:
 ## `{"version": 1, "accounts": {account_id: {game_id: [id, ...]}}}`. Only ids are stored. A
 ## missing, corrupt or differently versioned file reads as nothing seen. Writes go to a temp file
