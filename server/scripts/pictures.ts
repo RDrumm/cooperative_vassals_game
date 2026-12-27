@@ -97,7 +97,7 @@ export function historyPage(history: string): string {
   const lines = [
     "# The game, milestone by milestone",
     "",
-    "The same situation in each version, taken with `node server/scripts/pictures.ts` (see `docs/roadmap.md`,",
+    "The same situation in each version, as far as it has it, taken with `node server/scripts/pictures.ts` (see `docs/roadmap.md`,",
     '"Milestone close-out"). Do not edit this page by hand: the command rewrites it. A note about one milestone goes',
     "in `NOTE.md` in its folder.",
   ];
@@ -472,7 +472,10 @@ function unpack(host: Host, root: string, work: string, ref: string): string {
   return checkout;
 }
 
-/** Old servers listen on every network interface. Their temporary copy is made to listen on this machine only. */
+/**
+ * Old servers listen on every network interface. Their temporary copy is made to listen on this machine only.
+ * Remove when: no set is taken again of a version from before the server had `LISTEN_HOST`.
+ */
 export function listenLocally(source: string): string {
   return source.replaceAll('host: "0.0.0.0"', 'host: "127.0.0.1"');
 }
