@@ -1,16 +1,21 @@
 class_name LossNotice
 extends PanelContainer
 ## The amber strip over the top of the map that tells the player of a lost Soldier or Builder
-## (#421): the unit, the space and the game time of the newest loss not yet seen, with how many are
-## waiting, "Show" and a cross. It only reports presses; "Show" makes the game screen move the map
-## and the cross makes it mark the loss seen. A loss stays until the cross is pressed, also over a
+## (#421) or bearer (#444): what, the space and the game time of the newest loss not yet seen,
+## with how many are waiting, "Show" and a cross. A bearer the player could not see die names no
+## space and has no "Show". It only reports presses; "Show" makes the game screen move the map and
+## the cross makes it mark the loss seen. A loss stays until the cross is pressed, also over a
 ## restart (`SeenIds`).
 
 signal show_pressed(loss: GameView.Loss)
 signal dismiss_pressed(loss: GameView.Loss)
 
 const BACKGROUND := Color(0.5, 0.28, 0.05)
-const KIND_TEXTS: Dictionary[String, String] = { "soldier": "Soldier", "builder": "Builder" }
+const KIND_TEXTS: Dictionary[String, String] = {
+	"soldier": "Soldier",
+	"builder": "Builder",
+	"bearer": "Bearer",
+}
 
 var _label: Label
 var _show: Button
@@ -59,11 +64,8 @@ static func unseen(view: GameView, seen: SeenIds) -> Array[GameView.Loss]:
 
 static func notice_text(view: GameView, loss: GameView.Loss, waiting: int) -> String:
 	var unit: String = KIND_TEXTS.get(loss.kind, loss.kind.capitalize())
-	var text := "%s lost at %s\ngame time %s" % [
-		unit,
-		MapMarkers.space_label(view, loss.space),
-		ServerClock.format_game_time(loss.lost_at),
-	]
+	var place := "" if loss.space.is_empty() else " at " + MapMarkers.space_label(view, loss.space)
+	var text := "%s lost%s\ngame time %s" % [unit, place, ServerClock.format_game_time(loss.lost_at)]
 	return text if waiting <= 1 else "%s  (1 of %d)" % [text, waiting]
 
 
@@ -72,6 +74,7 @@ func show_view(view: GameView, seen: SeenIds) -> void:
 	var losses := unseen(view, seen)
 	visible = not losses.is_empty()
 	_loss = null if losses.is_empty() else losses[0]
+	_show.visible = _loss != null and not _loss.space.is_empty()
 	_label.text = "" if _loss == null else notice_text(view, _loss, losses.size())
 
 

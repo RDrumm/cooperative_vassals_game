@@ -404,6 +404,18 @@ describe("information-model table", () => {
     assert.equal(buildView(snapshot, 1).units.bearers[0]?.travel?.destination, "c1");
   });
 
+  /** Guards the second filter of `bearerKilled` (#444): of the messages handed to `buildView`, only the sender's own undelivered one keeps it. */
+  it("row 9: only an undelivered message's sender is told its bearer was killed", () => {
+    const killed = (id: string, deliveredAt: number | null): MessageView =>
+      ({ id, fromSeat: 0, toSeat: 1, body: "b", sentAt: 1, deliveredAt, bearerKilled: true });
+    const snapshot: WorldSnapshot = {
+      serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD, bearers: [],
+      units: [], enemies: [], intel: [], fights: [], losses: [], damaged: new Set(), roads: [], messages: [killed("m1", null), killed("m2", 3)], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+    };
+    assert.deepEqual(buildView(snapshot, 0).messages.map((one) => [one.id, one.bearerKilled]), [["m1", true], ["m2", undefined]]);
+    assert.deepEqual(buildView(snapshot, 1).messages.map((one) => [one.id, "bearerKilled" in one]), [["m2", false]]);
+  });
+
   /** Guards row 9: over a message's whole trip from seat 1 to seat 2, the third seat never has its id or body, and the recipient has neither until delivery. */
   it("row 9: a message's content reaches sender and recipient only", async () => {
     const { messageId } = await send(1, 2);

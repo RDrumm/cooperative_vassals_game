@@ -301,10 +301,17 @@
       "toSeat": 2,
       "body": "secret from 0 to 2",
       "sentAt": 300,
-      "deliveredAt": null
+      "deliveredAt": null,
+      "bearerKilled": true
     }
   ],
   "losses": [
+    {
+      "unitId": "30000000-0000-4000-8000-0000000000f4",
+      "kind": "bearer",
+      "space": null,
+      "lostAt": 2500
+    },
     {
       "unitId": "30000000-0000-4000-8000-0000000000f1",
       "kind": "soldier",

@@ -15,7 +15,8 @@
  * - its own units, wherever they are;
  * - its own bearers waiting at its hold, and its own destroyed ones (#419, designer 2026-12-25): a `lost` entry with
  *   when it is due back, or no time while a raider is on the hold, and nothing about where it died or what it carried.
- *   No other seat is sent a destroyed bearer;
+ *   That it died is also in its `losses`, with the space only if the seat could see it then (#444). No other seat is
+ *   sent a destroyed bearer;
  * - which spaces are in its own vision (`vision`), so the client can draw fog; it follows from its hold and own units
  *   alone;
  * - its own intel levels;
@@ -28,7 +29,8 @@
  *   number needed and whether this seat's own yes is in. Never who started a vote or who else voted;
  * - its own messages: those it sent, and those delivered to it. On one it sent, `deliveredAt` stays null until the seat
  *   has learned of the delivery (design OQ-24, #123): it saw the bearer on the way home (`sightings.ts`), or the bearer
- *   is back. Until then it looks exactly like an undelivered one.
+ *   is back. Until then it looks exactly like an undelivered one, and both say `bearerKilled` when the bearer that
+ *   carried it was destroyed (#444);
  * The envelope (`serverTime`, `clockSpeed`, `clockPaused`, the game-wide `revision`, `refreshIntervalMs`, `seat`) is sent whatever the vision.
  *
  * Every bearer, the seat's own included, is shown only while the one space it is in is in vision: the space it left
@@ -56,7 +58,8 @@
  * A Soldier's entry, own or another seat's, also carries its health, whether it is fighting and where a fight has held
  * it from going. A raider's entry carries its health and the fight only while it fights. Beside each health is
  * `maxHealth`, the game's rule for that kind, the same for everyone (#421). A seat's `losses` are its own
- * destroyed units; they are in no other seat's view and say nothing about what destroyed them.
+ * destroyed units and bearers; they are in no other seat's view and say nothing about what destroyed them. A bearer's
+ * `space` is null when the seat could not see it die (#444; decided once, then).
  */
 import type pg from "pg";
 import { GameClock } from "./clock.ts";
@@ -142,8 +145,9 @@ export interface EnemyState {
 export interface LossState {
   seat: number;
   unitId: string;
-  kind: UnitKind;
-  space: SpaceId;
+  kind: UnitKind | "bearer";
+  /** Null for a bearer its seat could not see die. */
+  space: SpaceId | null;
   lostAt: number;
 }
 
@@ -273,11 +277,11 @@ export interface EnemyView {
   fighting?: true;
 }
 
-/** A unit the viewing seat lost. */
+/** A unit or bearer the viewing seat lost. */
 export interface LossView {
   unitId: string;
-  kind: UnitKind;
-  space: SpaceId;
+  kind: UnitKind | "bearer";
+  space: SpaceId | null;
   lostAt: number;
 }
 
@@ -486,9 +490,14 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
     },
     vision: snapshot.map.spaces.filter((space) => vision.has(space)),
     intel,
-    messages: snapshot.messages.filter(
-      (message) => message.fromSeat === seat || (message.toSeat === seat && message.deliveredAt !== null),
-    ),
+    // Filtered again: only the sender is told of a destroyed bearer, and not of a delivery it has learned of.
+    messages: snapshot.messages
+      .filter((message) => message.fromSeat === seat || (message.toSeat === seat && message.deliveredAt !== null))
+      .map(({ bearerKilled, ...message }) =>
+        bearerKilled === true && message.fromSeat === seat && message.deliveredAt === null
+          ? { ...message, bearerKilled }
+          : message,
+      ),
     // Filtered again, though only the seat's own rows are read, and field by field.
     losses: snapshot.losses
       .filter((loss) => loss.seat === seat)
@@ -697,7 +706,13 @@ export async function loadView(
     );
     const fights = await loadFights(client, gameId);
     // Only the viewing seat's rows are read at all, as for intel.
-    const lossRows = await client.query<{ seat: number; unit_id: string; kind: UnitKind; space: SpaceId; lost_at: string }>(
+    const lossRows = await client.query<{
+      seat: number;
+      unit_id: string;
+      kind: LossState["kind"];
+      space: SpaceId | null;
+      lost_at: string;
+    }>(
       `SELECT seat, unit_id, kind, space, lost_at FROM losses
        WHERE game_id = $1 AND seat = $2 ORDER BY lost_at, unit_id`,
       [gameId, seat],

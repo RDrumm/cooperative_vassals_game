@@ -87,6 +87,8 @@ func test_view_seat0_parses() -> void:
 	assert_eq(view.messages[0].body, "undelivered from 0 to 1")
 	assert_false(view.messages[0].is_delivered())
 	assert_eq(view.messages[1].delivered_at, 900)
+	assert_eq([view.messages[0].bearer_killed, view.messages[2].bearer_killed], [false, true])
+	assert_eq([view.losses[0].kind, view.losses[0].space], ["bearer", ""])
 
 
 ## Seat 0's terrain, roads, vision, own units (idle and moving), allies, enemy and intel are read.

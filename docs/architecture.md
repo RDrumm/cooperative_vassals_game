@@ -189,6 +189,13 @@ draw from it (designer, 2026-12-25).
 - View: a seat's own Builder has `repair` (`space` and `doneAt`, or null). `doneAt` counts every Builder on the space,
   seen or not (accepted, designer, 2026-12-25). No other seat is sent it.
 
+**As built (#444, telling the owner of a killed bearer).** `loseBearer` marks the message the bearer carried
+(`messages.bearer_killed`) and adds a `losses` row of kind `bearer` with a random id. Its `space` is stored only if the
+owner's vision (`visionOf`, the units left at that moment) covers it, else null, so no later view can give it away. A
+unit lost later in the same millisecond gives no vision either: `forgetUnseenBearerPlaces` nulls what it alone saw.
+`queryVisibleMessages` sends `bearerKilled: true` to the sender only, while their `deliveredAt` is null. Bearers
+destroyed before migration 0029 have no mark or row.
+
 **As built (#421, raiders and fights in the app).** Design: the 2026-12-25 rows for #421 in `docs/design.md`.
 
 - The view gained `map.damaged` (every damaged space, in map order, the same for every seat; the roads alone cannot
@@ -417,7 +424,7 @@ destroy the bearer. Arrival is the *outcome of a simulation*, not an input.
 - Each hop's travel time is computed when the bearer starts that hop, using the road condition at that moment.
   Damage that happens later affects later hops.
 - Arrival is an event. It marks the message as delivered (`delivered_at` set), applies the order or posts the
-  offer. Destruction is an event; the payload is discarded, the sender is not told, and the bearer is
+  offer. Destruction is an event; the payload is discarded, the sender is told the bearer was killed (#444), and the bearer is
   replaced after the configured period (1 day, design MH-22).
 - The sender may be shown an *estimate* of arrival (computed from the current route), never a promise.
 - The message table holds sender seat, recipient seat, body, `sent_at`, `delivered_at` (null until delivered).
