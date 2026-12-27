@@ -24,6 +24,7 @@ import {
   qaKickSeat,
   qaOrder,
   qaPause,
+  qaRaid,
   qaRemoveUnit,
   qaResume,
   qaSetIntel,
@@ -242,6 +243,9 @@ export function registerQaRoutes(app: FastifyInstance, config: Config, world: Wo
     });
     scope.post<{ Params: { id: string; unit: string } }>("/qa/games/:id/units/:unit/remove", (request) =>
       qaRemoveUnit(world, parseGameId(request.params.id), request.params.unit),
+    );
+    scope.post<{ Params: { id: string; unit: string } }>("/qa/games/:id/units/:unit/raid", (request) =>
+      qaRaid(world, parseGameId(request.params.id), request.params.unit),
     );
     scope.post<{ Params: { id: string; unit: string } }>("/qa/games/:id/units/:unit/order", (request) => {
       const destination = text(bodyObject(request)["destination"], "destination");

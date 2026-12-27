@@ -56,6 +56,7 @@ const TABLE: readonly Row[] = [
   { method: "POST", path: "/qa/games/:id/units", guard: "qa" },
   { method: "POST", path: "/qa/games/:id/units/:unit/remove", guard: "qa" },
   { method: "POST", path: "/qa/games/:id/units/:unit/order", guard: "qa" },
+  { method: "POST", path: "/qa/games/:id/units/:unit/raid", guard: "qa" },
   { method: "POST", path: "/qa/games/:id/intel", guard: "qa" },
   { method: "POST", path: "/qa/games/:id/seats/:seat/kick", guard: "qa" },
   { method: "POST", path: "/qa/games/:id/seats/:seat/last-opened", guard: "qa" },

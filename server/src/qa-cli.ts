@@ -26,6 +26,9 @@ Commands:
   spawn <game> <seat> <kind> <space>    Create a soldier, scout or builder for a seat.
   spawn <game> enemy <space>            Create a raider (it belongs to no seat).
   remove <game> <unit>                  Remove a unit or a raider.
+  raid <game> <raider>                  Make a raider raid now, by the normal rules; its own raid times stay.
+                                        Nothing happens while it fights, with no road to damage, or when it cannot
+                                        reach a protecting Soldier. The answer's "raid" says what it did.
   order <game> <unit> <space>           Order a unit to a space at once, with no bearer; its own space stops it.
   intel <game> <seat> <space> <percent>
                                         Set a seat's intel on a space, 0 to 100; it then rises or drains as normal.
@@ -194,6 +197,10 @@ function callFor(command: string, args: readonly string[]): Call {
     case "remove": {
       need(args, 2, "remove <game> <unit>");
       return { method: "POST", path: `${unitPath(args)}/remove`, body: {} };
+    }
+    case "raid": {
+      need(args, 2, "raid <game> <raider>");
+      return { method: "POST", path: `${unitPath(args)}/raid`, body: {} };
     }
     case "order": {
       need(args, 3, "order <game> <unit> <space>");

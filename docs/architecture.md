@@ -893,6 +893,13 @@ idle time before the current game time (400 `idle_too_long` past the game's age)
 moves to that time plus the grace period, so an overdue seat is kicked in the same call, logged as the usual `system`
 `seat_inactivity` check. A client that keeps polling the seat's view counts as opening it again.
 
+**As built (#466).** Raid now. `POST /qa/games/:id/units/:unit/raid` (no body fields, CLI `raid <game> <raider>`),
+behind the same token, rate limit and sandbox check, is a `qa` event (`qa_raid`) that runs the raider's own raid code
+(`raids.ts`), so a fighting raider does nothing and protection starts a battle (#441). It is an extra raid: the queued
+raid times stay. The answer's `raid` holds `target`, `damaged`, `movedTo` and `fighting`. Nothing happens when the
+raider fights, is unprotected with no road space to damage, or is protected and cannot reach a protecting Soldier.
+An id that is no raider of the game is 404 `raider_not_found`, with nothing changed or logged.
+
 **As built (M1-T8).** Local run: `docker-compose.yml` (Postgres 16, named volume `cv-pgdata`, port bound to 127.0.0.1) and `tools/local/dev.sh` (`up`, `down`, `qa`, `logs`); the server runs on the host. The steps are in `docs/local-run.md`.
 
 Notes on the QA API. (a) The QA rate-limit key is the client IP, which is only trustworthy when `CLIENT_IP_HEADER` is
