@@ -590,6 +590,59 @@ describe("raiders against bearers and Builders", () => {
     assert.deepEqual(await bearerLosses(id), [{ space: null, lostAt: 4 * HOP + HOUR }]);
   });
 
+  /** Guards a Soldier lost in another space in the same millisecond: it gives no vision, whichever fight's round runs first (#444). */
+  it("give no vision to a Soldier that falls elsewhere in the same instant", async () => {
+    for (const bearerFirst of [true, false]) {
+      const id = await game(RAIDER_WINS);
+      await send(id);
+      await pass(id, 4 * HOP);
+      // At "b2" another seat's Soldier protects the bearer; the sender sees it only through its own at "b1".
+      const fights = [(): Promise<unknown> => fight(id, "b2", 2), (): Promise<unknown> => fight(id, "b1", 0)];
+      for (const start of bearerFirst ? fights : fights.toReversed()) {
+        await start();
+      }
+      await pass(id, HOUR);
+      assert.deepEqual(await bearerLosses(id), [{ space: null, lostAt: 4 * HOP + HOUR }], `bearer first: ${String(bearerFirst)}`);
+    }
+  });
+
+  /** Guards a Builder lost after the bearer in the same millisecond: it gives no vision either (#444). */
+  it("give no vision to a Builder lost later in the same instant", async () => {
+    const id = await game();
+    await unit(id, "builder", "b1");
+    await send(id);
+    await pass(id, 4 * HOP);
+    await destroyBearer(world, { gameId: id, seat: 0, slot: 0 });
+    assert.deepEqual((await bearerLosses(id)).map((loss) => loss.space), ["b2"], "seen while the Builder lives");
+    await raider(id, "b1");
+    assert.deepEqual(await bearerLosses(id), [{ space: null, lostAt: 4 * HOP }]);
+  });
+
+  /** Guards a later death: a unit lost after the instant takes back nothing the sender was told (#444). */
+  it("keep the place when the unit that saw it is lost later", async () => {
+    const id = await game();
+    await unit(id, "builder", "b1");
+    await send(id);
+    await pass(id, 4 * HOP);
+    await destroyBearer(world, { gameId: id, seat: 0, slot: 0 });
+    await pass(id, 1);
+    await raider(id, "b1");
+    assert.deepEqual((await bearerLosses(id)).map((loss) => loss.space), ["b2"]);
+  });
+
+  /** Guards a message dropped by a freeze: its turned-back bearer no longer carries it, so killing that bearer marks nothing (#444). */
+  it("leave a message dropped by a freeze as dispatched when its bearer is killed", async () => {
+    const account = await createAccount(db.pool, "Alice", 10);
+    const id = await game(NO_HITS, [account?.accountId ?? ""]);
+    await send(id);
+    await pass(id, HOP);
+    await qaKickSeat(world, id, 0);
+    assert.equal(await state(id), "returning");
+    await destroyBearer(world, { gameId: id, seat: 0, slot: 0 });
+    assert.deepEqual(await message(id), [undefined, null]);
+    assert.equal((await bearerLosses(id)).length, 1);
+  });
+
   /** Guards every lost bearer being listed, one carrying an order or waiting at the hold too, each with its own entry and no message marked (#444). */
   it("list each lost bearer, also with no message", async () => {
     const id = await game();

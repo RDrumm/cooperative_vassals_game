@@ -17,7 +17,7 @@ import { closeReports, recordRound } from "./fight-log.ts";
 import type { FoughtRound } from "./fight-log.ts";
 import { scheduleEvent } from "./game.ts";
 import { FULL_INTEL, intelGround, intelLevelAt } from "./intel.ts";
-import { syncNonCombatants } from "./noncombatants.ts";
+import { forgetUnseenBearerPlaces, syncNonCombatants } from "./noncombatants.ts";
 import { syncRepairs } from "./repairs.ts";
 import type { SpaceId } from "./game-map.ts";
 import type { Ruleset } from "./ruleset.ts";
@@ -194,7 +194,7 @@ async function onFightRound(context: EventContext): Promise<RoundOutcome> {
       const destroyed = target.damage + 1 >= config.soldier_health;
       struck = { seat: target.seat, unitId: target.id, destroyed };
       if (destroyed) {
-        await destroySoldier(client, gameId, target, space, now);
+        await destroySoldier(client, moment, target, space);
         outcome.destroyed.push(target.id);
       } else {
         await client.query("UPDATE units SET damage = damage + 1 WHERE game_id = $1 AND id = $2", [gameId, target.id]);
@@ -224,16 +224,17 @@ async function onFightRound(context: EventContext): Promise<RoundOutcome> {
 /** Deletes a Soldier that has no health left and notes the loss for its owner. It is held still, so no step is queued. */
 async function destroySoldier(
   client: pg.PoolClient,
-  gameId: string,
+  moment: Moment,
   soldier: { id: string; seat: number },
   space: SpaceId,
-  now: number,
 ): Promise<void> {
+  const { gameId, now } = moment;
   await client.query("DELETE FROM units WHERE game_id = $1 AND id = $2", [gameId, soldier.id]);
   await client.query(
     "INSERT INTO losses (game_id, seat, unit_id, kind, space, lost_at) VALUES ($1, $2, $3, 'soldier', $4, $5)",
     [gameId, soldier.seat, soldier.id, space, now],
   );
+  await forgetUnseenBearerPlaces(client, moment, soldier.seat);
 }
 
 const healMs = (config: Ruleset): number => config.heal_interval_hours * HOUR_MS;

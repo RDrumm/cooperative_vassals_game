@@ -104,6 +104,9 @@ describe("what destroying bearers must not show", () => {
       assert.deepEqual([seen.messages, seen.losses], [[], []], `seat ${String(seat)}`);
       assert.equal(JSON.stringify(seen).includes(messageId), false);
     }
+    // The units of others at the death give its owner no sight of the place.
+    const owner = await view(id, 0);
+    assert.deepEqual(owner.losses.map((loss) => [loss.kind, loss.space]), [["bearer", null]]);
     const pushes = await db.pool.query("SELECT 1 FROM push_outbox WHERE game_id = $1", [id]);
     assert.equal(pushes.rows.length, 0);
   });

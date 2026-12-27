@@ -191,7 +191,8 @@ draw from it (designer, 2026-12-25).
 
 **As built (#444, telling the owner of a killed bearer).** `loseBearer` marks the message the bearer carried
 (`messages.bearer_killed`) and adds a `losses` row of kind `bearer` with a random id. Its `space` is stored only if the
-owner's vision (`visionOf`, the units left at that moment) covers it, else null, so no later view can give it away.
+owner's vision (`visionOf`, the units left at that moment) covers it, else null, so no later view can give it away. A
+unit lost later in the same millisecond gives no vision either: `forgetUnseenBearerPlaces` nulls what it alone saw.
 `queryVisibleMessages` sends `bearerKilled: true` to the sender only, while their `deliveredAt` is null. Bearers
 destroyed before migration 0029 have no mark or row.
 
