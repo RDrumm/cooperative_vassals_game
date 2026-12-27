@@ -125,7 +125,7 @@ hold or in the King's land, and the game also adds its own every 6 game hours.
    with crossed swords marks the fight; select the Soldier to read its state.
    `dev.sh qa advance 1h` rolls one round. A Soldier usually wins unhurt. To see a wounded Soldier (two health boxes)
    or the loss notice, place more raiders and fight again: a raider hits 1 time in 10.
-4. **Let one raid a road.** Place a raider beside a road, with no Soldier on or next to that road space:
+4. **Let one raid a road.** Place a raider beside a road, with no Soldier on or next to that road space or the raider:
    `dev.sh qa spawn enemy <q,r>`, then `dev.sh qa advance 1d`. A damaged space has an orange outline and broken
    orange roads.
 5. **Repair it.** Tap your Builder, send it to the damaged space and `dev.sh qa advance 10m` until it stands there (one

@@ -1,6 +1,7 @@
 /**
  * Covers raids (#418, design MH-06 and MH-15): when a raider raids and what it may pick, what damage does to roads and
- * travel, what protects a space, where a raider goes when it attacks a patrol, and what a player sees of it. The fixture
+ * travel, what protects a space (the one raided or the raider's own), where a raider goes when it attacks a patrol, and
+ * what a player sees of it. The fixture
  * map is a road `A_hold`-`a1`-`a2`-`hub`-`b2`-`b1`-`B_hold` with `c1` off `hub` and `C_hold` beside `c1` without a road;
  * `hub` is the King's land. So a raider on `A_hold` or `a2` can only raid `a1`, and one on `C_hold` only `c1`.
  */
@@ -408,15 +409,116 @@ describe("raids", () => {
     }
   });
 
+  /** Guards the raider's own space (#441): protected, it starts a battle although the road it picked is not. */
+  it("attack a Soldier protecting the raider's own space, though the raided space is unprotected", async () => {
+    const id = await game();
+    await soldier(id, "a1");
+    // Full intel on hub and the spaces beside it: a2, not a1.
+    await scout(id, "hub");
+    const raiderId = await raider(id, "a2");
+    await pass(id, DAY);
+    assert.deepEqual(await damage(id), []);
+    assert.equal(await raiderAt(id, raiderId), "a1");
+    assert.deepEqual(await fights(id), ["a1"]);
+  });
+
+  /** Guards that a raid time counts with nothing to raid (#441): a protected raider still battles. */
+  it("start a battle for a protected raider with no road to raid", async () => {
+    const id = await game();
+    await soldier(id, "a1");
+    await scout(id, "hub");
+    const raiderId = await raider(id, "a2");
+    await db.pool.query("INSERT INTO space_damage VALUES ($1, 'a1', 'road', 0)", [id]);
+    await pass(id, DAY);
+    assert.equal(await raiderAt(id, raiderId), "a1");
+    assert.deepEqual(await fights(id), ["a1"]);
+    assert.deepEqual(await damage(id), [["a1", 0]]);
+  });
+
+  /** Guards that a protected raider never damages a road (#441): with its only protector in the King's land, nothing happens. */
+  it("do nothing when a protected raider cannot reach its protector and the road is unprotected", async () => {
+    const id = await game();
+    await soldier(id, "hub");
+    await scout(id, "hub");
+    const raiderId = await raider(id, "a2");
+    await pass(id, DAY);
+    assert.equal(await raiderAt(id, raiderId), "a2");
+    assert.deepEqual(await damage(id), []);
+    assert.deepEqual(await fights(id), []);
+  });
+
+  /** Guards that an unreachable protector of the raider's own space leaves the raided space's protector to fight (#441). */
+  it("attack the raided space's protector when the raider's own space's cannot be reached", async () => {
+    const id = await game();
+    await soldier(id, "hub");
+    await scout(id, "hub");
+    await soldier(id, "A_hold", 1);
+    await scout(id, "A_hold", 1);
+    const raiderId = await raider(id, "a2");
+    await pass(id, DAY);
+    assert.equal(await raiderAt(id, raiderId), "A_hold");
+    assert.deepEqual(await fights(id), ["A_hold"]);
+    assert.deepEqual(await damage(id), []);
+  });
+
+  /** Guards the designer's "where it stands" (#441): with both spaces protected, the raider's own space's Soldier is fought. */
+  it("fight the protector of the raider's own space before that of the raided space", async () => {
+    for (let key = 0; key < 4; key += 1) {
+      const id = await game({}, Buffer.alloc(32, key));
+      // Seat 0 protects a2, the raider's space, from a1. Seat 1 protects only the target a1, from A_hold.
+      await soldier(id, "a1");
+      await scout(id, "hub");
+      await soldier(id, "A_hold", 1);
+      await scout(id, "A_hold", 1);
+      const raiderId = await raider(id, "a2");
+      await pass(id, DAY);
+      assert.equal(await raiderAt(id, raiderId), "a1", `key ${String(key)}`);
+    }
+  });
+
+  /** Guards that protectors of the raider's own space are picked among at random, the one on the raided space no sooner. */
+  it("pick among the protectors of the raider's own space, whichever stands on the raided space", async () => {
+    const seen = new Set<string | undefined>();
+    for (let key = 0; key < 8; key += 1) {
+      const id = await game({}, Buffer.alloc(32, key));
+      await soldier(id, "A_hold");
+      await soldier(id, "a2");
+      await scout(id, "A_hold");
+      const raiderId = await raider(id, "a1");
+      // Only A_hold is left to raid.
+      await db.pool.query("INSERT INTO space_damage VALUES ($1, 'a2', 'road', 0)", [id]);
+      await pass(id, DAY);
+      seen.add(await raiderAt(id, raiderId));
+    }
+    assert.deepEqual([...seen].sort(), ["A_hold", "a2"]);
+  });
+
+  /**
+   * Guards "on that space first" for the raider's own space (#441): a Soldier with it fights before one beside it. The
+   * raid falls at the instant intel turns full, as the raider leaves; any earlier, the fight would have started by itself.
+   */
+  it("prefer the Soldier on the raider's own space", async () => {
+    for (let key = 0; key < 8; key += 1) {
+      const id = await game({ intel_rise_seconds: 72 * 3600 }, Buffer.alloc(32, key));
+      await soldier(id, "a1");
+      await soldier(id, "a2");
+      await scout(id, "a1");
+      const raiderId = await raider(id, "a1");
+      await pass(id, 3 * DAY);
+      assert.equal(await raiderAt(id, raiderId), "a1", `key ${String(key)}`);
+      assert.deepEqual(await fights(id), ["a1"], `key ${String(key)}`);
+    }
+  });
+
   /** Guards that the Soldier on the target is preferred to another protector. */
   it("prefer the Soldier on the target", async () => {
     for (let key = 0; key < 4; key += 1) {
       const id = await game({}, Buffer.alloc(32, key));
       await soldier(id, "a2");
       await soldier(id, "a1");
+      // Full intel on A_hold and on the target a1, not on a2, so the raider there starts no fight by itself.
       await scout(id, "A_hold");
-      const raiderId = await raider(id, "A_hold");
-      // The Scout's full intel on A_hold starts no fight: no Soldier is there.
+      const raiderId = await raider(id, "a2");
       await pass(id, DAY);
       assert.equal(await raiderAt(id, raiderId), "a1");
     }

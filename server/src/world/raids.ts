@@ -1,8 +1,10 @@
 /**
  * Raids (design MH-06 and MH-15, #418). Once a day a raider picks a random space with a road among those beside it that
- * are not damaged yet, outside the King's land. An unprotected one is damaged (`space_damage`): every road step into or
- * out of it loses nearly all of its speed-up (`movement.ts`), until it is repaired. A protected one, covered as in `enemies.ts`, is
- * not: the raider goes to a protecting Soldier and a fight starts, intel or not.
+ * are not damaged yet, outside the King's land. If neither that space nor the raider's own is protected (covered as in
+ * `enemies.ts`), it is damaged (`space_damage`): every road step into or out of it loses nearly all of its speed-up
+ * (`movement.ts`), until it is repaired. Otherwise nothing is damaged: the raider goes to a protecting Soldier and a
+ * fight starts, intel or not. One protecting the raider's own space comes first, and counts even with no space to raid
+ * (#441).
  *
  * Every seat sees the roads' conditions and the damaged spaces (#421), nothing else of a raid: not what did it, nor
  * when. Random draws happen only here, in the event. The raid events are queued with the raider (`enemies.ts`).
@@ -17,7 +19,7 @@ import { loadDamagedSpaces } from "./units.ts";
 
 export const RAIDER_RAID = "raider_raid";
 
-/** `target` is null when there was nothing to raid; `movedTo` is set when the raider attacked a patrol. */
+/** `target` is null when there was nothing to raid; `movedTo` is where the raider attacked a patrol, its own space included. */
 type RaidOutcome = { enemyId: string; target: SpaceId | null; damaged: boolean; movedTo: SpaceId | null };
 
 async function onRaid(context: EventContext): Promise<RaidOutcome> {
@@ -37,27 +39,31 @@ async function onRaid(context: EventContext): Promise<RaidOutcome> {
     .neighbours(from)
     .map(({ to }) => to)
     .filter((space) => map.hasRoad(space) && !damaged.has(space) && !inKingsLand(map, space));
-  if (targets.length === 0) {
-    return outcome;
-  }
-  const target = targets[rng.nextInt(targets.length)] as SpaceId;
+  const target = targets.length === 0 ? null : (targets[rng.nextInt(targets.length)] as SpaceId);
   outcome.target = target;
 
   const sources = await loadCoverSources(client, context);
-  // The spaces of the Soldiers that protect the target, each once and in the map's order.
-  const standing = covering(sources)
-    .filter(({ space }) => space === target)
-    .map(({ unit }) => (sources.units[unit] as (typeof sources.units)[number]).space);
-  const protectors = [...new Set(standing)].sort((a, b) => map.indexOf(a) - map.indexOf(b));
-  if (protectors.length === 0) {
-    await client.query("INSERT INTO space_damage (game_id, space, kind, damaged_at) VALUES ($1, $2, 'road', $3)", [
-      gameId,
-      target,
-      now,
-    ]);
-    outcome.damaged = true;
-    // Builders in reach start on it.
-    await syncRepairs(client, { gameId, config: context.config, map, now, schedule: context.schedule });
+  const cover = covering(sources);
+  // The spaces of the Soldiers that protect a space, each once and in the map's order.
+  const protectorsOf = (space: SpaceId): SpaceId[] => {
+    const standing = cover
+      .filter((covered) => covered.space === space)
+      .map(({ unit }) => (sources.units[unit] as (typeof sources.units)[number]).space);
+    return [...new Set(standing)].sort((a, b) => map.indexOf(a) - map.indexOf(b));
+  };
+  const own = protectorsOf(from);
+  const raided = target === null ? [] : protectorsOf(target);
+  if (own.length === 0 && raided.length === 0) {
+    if (target !== null) {
+      await client.query("INSERT INTO space_damage (game_id, space, kind, damaged_at) VALUES ($1, $2, 'road', $3)", [
+        gameId,
+        target,
+        now,
+      ]);
+      outcome.damaged = true;
+      // Builders in reach start on it.
+      await syncRepairs(client, { gameId, config: context.config, map, now, schedule: context.schedule });
+    }
     return outcome;
   }
 
@@ -65,13 +71,17 @@ async function onRaid(context: EventContext): Promise<RaidOutcome> {
   // happens at all (designer, 2026-12-25).
   const taken = await raiderSpaces(client, gameId);
   taken.delete(from);
-  const open = protectors.filter((space) => !taken.has(space) && !inKingsLand(map, space));
+  const reachable = (spaces: SpaceId[]): SpaceId[] =>
+    spaces.filter((space) => !taken.has(space) && !inKingsLand(map, space));
+  // A protector of the raider's own space comes before one of the raided space (designer, 2026-12-26).
+  const ownOpen = reachable(own);
+  const [watched, open] = ownOpen.length > 0 ? [from, ownOpen] : [target, reachable(raided)];
   if (open.length === 0) {
     return outcome;
   }
-  // The target's own space, or else a random one, each as likely as another however many Soldiers stand there
-  // (designer, 2026-12-25).
-  const to = open.includes(target) ? target : (open[rng.nextInt(open.length)] as SpaceId);
+  // A Soldier on the watched space itself, or else a random protecting space, each as likely as another however many
+  // Soldiers stand there (designer, 2026-12-25).
+  const to = (open.find((space) => space === watched) ?? open[rng.nextInt(open.length)]) as SpaceId;
   await attack(client, context, enemyId, to);
   outcome.movedTo = to;
   return outcome;

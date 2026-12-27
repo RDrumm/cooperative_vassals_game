@@ -309,7 +309,8 @@ describe("fights", () => {
 
   /** Guards a raider whose stay is up at the very instant intel turns full: it leaves, and no fight starts to keep it. */
   it("do not start with a raider whose stay is up", async () => {
-    const id = await game({ ...NO_HITS, intel_rise_seconds: 72 * 3600 });
+    // No raid falls as it leaves: one would find its space protected and start a fight (#441).
+    const id = await game({ ...NO_HITS, intel_rise_seconds: 72 * 3600, raid_interval_hours: 48 });
     await soldier(id, 0, "a1");
     // The Scout first, so that its intel turns full before the raider's leaving is settled at the same instant.
     await spawnUnit(world, { gameId: id, seat: 0, kind: "scout", space: "a1" });
