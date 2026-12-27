@@ -321,8 +321,8 @@ outer ring's width are set for each game size, 4 or 8 players (config, tuned in 
 game, the sandbox and `dev.sh`; tests may keep small hand-made maps as fixtures that no game can use. `dev.sh`
 always creates a 4-seat game and opens windows for 1 to 3 players.
 
-**Still open.** Random starting buildings beyond the hold and the 2 towns (OQ-26): a question for later, with the
-Milestone 7A economy. One farm each was decided on 2026-12-23 but is not built yet (#506); the generator (#333) builds none.
+**Still open.** Random starting buildings beyond the hold and the 2 towns (OQ-26): a question for later, not
+planned in 7A. One farm each was decided on 2026-12-23 but is not built yet (#506); the generator (#333) builds none.
 
 **Tasks.** Suggested order: DOC1, then T1, then T2 and T3 (both build on T1's map shape), then T4.
 1. *Must* – M5-DOC1: record the design answers (docs only; first) (#332).

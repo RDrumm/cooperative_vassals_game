@@ -61,7 +61,8 @@ Intervals, rates, caps and the portion a raid takes are placeholders in the rule
 - A town asks for goods from the hold itself, and they come by Wagon. The player changes how often on the town's
   panel, at once and without a bearer [You]. A town asks only when it has refining capacity to spare (assumed, not
   decided by the designer).
-- Supply Wagons from the hold also claim outer towns and bring building materials [You]. Sending one needs no bearer
+- Supply Wagons from the hold also claim outer towns and bring building materials [You]. The claim uses up its
+  materials; they never enter the town's store [You]. Sending one needs no bearer
   (assumed, not decided by the designer).
 - Raids take a portion of what a town, building or build site stores. The hold's supply is safe [You].
 - A building shows the route its Wagons will take. Wagons leave a path that is very slightly faster than the ground
