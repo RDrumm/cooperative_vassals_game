@@ -504,6 +504,8 @@ func _draw() -> void:
 	_draw_lost_times(radius, server_ms)
 	# After the discs and dots, so that none covers it.
 	_draw_repairs(radius)
+	# After the repair badges, so that a crowded hex's badge does not cover a stopped unit's mark.
+	_draw_unit_pauses(radius)
 	_draw_fight_badges(radius)
 	if view.spaces.has(highlight_space):
 		_draw_outline(highlight_space, BORDER_COLOR, maxf(7.0, radius * 0.2))
@@ -826,8 +828,16 @@ func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 			continue
 		if MapMarkers.is_wounded(marker.unit):
 			_draw_health(at, radius, marker.unit)
-		if marker.unit.travel != null and marker.unit.travel.waiting:
-			_draw_pause(at + Vector2(0.2, -0.2) * radius, radius)
+
+
+## The pause badge on the disc of every unit that a fight has stopped.
+func _draw_unit_pauses(radius: float) -> void:
+	for marker in MapMarkers.for_view(view):
+		var unit := marker.unit
+		if unit == null or unit.travel == null or not unit.travel.waiting:
+			continue
+		if MapLayout.has_space(marker.space):
+			_draw_pause(disc_center(marker, camera) + Vector2(0.2, -0.2) * radius, radius)
 
 
 ## The faded dot that shows how far along its step a walker is.

@@ -212,6 +212,33 @@ func test_repair_badge_is_clear_of_the_discs() -> void:
 				assert_gt(gap, reach - hex * 0.03, "%d discs at hex %.0f" % [count, hex])
 
 
+## In a crowded hex the pause badge of every stopped unit, in either row of discs, is drawn over the
+## repair badge and leaves the middle of it showing, so both can be read.
+func test_pause_badges_are_not_hidden_by_the_repair_badge() -> void:
+	for count in range(MapMarkers.DISCS_PER_ROW + 1, MapMarkers.MAX_DISCS + 1):
+		var view := _view()
+		for index in count:
+			var unit := _unit("s%d" % index, "-3,0")
+			unit.travel = _travel(true)
+			view.own_units.append(unit)
+		view.own_units[0].repair_space = "-3,0"
+		var drawn := await _drawn(view)
+		var badge_at := drawn.find("repair -3,0")
+		assert_gte(badge_at, 0)
+		assert_gt(drawn.find("pause"), badge_at, "%d discs: pauses over the badge" % count)
+		var map: MapView = autofree(MapView.new())
+		map.size = SIZE
+		map.view = view
+		for hex: float in [45.0, 90.0]:
+			map.camera.hex_size = hex
+			var center := MapLayout.center_of("-3,0", map.camera)
+			var at := center + MapWarArt.repair_offset(count) * hex
+			for marker in MapMarkers.for_view(view):
+				var pause := MapView.disc_center(marker, map.camera) + Vector2(0.2, -0.2) * hex
+				var reach := maxf(hex * 0.13, 4.0) + 1.0
+				assert_gt(at.distance_to(pause), reach, "%d discs at hex %.0f" % [count, hex])
+
+
 func _is_repair(mark: String) -> bool:
 	return mark.begins_with("repair ")
 
