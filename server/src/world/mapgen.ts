@@ -18,7 +18,7 @@ import { PLAYER_COUNTS_TEXT, isPlayerCount } from "./ruleset.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { UnitKind } from "./units.ts";
 
-export const MAP_GENERATOR_VERSION = 8;
+export const MAP_GENERATOR_VERSION = 9;
 
 /** How many places are tried for each feature's start; more spreads features more evenly. */
 const SPREAD_TRIES = 3;
@@ -27,6 +27,8 @@ const SPREAD_TRIES = 3;
 const USUAL_RIVER_WIDTH = 2;
 const WIDE_STEPS = 2;
 
+/** The fewest steps between any two towns, so that at least 2 hexes lie between them (designer, 2026-12-26, #445). */
+export const TOWN_STEPS = 3;
 /** How many random sets of towns are drawn for a seat to choose between. */
 const TOWN_SETS = 500;
 
@@ -728,15 +730,15 @@ interface TownSet {
   oreHills: boolean;
 }
 
-/** Random sets of `count` sites no two of which touch each other. */
+/** Random sets of `count` sites, every two of them `TOWN_STEPS` or more apart. */
 function townSets(rng: Rng, sites: readonly Site[], count: number): TownSet[] {
   const sets: TownSet[] = [];
   for (let draw = 0; draw < (count === 0 ? 1 : TOWN_SETS); draw += 1) {
     const chosen: Site[] = [];
-    // A site that touches one already chosen is drawn again; a few misses end the set.
+    // A site too near one already chosen is drawn again; a few misses end the set.
     for (let tries = 0; chosen.length < count && sites.length > 0 && tries < 8 * count; tries += 1) {
       const site = pick(rng, sites);
-      if (chosen.every((each) => hexDistance(each.hex, site.hex) > 1)) {
+      if (chosen.every((each) => hexDistance(each.hex, site.hex) >= TOWN_STEPS)) {
         chosen.push(site);
       }
     }
@@ -789,15 +791,14 @@ function evenBand(rng: Rng, sets: readonly (readonly TownSet[])[], limit: number
 
 /**
  * One set of towns for each seat, so that the seats' trips to them are as even as `limit` (percent) asks. The sets are
- * drawn at random from one band of times (`evenBand`). A set next to another seat's town is left alone (unless
- * `mayTouch` and there is no other), and while too few seats have forest or ore hills near a town, a set that brings them is taken first.
+ * drawn at random from one band of times (`evenBand`). A set with a site too near a town already placed is left alone,
+ * and while too few seats have forest or ore hills near a town, a set that brings them is taken first.
  */
 function chooseTowns(
   rng: Rng,
   sets: readonly (readonly TownSet[])[],
   limit: number,
   taken: Hex[],
-  mayTouch: boolean,
   needs: { forest: Set<number>; oreHills: Set<number>; seats: number },
   refusal: string,
 ): Site[][] {
@@ -806,11 +807,9 @@ function chooseTowns(
   }
   const [low, top] = evenBand(rng, sets, limit);
   return sets.map((own, seat) => {
-    const apart = own.filter((set) =>
-      set.sites.every((site) => taken.every((town) => hexDistance(town, site.hex) > 1)),
+    const free = own.filter((set) =>
+      set.sites.every((site) => taken.every((town) => hexDistance(town, site.hex) >= TOWN_STEPS)),
     );
-    // Two seats' starting towns may touch when there is no other way.
-    const free = apart.length === 0 && mayTouch ? own : apart;
     if (free.length === 0) {
       throw new RangeError(refusal);
     }
@@ -1016,7 +1015,6 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
     startSets,
     config.map_fair_town_percent,
     taken,
-    true,
     needs,
     "there is no room for every town: raise the spacing or lower the town count",
   );
@@ -1071,7 +1069,7 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
       (hex) =>
         hexDistance(hold, hex) > config.map_town_distance_hexes &&
         hexDistance(hold, hex) <= farthest &&
-        taken.every((town) => hexDistance(town, hex) > 1),
+        taken.every((town) => hexDistance(town, hex) >= TOWN_STEPS),
     );
     // Nor does it pass over water the main road crosses, which would join it there.
     const wetMain = new Set(main.filter(inWater).map((hex) => grid.of(hex)));
@@ -1106,7 +1104,6 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
     outerSets,
     config.map_fair_outer_percent,
     taken,
-    false,
     needs,
     "there is no room for every outer town: widen the outer ring, lower their count or widen their travel time limits",
   ).forEach((own, seat) => {

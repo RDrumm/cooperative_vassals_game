@@ -20,6 +20,7 @@ function evenMeasures(): MapMeasures {
     outer: four(100 * MINUTE),
     edge: four(40 * MINUTE),
     outerTrips: four([50 * MINUTE, 50 * MINUTE]),
+    townGap: four(3),
     farmRoom: four(4),
     outerHills: four(true),
     forest: four(true),
@@ -46,6 +47,7 @@ describe("map rules", () => {
         "even trips: towns",
         "even trips: outer",
         "outer town travel times",
+        "towns apart",
         "farm room",
         "hills near outer towns",
       ]) {
@@ -71,12 +73,14 @@ describe("map rules", () => {
     assert.deepEqual(broken((m) => (m.outerTrips[1] = [30 * MINUTE, 90 * MINUTE])), []);
     assert.deepEqual(broken((m) => (m.outerTrips[1] = [30 * MINUTE - 1])), ["outer town travel times"]);
     assert.deepEqual(broken((m) => (m.outerTrips[1] = [90 * MINUTE + 1])), ["outer town travel times"]);
+    assert.deepEqual(broken((m) => (m.townGap[2] = 3)), []);
+    assert.deepEqual(broken((m) => (m.townGap[2] = 2)), ["towns apart"]);
     assert.deepEqual(broken((m) => (m.farmRoom[3] = 3)), ["farm room"]);
     assert.deepEqual(broken((m) => (m.outerHills[3] = false)), ["hills near outer towns"]);
     assert.deepEqual(broken((m) => (m.forest = [true, true, false, false])), []);
     assert.deepEqual(broken((m) => (m.forest = [true, false, false, false])), ["seats near forest"]);
     assert.deepEqual(broken((m) => (m.oreHills = [false, true, false, false])), ["seats near ore hills"]);
-    assert.equal(MAP_RULES.length, 9);
+    assert.equal(MAP_RULES.length, 10);
   });
 
   /** Guards that a game with no towns of a kind is not asked for what would be near them. */
@@ -114,12 +118,32 @@ describe("map rules", () => {
       outer: [30 * MINUTE],
       edge: [15 * MINUTE],
       outerTrips: [[30 * MINUTE]],
+      townGap: [5],
       // -1, 1 and 3: the hold and the town are used, 4 and 5 carry a road, and -2 is too far from the starting town.
       farmRoom: [3],
       outerHills: [true],
       forest: [true],
       oreHills: [true],
     });
+  });
+
+  /**
+   * Guards the town gap (#445): each seat's is the fewest steps from one of its towns, starting or outer, to any other
+   * town, another seat's or its own, so that a pair too near is seen whoever owns the two.
+   */
+  it("measures the steps to the nearest other town, of any seat", () => {
+    const config = defaultRuleset(4);
+    const { map, mainRoads } = buildMap(1, 4, config);
+    const gap = (towns: readonly [string[], string[]][]): number[] => {
+      const domains = map.domains.map((domain, seat) => {
+        const [starting, outer] = towns[seat] ?? [[], []];
+        return { ...domain, towns: starting, outerTowns: outer };
+      });
+      return measureMap({ map: { ...map, domains }, mainRoads }, config).townGap;
+    };
+    // Own starting towns 4 apart; seat 1's outer town is 2 from seat 0's first; seats 2 and 3 are far off.
+    assert.deepEqual(gap([[["0,4", "4,4"], []], [[], ["0,6"]], [["-8,0"], []], [[], []]]), [2, 2, 12, Infinity]);
+    assert.deepEqual(gap([[["0,4"], ["0,7"]], [[], []], [[], []], [[], []]]), [3, Infinity, Infinity, Infinity]);
   });
 
   /** Guards the score: nothing for a map with equal trips, and more the further a seat is behind, each by its limit. */

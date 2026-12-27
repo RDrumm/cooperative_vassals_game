@@ -26,8 +26,8 @@ function travelMinutes(map: GameMap, config: Ruleset, from: string, to: string):
 describe("map generator: towns over many seeds", () => {
   /**
    * Guards the outer towns (#345), at both sizes and with another count: every seat has that many, each beyond the
-   * holds, closer to its own hold than to any other and farther from it than a starting town, and none is on or beside
-   * another town.
+   * holds, closer to its own hold than to any other and farther from it than a starting town. Every two towns, starting
+   * or outer, have at least 2 hexes between them (#445).
    */
   it("spreads the outer towns, the same number in each seat's stretch of the outer ring", () => {
     assert.equal(DEFAULT_RULESET.map_outer_towns_per_domain, 2);
@@ -49,9 +49,9 @@ describe("map generator: towns over many seeds", () => {
             }
           }
           const towns = map.domains.flatMap((domain) => [...domain.towns, ...domain.outerTowns]);
-          for (const id of map.domains.flatMap((domain) => domain.outerTowns)) {
-            const beside = towns.filter((other) => hexDistance(parseSpaceId(id), parseSpaceId(other)) <= 1);
-            assert.deepEqual(beside, [id], label);
+          for (const id of towns) {
+            const near = towns.filter((other) => hexDistance(parseSpaceId(id), parseSpaceId(other)) < 3);
+            assert.deepEqual(near, [id], label);
           }
         }
       }

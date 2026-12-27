@@ -4,7 +4,7 @@
  * Only integer arithmetic is used, so the same candidate is judged the same everywhere.
  */
 import { HexGrid, TravelTimes } from "./map-grid.ts";
-import { DIRECTIONS, canCross, groundUnder, parseSpaceId, suppliesOf } from "./mapgen.ts";
+import { DIRECTIONS, TOWN_STEPS, canCross, groundUnder, hexDistance, parseSpaceId, suppliesOf } from "./mapgen.ts";
 import type { BuiltMap, MapTerrain, Supplies } from "./mapgen.ts";
 import { hopTimeMs, unitPace } from "./movement.ts";
 import type { Ruleset } from "./ruleset.ts";
@@ -18,6 +18,8 @@ export interface MapMeasures {
   edge: number[];
   /** The trip from the hold to each outer town. */
   outerTrips: number[][];
+  /** Steps from the seat's towns to the nearest other town, of any seat; Infinity where there is none. */
+  townGap: number[];
   /** Free open hexes near the starting towns. */
   farmRoom: number[];
   /** Whether a free hex of each kind is near one of the seat's outer towns. */
@@ -69,11 +71,13 @@ export function measureMap({ map, mainRoads }: BuiltMap, config: Ruleset): MapMe
     outer: [],
     edge: [],
     outerTrips: [],
+    townGap: [],
     farmRoom: [],
     outerHills: [],
     forest: [],
     oreHills: [],
   };
+  const allTowns = map.domains.flatMap((domain) => [...domain.towns, ...domain.outerTowns]).map(parseSpaceId);
   map.domains.forEach((domain, seat) => {
     const fromHold = times.from(grid.numberOf(domain.hold));
     const to = (id: string): number => fromHold[grid.numberOf(id)] as number;
@@ -83,6 +87,12 @@ export function measureMap({ map, mainRoads }: BuiltMap, config: Ruleset): MapMe
     measures.towns.push(sum(domain.towns.map(to)));
     measures.outer.push(sum(outerTrips));
     measures.outerTrips.push(outerTrips);
+    const gaps = [...domain.towns, ...domain.outerTowns].flatMap((id) => {
+      const town = parseSpaceId(id);
+      // A town is 0 steps from itself only, as no two share a hex.
+      return allTowns.map((other) => hexDistance(town, other)).filter((steps) => steps > 0);
+    });
+    measures.townGap.push(Math.min(...gaps));
     const road = mainRoads[seat] as string[];
     measures.edge.push(
       sum(
@@ -137,6 +147,10 @@ export const MAP_RULES: readonly MapRule[] = [
         .every(
           (ms) => ms >= config.map_outer_town_min_minutes * 60_000 && ms <= config.map_outer_town_max_minutes * 60_000,
         ),
+  },
+  {
+    name: "towns apart",
+    met: (measures) => measures.townGap.every((steps) => steps >= TOWN_STEPS),
   },
   {
     name: "farm room",
