@@ -27,13 +27,17 @@ interface Version {
   maxSeats: number;
   /** False for raids that find nothing to damage. */
   damages?: boolean;
+  /** False for a version that cannot place a unit. */
+  units?: boolean;
+  /** How many spaces the road south from the hold has, the hold included; all nine when absent. */
+  length?: number;
 }
 
 const NEWEST: Version = { reveal: true, raid: true, combat: true, maxSeats: 8 };
 
 /** A straight road south from the hold, and a side road far from it to raid. */
-function view(fighting: boolean): ViewJson {
-  const road = ["0,0", "0,1", "0,2", "0,3", "0,4", "0,5", "0,6", "0,7", "0,8"];
+function view(fighting: boolean, length = 9): ViewJson {
+  const road = ["0,0", "0,1", "0,2", "0,3", "0,4", "0,5", "0,6", "0,7", "0,8"].slice(0, length);
   return {
     seat: 0,
     map: {
@@ -61,10 +65,10 @@ function fakeApi(version: Version, calls: string[] = []): Api {
       return seats > version.maxSeats ? answer(400) : answer(201, { id: "game" });
     }
     if (path.endsWith("/view/0")) {
-      return answer(200, view(version.combat && calls.some((call) => call.endsWith("/units"))));
+      return answer(200, view(version.combat && calls.some((call) => call.endsWith("/units")), version.length));
     }
     if (path.endsWith("/units")) {
-      return answer(201, { unitId: "raider" });
+      return version.units === false ? answer(404) : answer(201, { unitId: "raider" });
     }
     if (path.endsWith("/raid")) {
       const damaged = version.damages !== false;
@@ -350,6 +354,24 @@ describe("the standard pictures: a failure is not a missing feature", () => {
     assert.ok(lines.some((line) => line.startsWith("No road near the hold could be raided")), lines.join("\n"));
     assert.equal(readFileSync(join(set(), "07-damaged-road.png"), "utf8"), "earlier");
     assert.deepEqual(removals(), [ownRemoval()]);
+  });
+
+  /** A map with no room for the fight says nothing about whether the version has fights. */
+  it("fails when a version with units has no space for the fight", async () => {
+    await assert.rejects(buildShots(fakeApi({ ...NEWEST, length: 3 }), "a"), /No space near the hold for the fight/);
+  });
+
+  /** A map with nowhere to send the Soldier must not list orders as missing from the version. */
+  it("fails when a version with units has no order to give", async () => {
+    const version = { ...NEWEST, raid: false, combat: false, length: 4 };
+    await assert.rejects(buildShots(fakeApi(version), "a"), /No Soldier or destination/);
+  });
+
+  /** Without units there is nothing to fight or order, however small the map: skipped, not failed. */
+  it("still skips the fight and the order in a version without units", async () => {
+    const shots = await buildShots(fakeApi({ ...NEWEST, units: false, length: 3 }), "a");
+    assert.equal(shots.find((shot) => shot.name === "06-fight")?.skip, "this version has no units on the map");
+    assert.equal(shots.find((shot) => shot.name === "05-order")?.skip, "this version has no unit to order");
   });
 
   /** A screen too small for the window is no fault of the version: nothing is replaced. */

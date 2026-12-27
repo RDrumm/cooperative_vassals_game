@@ -330,7 +330,10 @@ export async function buildShots(api: Api, accountId: string): Promise<Shot[]> {
   }
 
   let fought = false;
-  if (hasUnits && plan.fight !== null) {
+  if (hasUnits) {
+    if (plan.fight === null) {
+      throw new Error("No space near the hold for the fight, so there is no fight to picture.");
+    }
     await intel(plan.fight);
     ok(await spawnUnit("soldier", plan.fight), "Placing the fighting Soldier");
     const raider = await spawnUnit("enemy", plan.fight);
@@ -367,6 +370,9 @@ export async function buildShots(api: Api, accountId: string): Promise<Shot[]> {
 
   const now = await view();
   const soldier = now.units.own.find((unit) => unit.kind === "soldier" && unit.space === plan.soldiers[0]);
+  if (hasUnits && (soldier === undefined || plan.destination === null)) {
+    throw new Error("No Soldier or destination near the hold, so there is no order to picture.");
+  }
   set("04-hold", hasUnits ? { space: plan.hold } : { skip: noUnits });
   set(
     "05-order",
