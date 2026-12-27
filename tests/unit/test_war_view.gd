@@ -42,6 +42,10 @@ class RecordingMap:
 		drawn.append("damaged %s" % space)
 		super(space, center, radius)
 
+	func _draw_repair(space: String, at: Vector2, badge: float) -> void:
+		drawn.append("repair %s" % space)
+		super(space, at, badge)
+
 	func _draw_idle_bearer(at: Vector2, dot: float, color: Color) -> void:
 		var grey := color == MapView.LOST_BEARER_COLOR
 		drawn.append("lost" if grey else "home")
@@ -138,6 +142,78 @@ func test_map_marks_damaged_spaces_and_their_roads() -> void:
 	map.size = SIZE
 	map.view = view
 	assert_eq(map._road_damaged, [true, false] as Array[bool])
+
+
+## A space an own Builder repairs has a badge with nothing selected, one however many Builders work
+## on it, also when the space is outside the vision; an idle Builder and another seat's mark none.
+func test_map_marks_only_own_repairs() -> void:
+	var view := _view()
+	view.damaged = ["-1,0", "0,0"]
+	view.vision.assign(["-3,0", "-2,0"])
+	var builder := _unit("b", "-2,0", -1)
+	builder.kind = "builder"
+	view.own_units = [builder]
+	var ally := _unit("a", "-1,0", -1)
+	ally.kind = "builder"
+	ally.repair_space = "0,0"
+	view.ally_units = [ally]
+	assert_eq((await _drawn(view)).filter(_is_repair), [], "idle own, repairing ally")
+	builder.repair_space = "-1,0"
+	var other := _unit("b2", "-2,0", -1)
+	other.kind = "builder"
+	other.repair_space = "-1,0"
+	view.own_units = [builder, other]
+	assert_eq(MapMarkers.repair_spaces(view), ["-1,0"] as Array[String])
+	var drawn := (await _drawn(view)).filter(_is_repair)
+	assert_gt(drawn.size(), 0)
+	assert_eq(drawn.count("repair -1,0"), drawn.size(), "the own repair alone")
+
+
+## The repair badge is drawn when the hexes are too small for names, at a smallest size, and is left
+## out for a space the view does not contain.
+func test_repair_badge_zoomed_out_and_unknown_space() -> void:
+	var view := _view()
+	var builder := _unit("b", "-2,0", -1)
+	builder.repair_space = "-1,0"
+	view.own_units = [builder]
+	var map := RecordingMap.new()
+	map.size = SIZE
+	map.clock = ServerClock.new()
+	add_child_autofree(map)
+	map.view = view
+	await wait_process_frames(2)
+	map.camera.hex_size = 8.0
+	map.drawn.clear()
+	map.queue_redraw()
+	await wait_process_frames(2)
+	assert_has(map.drawn, "repair -1,0")
+	assert_eq(MapWarArt.repair_size(8.0, 1), 5.0, "a smallest size")
+	builder.repair_space = "5,5"
+	assert_eq((await _drawn(view)).filter(_is_repair), [])
+
+
+## The repair badge is clear of every disc of a single row and of two rows, in a zoomed-in hex.
+func test_repair_badge_is_clear_of_the_discs() -> void:
+	for count in range(1, MapMarkers.MAX_DISCS + 1):
+		var view := _view()
+		for index in count:
+			view.own_units.append(_unit("s%d" % index, "-3,0"))
+		var map: MapView = autofree(MapView.new())
+		map.size = SIZE
+		map.view = view
+		for hex: float in [45.0, 90.0]:
+			map.camera.hex_size = hex
+			var center := MapLayout.center_of("-3,0", map.camera)
+			var at := center + MapWarArt.repair_offset(count) * hex
+			var reach := MapWarArt.repair_size(hex, count) + hex * MapView.DISC_RADIUS
+			for marker in MapMarkers.for_view(view):
+				var gap := at.distance_to(MapView.disc_center(marker, map.camera))
+				# Rims that touch by a pixel or so are allowed in a crowded hex.
+				assert_gt(gap, reach - hex * 0.03, "%d discs at hex %.0f" % [count, hex])
+
+
+func _is_repair(mark: String) -> bool:
+	return mark.begins_with("repair ")
 
 
 ## A stopped Builder or bearer has a pause badge and a walking one has none.

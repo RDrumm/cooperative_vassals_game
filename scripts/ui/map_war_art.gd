@@ -1,6 +1,7 @@
 class_name MapWarArt
 extends RefCounted
-## The shapes the map draws for raiders, fights, wounds, damaged spaces and stopped walkers (#421).
+## The shapes the map draws for raiders, fights, wounds, damaged spaces, stopped walkers (#421) and
+## spaces being repaired (#451).
 ## Each draws on the given canvas item at a pixel position; `MapView` decides what to draw from the
 ## view. Sizes are in hex sizes (`radius`), with a smallest size in pixels where the thing must
 ## still be seen on a phone when zoomed out.
@@ -13,6 +14,10 @@ const DAMAGE_COLOR := Color(1.0, 0.5, 0.05)
 const DAMAGE_DARK := Color(0.1, 0.05, 0.02)
 const HEALTH_COLOR := Color(1.0, 0.3, 0.25)
 const MISSING_COLOR := Color(0.35, 0.35, 0.38)
+## Where the repair badge sits, in hex sizes from the hex's centre: upper left, clear of a single
+## row of discs, the place's picture and the name. With two rows of discs it moves up.
+const REPAIR_OFFSET := Vector2(-0.66, -0.38)
+const CROWDED_REPAIR_OFFSET := Vector2(-0.5, -0.58)
 ## Above this full health, one bar stands for the health instead of a box per point.
 const MAX_BOXES := 5
 ## The least the baseline of the lost bearers' return times lies below the hex's centre, in hex
@@ -111,6 +116,27 @@ static func pause(on: CanvasItem, at: Vector2, radius: float) -> void:
 	for side: float in [-1.0, 1.0]:
 		var bar := at + Vector2(side * size * 0.38 - size * 0.18, -size * 0.55)
 		on.draw_rect(Rect2(bar, Vector2(size * 0.36, size * 1.1)), Color.BLACK)
+
+
+## Where the repair badge of a hex with `discs` discs goes, from the hex's centre, in hex sizes.
+static func repair_offset(discs: int) -> Vector2:
+	return CROWDED_REPAIR_OFFSET if discs > MapMarkers.DISCS_PER_ROW else REPAIR_OFFSET
+
+
+## The repair badge's radius in pixels; a crowded hex has less room for it.
+static func repair_size(radius: float, discs: int) -> float:
+	var part := 0.13 if discs > MapMarkers.DISCS_PER_ROW else 0.15
+	return maxf(radius * part, 5.0)
+
+
+## A hammer in an orange disc: a space that is being repaired (#451). `size` is the disc's radius.
+static func repair(on: CanvasItem, at: Vector2, size: float) -> void:
+	on.draw_circle(at, size + 1.5, Color.BLACK)
+	on.draw_circle(at, size, DAMAGE_COLOR)
+	var head := Vector2(0.2, -0.2) * size
+	on.draw_line(at + Vector2(-0.55, 0.55) * size, at + head, DAMAGE_DARK, maxf(1.5, size * 0.24))
+	var across := Vector2(0.4, 0.4) * size
+	on.draw_line(at + head - across, at + head + across, DAMAGE_DARK, maxf(2.5, size * 0.46))
 
 
 ## A damaged space: a broken orange outline. `corners` are the hex's pixel corners;
