@@ -26,7 +26,7 @@ import type { UnitKind } from "../src/world/units.ts";
 import { loadView } from "../src/world/view.ts";
 import type { OwnBearerView, OwnUnitView, SeatView } from "../src/world/view.ts";
 import { FIXTURE_MAP } from "./fixtures/map.ts";
-import { FLAT_GROUND, createTestDatabase } from "./helpers.ts";
+import { FLAT_GROUND, createTestDatabase, visibleMessages } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
 const MIN = 60_000;
@@ -616,6 +616,9 @@ describe("raiders against bearers and Builders", () => {
       assert.deepEqual(await message(id), expected, `after ${String(hops)} hops`);
       assert.deepEqual(await message(id, 1), [undefined, 6 * HOP], "the recipient's is as delivered");
       assert.equal((await bearerLosses(id)).length, 1);
+      // The message query on its own says the same as the view, so each filter layer is tested.
+      await visibleMessages(world, id, 0);
+      await visibleMessages(world, id, 1);
     }
   });
 
