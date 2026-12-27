@@ -211,6 +211,25 @@ func test_row_moves_with_the_inbox() -> void:
 	assert_almost_eq(_map.covered_bottom, _overlay().size.y, 0.5)
 
 
+## Opening Seats puts the row under the panel, as under the inbox; closing it puts the row back over
+## the map, with no lists left open (#473).
+func test_row_moves_with_the_seats_panel() -> void:
+	await _open()
+	await _select()
+	var seats: Button = _screen.find_children("*", "Button", true, false).filter(
+		func(node: Node) -> bool: return (node as Button).text.begins_with(GameScreen.SEATS_TEXT)
+	)[0]
+	seats.button_pressed = true
+	await wait_process_frames(3)
+	assert_false(_overlay().visible)
+	assert_true(_bar().is_visible_in_tree())
+	assert_gte(_bar().global_position.y, _map.get_global_rect().end.y)
+	seats.button_pressed = false
+	await wait_process_frames(3)
+	assert_true(_overlay().is_ancestor_of(_bar()))
+	assert_true(_overlay().visible)
+
+
 ## With the screen so short that the row reaches the top of the map, as with a keyboard open, the
 ## inbox badge and "My hold" are still on top and take their clicks.
 func test_map_buttons_stay_on_top_of_the_row() -> void:

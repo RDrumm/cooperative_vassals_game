@@ -180,7 +180,7 @@ func test_what_an_entry_and_a_round_say() -> void:
 
 
 ## Opening "Fights" asks the server, lists the fight by its place name, and a press on it shows and
-## then hides its rounds; the message lists are hidden meanwhile and come back.
+## then hides its rounds; the message lists close and do not come back by themselves.
 func test_the_fights_button_lists_fights_and_opens_rounds() -> void:
 	var api := FakeApiClient.new()
 	api.queue(_view_result())
@@ -200,7 +200,7 @@ func test_the_fights_button_lists_fights_and_opens_rounds() -> void:
 	_button(screen, "the market").pressed.emit()
 	assert_false(_shown(screen).contains("rolling"))
 	toggle.button_pressed = false
-	assert_string_contains(_shown(screen), "Received")
+	assert_false(_shown(screen).contains("Received"))
 
 
 ## A fight's age reads in minutes, then hours and minutes, then whole days, rounded down (#456).
@@ -234,7 +234,7 @@ func test_the_list_counts_from_the_servers_time() -> void:
 
 
 ## Opening "Fights" over a collapsed inbox shows the fights and no messages, and closing it leaves
-## the inbox collapsed with the map as tall as before (#440).
+## the inbox collapsed with the map as tall as before.
 func test_fights_leaves_a_collapsed_inbox_collapsed() -> void:
 	var api := FakeApiClient.new()
 	api.queue(_view_result())
@@ -258,8 +258,7 @@ func test_fights_leaves_a_collapsed_inbox_collapsed() -> void:
 	assert_almost_eq(map.size.y, height, 0.5)
 
 
-## The inbox button over an open Fights list and a collapsed inbox closes the list and shows the
-## messages.
+## The inbox button over an open Fights list closes the list and shows the messages.
 func test_the_inbox_button_over_fights_shows_the_messages() -> void:
 	var api := FakeApiClient.new()
 	api.queue(_view_result())
@@ -291,7 +290,7 @@ func test_an_empty_list_and_a_failure() -> void:
 	assert_string_contains(_shown(screen), "The game is busy.")
 
 
-## Only one of the Seats and Fights views is open: pressing one releases the other, and closing the
+## Only one of the Seats and Fights views is open: pressing one releases the other, and opening the
 ## inbox releases both.
 func test_seats_and_fights_take_turns() -> void:
 	var api := FakeApiClient.new()
@@ -309,7 +308,7 @@ func test_seats_and_fights_take_turns() -> void:
 	assert_false(fights.button_pressed)
 	assert_false(_shown(screen).contains(FightsPanel.EMPTY_TEXT))
 	fights.button_pressed = true
-	screen.set_inbox_collapsed(true)
+	screen.set_inbox_collapsed(false)
 	assert_false(fights.button_pressed)
 	assert_false(seats.button_pressed)
 

@@ -2,12 +2,12 @@ class_name GameScreen
 extends Control
 ## The game screen: map, order row, message composer and inbox. It polls while open. It only wires
 ## the logic classes (`ViewPoller`, `OrderDraft`, `MessageDraft`, `Inbox`, `GameService`) to nodes.
-## The header's "Seats" button swaps the inbox for the `SeatsPanel` (frozen seats, votes and the
-## invite code, #304, #322); a vote against this seat shows as a notice under the status line in
-## either case. The "Fights" button swaps the inbox for the `FightsPanel` the same way (#417); the
-## list is asked for each time it is opened, and only one of the two panels shows. Opening Fights
-## leaves the inbox as it is (#440): while it is collapsed only the fights show, and closing them
-## collapses that area again.
+## The header's "Seats" button shows the `SeatsPanel` (frozen seats, votes and the invite code,
+## #304, #322); a vote against this seat shows as a notice under the status line whether or not it
+## is open.
+## The "Fights" button shows the `FightsPanel` (#417); the list is asked for each time it is opened.
+## The inbox, Seats and Fights share one space and at most one of them is open (#473): opening one
+## closes the others, and a closed one does not come back by itself.
 ## When a poll finds the game gone and the game list says this account was removed, polling stops
 ## and the screen says so.
 ## The composer is built once and never rebuilt by a refresh, so a refresh cannot overwrite a draft.
@@ -19,7 +19,7 @@ extends Control
 ## insets the screen. The map and inbox have no minimum height, so while the keyboard is open they
 ## shrink and only the header and composer keep their height. Buttons, the text box and the
 ## recipient list are touch-sized.
-## Collapsible inbox (#369): a badge button in the map's top-left corner hides or shows the message
+## Collapsible inbox (#369): a badge button in the map's top-left corner opens or closes the message
 ## lists with one tap. Collapsed, the map takes the freed height and the badge counts received
 ## messages not yet seen with the inbox open (`InboxSeen`); a new message never expands the inbox.
 ## The order row stays, over the bottom of the map, so that showing, hiding or changing it never
@@ -27,7 +27,7 @@ extends Control
 ## hidden; the selection is kept. The screen always opens collapsed, so nothing is marked seen until
 ## the player opens the inbox (#370); only a tapped notification opens it expanded
 ## (`start_inbox_expanded`). Whether it is collapsed is kept only while this screen is open; the
-## seen ids are saved on the device. The Seats button expands it.
+## seen ids are saved on the device.
 ## Losses (#421): a `LossNotice` over the top of the map, under its two buttons, names the newest
 ## lost unit not yet seen; "Show" moves the map there, and only its cross marks it seen (saved on
 ## the device, `loss_seen`).
@@ -392,26 +392,29 @@ func _update_send_button() -> void:
 
 func _on_seats_toggled(pressed: bool) -> void:
 	if pressed:
-		# Without its signal, which would show the inbox in between and mark its messages seen.
-		_fights_button.set_pressed_no_signal(false)
+		_fights_button.button_pressed = false
+		set_inbox_collapsed(true)
 	_show_panels()
-	if pressed:
-		set_inbox_collapsed(false)
 
 
 func _on_fights_toggled(pressed: bool) -> void:
 	if pressed:
-		_seats_button.set_pressed_no_signal(false)
+		_seats_button.button_pressed = false
+		set_inbox_collapsed(true)
 		_load_fights()
 	_show_panels()
 
 
-## Shows the panel whose button is pressed, or the message lists.
+## Shows what is open, the inbox or the panel whose button is pressed, and gives that part of the
+## screen its height only while something is open.
 func _show_panels() -> void:
 	_seats_panel.visible = _seats_button.button_pressed
 	_fights_panel.visible = _fights_button.button_pressed
-	_inbox_box.visible = not (_seats_panel.visible or _fights_panel.visible)
-	_place_lists()
+	_inbox_box.visible = not _inbox_collapsed
+	var shown := _inbox_box.visible or _seats_panel.visible or _fights_panel.visible
+	_lists_scroll.visible = shown
+	_below.size_flags_vertical = Control.SIZE_EXPAND_FILL if shown else Control.SIZE_SHRINK_BEGIN
+	_place_order_bar()
 	_mark_shown_seen()
 
 
@@ -432,24 +435,19 @@ func _load_fights() -> void:
 		_fights_panel.show_error(result.error_message)
 
 
-## Collapses the inbox when it is open and expands it when it is collapsed. Expanding it shows the
-## messages, so a Fights list that was open over the collapsed inbox is closed first.
+## Collapses the inbox when it is open and expands it when it is collapsed.
 func toggle_inbox() -> void:
-	if _inbox_collapsed:
-		_fights_button.button_pressed = false
 	set_inbox_collapsed(not _inbox_collapsed)
 
 
-## Hides or shows the message lists. The map takes the height the lists leave; the order row stays,
-## over the bottom of the map while they are hidden.
+## Closes or opens the inbox; opening it closes Seats and Fights. While none of the three is open
+## the map takes the freed height and the order row lies over the bottom of the map.
 func set_inbox_collapsed(collapsed: bool) -> void:
 	_inbox_collapsed = collapsed
-	if collapsed:
-		# The panels are hidden with the lists, so their buttons must not stay pressed over nothing.
+	if not collapsed:
 		_seats_button.button_pressed = false
 		_fights_button.button_pressed = false
-	_place_lists()
-	_mark_shown_seen()
+	_show_panels()
 	_update_inbox_badge()
 
 
@@ -457,18 +455,9 @@ func is_inbox_collapsed() -> bool:
 	return _inbox_collapsed
 
 
-## Gives the lists' part of the screen its height while the inbox is open or the Fights list shows.
-func _place_lists() -> void:
-	var shown := not _inbox_collapsed or _fights_button.button_pressed
-	_lists_scroll.visible = shown
-	_below.size_flags_vertical = Control.SIZE_EXPAND_FILL if shown else Control.SIZE_SHRINK_BEGIN
-	_place_order_bar()
-
-
-## Marks the received messages seen, but only while the message lists are on screen: not while the
-## inbox is collapsed or the Seats or Fights panel stands in for them.
+## Marks the received messages seen, but only while the inbox is open.
 func _mark_shown_seen() -> void:
-	if _inbox_collapsed or not _inbox_box.visible or _poller == null or _poller.view == null:
+	if _inbox_collapsed or _poller == null or _poller.view == null:
 		return
 	inbox_seen.mark_seen(Inbox.received(_poller.view))
 
