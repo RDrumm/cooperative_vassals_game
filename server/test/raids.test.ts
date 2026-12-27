@@ -493,6 +493,23 @@ describe("raids", () => {
     assert.deepEqual([...seen].sort(), ["A_hold", "a2"]);
   });
 
+  /**
+   * Guards "on that space first" for the raider's own space (#441): a Soldier with it fights before one beside it. The
+   * raid falls at the instant intel turns full, as the raider leaves; any earlier, the fight would have started by itself.
+   */
+  it("prefer the Soldier on the raider's own space", async () => {
+    for (let key = 0; key < 8; key += 1) {
+      const id = await game({ intel_rise_seconds: 72 * 3600 }, Buffer.alloc(32, key));
+      await soldier(id, "a1");
+      await soldier(id, "a2");
+      await scout(id, "a1");
+      const raiderId = await raider(id, "a1");
+      await pass(id, 3 * DAY);
+      assert.equal(await raiderAt(id, raiderId), "a1", `key ${String(key)}`);
+      assert.deepEqual(await fights(id), ["a1"], `key ${String(key)}`);
+    }
+  });
+
   /** Guards that the Soldier on the target is preferred to another protector. */
   it("prefer the Soldier on the target", async () => {
     for (let key = 0; key < 4; key += 1) {
