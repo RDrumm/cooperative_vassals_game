@@ -9,8 +9,9 @@ extends Control
 ## when damaged, a dark overlay (baked into the mesh) covers every space outside the view's vision,
 ## the seat's intel is on each space, one disc is drawn per unit the view contains (a raider is a
 ## horned diamond; fights, wounds, damaged spaces and stopped walkers are marked as `MapWarArt`
-## draws them, #421), the selected moving unit has a line along every hex it will cross, inside and
-## outside vision (`RouteFinder`), an order not yet sent has a dashed line along the route it would
+## draws them, #421), a badge marks each space the seat's own Builders are repairing (#451), the
+## selected moving unit has a line along every hex it will cross, inside and outside vision
+## (`RouteFinder`), an order not yet sent has a dashed line along the route it would
 ## give, idle bearers are dots in the own hold, lost ones grey dots in the same row, and travelling
 ## bearers are in the space they are in, labelled with where they are going. A lighter progress
 ## marker moves along the edge from the server clock; it is a testing aid that can be switched off
@@ -74,11 +75,6 @@ const FOG_AMOUNT := 0.55
 const BORDER_COLOR := Color(0.1, 0.1, 0.12, 0.8)
 const ROAD_COLOR := Color(0.9, 0.85, 0.7)
 const OWN_HOLD_COLOR := Color(1.0, 0.8, 0.2)
-const HOLD_COLOR := Color(0.16, 0.16, 0.2)
-const TOWN_COLOR := Color(0.95, 0.92, 0.85)
-const MARKET_COLOR := Color(1.0, 0.82, 0.25)
-## The walls of a town that nobody has claimed, to tell it from a seat's own.
-const UNCLAIMED_TOWN_COLOR := Color(0.85, 0.45, 0.75)
 const DESTINATION_COLOR := Color(1.0, 1.0, 1.0)
 const OWN_COLOR := Color(0.15, 0.45, 0.85)
 const ALLY_COLOR := Color(0.15, 0.6, 0.25)
@@ -506,6 +502,10 @@ func _draw() -> void:
 	_draw_idle_bearers(camera, radius)
 	_draw_bearers(camera, radius, server_ms)
 	_draw_lost_times(radius, server_ms)
+	# After the discs and dots, so that none covers it.
+	_draw_repairs(radius)
+	# After the repair badges, so that a crowded hex's badge does not cover a stopped unit's mark.
+	_draw_unit_pauses(radius)
 	_draw_fight_badges(radius)
 	if view.spaces.has(highlight_space):
 		_draw_outline(highlight_space, BORDER_COLOR, maxf(7.0, radius * 0.2))
@@ -576,6 +576,20 @@ func _draw_damaged_space(space: String, center: Vector2, radius: float) -> void:
 	MapWarArt.damaged_space(self, MapLayout.corners(space, camera), center, radius, color)
 
 
+## A badge on every space the seat's own Builders are repairing, at any zoom. Not dimmed outside the
+## vision: the seat knows about its own repair either way.
+func _draw_repairs(radius: float) -> void:
+	for space in MapMarkers.repair_spaces(view):
+		if view.spaces.has(space) and MapLayout.has_space(space):
+			var discs := MapMarkers.disc_count(view, space)
+			var at := MapLayout.center_of(space, camera) + MapWarArt.repair_offset(discs) * radius
+			_draw_repair(space, at, MapWarArt.repair_size(radius, discs))
+
+
+func _draw_repair(_space: String, at: Vector2, badge: float) -> void:
+	MapWarArt.repair(self, at, badge)
+
+
 func _draw_fight_rings(radius: float) -> void:
 	for space in MapMarkers.fight_spaces(view):
 		if MapLayout.has_space(space):
@@ -617,39 +631,16 @@ func _draw_places(radius: float) -> void:
 		var fogged := _place_fogged[index]
 		match _place_kinds[index]:
 			0:
-				_draw_market(at, radius, fogged)
+				MapPlaceArt.market(self, at, radius, fogged)
+				if radius >= DETAIL_MIN_SIZE:
+					var ink := shade(MapPlaceArt.HOLD_COLOR, fogged)
+					_draw_text(at + Vector2(0, 0.14) * radius, "M", radius, ink)
 			1:
-				_draw_hold(at, radius, fogged)
+				MapPlaceArt.hold(self, at, radius, fogged)
 			2:
-				_draw_town(at, radius, TOWN_COLOR, fogged)
+				MapPlaceArt.town(self, at, radius, MapPlaceArt.TOWN_COLOR, fogged)
 			_:
-				_draw_town(at, radius, UNCLAIMED_TOWN_COLOR, fogged)
-
-
-func _draw_market(at: Vector2, radius: float, fogged: bool) -> void:
-	var dark := shade(HOLD_COLOR, fogged)
-	draw_circle(at, radius * 0.5, dark)
-	draw_circle(at, radius * 0.4, shade(MARKET_COLOR, fogged))
-	if radius >= DETAIL_MIN_SIZE:
-		_draw_text(at + Vector2(0, 0.14) * radius, "M", radius, dark)
-
-
-## A hold: a dark square with a lighter one inside, bigger than a town.
-func _draw_hold(at: Vector2, radius: float, fogged: bool) -> void:
-	var half := radius * 0.42
-	draw_rect(Rect2(at - Vector2(half, half), Vector2(half, half) * 2.0), shade(HOLD_COLOR, fogged))
-	var inner := half * 0.55
-	var light := shade(TOWN_COLOR, fogged)
-	draw_rect(Rect2(at - Vector2(inner, inner), Vector2(inner, inner) * 2.0), light)
-
-
-## A town: a small house, a square with a roof.
-func _draw_town(at: Vector2, radius: float, walls: Color, fogged: bool) -> void:
-	var half := radius * 0.28
-	var roof := MapTerrainArt.triangle(at, -half * 1.5, -half * 0.1, half * 1.3)
-	var wall := Rect2(at + Vector2(-half, -half * 0.1), Vector2(half * 2.0, half * 1.4))
-	draw_rect(wall, shade(walls, fogged))
-	draw_colored_polygon(roof, shade(HOLD_COLOR, fogged))
+				MapPlaceArt.town(self, at, radius, MapPlaceArt.UNCLAIMED_TOWN_COLOR, fogged)
 
 
 ## A colour as it looks outside the viewer's vision: darkened the way the ground under it is.
@@ -837,8 +828,16 @@ func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 			continue
 		if MapMarkers.is_wounded(marker.unit):
 			_draw_health(at, radius, marker.unit)
-		if marker.unit.travel != null and marker.unit.travel.waiting:
-			_draw_pause(at + Vector2(0.2, -0.2) * radius, radius)
+
+
+## The pause badge on the disc of every unit that a fight has stopped.
+func _draw_unit_pauses(radius: float) -> void:
+	for marker in MapMarkers.for_view(view):
+		var unit := marker.unit
+		if unit == null or unit.travel == null or not unit.travel.waiting:
+			continue
+		if MapLayout.has_space(marker.space):
+			_draw_pause(disc_center(marker, camera) + Vector2(0.2, -0.2) * radius, radius)
 
 
 ## The faded dot that shows how far along its step a walker is.

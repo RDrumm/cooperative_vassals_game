@@ -46,7 +46,7 @@ func test_fog_dims_roads_and_places() -> void:
 	var plain := MapView.ROAD_COLOR
 	assert_eq(MapView.shade(plain, false), plain)
 	assert_lt(MapView.shade(plain, true).get_luminance(), plain.get_luminance())
-	var gold := MapView.MARKET_COLOR
+	var gold := MapPlaceArt.MARKET_COLOR
 	assert_lt(MapView.shade(gold, true).get_luminance(), gold.get_luminance())
 	view.vision.assign(["0,0", "1,-1"])
 	map.view = view

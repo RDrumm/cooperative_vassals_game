@@ -119,6 +119,25 @@ static func fight_spaces(view: GameView) -> Array[String]:
 	return spaces
 
 
+## The spaces the seat's own Builders are repairing, each once (#451). The view says this for own
+## units alone, so another seat's repair is never shown.
+static func repair_spaces(view: GameView) -> Array[String]:
+	var spaces: Array[String] = []
+	for unit in view.own_units:
+		if not unit.repair_space.is_empty() and not spaces.has(unit.repair_space):
+			spaces.append(unit.repair_space)
+	return spaces
+
+
+## How many discs are drawn in `space`, the "+N" one included.
+static func disc_count(view: GameView, space: String) -> int:
+	var count := 0
+	for marker in for_view(view):
+		if marker.space == space:
+			count += 1
+	return count
+
+
 ## The seat's own destroyed bearers.
 static func lost_bearers(view: GameView) -> Array[GameView.OwnBearer]:
 	var lost: Array[GameView.OwnBearer] = []
