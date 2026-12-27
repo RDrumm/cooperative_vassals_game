@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { PICTURES, buildShots, findGodot, historyPage, listenLocally, parseArgs, planSituation, run } from "../scripts/pictures.ts";
-import type { Api, Child, Host, Shot, ViewJson } from "../scripts/pictures.ts";
+import type { Api, Child, GameWindow, Host, Shot, ViewJson } from "../scripts/pictures.ts";
 
 const NAMES = [
   "01-game-list",
@@ -25,6 +25,8 @@ interface Version {
   raid: boolean;
   combat: boolean;
   maxSeats: number;
+  /** False for raids that find nothing to damage. */
+  damages?: boolean;
 }
 
 const NEWEST: Version = { reveal: true, raid: true, combat: true, maxSeats: 8 };
@@ -65,7 +67,8 @@ function fakeApi(version: Version, calls: string[] = []): Api {
       return answer(201, { unitId: "raider" });
     }
     if (path.endsWith("/raid")) {
-      return version.raid ? answer(200, { raid: { damaged: true, target: "0,7" } }) : answer(404);
+      const damaged = version.damages !== false;
+      return version.raid ? answer(200, { raid: { damaged, target: damaged ? "0,7" : null } }) : answer(404);
     }
     if (path.endsWith("/reveal")) {
       const units = [
@@ -89,13 +92,25 @@ let workFolder: string;
 interface Fake {
   version?: Version;
   /** What the game window does instead of saving every planned picture. */
-  draw?: (folder: string, interrupt: () => void) => number;
+  window?: (folder: string, interrupt: () => Promise<void>) => GameWindow;
+  /** The width of the saved pictures, when not the one asked for. */
+  width?: number;
   dockerRunFails?: boolean;
 }
 
+/** The start of a PNG file of that size, as far as the command reads it, then `text`. */
+function png(width: number, height: number, text: string): Buffer {
+  const head = Buffer.alloc(24);
+  head.writeUInt32BE(width, 16);
+  head.writeUInt32BE(height, 20);
+  return Buffer.concat([head, Buffer.from(text)]);
+}
+
+const ended = (status: number): GameWindow => ({ done: Promise.resolve(status), stop: () => Promise.resolve() });
+
 function host(fake: Fake = {}): Host {
   const api = fakeApi(fake.version ?? NEWEST);
-  let interrupt = (): void => {};
+  let interrupt = (): Promise<void> => Promise.resolve();
   return {
     platform: "win32",
     log: (line): void => {
@@ -114,26 +129,28 @@ function host(fake: Fake = {}): Host {
     start: (): Child => {
       commands.push("start server");
       return {
-        kill: (): void => {
+        stop: (): Promise<void> => {
           killed++;
+          return Promise.resolve();
         },
         exited: (): boolean => false,
       };
     },
-    draw: (_program, args): Promise<number> => {
+    draw: (_program, args): GameWindow => {
       const plan = JSON.parse(readFileSync(args.at(-1) as string, "utf8")) as { out: string; shots: Shot[] };
       workFolder = dirname(plan.out);
-      if (fake.draw !== undefined) {
-        return Promise.resolve(fake.draw(plan.out, interrupt));
+      if (fake.window !== undefined) {
+        return fake.window(plan.out, interrupt);
       }
       const results = plan.shots.map((shot) => {
         if (shot.skip === undefined) {
-          writeFileSync(join(plan.out, `${shot.name}.png`), `new ${shot.name}`);
+          const [width, height] = shot.size;
+          writeFileSync(join(plan.out, `${shot.name}.png`), png(fake.width ?? width, height, shot.name));
         }
         return JSON.stringify({ name: shot.name, skip: shot.skip });
       });
       writeFileSync(join(plan.out, "results.jsonl"), results.join("\n"));
-      return Promise.resolve(0);
+      return ended(0);
     },
     freePort: (): Promise<number> => Promise.resolve(50001),
     fetch: async (url, init): Promise<{ status: number; json: () => Promise<unknown> }> => {
@@ -178,6 +195,12 @@ afterEach(() => {
 const set = (): string => join(root, "docs", "history", "milestone-6");
 const page = (): string => readFileSync(join(root, "docs", "history", "README.md"), "utf8");
 const removals = (): string[] => commands.filter((command) => /^docker (rm|stop|kill|compose)/.test(command));
+/** The removal of the container this run named, which is all that may be removed. */
+const ownRemoval = (): string => {
+  const name = commands.join("\n").match(/--name (cv-pictures-[0-9a-f]{8}) /)?.[1];
+  assert.ok(name !== undefined, "no container was named");
+  return `docker rm -f -v ${name}`;
+};
 const take = (fake?: Fake): Promise<number> => run(["--milestone", "6"], root, host(fake));
 
 describe("the standard pictures: files and page", () => {
@@ -263,7 +286,7 @@ describe("the standard pictures: what gets stopped", () => {
   /** Only the container and server this run started are removed; nothing is stopped by name or through compose. */
   it("removes its own container, server and temporary folder after a run", async () => {
     assert.equal(await take(), 0, lines.join("\n"));
-    assert.deepEqual(removals(), [`docker rm -f -v ${CONTAINER}`]);
+    assert.deepEqual(removals(), [ownRemoval()]);
     assert.equal(killed, 1);
     assert.ok(workFolder !== "" && !existsSync(workFolder));
   });
@@ -271,29 +294,70 @@ describe("the standard pictures: what gets stopped", () => {
   /** A failed window run still cleans up, and leaves the pictures of the run before as they were. */
   it("cleans up and keeps the earlier set when the game fails", async () => {
     write("docs/history/milestone-6/01-game-list.png", "earlier");
-    assert.equal(await take({ draw: () => 1 }), 1);
-    assert.deepEqual(removals(), [`docker rm -f -v ${CONTAINER}`]);
+    assert.equal(await take({ window: () => ended(1) }), 1);
+    assert.deepEqual(removals(), [ownRemoval()]);
     assert.equal(killed, 1);
     assert.equal(readFileSync(join(set(), "01-game-list.png"), "utf8"), "earlier");
     assert.ok(!existsSync(join(root, "docs", "history", "README.md")));
   });
 
-  /** Ctrl+C while the window is open stops what was started, and the ending run does not stop it a second time. */
-  it("stops everything once on an interrupt", async () => {
-    const draw = (_folder: string, interrupt: () => void): number => {
-      interrupt();
-      return 1;
+  /**
+   * Ctrl+C while the window is open stops it and waits until it has exited before deleting the folder it writes in,
+   * and stops everything once. The fake window goes on writing there until it exits, which is after a moment: a folder
+   * deleted too early would be back.
+   */
+  it("waits for the window to exit before deleting its folder on an interrupt", async () => {
+    let stops = 0;
+    const window = (folder: string, interrupt: () => Promise<void>): GameWindow => {
+      let exit = (): void => {};
+      const done = new Promise<number>((resolve) => {
+        exit = (): void => {
+          mkdirSync(folder, { recursive: true });
+          writeFileSync(join(folder, "godot.log"), "still writing");
+          resolve(1);
+        };
+      });
+      setImmediate(() => void interrupt());
+      return {
+        done,
+        stop: async (): Promise<void> => {
+          stops++;
+          setTimeout(exit, 20);
+          await done;
+        },
+      };
     };
-    assert.equal(await take({ draw }), 1);
-    assert.deepEqual(removals(), [`docker rm -f -v ${CONTAINER}`]);
+    assert.equal(await take({ window }), 1);
+    assert.equal(stops, 1);
+    assert.deepEqual(removals(), [ownRemoval()]);
     assert.equal(killed, 1);
+    assert.ok(workFolder !== "" && !existsSync(workFolder));
   });
 
-  /** When the database never started there is nothing of this run's to remove, so no container is touched. */
-  it("removes no container and starts no server when its database fails to start", async () => {
+  /** A container can be created and then fail to start, so this run's own name is removed; no server is started. */
+  it("removes its own container and starts no server when its database fails to start", async () => {
     assert.equal(await take({ dockerRunFails: true }), 1);
-    assert.deepEqual(removals(), []);
+    assert.deepEqual(removals(), [ownRemoval()]);
     assert.ok(!commands.includes("start server"));
+  });
+});
+
+describe("the standard pictures: a failure is not a missing feature", () => {
+  /** A version with raids whose raids damage nothing must not be listed as lacking them, nor lose its picture. */
+  it("fails and keeps the earlier set when no road can be raided", async () => {
+    write("docs/history/milestone-6/07-damaged-road.png", "earlier");
+    assert.equal(await take({ version: { ...NEWEST, damages: false } }), 1);
+    assert.ok(lines.some((line) => line.startsWith("No road near the hold could be raided")), lines.join("\n"));
+    assert.equal(readFileSync(join(set(), "07-damaged-road.png"), "utf8"), "earlier");
+    assert.deepEqual(removals(), [ownRemoval()]);
+  });
+
+  /** A screen too small for the window is no fault of the version: nothing is replaced. */
+  it("fails and keeps the earlier set when a picture has the wrong size", async () => {
+    write("docs/history/milestone-6/01-game-list.png", "earlier");
+    assert.equal(await take({ width: 800 }), 1);
+    assert.ok(lines.some((line) => line.startsWith("The window could not be made 900 by 960")), lines.join("\n"));
+    assert.equal(readFileSync(join(set(), "01-game-list.png"), "utf8"), "earlier");
   });
 });
 

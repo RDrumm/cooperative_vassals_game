@@ -272,7 +272,7 @@ function ok(reply: Reply, what: string): unknown {
 
 /**
  * Sets up the game through the QA routes and returns the shots. What a version's server does not have turns into a
- * skipped shot; anything else that fails throws.
+ * skipped shot; anything else that fails throws, so that a feature the version has is never listed as missing.
  */
 export async function buildShots(api: Api, accountId: string): Promise<Shot[]> {
   let created = await api("POST", "/qa/games", { accountIds: [accountId], seats: 4, seed: SEED, raiders: false });
@@ -339,8 +339,8 @@ export async function buildShots(api: Api, accountId: string): Promise<Shot[]> {
   set("06-fight", fought ? { space: plan.fight as string } : { skip: hasUnits ? "this version has no fights" : noUnits });
 
   let damaged: string | null = null;
-  // Raids came with fights, so a version without the one has not the other.
-  let noRaids = fought ? "no road near the hold could be raided" : "this version has no raids";
+  // Raids came with fights, so a version that fought has them.
+  let hasRaids = fought;
   for (const space of hasUnits ? plan.raids : []) {
     const reply = await spawnUnit("enemy", space);
     if (reply.status >= 300) {
@@ -349,8 +349,9 @@ export async function buildShots(api: Api, accountId: string): Promise<Shot[]> {
     const raider = (reply.body as { unitId: string }).unitId;
     const raided = await api("POST", `${game}/units/${raider}/raid`, {});
     if (raided.status === 404) {
-      noRaids = "this version has no raids";
+      hasRaids = false;
     } else {
+      hasRaids = true;
       const result = (ok(raided, "Raiding") as { raid: { damaged: boolean; target: string | null } }).raid;
       damaged = result.damaged ? result.target : null;
     }
@@ -359,7 +360,10 @@ export async function buildShots(api: Api, accountId: string): Promise<Shot[]> {
       break;
     }
   }
-  set("07-damaged-road", damaged === null ? { skip: hasUnits ? noRaids : noUnits } : { space: damaged });
+  if (damaged === null && hasUnits && hasRaids) {
+    throw new Error("No road near the hold could be raided, so there is no damaged road to picture.");
+  }
+  set("07-damaged-road", damaged === null ? { skip: hasUnits ? "this version has no raids" : noUnits } : { space: damaged });
 
   const now = await view();
   const soldier = now.units.own.find((unit) => unit.kind === "soldier" && unit.space === plan.soldiers[0]);
@@ -386,8 +390,15 @@ export async function buildShots(api: Api, accountId: string): Promise<Shot[]> {
 
 /** A program the command started and may stop. */
 export interface Child {
-  kill: () => void;
+  /** Ends it; resolves once it has exited. */
+  stop: () => Promise<void>;
   exited: () => boolean;
+}
+
+/** The game window: `done` resolves with its exit status once it has exited. */
+export interface GameWindow {
+  done: Promise<number | null>;
+  stop: () => Promise<void>;
 }
 
 export interface RunOptions {
@@ -402,27 +413,36 @@ export interface Host {
   run: (program: string, args: readonly string[], options?: RunOptions) => { status: number | null; stdout: string };
   /** Starts a program in the background. */
   start: (program: string, args: readonly string[], options: { cwd: string; env: Record<string, string> }) => Child;
-  /** Runs the game window to its end. */
-  draw: (program: string, args: readonly string[], env: Record<string, string>) => Promise<number | null>;
+  /** Opens the game window. */
+  draw: (program: string, args: readonly string[], env: Record<string, string>) => GameWindow;
   freePort: () => Promise<number>;
   fetch: (url: string, init?: RequestInit) => Promise<{ status: number; json: () => Promise<unknown> }>;
   sleep: (ms: number) => Promise<void>;
-  /** Calls `stop` on Ctrl+C; returns how to stop listening. */
-  onInterrupt: (stop: () => void) => () => void;
+  /** Calls `stop` on Ctrl+C and ends the command once it is done; returns how to stop listening. */
+  onInterrupt: (stop: () => Promise<void>) => () => void;
 }
 
 /** What has been started or made, newest last, each with how to undo it. Only these are ever stopped or deleted. */
 export class Started {
-  private readonly undo: (() => void)[] = [];
+  private readonly undo: (() => void | Promise<void>)[] = [];
+  private stopping: Promise<void> | null = null;
 
-  add(undo: () => void): void {
+  add(undo: () => void | Promise<void>): void {
     this.undo.push(undo);
   }
 
-  stopAll(log: (line: string) => void): void {
+  /** Undoes one after the other, newest first. A call while another runs waits for that one. */
+  stopAll(log: (line: string) => void): Promise<void> {
+    this.stopping ??= this.drain(log).finally(() => {
+      this.stopping = null;
+    });
+    return this.stopping;
+  }
+
+  private async drain(log: (line: string) => void): Promise<void> {
     for (let undo = this.undo.pop(); undo !== undefined; undo = this.undo.pop()) {
       try {
-        undo();
+        await undo();
       } catch (error) {
         log(`Could not clean up: ${error instanceof Error ? error.message : String(error)}`);
       }
@@ -494,10 +514,18 @@ async function until(host: Host, what: string, check: () => Promise<boolean> | b
 async function startServer(host: Host, started: Started, checkout: string): Promise<{ url: string; api: Api }> {
   const password = randomBytes(12).toString("hex");
   const name = `cv-pictures-${randomBytes(4).toString("hex")}`;
+  // Registered first: a container can be created and still fail to start. The name is this run's own.
+  let created = false;
+  started.add(() => {
+    const removed = host.run("docker", ["rm", "-f", "-v", name]);
+    if (created && removed.status !== 0) {
+      throw new Error(`The container ${name} could not be removed.`);
+    }
+  });
   const container = must(host, "docker", [
     "run", "-d", "--name", name, "-e", `POSTGRES_PASSWORD=${password}`, "-p", "127.0.0.1::5432", POSTGRES_IMAGE,
   ]);
-  started.add(() => must(host, "docker", ["rm", "-f", "-v", container]));
+  created = true;
   const port = must(host, "docker", ["port", container, "5432/tcp"]).split("\n")[0]?.trim().split(":").pop() ?? "";
   // Over TCP: while the database initialises it answers on its own socket only.
   await until(
@@ -521,9 +549,7 @@ async function startServer(host: Host, started: Started, checkout: string): Prom
       FCM_SERVICE_ACCOUNT_FILE: "",
     },
   });
-  started.add(() => {
-    child.kill();
-  });
+  started.add(() => child.stop());
   const url = `http://127.0.0.1:${String(serverPort)}`;
   await until(host, "The server", async () => {
     if (child.exited()) {
@@ -555,6 +581,11 @@ export function readResults(text: string): Map<string, string> {
     results.set(name, skip ?? "");
   }
   return results;
+}
+
+/** The width and height a PNG file says it has; zeros when it is too short to say. */
+function pngSize(data: Buffer): [number, number] {
+  return data.length < 24 ? [0, 0] : [data.readUInt32BE(16), data.readUInt32BE(20)];
 }
 
 async function take(host: Host, started: Started, root: string, args: Args, out: string): Promise<void> {
@@ -608,11 +639,14 @@ async function take(host: Host, started: Started, root: string, args: Args, out:
   const planFile = join(work, "plan.json");
   writeFileSync(planFile, JSON.stringify({ out: taken, shots }));
   host.log("Drawing the pictures (a game window opens and closes by itself) ...");
-  const status = await host.draw(
+  const window = host.draw(
     godot.gui,
     ["--path", checkout, "--log-file", join(taken, "godot.log"), "-s", DRIVER, "--", planFile],
     { APPDATA: appData, CV_SERVER_URL: url },
   );
+  // Stopped before the folder it writes in is deleted.
+  started.add(() => window.stop());
+  const status = await window.done;
 
   const resultsFile = join(taken, "results.jsonl");
   const results = readResults(existsSync(resultsFile) ? readFileSync(resultsFile, "utf8") : "");
@@ -625,6 +659,14 @@ async function take(host: Host, started: Started, root: string, args: Args, out:
       host.log(readFileSync(log, "utf8").split("\n").slice(0, 60).join("\n"));
     }
     throw new Error(`The game did not finish the pictures (exit ${String(status)}); ${out} was left as it was.`);
+  }
+  for (const { name, size } of shots.filter(({ name }) => results.get(name) === "")) {
+    const [width, height] = pngSize(readFileSync(join(taken, `${name}.png`)));
+    if (width !== size[0] || height !== size[1]) {
+      throw new Error(
+        `The window could not be made ${String(size[0])} by ${String(size[1])} on this screen (${name}); ${out} was left as it was.`,
+      );
+    }
   }
   mkdirSync(out, { recursive: true });
   for (const { name } of PICTURES) {
@@ -668,16 +710,14 @@ export async function run(argv: readonly string[], root: string, host: Host): Pr
       return 1;
     }
     const started = new Started();
-    const forget = host.onInterrupt(() => {
-      started.stopAll(host.log);
-    });
+    const forget = host.onInterrupt(() => started.stopAll(host.log));
     try {
       await take(host, started, root, args, join(history, `milestone-${args.milestone as string}`));
     } catch (error) {
       host.log(error instanceof Error ? error.message : String(error));
       return 1;
     } finally {
-      started.stopAll(host.log);
+      await started.stopAll(host.log);
       forget();
     }
   }
@@ -703,30 +743,42 @@ const realHost: Host = {
   },
   start: (program, args, options) => {
     const child = spawn(program, args, { cwd: options.cwd, env: { ...process.env, ...options.env }, stdio: "ignore" });
-    const kill = (): void => {
+    const gone = new Promise<void>((done) => {
+      child.on("error", () => {
+        done();
+      });
+      child.on("exit", () => {
+        done();
+      });
+    });
+    const stop = (): Promise<void> => {
       child.kill();
+      return gone;
     };
-    return { kill, exited: () => child.exitCode !== null || child.signalCode !== null };
+    return { stop, exited: () => child.exitCode !== null || child.signalCode !== null };
   },
-  draw: (program, args, env) =>
-    new Promise((done) => {
-      // Not the console build: that one starts the game as a child, which a kill would leave running.
-      const child = spawn(program, args, { env: { ...process.env, ...env }, stdio: "ignore" });
-      const stop = (): void => {
-        child.kill();
-      };
-      const timer = setTimeout(stop, GODOT_TIMEOUT_MS);
-      process.on("exit", stop);
+  draw: (program, args, env) => {
+    // Not the console build: that one starts the game as a child, which a kill would leave running.
+    const child = spawn(program, args, { env: { ...process.env, ...env }, stdio: "ignore" });
+    const timer = setTimeout(() => {
+      child.kill();
+    }, GODOT_TIMEOUT_MS);
+    const done = new Promise<number | null>((resolve) => {
       const finish = (status: number | null): void => {
         clearTimeout(timer);
-        process.off("exit", stop);
-        done(status);
+        resolve(status);
       };
       child.on("error", () => {
         finish(null);
       });
       child.on("exit", finish);
-    }),
+    });
+    const stop = async (): Promise<void> => {
+      child.kill();
+      await done;
+    };
+    return { done, stop };
+  },
   freePort: () =>
     new Promise((done, fail) => {
       const probe = createServer();
@@ -745,8 +797,9 @@ const realHost: Host = {
     }),
   onInterrupt: (stop) => {
     const handler = (): void => {
-      stop();
-      process.exit(130);
+      void stop().finally(() => {
+        process.exit(130);
+      });
     };
     process.once("SIGINT", handler);
     process.once("SIGTERM", handler);

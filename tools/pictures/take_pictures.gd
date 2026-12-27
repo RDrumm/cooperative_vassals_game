@@ -155,10 +155,6 @@ func _capture(picture: String, shots: Dictionary[String, Dictionary]) -> void:
 	await _settle()
 	await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
-	var size_list: Array = shots[picture]["size"]
-	if image.get_size() != Vector2i(int(size_list[0]), int(size_list[1])):
-		_report(picture, "the window could not be made %s by %s on this screen" % size_list)
-		return
 	if image.save_png(_out.path_join(picture + ".png")) != OK:
 		printerr("Cannot save %s" % picture)
 		quit(1)
