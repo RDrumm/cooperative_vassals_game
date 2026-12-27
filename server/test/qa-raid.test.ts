@@ -77,10 +77,13 @@ describe("QA raid command", () => {
 
   const raidUrl = (id: string, raider: string): string => `/qa/games/${id}/units/${raider}/raid`;
 
-  async function raidNow(id: string, raider: string): Promise<void> {
+  /** Calls the route and returns what the answer says the raid did. */
+  async function raidNow(id: string, raider: string): Promise<unknown> {
     const response = await post(raidUrl(id, raider), {});
     assert.equal(response.statusCode, 200, response.body);
-    assert.equal(response.json<{ unitId: string }>().unitId, raider);
+    const answer = response.json<{ unitId: string; raid: unknown }>();
+    assert.equal(answer.unitId, raider);
+    return answer.raid;
   }
 
   async function spawn(id: string, payload: object): Promise<string> {
@@ -129,14 +132,15 @@ describe("QA raid command", () => {
     const enemy = await raider(id, "a2");
     const queued = await queuedRaids(id);
     assert.equal(queued.length, 3);
-    await raidNow(id, enemy);
+    assert.deepEqual(await raidNow(id, enemy), { target: "a1", damaged: true, movedTo: null, fighting: false });
     assert.deepEqual(await damaged(id), ["a1"]);
     assert.deepEqual(await queuedRaids(id), queued);
     const log = await db.pool.query<{ actor: string; outcome: unknown }>(
       "SELECT actor, outcome FROM event_log WHERE game_id = $1 AND kind = 'qa_raid'",
       [id],
     );
-    assert.deepEqual(log.rows, [{ actor: "qa", outcome: { enemyId: enemy, target: "a1", damaged: true, movedTo: null } }]);
+    const outcome = { enemyId: enemy, target: "a1", damaged: true, movedTo: null, fighting: false };
+    assert.deepEqual(log.rows, [{ actor: "qa", outcome }]);
   });
 
   /** Guards the normal protection rules: a protected target, or a protected space of the raider's own (#441), starts a battle and damages nothing. */
@@ -155,14 +159,16 @@ describe("QA raid command", () => {
       await db.pool.query("UPDATE enemies SET space = $2 WHERE game_id = $1", [id, from]);
       // The Scout needs a few hours at most to bring its ground to full intel; no raid is due that soon.
       wall.advance(3 * 3_600_000);
-      await raidNow(id, enemy);
+      const did = (await raidNow(id, enemy)) as { damaged: boolean; movedTo: string; fighting: boolean };
+      // The raid that starts a fight did not find one running.
+      assert.deepEqual([did.damaged, did.movedTo, did.fighting], [false, soldierAt, false], from);
       assert.deepEqual(await damaged(id), [], from);
       assert.deepEqual(await raiderSpace(id), [soldierAt], from);
       assert.deepEqual(await fights(id), [soldierAt], from);
     }
   });
 
-  /** Guards that the command does not get past the rule that a fighting raider does not raid. */
+  /** Guards that the command does not get past the rule that a fighting raider does not raid, and that the answer says why nothing happened. */
   it("does nothing while the raider fights", async () => {
     const id = await game();
     await soldier(id, "a1");
@@ -171,9 +177,17 @@ describe("QA raid command", () => {
     wall.advance(3 * 3_600_000);
     await raidNow(id, enemy);
     assert.deepEqual(await fights(id), ["a1"]);
-    await raidNow(id, enemy);
+    assert.deepEqual(await raidNow(id, enemy), { target: null, damaged: false, movedTo: null, fighting: true });
     assert.deepEqual(await damaged(id), []);
     assert.deepEqual(await raiderSpace(id), ["a1"]);
+  });
+
+  /** Guards that a raid with no road to damage is told apart from one skipped for a fight, and that each call answers with its own raid. */
+  it("says when a raid found nothing to damage", async () => {
+    const id = await game();
+    const enemy = await raider(id, "a2");
+    assert.deepEqual(await raidNow(id, enemy), { target: "a1", damaged: true, movedTo: null, fighting: false });
+    assert.deepEqual(await raidNow(id, enemy), { target: null, damaged: false, movedTo: null, fighting: false });
   });
 
   /** Guards ids that are no raider of this game: unknown, malformed, a unit's and another game's raider are 404, with nothing changed or logged. */
@@ -257,7 +271,8 @@ describe("QA raid command", () => {
       });
     assert.ok(HELP.includes("  raid <game> <raider> "));
     assert.equal(await run(["raid", id, enemy]), 0, err);
-    assert.equal((JSON.parse(out) as { unitId: string }).unitId, enemy);
+    const printed = JSON.parse(out) as { unitId: string; raid: { damaged: boolean } };
+    assert.deepEqual([printed.unitId, printed.raid.damaged], [enemy, true]);
     assert.deepEqual(await damaged(id), ["a1"]);
     assert.equal(await run(["raid", id]), 2);
     assert.equal(await run(["raid", id, enemy, "extra"]), 2);

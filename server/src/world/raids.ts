@@ -21,7 +21,7 @@ import { loadDamagedSpaces } from "./units.ts";
 export const RAIDER_RAID = "raider_raid";
 
 /** `target` is null when there was nothing to raid; `movedTo` is where the raider attacked a patrol, its own space included. */
-type RaidOutcome = { enemyId: string; target: SpaceId | null; damaged: boolean; movedTo: SpaceId | null };
+export type RaidOutcome = { enemyId: string; target: SpaceId | null; damaged: boolean; movedTo: SpaceId | null };
 
 /** One raid by the raider, now. Does nothing when the game has no such raider or it is in a fight. */
 export async function raid(context: EventContext, enemyId: string): Promise<RaidOutcome> {
