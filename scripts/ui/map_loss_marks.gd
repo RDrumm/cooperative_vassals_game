@@ -1,44 +1,47 @@
 class_name MapLossMarks
-extends Control
-## The gravestones on the map where the player lost a Soldier or Builder (#454): a layer over
-## `MapView` that takes no input. One stone per space, with a count when more were lost there, for
-## `LIFETIME_MS` of game time from each loss or until the player removes it. A bearer's loss, and
-## one in a space the view does not contain, gets none. `space_of_tap` says which stone a tap on
-## the map belongs to; it never takes the tap from the map.
+extends RefCounted
+## The gravestones on the map where the player lost a Soldier or Builder (#454), drawn on `MapView`
+## under the units (`under_units`), so that no disc or health box is ever covered. One stone per
+## space, with a count when more were lost there, for `LIFETIME_MS` of game time from each loss or
+## until the player removes it. A bearer's loss, and one in a space the view does not contain, gets
+## none. `space_of_tap` says which stone a tap on the map belongs to; it never takes the tap from
+## the map.
 
 ## Three days of game time.
 const LIFETIME_MS := 3 * 24 * 60 * 60 * 1000
 const KINDS: Array[String] = ["soldier", "builder"]
-## Where the stone sits, in hex sizes from the hex's centre: lower left, clear of a single row of
-## discs and of the intel line. With two rows of discs it moves down.
-const OFFSET := Vector2(-0.58, 0.44)
-const CROWDED_OFFSET := Vector2(-0.5, 0.56)
+## Where the stone sits, in hex sizes from the hex's centre: right of the discs, clear of the intel
+## line, the repair badge and a bearer's dot and pause badge. From three discs there is no room
+## inside the hex, so it sits on the hex's right side, where the discs and health boxes over it hide
+## the least of it.
+const OFFSET := Vector2(0.66, 0.14)
+const CROWDED_OFFSET := Vector2(0.88, 0.2)
+## The most discs that leave room for the stone inside the hex.
+const ROOMY_DISCS := 2
 const STONE_COLOR := Color(0.82, 0.82, 0.86)
 const INK_COLOR := Color(0.12, 0.12, 0.15)
 
 var map: MapView
 ## The unit ids of the losses whose stone the player removed.
-var removed := SeenIds.new()
+var removed: SeenIds
 
 
-func _init() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-
-func _process(_delta: float) -> void:
-	queue_redraw()
+func _init(p_map: MapView, p_removed: SeenIds) -> void:
+	map = p_map
+	removed = p_removed
+	map.under_units.connect(_draw_stones)
 
 
 ## The losses that have a stone at game time `now_ms`, by space, newest first in each.
 static func by_space(view: GameView, now_ms: int, gone: SeenIds) -> Dictionary[String, Array]:
 	var found: Dictionary[String, Array] = { }
 	for loss in view.losses:
+		# The cheap checks first: the view's spaces are searched one by one, every frame.
+		if now_ms - loss.lost_at >= LIFETIME_MS:
+			continue
 		if not KINDS.has(loss.kind) or gone.has(loss.unit_id):
 			continue
 		if not MapLayout.has_space(loss.space) or not view.spaces.has(loss.space):
-			continue
-		if now_ms - loss.lost_at >= LIFETIME_MS:
 			continue
 		if not found.has(loss.space):
 			found[loss.space] = []
@@ -47,12 +50,12 @@ static func by_space(view: GameView, now_ms: int, gone: SeenIds) -> Dictionary[S
 
 
 static func offset_for(discs: int) -> Vector2:
-	return CROWDED_OFFSET if discs > MapMarkers.DISCS_PER_ROW else OFFSET
+	return CROWDED_OFFSET if discs > ROOMY_DISCS else OFFSET
 
 
 ## The stone's radius in pixels; a crowded hex has less room for it.
 static func stone_size(radius: float, discs: int) -> float:
-	var part := 0.13 if discs > MapMarkers.DISCS_PER_ROW else 0.17
+	var part := 0.13 if discs > ROOMY_DISCS else 0.17
 	return maxf(radius * part, 6.0)
 
 
@@ -81,7 +84,7 @@ func space_of_tap(point: Vector2) -> String:
 	return nearest
 
 
-func _draw() -> void:
+func _draw_stones() -> void:
 	if map.view == null or map.clock == null or not map.camera.is_valid():
 		return
 	var marks := by_space(map.view, _now_ms(), removed)
@@ -99,21 +102,22 @@ func _now_ms() -> int:
 ## is half its height. A method, so that a test can see what is drawn.
 func _draw_stone(_space: String, at: Vector2, size_px: float, count: int) -> void:
 	var outline := _stone_shape(at, size_px + 1.5)
-	draw_colored_polygon(outline, Color.BLACK)
-	draw_colored_polygon(_stone_shape(at, size_px), STONE_COLOR)
+	map.draw_colored_polygon(outline, Color.BLACK)
+	map.draw_colored_polygon(_stone_shape(at, size_px), STONE_COLOR)
 	if count > 1:
 		var font := ThemeDB.fallback_font
 		var font_size := maxi(roundi(size_px * 1.5), 9)
 		var text := str(count)
 		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var start := at + Vector2(-width / 2.0, font_size * 0.38)
-		draw_string(font, start, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, INK_COLOR)
+		map.draw_string(font, start, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, INK_COLOR)
 		return
 	var width_px := maxf(1.5, size_px * 0.22)
-	draw_line(at + Vector2(0, -0.5) * size_px, at + Vector2(0, 0.6) * size_px, INK_COLOR, width_px)
+	var top := at + Vector2(0, -0.5) * size_px
+	map.draw_line(top, at + Vector2(0, 0.6) * size_px, INK_COLOR, width_px)
 	var arm := Vector2(0.4, 0.0) * size_px
 	var cross := at + Vector2(0, -0.15) * size_px
-	draw_line(cross - arm, cross + arm, INK_COLOR, width_px)
+	map.draw_line(cross - arm, cross + arm, INK_COLOR, width_px)
 
 
 ## An upright slab with a rounded top.

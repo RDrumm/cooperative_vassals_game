@@ -181,6 +181,16 @@ func test_game_screen_saves_seen_ids_for_the_account() -> void:
 	assert_eq(_open_game(main).inbox_seen.unseen_count(shown), 0)
 
 
+## A game opened through `Main` saves removed gravestones in their own file, for this account and
+## game, so that they stay removed.
+func test_opened_game_saves_removed_stones() -> void:
+	var screen := _open_game(_signed_in_main())
+	var removed := screen.loss_removed
+	assert_eq(removed.path, SEEN_PATH.get_basename() + "_loss_marks.json")
+	assert_eq(removed.account_id, "acc-1")
+	assert_eq(removed.game_id, GAME_ID)
+
+
 ## A loaded game list drops the saved ids of a game the account no longer has, and keeps the rest.
 func test_game_list_prunes_games_that_are_gone() -> void:
 	var message := GameView.Message.new()

@@ -18,6 +18,9 @@ class RecordingMarks:
 
 	var drawn: Array[String] = []
 
+	func _init(p_map: MapView, p_removed: SeenIds) -> void:
+		super(p_map, p_removed)
+
 	func _draw_stone(space: String, at: Vector2, size_px: float, count: int) -> void:
 		drawn.append("%s x%d" % [space, count])
 		super(space, at, size_px, count)
@@ -60,10 +63,7 @@ func _marks(view: GameView, now_ms: int = 0) -> RecordingMarks:
 	map.clock.observe(now_ms, ServerClock.device_now_ms(), 1.0, true)
 	add_child_autofree(map)
 	map.view = view
-	var marks := RecordingMarks.new()
-	marks.map = map
-	map.add_child(marks)
-	return marks
+	return RecordingMarks.new(map, SeenIds.new())
 
 
 ## Only a Soldier or Builder lost in a known space of the view gets a stone; a bearer, an unknown
@@ -95,8 +95,7 @@ func test_stone_lasts_three_days_of_game_time() -> void:
 	assert_eq(MapLossMarks.by_space(view, 1000 + 3 * DAY_MS, gone).size(), 0)
 
 
-## The layer draws one stone per space with the number lost there, by the map's clock, and takes no
-## input from the map.
+## One stone is drawn per space with the number lost there, by the map's clock.
 func test_layer_draws_one_stone_per_space() -> void:
 	var losses: Array[GameView.Loss] = [
 		_loss("a", "soldier", "0,0"),
@@ -106,11 +105,10 @@ func test_layer_draws_one_stone_per_space() -> void:
 	var marks := _marks(_view(losses))
 	await wait_process_frames(2)
 	marks.drawn.clear()
-	marks.queue_redraw()
+	marks.map.queue_redraw()
 	await wait_process_frames(1)
 	assert_has(marks.drawn, "0,0 x2")
 	assert_has(marks.drawn, "1,0 x1")
-	assert_eq(marks.mouse_filter, Control.MOUSE_FILTER_IGNORE)
 	var late := _marks(_view(losses), 3 * DAY_MS)
 	await wait_process_frames(2)
 	assert_eq(late.drawn, [] as Array[String])
@@ -131,15 +129,81 @@ func test_which_taps_are_on_a_stone() -> void:
 	assert_eq(marks.space_of_tap(at + Vector2(-reach - 1.0, 0)), "")
 
 
-## With two rows of discs the stone moves down, clear of them, and both places are in the hex.
-func test_stone_stays_inside_the_hex_and_clear_of_one_row_of_discs() -> void:
-	assert_eq(MapLossMarks.offset_for(3), MapLossMarks.OFFSET)
-	assert_eq(MapLossMarks.offset_for(4), MapLossMarks.CROWDED_OFFSET)
-	for offset: Vector2 in [MapLossMarks.OFFSET, MapLossMarks.CROWDED_OFFSET]:
-		assert_lt(absf(offset.y), 1.0 - absf(offset.x) / MapLayout.SQRT3, str(offset))
-	var disc := MapMarkers.disc_offset(0, 3)
-	var gap := MapLossMarks.OFFSET.distance_to(disc)
-	assert_gte(gap, MapView.DISC_RADIUS + 0.17)
+## A MapView that notes the order in which stones, discs' health boxes and raiders are drawn.
+class OrderedMap:
+	extends MapView
+
+	var drawn: Array[String] = []
+
+	func _draw_health(at: Vector2, radius: float, unit: GameView.Unit) -> void:
+		drawn.append("health")
+		super(at, radius, unit)
+
+
+## The stones are drawn before the discs, so that a wounded Soldier's health boxes lie on top.
+func test_health_boxes_are_drawn_over_the_stone() -> void:
+	var losses: Array[GameView.Loss] = [_loss("a", "soldier", "0,0")]
+	var view := _view(losses)
+	var hurt := GameView.Unit.new()
+	hurt.kind = "soldier"
+	hurt.space = "0,0"
+	hurt.health = 1
+	hurt.max_health = 2
+	view.own_units = [hurt]
+	var map := OrderedMap.new()
+	map.size = Vector2(360, 300)
+	map.clock = ServerClock.new()
+	map.clock.observe(0, ServerClock.device_now_ms(), 1.0, true)
+	add_child_autofree(map)
+	map.view = view
+	var marks := RecordingMarks.new(map, SeenIds.new())
+	marks.drawn = map.drawn
+	await wait_process_frames(2)
+	map.drawn.clear()
+	map.queue_redraw()
+	await wait_process_frames(1)
+	assert_eq(map.drawn.slice(0, 2), ["0,0 x1", "health"] as Array[String], "one frame")
+
+
+## How much of the stone's box lies under discs and `MapWarArt.health_frame` boxes, from 0 to 1,
+## in a hex of size `radius` at the origin with `count` units, all wounded.
+func _covered(count: int, radius: float) -> float:
+	var offset := MapLossMarks.offset_for(count) * radius
+	var half := MapLossMarks.stone_size(radius, count)
+	var box := Rect2(offset - Vector2(half * 0.8, half), Vector2(half * 1.6, half * 2.0))
+	var hidden := 0
+	const STEPS := 20
+	for x in STEPS:
+		for y in STEPS:
+			var point := box.position + box.size * (Vector2(x, y) + Vector2(0.5, 0.5)) / STEPS
+			for index in count:
+				var disc := MapMarkers.disc_offset(index, count) * radius
+				var on_disc := point.distance_to(disc) <= MapView.DISC_RADIUS * radius
+				if on_disc or MapWarArt.health_frame(disc, radius, 2).has_point(point):
+					hidden += 1
+					break
+	return hidden / float(STEPS * STEPS)
+
+
+## Whatever the number of wounded units, most of the stone shows beside their discs and health
+## boxes, and it covers neither the intel line nor the repair badge.
+func test_stone_stays_visible_and_clear_of_intel_and_repair() -> void:
+	for count in MapMarkers.MAX_DISCS + 1:
+		for radius: float in [20.0, 30.0, 40.0, 60.0, 90.0]:
+			var where := "%d discs at %d" % [count, radius]
+			var limit := 0.25 if radius >= 30.0 else 0.4
+			assert_lte(_covered(count, radius), limit, where)
+			var offset := MapLossMarks.offset_for(count) * radius
+			var half := MapLossMarks.stone_size(radius, count)
+			var box := Rect2(offset - Vector2(half * 0.8, half), Vector2(half * 1.6, half * 2.0))
+			var intel: Rect2 = MapView.intel_layout(radius, "100%")["bounds"]
+			assert_false(box.intersects(intel), "intel, " + where)
+			var repair := MapWarArt.repair_offset(count) * radius
+			var nearest := repair.clamp(box.position, box.end)
+			assert_gt(repair.distance_to(nearest), MapWarArt.repair_size(radius, count), where)
+			var bearer := MapView.BEARER_OFFSET * radius
+			var corner := bearer.clamp(box.position, box.end)
+			assert_gt(bearer.distance_to(corner), MapView.bearer_radius(radius), "bearer, " + where)
 
 
 ## The info names the space and each unit with its game time, and counts those past the fourth.
@@ -191,12 +255,6 @@ func _info(screen: GameScreen) -> LossInfo:
 	)[0]
 
 
-func _layer(screen: GameScreen) -> MapLossMarks:
-	return screen.find_children("*", "Control", true, false).filter(
-		func(node: Node) -> bool: return node is MapLossMarks
-	)[0]
-
-
 ## A mouse press and release in the middle of `space`, as a tap on the map.
 func _tap(screen: GameScreen, space: String) -> void:
 	var map := _map(screen)
@@ -222,7 +280,7 @@ func test_tap_opens_info_and_closing_keeps_the_stone() -> void:
 	assert_true(info.visible)
 	_tap(screen, "-3,0")
 	assert_false(info.visible)
-	assert_eq(_layer(screen).space_of_tap(_map(screen).tapped_at), "")
+	assert_eq(screen._loss_marks.space_of_tap(_map(screen).tapped_at), "")
 
 
 ## "Remove" takes only that stone off the map, also on a screen opened again.

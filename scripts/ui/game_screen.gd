@@ -283,12 +283,7 @@ func _build() -> void:
 	_order_bar.cancel_pressed.connect(_on_order_cancelled)
 	_below.add_child(_order_bar)
 	_build_order_overlay()
-	# First among the map's children, so that everything over the map covers the gravestones.
-	_loss_marks = MapLossMarks.new()
-	_loss_marks.map = _map
-	_loss_marks.removed = loss_removed
-	_map.add_child(_loss_marks)
-	_map.move_child(_loss_marks, 0)
+	_loss_marks = MapLossMarks.new(_map, loss_removed)
 
 	var composer := HBoxContainer.new()
 	root.add_child(composer)
