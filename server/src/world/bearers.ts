@@ -54,6 +54,8 @@ export interface MessageView {
   body: string;
   sentAt: number;
   deliveredAt: number | null;
+  /** Sent to the sender only, while `deliveredAt` is null: the bearer that carried it was destroyed (#444). */
+  bearerKilled?: true;
 }
 
 type Direction = "outbound" | "returning";
@@ -589,8 +591,9 @@ export const bearerHandlers: EventHandlers = {
 
 /**
  * The messages a seat may see, oldest first: what it sent, and what was sent to it once delivered. A message it sent
- * has a null `deliveredAt` until it has learned of the delivery (design OQ-24, #123: seen, or the bearer is home). This
- * is the one query that reads message bodies for a seat; both delivery filters live in it so no caller can skip them.
+ * has a null `deliveredAt` until it has learned of the delivery (design OQ-24, #123: seen, or the bearer is home). Until
+ * then it says `bearerKilled` when the bearer was destroyed with it (#444), delivered or not. This is the one query that
+ * reads message bodies for a seat; both delivery filters live in it so no caller can skip them.
  * It trusts the seat it is given and does not settle: any route exposing it must first check that the logged-in account
  * holds that seat, as `GET /games/:id/view` does (`seatHeldBy`).
  */
@@ -606,8 +609,9 @@ export async function queryVisibleMessages(
     body: string;
     sent_at: string;
     delivered_at: string | null;
+    bearer_killed: boolean;
   }>(
-    `SELECT id, sender_seat, recipient_seat, body, sent_at,
+    `SELECT id, sender_seat, recipient_seat, body, sent_at, bearer_killed,
        CASE WHEN recipient_seat = $2 OR sender_saw_delivery OR bearer_returned_at IS NOT NULL
          THEN delivered_at END AS delivered_at
      FROM messages
@@ -622,5 +626,9 @@ export async function queryVisibleMessages(
     body: row.body,
     sentAt: Number(row.sent_at),
     deliveredAt: row.delivered_at === null ? null : Number(row.delivered_at),
+    // Never the recipient's, and not once the sender has learned of the delivery.
+    ...(row.bearer_killed && row.sender_seat === seat && row.delivered_at === null
+      ? { bearerKilled: true as const }
+      : {}),
   }));
 }

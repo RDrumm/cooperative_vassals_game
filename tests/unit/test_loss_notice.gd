@@ -28,7 +28,8 @@ func _view_result(revision: int) -> ApiResult:
 	return ApiResult.success(200, body)
 
 
-## A screen on the golden view, which lists a Soldier lost at 1,-1 and a later Builder lost at 0,1.
+## A screen on the golden view, which lists a bearer lost out of sight, a later Soldier lost at 1,-1
+## and a later Builder lost at 0,1.
 func _screen(api: FakeApiClient) -> GameScreen:
 	api.queue(_view_result(1))
 	var session := Session.new(api, _store)
@@ -63,7 +64,7 @@ func _map(screen: GameScreen) -> MapView:
 func test_show_moves_the_map_and_keeps_the_notice() -> void:
 	var screen := await _screen(FakeApiClient.new())
 	var notice := _notice(screen)
-	var newest := "Builder lost at 0,1\ngame time 0:00:04  (1 of 2)"
+	var newest := "Builder lost at 0,1\ngame time 0:00:04  (1 of 3)"
 	assert_true(notice.visible)
 	assert_eq(notice.text(), newest)
 	notice.show_button().pressed.emit()
@@ -80,11 +81,50 @@ func test_the_cross_marks_losses_seen() -> void:
 	var screen := await _screen(FakeApiClient.new())
 	var notice := _notice(screen)
 	notice.dismiss_button().pressed.emit()
-	assert_eq(notice.text(), "Soldier lost at 1,-1\ngame time 0:00:03")
+	assert_eq(notice.text(), "Soldier lost at 1,-1\ngame time 0:00:03  (1 of 2)")
+	assert_true(notice.show_button().visible)
+	notice.dismiss_button().pressed.emit()
+	assert_eq(notice.text(), "Bearer lost\ngame time 0:00:02")
 	notice.dismiss_button().pressed.emit()
 	assert_false(notice.visible)
 	var again := await _screen(FakeApiClient.new())
 	assert_false(_notice(again).visible, "seen losses do not come back")
+
+
+## A bearer the player could not see die offers no "Show"; one seen names the space and offers it
+## again (#444).
+func test_bearer_notice_shows_the_place_only_when_known() -> void:
+	var body: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(GOLDEN))
+	var lost := { "unitId": "b1", "kind": "bearer", "space": null, "lostAt": 5000 }
+	body["losses"] = [lost]
+	var notice: LossNotice = add_child_autofree(LossNotice.new())
+	notice.show_view(GameView.parse(body), SeenIds.new())
+	assert_eq(notice.text(), "Bearer lost\ngame time 0:00:05")
+	assert_false(notice.show_button().visible)
+	lost["space"] = "0,1"
+	notice.show_view(GameView.parse(body), SeenIds.new())
+	assert_eq(notice.text(), "Bearer lost at 0,1\ngame time 0:00:05")
+	assert_true(notice.show_button().visible)
+
+
+## A sent message whose bearer was destroyed reads "bearer killed" (#444), a delivered one stays
+## "delivered", and a mistyped flag or a unit loss without a space is refused.
+func test_inbox_shows_a_killed_bearer() -> void:
+	var body: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(GOLDEN))
+	var messages: Array = body["messages"]
+	var first: Dictionary = messages[0]
+	var second: Dictionary = messages[1]
+	first["bearerKilled"] = true
+	second["bearerKilled"] = true
+	var view := GameView.parse(body)
+	assert_eq(Inbox.sent_state(view.messages[0]), "bearer killed")
+	assert_eq(Inbox.sent_state(view.messages[1]), "delivered")
+	first["bearerKilled"] = "yes"
+	assert_null(GameView.parse(body))
+	first["bearerKilled"] = true
+	for kind: String in ["soldier", "builder"]:
+		body["losses"] = [{ "unitId": "u", "kind": kind, "space": null, "lostAt": 1 }]
+		assert_null(GameView.parse(body), kind)
 
 
 ## A loss stays while its cross is not pressed, also on a screen opened again.

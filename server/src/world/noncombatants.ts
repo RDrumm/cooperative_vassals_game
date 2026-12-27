@@ -18,6 +18,7 @@ import type { SpaceId } from "./game-map.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
 import { syncFights } from "./combat.ts";
 import { UNIT_ARRIVE, createUnit } from "./units.ts";
+import { visionOf } from "./vision.ts";
 import type { Moment } from "./units.ts";
 
 export const RESPAWN = "noncombatant_respawn";
@@ -74,8 +75,40 @@ export async function cancelBearerArrival(
   return cancelled.rows.map((row) => Number(row.due_at));
 }
 
-/** Destroys a bearer: what it carried is lost, and it is due back after the respawn time. */
+/**
+ * Notes a bearer about to be destroyed (#444): the message it carries is marked, and its owner's losses get an entry.
+ * The entry names the space only when the owner can see it at this moment, from the hold and the units it has left.
+ */
+async function noteBearerKilled(client: pg.PoolClient, moment: Moment, seat: number, slot: number): Promise<void> {
+  // SQL arrays count from 1, `from_index` from 0.
+  const found = await client.query<{ message_id: string | null; space: SpaceId }>(
+    `SELECT b.message_id, COALESCE(b.route[b.from_index + 1], s.hold_space) AS space
+     FROM bearers b JOIN seats s ON s.game_id = b.game_id AND s.index = b.seat
+     WHERE b.game_id = $1 AND b.seat = $2 AND b.slot = $3`,
+    [moment.gameId, seat, slot],
+  );
+  const bearer = found.rows[0];
+  if (bearer === undefined) {
+    return;
+  }
+  const units = await client.query<{ seat: number; space: SpaceId }>(
+    "SELECT seat, space FROM units WHERE game_id = $1 AND seat = $2",
+    [moment.gameId, seat],
+  );
+  const seen = visionOf({ config: moment.config, map: moment.map, units: units.rows }, seat).has(bearer.space);
+  await client.query(
+    `INSERT INTO losses (game_id, seat, unit_id, kind, space, lost_at)
+     VALUES ($1, $2, gen_random_uuid(), 'bearer', $3, $4)`,
+    [moment.gameId, seat, seen ? bearer.space : null, moment.now],
+  );
+  if (bearer.message_id !== null) {
+    await client.query("UPDATE messages SET bearer_killed = true WHERE id = $1", [bearer.message_id]);
+  }
+}
+
+/** Destroys a bearer: what it carried is lost, it is due back after the respawn time, and its owner is told. */
 export async function loseBearer(client: pg.PoolClient, moment: Moment, seat: number, slot: number): Promise<void> {
+  await noteBearerKilled(client, moment, seat, slot);
   const returnsAt = moment.now + moment.config.respawn_hours * HOUR_MS;
   await cancelBearerArrival(client, moment.gameId, seat, slot);
   await client.query(

@@ -154,7 +154,7 @@ describe("raiders against bearers and Builders", () => {
     for (const seat of [1, 2]) {
       assert.deepEqual((await view(id, seat)).units.others, []);
     }
-    assert.deepEqual((await view(id)).losses, []);
+    assert.deepEqual(await bearerLosses(id), [{ space: "a2", lostAt: 2 * HOP }]);
     assert.equal(await delivered(messageId), false);
     await assert.rejects(Promise.all([send(id), send(id)]), (error: unknown) =>
       (error as { code?: string }).code === "no_bearer_available");
@@ -524,6 +524,99 @@ describe("raiders against bearers and Builders", () => {
     await qaRemoveUnit(world, id, raiderId);
     await pass(id, HOP);
     assert.equal(await state(id), "at_hold");
+  });
+
+  /** A destroyed bearer's entry in its owner's losses, without the random id. */
+  const bearerLosses = async (id: string, seat = 0): Promise<{ space: string | null; lostAt: number }[]> =>
+    (await view(id, seat)).losses.filter((loss) => loss.kind === "bearer").map(({ space, lostAt }) => ({ space, lostAt }));
+
+  const message = async (id: string, seat = 0): Promise<[boolean | undefined, number | null] | undefined> =>
+    (await view(id, seat)).messages.map((one): [boolean | undefined, number | null] => [one.bearerKilled, one.deliveredAt])[0];
+
+  /** Guards the sender being told at once: its message says the bearer was killed, and the loss names the space it could see (#444). */
+  it("tell the sender at once, with the place when it is in vision", async () => {
+    const id = await game();
+    await send(id);
+    assert.deepEqual(await message(id), [undefined, null]);
+    await pass(id, 2 * HOP);
+    await destroyBearer(world, { gameId: id, seat: 0, slot: 0 });
+    assert.deepEqual(await message(id), [true, null]);
+    assert.deepEqual(await bearerLosses(id), [{ space: "a2", lostAt: 2 * HOP }]);
+    assert.equal((await view(id, 1)).messages.length, 0);
+  });
+
+  /** Guards the place being decided at the death only: unseen then, it stays unknown when the sender sees the space later (#444). */
+  it("never give the place of a death out of vision, also once the space is seen", async () => {
+    const id = await game();
+    await send(id);
+    await pass(id, 3 * HOP);
+    await destroyBearer(world, { gameId: id, seat: 0, slot: 0 });
+    assert.deepEqual(await message(id), [true, null]);
+    await unit(id, "scout", "hub");
+    assert.deepEqual(await bearerLosses(id), [{ space: null, lostAt: 3 * HOP }]);
+    const stored = await db.pool.query<{ space: string | null }>("SELECT space FROM losses WHERE game_id = $1", [id]);
+    assert.deepEqual(stored.rows, [{ space: null }]);
+  });
+
+  /** Guards the owner's units as vision for the place: one next to the space is enough (#444). */
+  it("give the place when one of the owner's units sees it", async () => {
+    const id = await game();
+    await unit(id, "scout", "b2");
+    await send(id);
+    await pass(id, 3 * HOP);
+    await destroyBearer(world, { gameId: id, seat: 0, slot: 0 });
+    assert.deepEqual(await bearerLosses(id), [{ space: "hub", lostAt: 3 * HOP }]);
+  });
+
+  /** Guards a Builder caught with the bearer: dying in the same instant, it gives no vision (#444). */
+  it("give no vision for the place to a Builder that dies with the bearer", async () => {
+    const id = await game();
+    // "b2" is four hops from the hold, so the Builder is all that sees it.
+    await unit(id, "builder", "b2");
+    await send(id);
+    await pass(id, 4 * HOP);
+    await raider(id, "b2");
+    assert.deepEqual(await bearerLosses(id), [{ space: null, lostAt: 4 * HOP }]);
+  });
+
+  /** Guards a Soldier falling in the round that leaves the bearer unprotected: it gives no vision (#444). */
+  it("give no vision for the place to a Soldier that falls as the bearer dies", async () => {
+    const id = await game(RAIDER_WINS);
+    await send(id);
+    await pass(id, 4 * HOP);
+    await fight(id, "b2", 0);
+    assert.equal(await state(id), "outbound");
+    await pass(id, HOUR);
+    assert.deepEqual(await bearerLosses(id), [{ space: null, lostAt: 4 * HOP + HOUR }]);
+  });
+
+  /** Guards every lost bearer being listed, one carrying an order or waiting at the hold too, each with its own entry and no message marked (#444). */
+  it("list each lost bearer, also with no message", async () => {
+    const id = await game();
+    const soldier = await unit(id, "soldier", "b1");
+    await send(id);
+    await order(id, soldier, "a1");
+    await destroyBearer(world, { gameId: id, seat: 0, slot: 1 });
+    await destroyBearer(world, { gameId: id, seat: 1, slot: 0 });
+    assert.deepEqual(await message(id), [undefined, null]);
+    assert.deepEqual(await bearerLosses(id), [{ space: "A_hold", lostAt: 0 }]);
+    assert.deepEqual(await bearerLosses(id, 1), [{ space: "B_hold", lostAt: 0 }]);
+    await destroyBearer(world, { gameId: id, seat: 0, slot: 0 });
+    const own = (await view(id)).losses;
+    assert.equal(new Set(own.map((loss) => loss.unitId)).size, 2);
+  });
+
+  /** Guards the homeward death of a delivered message: unseen it reads "killed" for the sender only, seen it stays delivered (#444). */
+  it("say killed only while the sender has not learned of the delivery", async () => {
+    for (const [hops, expected] of [[7, [true, null]], [10, [undefined, 6 * HOP]]] as const) {
+      const id = await game();
+      await send(id);
+      await pass(id, hops * HOP);
+      await destroyBearer(world, { gameId: id, seat: 0, slot: 0 });
+      assert.deepEqual(await message(id), expected, `after ${String(hops)} hops`);
+      assert.deepEqual(await message(id, 1), [undefined, 6 * HOP], "the recipient's is as delivered");
+      assert.equal((await bearerLosses(id)).length, 1);
+    }
   });
 
   /** Guards the QA delivery: jumping to a hold a raider holds destroys the bearer and delivers nothing, and reveal-all shows it lost. */

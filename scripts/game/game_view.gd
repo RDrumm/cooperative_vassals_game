@@ -72,11 +72,12 @@ class Enemy:
 	var fighting: bool = false
 
 
-## A unit the seat lost (#421).
+## A unit (#421) or bearer (#444) the seat lost.
 class Loss:
 	extends RefCounted
 	var unit_id: String = ""
 	var kind: String = ""
+	## Empty for a bearer the seat could not see die.
 	var space: String = ""
 	var lost_at: int = 0
 
@@ -115,6 +116,8 @@ class Message:
 	var sent_at: int = 0
 	## -1 until delivered.
 	var delivered_at: int = -1
+	## True on a sent message whose bearer was destroyed before the delivery was learned of (#444).
+	var bearer_killed: bool = false
 
 	func is_delivered() -> bool:
 		return delivered_at >= 0
@@ -459,15 +462,19 @@ static func _parse_losses(view: GameView, value: Variant) -> bool:
 		if not raw is Dictionary:
 			return false
 		var data: Dictionary = raw
-		for key: String in ["unitId", "kind", "space"]:
+		for key: String in ["unitId", "kind"]:
 			if not data.get(key) is String:
 				return false
+		var space: Variant = data.get("space")
+		var unknown := space == null and data.has("space") and str(data["kind"]) == "bearer"
+		if not (space is String or unknown):
+			return false
 		if not is_num(data.get("lostAt")):
 			return false
 		var loss := Loss.new()
 		loss.unit_id = str(data["unitId"])
 		loss.kind = str(data["kind"])
-		loss.space = str(data["space"])
+		loss.space = "" if unknown else str(space)
 		loss.lost_at = int(data["lostAt"])
 		view.losses.append(loss)
 	return true
@@ -673,7 +680,12 @@ static func _parse_message(raw: Variant) -> Message:
 	var delivered: Variant = data["deliveredAt"]
 	if delivered != null and not is_num(delivered):
 		return null
+	# Sent only as `true`, and only on a sent message whose bearer was destroyed.
+	var killed: Variant = data.get("bearerKilled", false)
+	if not killed is bool:
+		return null
 	var message := Message.new()
+	message.bearer_killed = killed
 	message.id = str(data["id"])
 	message.body = str(data["body"])
 	message.from_seat = int(data["fromSeat"])

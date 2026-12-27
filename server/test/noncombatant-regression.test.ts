@@ -75,7 +75,7 @@ describe("what destroying bearers must not show", () => {
     }
     const own = await view(id, 0);
     assert.deepEqual(own.messages.map((message) => message.deliveredAt), [null]);
-    assert.ok(own.losses.every((loss) => (loss.space as string | null) === null), "no loss names the place");
+    assert.ok(own.losses.every((loss) => loss.space === null), "no loss names the place");
     assert.ok(own.units.bearers.every((bearer) => bearer.messageId === null && bearer.travel === null));
   });
 
