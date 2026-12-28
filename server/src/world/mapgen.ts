@@ -719,6 +719,8 @@ interface Site {
   farms: number[];
   /** The hills within the building range that a deposit could go on, by number. */
   hillSpots: number[];
+  /** The spaces within the building range, by number. */
+  near: Set<number>;
   forest: boolean;
   oreHills: boolean;
 }
@@ -980,6 +982,37 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
   const taken: Hex[] = [];
   const held = new Set([...holdHexes.map((hold) => grid.of(hold))]);
   const range = config.build_range_hexes;
+  /** The hexes within the building range of some places: steps of travel, along `extra` as well as the roads so far. */
+  const nearTo = (places: readonly number[], extra: readonly number[] = []): Set<number> => {
+    const seen = new Set(places);
+    let edge = [...places];
+    for (let step = 0; step < range; step += 1) {
+      const reached: number[] = [];
+      for (const from of edge) {
+        // A town makes its own hex open.
+        const ground = step === 0 ? "open" : (terrain[spaces[from] as string] as MapTerrain);
+        for (let way = 6 * from; way < 6 * from + 6; way += 1) {
+          const next = grid.around[way] as number;
+          if (next < 0 || seen.has(next)) {
+            continue;
+          }
+          const onExtra = extra.some(
+            (each, index) =>
+              (each === from && (extra[index + 1] === next || extra[index - 1] === next)),
+          );
+          const a = spaces[from] as string;
+          const b = spaces[next] as string;
+          const road = onExtra || roads.has(`${a} ${b}`) || roads.has(`${b} ${a}`);
+          if (canCross(road, ground, terrain[b] as MapTerrain)) {
+            seen.add(next);
+            reached.push(next);
+          }
+        }
+      }
+      edge = reached;
+    }
+    return seen;
+  };
   /** What could supply a town on a site: the spaces within range of it that a building could go on. */
   const siteAt = (hex: Hex, road: Hex[], time: number): Site => {
     const site: Site = {
@@ -989,17 +1022,21 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
       time,
       farms: [],
       hillSpots: [],
+      near: nearTo(
+        [grid.of(hex)],
+        road.map((each) => grid.of(each)),
+      ),
       forest: false,
       oreHills: false,
     };
     // The town's own road is laid after it is chosen. A building may share a space with a road, a deposit may not.
     const own = new Set(road.map((each) => grid.of(each)));
-    hexes.forEach((each, index) => {
+    site.near.forEach((index) => {
+      const each = hexes[index] as Hex;
       const steps = hexDistance(hex, each);
       const id = spaces[index] as string;
       if (
         steps === 0 ||
-        steps > range ||
         hexDistance(CENTRE, each) <= capitalRadius ||
         held.has(index) ||
         // A space only the town's own road opens up is left out, which is rare.
@@ -1102,20 +1139,14 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
   survey();
   // Every road laid so far can shorten the way to an outer town, not only the main road it joins.
   const reach = holdHexes.map((hold) => Float64Array.from(times.from(grid.of(hold))));
+  const nearStart = holdHexes.map((hold, seat) =>
+    nearTo([grid.of(hold), ...(towns[seat] as Site[]).map((town) => town.at)]),
+  );
   /** Whether no other seat's hold or starting town is within range of a hex. */
   const aloneBeforeOuter = (index: number, seat: number): boolean =>
-    holdHexes.every(
-      (hold, other) =>
-        other === seat ||
-        [hold, ...(towns[other] as Site[]).map((town) => town.hex)].every(
-          (place) => hexDistance(place, hexes[index] as Hex) > range,
-        ),
-    );
+    nearStart.every((near, other) => other === seat || !near.has(index));
   /** Whether a hex is out of building range of the seat's own hold and starting towns. */
-  const pastStart = (index: number, seat: number): boolean =>
-    [holdHexes[seat] as Hex, ...(towns[seat] as Site[]).map((town) => town.hex)].every(
-      (place) => hexDistance(place, hexes[index] as Hex) > range,
-    );
+  const pastStart = (index: number, seat: number): boolean => !(nearStart[seat] as Set<number>).has(index);
   /** A site's hills that no hold or starting town reaches, worked out once for each site. */
   const hillsOf = new Map<Site, number[]>();
   const ownHills = (site: Site, seat: number): number[] => {
@@ -1141,9 +1172,8 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
           if (seen.size === wantedHills) {
             break;
           }
-          const hex = hexes[spot] as Hex;
           const shared = outerOf.some(
-            (others, other) => other !== mine && others.some((town) => hexDistance(town.hex, hex) <= range),
+            (others, other) => other !== mine && others.some((town) => town.near.has(spot)),
           );
           if (!shared) {
             seen.add(spot);

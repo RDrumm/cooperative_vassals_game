@@ -2,7 +2,7 @@
  * Resource deposits, and the spaces around the towns that the map's resource rules count (#395). A deposit of stone, ore
  * or gold is one space of hills, on top of the terrain.
  */
-import { DIRECTIONS, canCross, hexDistance, parseSpaceId, spaceId, suppliesOf } from "./mapgen.ts";
+import { DIRECTIONS, canCross, parseSpaceId, spaceId, suppliesOf } from "./mapgen.ts";
 import type { GameMap, Hex, MapTerrain } from "./mapgen.ts";
 import type { Rng } from "./rng.ts";
 import type { Ruleset } from "./ruleset.ts";
@@ -37,6 +37,40 @@ export function reachableFrom(
   return seen;
 }
 
+/**
+ * How many steps of travel each space is from the nearest of some places, for the spaces within `range` steps. A step
+ * onto or off mountains, a river or a lake needs a road, as it does for units (designer, 2026-12-28).
+ */
+export type StepsFrom = (places: readonly string[], range: number) => Map<string, number>;
+
+export function stepsOn(map: Pick<GameMap, "terrain" | "roads">): StepsFrom {
+  const joined = new Set(map.roads.flatMap(({ from, to }) => [`${from} ${to}`, `${to} ${from}`]));
+  return (places, range) => {
+    const steps = new Map(places.map((id) => [id, 0]));
+    let edge = [...places];
+    for (let step = 1; step <= range; step += 1) {
+      const reached: string[] = [];
+      for (const at of edge) {
+        const hex = parseSpaceId(at);
+        for (const [q, r] of DIRECTIONS) {
+          const next = spaceId({ q: hex.q + q, r: hex.r + r });
+          const ground = map.terrain[next];
+          if (
+            ground !== undefined &&
+            !steps.has(next) &&
+            canCross(joined.has(`${at} ${next}`), map.terrain[at] as MapTerrain, ground)
+          ) {
+            steps.set(next, step);
+            reached.push(next);
+          }
+        }
+      }
+      edge = reached;
+    }
+    return steps;
+  };
+}
+
 /** A space a building could go on, and whose range it is in. */
 export interface Plot {
   id: string;
@@ -46,7 +80,7 @@ export interface Plot {
   onRoad: boolean;
   /** The seats with a hold, a town or a reserved outer town within the building range. */
   inRangeOf: number[];
-  /** The one seat whose hold or town is closer than every other seat's, or -1. */
+  /** The one seat in range whose hold or town is fewer steps away than every other seat's, or -1. */
   owner: number;
 }
 
@@ -61,12 +95,13 @@ export function plots(map: GameMap, range: number): Plot[] {
   ]);
   const onRoad = new Set(map.roads.flatMap(({ from, to }) => [from, to]));
   const reachable = reachableFrom(map.market, map.terrain, map.roads);
-  const places = map.domains.map((domain) => [domain.hold, ...domain.towns, ...domain.outerTowns].map(parseSpaceId));
+  const stepsFrom = stepsOn(map);
+  const reach = map.domains.map((domain) => stepsFrom([domain.hold, ...domain.towns, ...domain.outerTowns], range));
   return map.spaces
     .filter((id) => !used.has(id) && reachable.has(id))
     .map((id) => {
       const hex = parseSpaceId(id);
-      const nearest = places.map((own) => Math.min(...own.map((place) => hexDistance(place, hex))));
+      const nearest = reach.map((steps) => steps.get(id) ?? Infinity);
       const least = Math.min(...nearest);
       return {
         id,
@@ -78,11 +113,6 @@ export function plots(map: GameMap, range: number): Plot[] {
         owner: nearest.indexOf(least) === nearest.lastIndexOf(least) ? nearest.indexOf(least) : -1,
       };
     });
-}
-
-/** Whether a space is within `range` of one of `places`. */
-export function inReach(plot: { hex: Hex }, places: readonly Hex[], range: number): boolean {
-  return places.some((place) => hexDistance(place, plot.hex) <= range);
 }
 
 const DEPOSIT_COUNTS = {
@@ -100,15 +130,16 @@ export const ENOUGH_PERCENT = 85;
 
 /** For each seat, the farm, fishery and forest spaces it could build on near its hold and towns; a space counts once. */
 export function terrainWorth(map: Omit<GameMap, "deposits">, all: readonly Plot[]): number[] {
+  const stepsFrom = stepsOn(map);
   return map.domains.map((domain, seat) => {
-    const towns = [...domain.towns, ...domain.outerTowns].map(parseSpaceId);
+    const besideTowns = stepsFrom([...domain.towns, ...domain.outerTowns], 1);
     const usable = all.filter((plot) => {
       if (plot.owner !== seat || !plot.inRangeOf.includes(seat) || plot.terrain === "hills") {
         return false;
       }
       const bank = plot.beside.some((ground) => ground === "river" || ground === "lake");
       const land = plot.terrain === "open" || plot.terrain === "forest";
-      return plot.terrain === "forest" || (land && bank) || (plot.terrain === "open" && inReach(plot, towns, 1));
+      return plot.terrain === "forest" || (land && bank) || (plot.terrain === "open" && besideTowns.has(plot.id));
     });
     return usable.length * SPACE_WORTH;
   });
@@ -126,10 +157,13 @@ export function placeDeposits(
 ): Record<string, DepositKind> {
   const range = config.build_range_hexes;
   const all = plots({ ...map, deposits: {} }, range);
-  const homes = map.domains.flatMap((domain) => [domain.hold, ...domain.towns]).map(parseSpaceId);
+  const homes = stepsOn(map)(
+    map.domains.flatMap((domain) => [domain.hold, ...domain.towns]),
+    range,
+  );
   const hills = all.filter(
     (plot) =>
-      plot.terrain === "hills" && !plot.onRoad && plot.inRangeOf.length === 1 && !inReach(plot, homes, range),
+      plot.terrain === "hills" && !plot.onRoad && plot.inRangeOf.length === 1 && !homes.has(plot.id),
   );
   const own = map.domains.map((_, seat) => hills.filter((plot) => plot.inRangeOf[0] === seat));
   const worth = terrainWorth(map, all);

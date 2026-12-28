@@ -3,7 +3,7 @@
  * judge a finished candidate and know nothing of how it was built, so a new rule is one more entry in `MAP_RULES`.
  * Only integer arithmetic is used, so the same candidate is judged the same everywhere.
  */
-import { DEPOSIT_KINDS, DEPOSIT_WORTH, ENOUGH_PERCENT, EVEN_PERCENT, inReach, plots, terrainWorth } from "./deposits.ts";
+import { DEPOSIT_KINDS, DEPOSIT_WORTH, ENOUGH_PERCENT, EVEN_PERCENT, plots, stepsOn, terrainWorth } from "./deposits.ts";
 import { HexGrid, TravelTimes } from "./map-grid.ts";
 import { DIRECTIONS, TOWN_STEPS, canCross, groundUnder, hexDistance, parseSpaceId } from "./mapgen.ts";
 import type { BuiltMap, MapTerrain } from "./mapgen.ts";
@@ -60,6 +60,7 @@ export function measureMap({ map, mainRoads, marketRoads }: BuiltMap, config: Ru
   }
   const range = config.build_range_hexes;
   const free = plots(map, range);
+  const stepsFrom = stepsOn(map);
   const found = free.flatMap((plot) => {
     const kind = map.deposits[plot.id];
     return kind === undefined ? [] : [{ ...plot, kind }];
@@ -113,18 +114,18 @@ export function measureMap({ map, mainRoads, marketRoads }: BuiltMap, config: Ru
           .map((id) => hopTimeMs(pace, groundUnder(map.terrain[id] as MapTerrain), { condition: 100 })),
       ),
     );
-    const starting = domain.towns.map(parseSpaceId);
-    const outer = domain.outerTowns.map(parseSpaceId);
-    const all = [...starting, ...outer];
-    measures.farmRoom.push(free.filter((plot) => plot.terrain === "open" && inReach(plot, starting, 1)).length);
+    const besideStarting = stepsFrom(domain.towns, 1);
+    const outer = stepsFrom(domain.outerTowns, range);
+    const all = stepsFrom([...domain.towns, ...domain.outerTowns], range);
+    measures.farmRoom.push(free.filter((plot) => plot.terrain === "open" && besideStarting.has(plot.id)).length);
     measures.forest.push(
-      free.some((plot) => plot.terrain === "forest" && plot.owner === seat && inReach(plot, all, range)),
+      free.some((plot) => plot.terrain === "forest" && plot.owner === seat && all.has(plot.id)),
     );
     DEPOSIT_KINDS.forEach((kind, at) => {
-      const has = found.some((each) => each.kind === kind && inReach(each, all, range));
+      const has = found.some((each) => each.kind === kind && all.has(each.id));
       kindSeats[at] = (kindSeats[at] as number) + (has ? 1 : 0);
     });
-    const atOuter = found.filter((each) => inReach(each, outer, range));
+    const atOuter = found.filter((each) => outer.has(each.id));
     atOuter.forEach((each) => outerKinds.add(each.kind));
     measures.outerDeposit.push(atOuter.length > 0);
   });
