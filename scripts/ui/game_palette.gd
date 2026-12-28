@@ -92,7 +92,7 @@ const GROUND: Dictionary[String, Array] = {
 	"open": [Color("79cb4b"), Color("8bd75a"), Color("6cbd42")],
 	"forest": [Color("4c9c3a"), Color("55a640"), Color("438c35")],
 	"hills": [Color("bf8c4c"), Color("cc9b58"), Color("ad7b40")],
-	"mountains": [Color("8c7566"), Color("998272"), Color("7d685b")],
+	"mountains": [Color("837a78"), Color("918887"), Color("736a69")],
 	"river": [Color("5a9fd6"), Color("a5dcf6"), Color("5a9fd6")],
 	"lake": [Color("3f6fb4"), Color("86bdea"), Color("3f6fb4")],
 }
@@ -100,7 +100,7 @@ const GROUND: Dictionary[String, Array] = {
 const EDGE_CALM: Dictionary[String, Color] = {
 	"forest": Color("3f8c34"),
 	"hills": Color("ba8244"),
-	"mountains": Color("806a5e"),
+	"mountains": Color("776e6c"),
 }
 const EDGE: Dictionary[String, Color] = {
 	"forest": Color("0e2c1499"),
@@ -109,6 +109,7 @@ const EDGE: Dictionary[String, Color] = {
 }
 ## The edge on open ground and water, and where a road crosses it.
 const EDGE_PLAIN := Color("1e181452")
+const EDGE_CITY := Color("1e181499")
 const EDGE_ROAD := Color("1e181429")
 const SAND := Color("d6be82")
 const FOAM := Color("b0e0f6")
@@ -124,8 +125,15 @@ const COBBLE: Array[Color] = [
 const DIRT: Array[Color] = [Color("ead698"), Color("fae8bc"), Color("ceaa76"), Color("967046")]
 ## A bridge's sides, planks and the gaps between them.
 const BRIDGE: Array[Color] = [Color("543622"), Color("966840"), Color("785030")]
-const CAPITAL_GROUND: Array[Color] = [Color("cfc26a"), Color("dccf7c"), Color("bfb15b")]
-const CAPITAL_TINT := Color("f7d966")
+## The capital is a city: paved ground, and roofs in a brown that is no player's.
+const CAPITAL_GROUND: Array[Color] = [Color("8d847c"), Color("999088"), Color("81786f")]
+const CAPITAL_TINT := Color("8d847c")
+const CAPITAL_ROOF: Array[Color] = [
+	Color("4e3022"),
+	Color("734a32"),
+	Color("966444"),
+	Color("b98560"),
+]
 const CAPITAL_TINT_AMOUNT := 0.4
 ## What is around the map, and what the ground outside the vision is darkened with.
 const OUTSIDE := Color("26303c")
@@ -205,7 +213,7 @@ static func stone_menu() -> Menu:
 	return Menu.new(STONE_MENU)
 
 
-## A terrain's three shades (open ground's for one the client does not know): gold in the capital,
+## A terrain's three shades (open ground's for one the client does not know): paved in the capital,
 ## except for rivers.
 static func ground(terrain: String, in_capital: bool) -> Array[Color]:
 	var shades: Array[Color] = []

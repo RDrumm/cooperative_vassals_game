@@ -242,10 +242,40 @@ func test_features_keep_clear() -> void:
 	for feature in ground.features:
 		var at := Vector2((feature[1] as Vector2i) - Vector2i(0, 3) - ground._origin)
 		var unit := at / MapGround.PER_UNIT
+		# A picture's middle is above the point it stands on.
+		var middle := (at - Vector2(0, 4)) / MapGround.PER_UNIT
 		var space := MapLayout.space_of_hex(MapLayout.hex_at(unit))
 		assert_false(view.terrain[space] in ["river", "lake"] or space == "0,0", space)
-		var gap := Geometry2D.get_closest_point_to_segment(unit, start, end).distance_to(unit)
+		var gap := Geometry2D.get_closest_point_to_segment(middle, start, end).distance_to(middle)
 		assert_gt(gap, 0.3, "off the road")
+
+
+## The capital is a city and mountains stay mountains (designer, 2026-12-27): every capital hex is
+## full of houses and a mountain hex keeps its peaks, also with a road straight through it.
+func test_roads_do_not_empty_the_city_or_the_mountains() -> void:
+	var view := GameView.new()
+	for q in 4:
+		view.spaces.append("%d,0" % q)
+		view.terrain["%d,0" % q] = "open" if q < 2 else "mountains"
+	view.capital.assign(["0,0", "1,0"])
+	for q in 3:
+		var road := GameView.Edge.new()
+		road.from_space = "%d,0" % q
+		road.to_space = "%d,0" % (q + 1)
+		road.road_condition = 100.0
+		view.edges.append(road)
+	var ground: MapGround = autofree(MapGround.new())
+	ground.show_view(view)
+	var counts: Dictionary[String, int] = { }
+	for feature in ground.features:
+		var at := Vector2((feature[1] as Vector2i) - Vector2i(0, 3) - ground._origin)
+		var space := MapLayout.space_of_hex(MapLayout.hex_at(at / MapGround.PER_UNIT))
+		var picture: MapSprites.Picture = feature[0]
+		var kind := MapSprites.CITY if view.capital.has(space) else "mountains"
+		assert_has(MapSprites.features(kind), picture, space)
+		counts[space] = counts.get(space, 0) + 1
+	for space in view.spaces:
+		assert_gte(counts.get(space, 0), 5, space)
 
 
 ## Every art file in the repository is named, with its licence and source, in the credits.

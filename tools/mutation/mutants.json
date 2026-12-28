@@ -452,5 +452,5 @@
   {"id": "421-repair-only-zoomed", "area": "screens", "file": "scripts/ui/map_view.gd", "find": "for space in MapMarkers.repair_spaces(view):\n\t\tif", "replace": "for space in MapMarkers.repair_spaces(view):\n\t\tif radius >= DETAIL_MIN_SIZE and", "tests": ["tests/unit/test_war_view.gd"]},
   {"id": "391-player-colour-not-seat", "area": "screens", "file": "scripts/ui/game_screen.gd", "find": "GamePalette.menu_of(entry.seat)", "replace": "GamePalette.menu_of(0)", "tests": ["tests/unit/test_style_rules.gd"]},
   {"id": "391-ally-seat-not-shown", "area": "screens", "file": "scripts/ui/map_view.gd", "find": "return str(marker.unit.seat) if marker.faction == MapMarkers.Faction.ALLY else \"\"", "replace": "return \"\"", "tests": ["tests/unit/test_style_rules.gd"]},
-  {"id": "391-features-on-roads", "area": "screens", "file": "scripts/ui/map_ground.gd", "find": "blocked = blocked or near.distance_to(from) < clear", "replace": "pass", "tests": ["tests/unit/test_style_rules.gd"]}
+  {"id": "391-features-on-roads", "area": "screens", "file": "scripts/ui/map_ground.gd", "find": "if near.distance_to(from) < clear:", "replace": "if false:", "tests": ["tests/unit/test_style_rules.gd"]}
 ]

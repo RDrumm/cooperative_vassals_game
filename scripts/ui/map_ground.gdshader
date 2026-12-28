@@ -18,6 +18,7 @@ uniform vec4 ground[36];
 uniform vec4 edge[6];
 uniform vec4 edge_calm[6];
 uniform vec4 edge_plain;
+uniform vec4 edge_city;
 uniform vec4 edge_road;
 uniform vec4 sand;
 uniform vec4 foam;
@@ -216,7 +217,7 @@ vec4 edges_and_fog(vec2 p) {
 	if (is_paved(road_near(p, shown), shown)) {
 		color = line ? edge_road : color;
 	} else if (line) {
-		color = edge[plain].a > 0.0 ? put(vec4(edge_calm[plain].rgb, 0.6), edge[plain]) : edge_plain;
+		color = edge[plain].a > 0.0 ? put(vec4(edge_calm[plain].rgb, 0.6), edge[plain]) : (here & 8) != 0 ? edge_city : edge_plain;
 	} else if (edge[plain].a > 0.0) {
 		if (other(p, hex, vec2(-1, 0)) || other(p, hex, vec2(0, -1))) {
 			color = vec4(edge_calm[plain].rgb, 0.5);

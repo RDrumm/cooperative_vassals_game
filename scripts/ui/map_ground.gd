@@ -28,6 +28,12 @@ const SCATTER: Dictionary[String, Array] = {
 	"hills": [13, 9, 0.92, 8.0],
 	"mountains": [13, 9, 1.0, 9.0],
 }
+## Where a road would leave a scattered hex half empty, and in the capital, features are packed
+## instead: as many as fit, this far apart and with their middle this far from a road's.
+const PACKED: Dictionary[String, Array] = {
+	"mountains": [Vector2(9, 7), 9.0],
+	MapSprites.CITY: [Vector2(9, 7), 8.0],
+}
 
 ## How often the ground was painted, for the tests.
 var paintings: int = 0
@@ -220,15 +226,18 @@ func _scatter(view: GameView, hexes: Dictionary[Vector2i, String]) -> void:
 	for space: String in view.holds.values() + view.towns.keys():
 		places[space] = true
 	var pictures: Dictionary[String, Array] = { }
-	for terrain in SCATTER:
+	for terrain: String in SCATTER.keys() + PACKED.keys():
 		pictures[terrain] = MapSprites.features(terrain)
 	for hex in hexes:
 		var terrain: String = view.terrain.get(hexes[hex], KINDS[0])
 		if not SCATTER.has(terrain) or places.has(hexes[hex]):
 			continue
 		if terrain == KINDS[0] and view.capital.has(hexes[hex]):
-			continue
-		_scatter_hex(hex, terrain, pictures[terrain], _shores(view, hex))
+			terrain = MapSprites.CITY
+		if terrain == MapSprites.CITY or (PACKED.has(terrain) and roads.sides.has(hex)):
+			_pack_hex(hex, terrain, pictures[terrain], _shores(view, hex))
+		else:
+			_scatter_hex(hex, terrain, pictures[terrain], _shores(view, hex))
 	features.sort_custom(_stands_higher)
 
 
@@ -243,9 +252,6 @@ func _scatter_hex(hex: Vector2i, terrain: String, pictures: Array, shores: Array
 	var share: float = rule[2]
 	var clear: float = rule[3]
 	var center := art_center(hex) + _origin
-	var ways: Array[Vector2] = []
-	for way in roads.ways_out(hex):
-		ways.append(way * PER_UNIT)
 	for row in range((center.y - 19) / down, (center.y + 19) / down + 1):
 		for column in range((center.x - 17) / across, (center.x + 17) / across + 1):
 			var random := RandomNumberGenerator.new()
@@ -255,17 +261,46 @@ func _scatter_hex(hex: Vector2i, terrain: String, pictures: Array, shores: Array
 			var from := Vector2(at - center)
 			if MapLayout.hex_at(from / PER_UNIT) != Vector2i.ZERO or random.randf() > share:
 				continue
-			var blocked := false
-			for way in ways:
-				var near := Geometry2D.get_closest_point_to_segment(from, Vector2.ZERO, way)
-				blocked = blocked or near.distance_to(from) < clear
-			for shore in shores:
-				# Closer than seven pixels to the side it shares with the water.
-				var toward := from.dot(shore.normalized())
-				blocked = blocked or toward > shore.length() / 2.0 - 7.0
-			if not blocked:
+			if not _is_blocked(hex, from, clear, shores):
 				var picture: MapSprites.Picture = pictures[random.randi_range(0, pictures.size() - 1)]
 				features.append([picture, at + Vector2i(0, 3)])
+
+
+## Fills a hex with as many features as fit beside its roads, from the back to the front.
+func _pack_hex(hex: Vector2i, terrain: String, pictures: Array, shores: Array[Vector2]) -> void:
+	var apart: Vector2 = PACKED[terrain][0]
+	var clear: float = PACKED[terrain][1]
+	var random := RandomNumberGenerator.new()
+	random.seed = hash(hex)
+	var placed: Array[Vector2] = []
+	for y in range(-18, 19):
+		for x in range(-16, 17):
+			var from := Vector2(x, y)
+			if MapLayout.hex_at(from / PER_UNIT) != Vector2i.ZERO:
+				continue
+			var is_near := func(other: Vector2) -> bool:
+				return ((other - from) / apart).length() < 1.0
+			# A picture's middle is above the point it stands on.
+			var middle := from + Vector2(0, -4)
+			if placed.any(is_near) or _is_blocked(hex, middle, clear, shores):
+				continue
+			placed.append(from)
+			var at := art_center(hex) + _origin + Vector2i(x, y + 3)
+			features.append([pictures[random.randi_range(0, pictures.size() - 1)], at])
+
+
+## Whether a feature with its middle at `from` (art pixels from the hex's centre) would stand closer than `clear` to
+## the middle of a road or in the water.
+func _is_blocked(hex: Vector2i, from: Vector2, clear: float, shores: Array[Vector2]) -> bool:
+	for way in roads.ways_out(hex):
+		var near := Geometry2D.get_closest_point_to_segment(from, Vector2.ZERO, way * PER_UNIT)
+		if near.distance_to(from) < clear:
+			return true
+	for shore in shores:
+		# Closer than seven pixels to the side it shares with the water.
+		if from.dot(shore.normalized()) > shore.length() / 2.0 - 7.0:
+			return true
+	return false
 
 
 ## The ways from a hex's centre to those of its neighbours that are water, in art pixels.
@@ -306,6 +341,7 @@ static func _set_colors(target: ShaderMaterial) -> void:
 	target.set_shader_parameter("edge", edges)
 	target.set_shader_parameter("edge_calm", calm)
 	target.set_shader_parameter("edge_plain", GamePalette.EDGE_PLAIN)
+	target.set_shader_parameter("edge_city", GamePalette.EDGE_CITY)
 	target.set_shader_parameter("edge_road", GamePalette.EDGE_ROAD)
 	target.set_shader_parameter("sand", GamePalette.SAND)
 	target.set_shader_parameter("foam", GamePalette.FOAM)

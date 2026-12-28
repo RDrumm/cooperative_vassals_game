@@ -7,6 +7,17 @@ extends RefCounted
 const SHEET: Texture2D = preload("res://assets/toen/tiles.png")
 ## The side of a tile of the sheet.
 const TILE := 16
+## The name `features` knows the capital's houses by, and their rows and columns on the sheet.
+const CITY := "city"
+const CITY_HOUSES: Array[Vector2i] = [
+	Vector2i(2, 1),
+	Vector2i(2, 2),
+	Vector2i(2, 3),
+	Vector2i(3, 4),
+	Vector2i(3, 2),
+	Vector2i(4, 1),
+	Vector2i(4, 2),
+]
 const UNIT_KINDS: Array[String] = ["soldier", "scout", "builder"]
 
 
@@ -41,6 +52,11 @@ static func features(terrain: String) -> Array[Picture]:
 		"forest":
 			found.append(_feature("pine", 1, 5))
 			found.append(_feature("pines", 1, 6))
+		CITY:
+			for tile: Vector2i in CITY_HOUSES:
+				var name := "city %d %d" % [tile.x, tile.y]
+				var roofs := _roof_color.bind(GamePalette.CAPITAL_ROOF)
+				found.append(_feature(name, tile.x, tile.y, roofs))
 		"mountains":
 			for column: int in [4, 5, 6]:
 				found.append(_feature("peak%d" % column, 2, column))
