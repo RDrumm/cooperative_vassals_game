@@ -492,8 +492,7 @@ static func _parse_losses(view: GameView, value: Variant) -> bool:
 	return true
 
 
-## `health`, `maxHealth` and `fighting` of a unit or raider, sent together or not at all, into
-## `target` (a `Unit` or an `Enemy`); false when they are malformed.
+## The seat's own `supply`, every entry with its good, amount and cap, into `view`.
 static func _parse_supply(view: GameView, value: Variant) -> bool:
 	if not value is Array:
 		return false
@@ -512,6 +511,8 @@ static func _parse_supply(view: GameView, value: Variant) -> bool:
 	return true
 
 
+## `health`, `maxHealth` and `fighting` of a unit or raider, sent together or not at all, into
+## `target` (a `Unit` or an `Enemy`); false when they are malformed.
 static func _parse_health(data: Dictionary, target: Object) -> bool:
 	if not data.has("health"):
 		return true
