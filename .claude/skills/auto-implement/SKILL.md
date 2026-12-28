@@ -443,6 +443,17 @@ The waiting list is one line per waiting session:
   that chat and type `GO`.
 - If you stop for good without finishing, tell the designer which sessions were waiting for you and send no `GO`.
 
+## The Archive button
+Your chat always ends with the app's Archive button once its work is really over, and never shows it earlier. Over means
+one of:
+- finished: the PR is merged, the issue is closed, your worktrees are removed or reported, and every session that waited
+  for you has been sent `GO`;
+- stopped for good without finishing: after you have reported what you leave.
+While you wait (for an answer, the merge, CI or a subagent) the work is not over.
+Then call `mcp__ccd_turn__wrap_up` (load it with ToolSearch if needed) with its `archive` app action as the only button
+and one short question. Ask only once: never call it for this a second time in the chat. Add no status line or other
+wording about it. Only if the app does not offer the button, say in one line that the chat can be archived.
+
 ## The queue file
 `auto-implement-queue.md`, in this project's Claude Code folder under `~/.claude/projects/`: next to its `memory/`
 folder, not inside it. Never put it in the repository or on the issues. It has, in this order:
@@ -458,7 +469,7 @@ messaging any session.
 ## Limits, progress and resuming
 - You work in the main folder on `main`: edit, commit, stash, switch and reset nothing there. The only change allowed is
   the fast-forward from the FRESHNESS CHECK. Temporary files go outside the repository.
-- Start no other issue. Print no secrets or email. Do not suggest archiving sessions.
+- Start no other issue. Print no secrets or email.
 - Progress notes: one short comment on your issue per stage (started, PR opened, question asked or answered, reviewed,
   ready for merge with the outcome lines) with the PR link, and no session ids or local paths. Add the same stage as a
   line under `## NOTES` in the queue file.
