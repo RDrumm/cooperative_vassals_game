@@ -31,12 +31,14 @@ import {
   qaSetLastOpened,
   qaSetRefresh,
   qaSetSpeed,
+  qaSendWagon,
   qaSetSupply,
   qaSpawnUnit,
   qaViewAs,
 } from "./world/qa.ts";
 import type { QaSpawn } from "./world/qa.ts";
 import { GOODS, isGood } from "./world/goods.ts";
+import type { GoodAmount } from "./world/goods.ts";
 import { PLAYER_COUNTS_TEXT, isPlayerCount } from "./world/ruleset.ts";
 import { loadRevealView } from "./world/qa-reveal.ts";
 import type { WorldDeps } from "./world/settle.ts";
@@ -133,6 +135,25 @@ function spawnOf(body: Record<string, unknown>): QaSpawn {
     throw badRequest(`kind must be one of ${[...UNIT_KINDS, ENEMY_KIND].join(", ")}.`);
   }
   return { kind, space, seat: wholeNumber(body["seat"], "seat", 0, 32_766) };
+}
+
+/** A Wagon's cargo: at least one good, each once, each from 1 to 1000000. */
+function cargoOf(value: unknown): GoodAmount[] {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw badRequest("cargo must be a list of at least one good and its amount.");
+  }
+  const cargo: GoodAmount[] = [];
+  for (const entry of value as unknown[]) {
+    const { good, amount } = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
+    if (!isGood(good)) {
+      throw badRequest(`good must be one of ${GOODS.join(", ")}.`);
+    }
+    if (cargo.some((earlier) => earlier.good === good)) {
+      throw badRequest(`cargo names ${good} twice.`);
+    }
+    cargo.push({ good, amount: wholeNumber(amount, "amount", 1, 1_000_000) });
+  }
+  return cargo;
 }
 
 function paramNumber(raw: string, name: string, max: number): number {
@@ -270,6 +291,14 @@ export function registerQaRoutes(app: FastifyInstance, config: Config, world: Wo
       const amount = wholeNumber(body["amount"], "amount", 0, 1_000_000);
       const seat = paramNumber(request.params.seat, "seat", 32_766);
       return qaSetSupply(world, parseGameId(request.params.id), seat, good, amount);
+    });
+    scope.post<{ Params: { id: string; seat: string } }>("/qa/games/:id/seats/:seat/wagon", (request) => {
+      const body = bodyObject(request);
+      const from = text(body["from"], "from");
+      const to = text(body["to"], "to");
+      const cargo = cargoOf(body["cargo"]);
+      const seat = paramNumber(request.params.seat, "seat", 32_766);
+      return qaSendWagon(world, parseGameId(request.params.id), { seat, from, to, cargo });
     });
     scope.post<{ Params: { id: string; seat: string } }>("/qa/games/:id/seats/:seat/kick", (request) =>
       qaKickSeat(world, parseGameId(request.params.id), paramNumber(request.params.seat, "seat", 32_766)),

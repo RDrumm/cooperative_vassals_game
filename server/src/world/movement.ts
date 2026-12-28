@@ -21,6 +21,11 @@ export function bearerPace(config: TerrainAndRoadConfig & Pick<Ruleset, "bearer_
   return { seconds_per_hop: bearer_seconds_per_hop, rough_terrain_time_percent, road_time_percent };
 }
 
+export function wagonPace(config: TerrainAndRoadConfig & Pick<Ruleset, "wagon_seconds_per_hop">): Pace {
+  const { wagon_seconds_per_hop, rough_terrain_time_percent, road_time_percent } = config;
+  return { seconds_per_hop: wagon_seconds_per_hop, rough_terrain_time_percent, road_time_percent };
+}
+
 /** A road condition a game has changed; the spaces are in the order the map lists the edge. */
 export interface RoadCondition {
   from: SpaceId;
@@ -221,6 +226,25 @@ export function fastestRoute(
   }
   const to = path[1] as SpaceId;
   return { path, first: { to, durationMs: time(map.edgeBetween(from, to) as Edge, to) } };
+}
+
+/** Game milliseconds of the whole fastest way under the road conditions; 0 when there is no hop to make. */
+export function routeTimeMs(
+  pace: Pace,
+  map: WorldMap,
+  changed: readonly RoadCondition[],
+  from: SpaceId,
+  destination: SpaceId,
+): number {
+  const route = fastestRoute(pace, map, changed, from, destination);
+  if (route === null) {
+    return 0;
+  }
+  const conditions = conditionsByEdge(changed);
+  return route.path.slice(1).reduce((total, into, index) => {
+    const edge = map.edgeBetween(route.path[index] as SpaceId, into) as Edge;
+    return total + hopTimeMs(pace, map.groundOf(into), withCondition(edge, conditions).road);
+  }, 0);
 }
 
 /** The first hop of the fastest path and how long it takes, or null when there is no hop to make. */

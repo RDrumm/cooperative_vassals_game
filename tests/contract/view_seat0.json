@@ -254,6 +254,50 @@
       }
     ]
   },
+  "wagons": {
+    "own": [
+      {
+        "id": "90000000-0000-4000-8000-000000000001",
+        "travel": {
+          "from": "-1,0",
+          "to": "-2,0",
+          "departedAt": 1000,
+          "arrivesAt": 901000,
+          "destination": "-3,0"
+        },
+        "cargo": [
+          {
+            "good": "grain",
+            "amount": 40
+          },
+          {
+            "good": "food",
+            "amount": 7
+          }
+        ],
+        "arrivesAt": 1351000
+      }
+    ],
+    "others": [
+      {
+        "id": "90000000-0000-4000-8000-000000000002",
+        "seat": 2,
+        "travel": {
+          "from": "0,0",
+          "to": "0,1",
+          "departedAt": 2000,
+          "arrivesAt": 902000,
+          "destination": "0,2"
+        },
+        "cargo": [
+          {
+            "good": "gold",
+            "amount": 12
+          }
+        ]
+      }
+    ]
+  },
   "vision": [
     "-3,0",
     "-2,0",
@@ -306,6 +350,22 @@
     }
   ],
   "losses": [
+    {
+      "unitId": "90000000-0000-4000-8000-0000000000f5",
+      "kind": "wagon",
+      "space": "0,2",
+      "lostAt": 4200,
+      "cargo": [
+        {
+          "good": "logs",
+          "amount": 2
+        },
+        {
+          "good": "wood",
+          "amount": 9
+        }
+      ]
+    },
     {
       "unitId": "30000000-0000-4000-8000-0000000000f4",
       "kind": "bearer",

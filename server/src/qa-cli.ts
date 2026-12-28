@@ -34,6 +34,9 @@ Commands:
                                         Set a seat's intel on a space, 0 to 100; it then rises or drains as normal.
   supply <game> <seat> <good> <amount>  Set what the seat's supply holds of a good, 0 to its cap. Goods: grain, fish,
                                         logs, stone, ore, gold, food, wood, cut_stone, metal.
+  wagon <game> <seat> <from> <to> <good>=<amount> ...
+                                        Send a Wagon from one of the seat's places (its hold or a starting town) to
+                                        another; the cargo comes from no store. Goods as for supply, each once.
   kick <game> <seat>                    Kick the seat's account now; the seat freezes with the reason qa.
   opened <game> <seat> <duration>       Make the seat last opened the game that long ago in game time (as for advance);
                                         past the grace period it is kicked at once.
@@ -220,6 +223,20 @@ function callFor(command: string, args: readonly string[]): Call {
       need(args, 4, "supply <game> <seat> <good> <amount>");
       const body = { good: args[2], amount: whole(args[3], "amount") };
       return { method: "POST", path: `${seatPath(args)}/supply`, body };
+    }
+    case "wagon": {
+      const usage = "wagon <game> <seat> <from> <to> <good>=<amount> [<good>=<amount> ...]";
+      if (args.length < 5) {
+        throw new UsageError(`Usage: ${usage}`);
+      }
+      const cargo = args.slice(4).map((arg) => {
+        const [good, amount, ...more] = arg.split("=");
+        if (good === undefined || amount === undefined || more.length > 0) {
+          throw new UsageError(`Usage: ${usage}`);
+        }
+        return { good, amount: whole(amount, "amount") };
+      });
+      return { method: "POST", path: `${seatPath(args)}/wagon`, body: { from: args[2], to: args[3], cargo } };
     }
     case "kick": {
       need(args, 2, "kick <game> <seat>");
