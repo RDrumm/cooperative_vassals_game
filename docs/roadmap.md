@@ -474,7 +474,8 @@ Added 2026-12-24: raider camps (MH-06; rules not settled, tag set when the issue
 **Slice.** The whole game, by then playable in a sandbox, gets its final look and a UI laid out for phone and PC.
 
 **Tasks (outline).** *Must* – review every screen with the designer and decide where UI items belong; *Must* – phone and
-PC layout; *Must* – final map, unit and icon art in the style chosen in #391; *Later* – sound and animation.
+PC layout; *Must* – final map, unit and icon art in the style chosen in #391; *Later* – sound and animation. The designer's wishes for
+the look, in their own words, with what was tried and dropped, are in `docs/style.md`: start there.
 
 **You click through.** Every screen on the phone and the PC.
 

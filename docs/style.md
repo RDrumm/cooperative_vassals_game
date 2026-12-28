@@ -1,0 +1,39 @@
+# Visual style (#391)
+
+Draft: nothing here is decided until the designer says "keep this".
+
+## Aim
+
+The designer, 2026-12-27: "a fantasy Advance Wars, with simple sprites". The hex map stays. Reference games, most important first: Advance Wars (above all Dual Strike), Crying Suns,
+Endless Legend, Civilization 5, Unity of Command 2.
+
+## What the designer wants (their words, 2026-12-27)
+
+Notes for this issue and for the final look in Milestone 8B. The quotes are the designer's.
+
+- **Terrain fills the space and blends in.** Toen's terrain "fills the space and is kind of blended at the edges of
+  it"; the hills in Tiny Battle "stick out of the terrain like sore thumbs, they look like pimples on the flat
+  ground". Light and dark sides are good. Terrain icons should be "more numerous and take up more of the space", a
+  "combination of features instead of just one". Hills orange-brown; sand-coloured ones "look like desert".
+- **Units: "minimal detail with a solid silhouette".** Of the examples, Tiny Dungeon's figures were liked best for this,
+  but they are "too childish/cartoony".
+- **Player colour is part of the unit.** "I definitely like the idea of each player getting their own color which is
+  represented on their units." Advance Wars also gives every faction its own sprites: "a bridge too far for now".
+- **Holds and towns: "a combination of distinct buildings"** with "a lot going on", as in Toen's town and city. The hold
+  must not be cartoony. MiniWorld's buildings and paths were liked too.
+- **Roads** run under the terrain, not on top, and look the same straight and diagonal.
+- **Crisp, not "blurry"** (said of Tiny Battle, which was otherwise "almost right"; it was shown as a stretched
+  screenshot, so the scaling may be the cause).
+
+How to show the designer a try: pictures side by side, on the real map where possible. Real art and yes/no sorting
+worked; descriptions in art terms and figures drawn by hand in code did not.
+
+## Tried
+
+| Try | What | Result |
+|-----|------|--------|
+| 1 | Three families: parchment map, painted board game, dark war table | All dropped: none was what the designer had in mind. |
+| 2 | Pixel-art tiles, outlined sprites, boxy blue menus | Terrain fine. Soldier and goblin too detailed, town and hold not detailed enough, terrain icons too few and small. |
+| 3 | Simple unit sprites, detailed hold and town, several larger terrain icons per hex | Terrain and town good. Dropped: sand-coloured hills (looked like desert), the bright cone-roofed hold (too cartoony), outlined roads drawn over the terrain (straight and diagonal edges looked different), flat front-facing units. |
+| 4 | Orange-brown hills, grey stone hold, dirt roads under the terrain; units as D marching figures, E plain tall figures or F badges | None of the unit styles stood out. Dropped drawing figures by hand in code; reacting to real art instead. |
+| 5 | Real art sets side by side (previews only) | Yes: Toen's Medieval Strategy, closest so far, units not perfect yet. Partly: MiniWorld (buildings and paths yes, units no), Kenney Tiny Battle (almost right, but looks "blurry"). No: Kenney Tiny Town and Tiny Dungeon, Kenney Medieval RTS, Wesnoth-style sprites. |
