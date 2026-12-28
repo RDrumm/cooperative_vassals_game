@@ -27,6 +27,9 @@ function evenMeasures(): MapMeasures {
     outerHills: four(true),
     forest: four(true),
     oreHills: four(true),
+    kindSeats: [2, 2, 2],
+    outerDeposit: four(true),
+    outerKinds: 2,
   };
 }
 

@@ -3,9 +3,11 @@
  * judge a finished candidate and know nothing of how it was built, so a new rule is one more entry in `MAP_RULES`.
  * Only integer arithmetic is used, so the same candidate is judged the same everywhere.
  */
+import { DEPOSIT_KINDS, READING, plots, inReach } from "./deposits.ts";
+import type { Plot } from "./deposits.ts";
 import { HexGrid, TravelTimes } from "./map-grid.ts";
 import { DIRECTIONS, TOWN_STEPS, canCross, groundUnder, hexDistance, parseSpaceId, suppliesOf } from "./mapgen.ts";
-import type { BuiltMap, MapTerrain, Supplies } from "./mapgen.ts";
+import type { BuiltMap, Hex, MapTerrain } from "./mapgen.ts";
 import { hopTimeMs, unitPace } from "./movement.ts";
 import type { Ruleset } from "./ruleset.ts";
 
@@ -29,6 +31,12 @@ export interface MapMeasures {
   /** Whether a free hex of each kind is near any of the seat's towns. */
   forest: boolean[];
   oreHills: boolean[];
+  /** For each deposit kind, how many seats have one near. */
+  kindSeats: number[];
+  /** Whether a deposit is near one of the seat's outer towns. */
+  outerDeposit: boolean[];
+  /** How many kinds of deposit are near any seat's outer towns. */
+  outerKinds: number;
 }
 
 export function measureMap({ map, mainRoads, marketRoads }: BuiltMap, config: Ruleset): MapMeasures {
@@ -50,23 +58,13 @@ export function measureMap({ map, mainRoads, marketRoads }: BuiltMap, config: Ru
     times.addRoad(from, to);
     onRoad.add(from).add(to);
   }
-  // A road, a hold or a town takes a hex's place.
-  const used = new Set([
-    ...onRoad,
-    ...map.domains.flatMap((domain) => [domain.hold, ...domain.towns, ...domain.outerTowns]),
-  ]);
-  /** The free hexes a unit can get from to `town` in time, by number, with what each supplies. */
-  const near = (town: string): [number, Supplies][] => {
-    const reached = times.from(grid.numberOf(town), config.map_near_minutes * 60_000, true);
-    return [...reached].flatMap((ms, at): [number, Supplies][] => {
-      const id = map.spaces[at] as string;
-      if (ms === Infinity || used.has(id)) {
-        return [];
-      }
-      const beside = [...grid.around.subarray(6 * at, 6 * at + 6)].map((next) => map.terrain[map.spaces[next] ?? ""]);
-      return [[at, suppliesOf(map.terrain[id] as MapTerrain, beside)]];
-    });
-  };
+  const range = config.map_near_hexes;
+  const free = plots(map, range);
+  const found = (map.deposits ?? []).flatMap((deposit) =>
+    free.filter((plot) => plot.id === deposit.space).map((plot) => ({ ...plot, kind: deposit.kind })),
+  );
+  const kindSeats = DEPOSIT_KINDS.map(() => 0);
+  const outerKinds = new Set<string>();
   const measures: MapMeasures = {
     market: [],
     towns: [],
@@ -79,6 +77,9 @@ export function measureMap({ map, mainRoads, marketRoads }: BuiltMap, config: Ru
     outerHills: [],
     forest: [],
     oreHills: [],
+    kindSeats,
+    outerDeposit: [],
+    outerKinds: 0,
   };
   const allTowns = map.domains.flatMap((domain, seat) =>
     [...domain.towns, ...domain.outerTowns].map((id) => ({ seat, hex: parseSpaceId(id) })),
@@ -109,14 +110,26 @@ export function measureMap({ map, mainRoads, marketRoads }: BuiltMap, config: Ru
           .map((id) => hopTimeMs(pace, groundUnder(map.terrain[id] as MapTerrain), { condition: 100 })),
       ),
     );
-    const starting = domain.towns.flatMap(near);
-    const outer = domain.outerTowns.flatMap(near);
-    const all = [...starting, ...outer];
-    measures.farmRoom.push(new Set(starting.filter(([, supplies]) => supplies.farm).map(([at]) => at)).size);
-    measures.outerHills.push(outer.some(([, supplies]) => supplies.hills));
-    measures.forest.push(all.some(([, supplies]) => supplies.forest));
-    measures.oreHills.push(all.some(([, supplies]) => supplies.oreHills));
+    const starting = domain.towns.map(parseSpaceId);
+    const outer = domain.outerTowns.map(parseSpaceId);
+    const all: Hex[] = [...starting, ...outer, ...(READING.hold ? [parseSpaceId(domain.hold)] : [])];
+    const mine = (plot: Plot): boolean => !READING.closer || plot.owner === seat;
+    const some = (places: readonly Hex[], wanted: (plot: Plot) => boolean): boolean =>
+      free.some((plot) => inReach(plot, places, range) && mine(plot) && wanted(plot));
+    const supplies = (plot: Plot): ReturnType<typeof suppliesOf> => suppliesOf(plot.terrain, plot.beside);
+    measures.farmRoom.push(free.filter((plot) => inReach(plot, starting, 1) && supplies(plot).farm).length);
+    measures.outerHills.push(some(outer, (plot) => supplies(plot).hills));
+    measures.forest.push(some(all, (plot) => supplies(plot).forest));
+    measures.oreHills.push(some(all, (plot) => supplies(plot).oreHills));
+    DEPOSIT_KINDS.forEach((kind, at) => {
+      const has = found.some((each) => each.kind === kind && inReach(each, all, range));
+      kindSeats[at] = (kindSeats[at] as number) + (has ? 1 : 0);
+    });
+    const atOuter = found.filter((each) => inReach(each, outer, range));
+    atOuter.forEach((each) => outerKinds.add(each.kind));
+    measures.outerDeposit.push(atOuter.length > 0);
   });
+  measures.outerKinds = outerKinds.size;
   return measures;
 }
 
@@ -175,6 +188,19 @@ export const MAP_RULES: readonly MapRule[] = [
   },
   { name: "seats near forest", met: (measures, config) => enough(measures.forest, config.map_access_seats) },
   { name: "seats near ore hills", met: (measures, config) => enough(measures.oreHills, config.map_access_seats) },
+  ...DEPOSIT_KINDS.map((kind, at): MapRule => ({
+    name: `deposits: ${kind}`,
+    met: (measures, config) =>
+      (measures.kindSeats[at] as number) >= Math.min(config.map_access_seats, measures.farmRoom.length),
+  })),
+  {
+    name: "deposit near outer towns",
+    met: (measures, config) => config.map_outer_towns_per_domain === 0 || measures.outerDeposit.every(Boolean),
+  },
+  {
+    name: "outer deposits of two kinds",
+    met: (measures, config) => config.map_outer_towns_per_domain === 0 || measures.outerKinds > 1,
+  },
 ];
 
 /** The names of the rules a candidate breaks; none when it may be a game's map. */

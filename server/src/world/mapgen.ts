@@ -11,6 +11,8 @@
  * Determinism: only integer arithmetic (and rounding of its quotients) and the seeded `Rng` are used, and random
  * numbers are drawn in a fixed order. Bump `MAP_GENERATOR_VERSION` when a change alters the map a seed gives.
  */
+import { PLACEMENT, READING, placeDeposits, reachableFrom } from "./deposits.ts";
+import type { Deposit } from "./deposits.ts";
 import { HexGrid, TravelTimes } from "./map-grid.ts";
 import { hopTimeMs, unitPace } from "./movement.ts";
 import { Rng } from "./rng.ts";
@@ -115,6 +117,8 @@ export interface GameMap {
    * alone do not tell an exit from a road passing through.
    */
   roadExits: RoadExit[];
+  /** PROVISIONAL (#395): not yet stored and sent with the terrain. */
+  deposits?: Deposit[];
   /** One per seat, in seat order, going round the middle ring. */
   domains: Domain[];
 }
@@ -711,8 +715,10 @@ interface Site {
   road: Hex[];
   /** Game milliseconds from the hold to it along the roads. */
   time: number;
-  /** The free open hexes near it, by number. */
+  /** The free open hexes next to it, by number. */
   farms: number[];
+  /** The free hills within range, by number. */
+  hillSpots: number[];
   forest: boolean;
   hills: boolean;
   oreHills: boolean;
@@ -798,11 +804,13 @@ function chooseTowns(
   taken: Hex[],
   needs: { forest: Set<number>; oreHills: Set<number>; seats: number },
   refusal: string,
+  better: (set: TownSet, chosen: readonly Site[][]) => boolean = () => true,
 ): Site[][] {
   if (sets.some((own) => own.length === 0)) {
     throw new RangeError(refusal);
   }
   const [low, top] = evenBand(rng, sets, limit);
+  const done: Site[][] = [];
   return sets.map((own, seat) => {
     const free = own.filter((set) =>
       set.sites.every((site) => taken.every((town) => hexDistance(town, site.hex) >= TOWN_STEPS)),
@@ -814,6 +822,8 @@ function chooseTowns(
     const off = (set: TownSet): number => Math.max(0, low - set.time, set.time - top);
     const nearest = Math.min(...free.map(off));
     let best = free.filter((set) => off(set) === nearest);
+    const liked = best.filter((set) => better(set, done));
+    best = liked.length > 0 ? liked : best;
     for (const kind of ["forest", "oreHills"] as const) {
       const bringing = best.filter((set) => set[kind]);
       if (needs[kind].size < needs.seats && !needs[kind].has(seat) && bringing.length > 0) {
@@ -827,6 +837,7 @@ function chooseTowns(
         needs[kind].add(seat);
       }
     }
+    done.push(chosen.sites);
     return chosen.sites;
   });
 }
@@ -921,6 +932,7 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
   );
   /** The hexes with a road, as of the last `survey`. */
   let onRoad = new Set<string>();
+  let reachable = new Set<string>();
   /** Loads the search with the map as it is now. */
   const survey = (): void => {
     spaces.forEach((id, index) => {
@@ -934,6 +946,7 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
       times.addRoad(from, to);
       onRoad.add(from).add(to);
     });
+    reachable = reachableFrom(spaceId(CENTRE), terrain, [...roads.values()]);
   };
   /** Game milliseconds along a road from its first hex to its last, which is a hold or a town and so open. */
   const roadTime = (road: readonly Hex[], endsAtTown: boolean): number =>
@@ -966,19 +979,44 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
   );
   const taken: Hex[] = [];
   const held = new Set([...holdHexes.map((hold) => grid.of(hold))]);
-  /** What could supply a town on a site: the free hexes from which a unit reaches it in time. */
+  const range = config.map_near_hexes;
+  /** What could supply a town on a site: the spaces within range of it that a building could go on. */
   const siteAt = (hex: Hex, road: Hex[], time: number): Site => {
-    const reached = times.from(grid.of(hex), config.map_near_minutes * 60_000, true);
-    const site: Site = { hex, at: grid.of(hex), road, time, farms: [], forest: false, hills: false, oreHills: false };
-    reached.forEach((ms, index) => {
+    const site: Site = {
+      hex,
+      at: grid.of(hex),
+      road,
+      time,
+      farms: [],
+      hillSpots: [],
+      forest: false,
+      hills: false,
+      oreHills: false,
+    };
+    // The town's own road is laid after it is chosen.
+    const own = new Set(PLACEMENT.helps && !READING.roads ? road.map((each) => grid.of(each)) : []);
+    hexes.forEach((each, index) => {
+      const steps = hexDistance(hex, each);
       const id = spaces[index] as string;
-      if (ms === Infinity || index === site.at || held.has(index) || onRoad.has(id)) {
+      if (
+        steps === 0 ||
+        steps > range ||
+        hexDistance(CENTRE, each) <= capitalRadius ||
+        held.has(index) ||
+        own.has(index) ||
+        (!READING.roads && onRoad.has(id)) ||
+        // A space only the town's own road opens up is left out, which is rare.
+        (!READING.unreachable && !reachable.has(id))
+      ) {
         return;
       }
       const beside = [...grid.around.subarray(6 * index, 6 * index + 6)].map((next) => terrain[spaces[next] ?? ""]);
       const supplies = suppliesOf(terrain[id] as MapTerrain, beside);
-      if (supplies.farm) {
+      if (supplies.farm && steps === 1) {
         site.farms.push(index);
+      }
+      if (supplies.hills) {
+        site.hillSpots.push(index);
       }
       site.forest ||= supplies.forest;
       site.hills ||= supplies.hills;
@@ -1015,7 +1053,13 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
     });
     return preferring(
       townSets(rng, sites, config.map_towns_per_domain),
-      (set) => new Set(set.sites.flatMap((site) => site.farms)).size >= config.map_farm_room,
+      (set) => {
+        const own = new Set(
+          PLACEMENT.helps && !READING.roads ? set.sites.flatMap((site) => site.road.map((each) => grid.of(each))) : [],
+        );
+        const room = new Set(set.sites.flatMap((site) => site.farms).filter((index) => !own.has(index)));
+        return room.size >= config.map_farm_room;
+      },
     );
   });
   const towns = chooseTowns(
@@ -1068,6 +1112,27 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
   survey();
   // Every road laid so far can shorten the way to an outer town, not only the main road it joins.
   const reach = holdHexes.map((hold) => Float64Array.from(times.from(grid.of(hold))));
+  /** Whether no other seat's hold or starting town is within range of a hex. */
+  const aloneBeforeOuter = (index: number, seat: number): boolean =>
+    holdHexes.every(
+      (hold, other) =>
+        other === seat ||
+        [hold, ...(towns[other] as Site[]).map((town) => town.hex)].every(
+          (place) => hexDistance(place, hexes[index] as Hex) > range,
+        ),
+    );
+  /** Whether, with this set, every seat so far keeps hills of its own near its outer towns. */
+  const keepsHills = (set: TownSet, chosen: readonly Site[][]): boolean => {
+    const outerOf = [...chosen, set.sites];
+    const clear = (spot: number, mine: number): boolean =>
+      outerOf.every(
+        (others, other) =>
+          other === mine || others.every((town) => hexDistance(town.hex, hexes[spot] as Hex) > range),
+      );
+    return outerOf.every((own, mine) =>
+      own.some((site) => site.hillSpots.some((spot) => aloneBeforeOuter(spot, mine) && clear(spot, mine))),
+    );
+  };
   const outerSets = holdHexes.map((hold, seat) => {
     const main = (fromHolds[seat] as (typeof fromHolds)[number]).toEdge;
     // It joins on dry land, so that its bridge and the main road's never add up to a longer one.
@@ -1101,7 +1166,9 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
       return time < shortest || time > longest ? [] : [siteAt(hex, road, time)];
     });
     return preferring(townSets(rng, sites, config.map_outer_towns_per_domain), (set) =>
-      set.sites.some((site) => site.hills),
+      set.sites.some((site) =>
+        PLACEMENT.helps ? site.hillSpots.some((spot) => aloneBeforeOuter(spot, seat)) : site.hills,
+      ),
     );
   });
   chooseTowns(
@@ -1111,6 +1178,7 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
     taken,
     needs,
     "there is no room for every outer town: widen the outer ring, lower their count or widen their travel time limits",
+    PLACEMENT.helps ? keepsHills : undefined,
   ).forEach((own, seat) => {
     own.forEach((town) => {
       terrain[spaceId(town.hex)] = "open";
@@ -1120,7 +1188,7 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
   });
   shortenBridges(terrain, [...roads.values()], config.map_bridge_max_hexes);
 
-  return {
+  const built: BuiltMap = {
     map: {
       generatorVersion: MAP_GENERATOR_VERSION,
       players,
@@ -1139,4 +1207,6 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
     mainRoads: fromHolds.map(({ toEdge }) => toEdge.map(spaceId)),
     marketRoads: fromHolds.map(({ toCapital }) => toCapital.map(spaceId)),
   };
+  built.map.deposits = placeDeposits(rng, built.map, holds.radius, config);
+  return built;
 }
