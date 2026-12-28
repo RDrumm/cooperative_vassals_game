@@ -513,5 +513,16 @@
   "tests": [
    "tests/unit/test_supply.gd"
   ]
- }
+ },
+  {"id": "503-others-see-unseen-wagon", "area": "view", "file": "server/src/world/view.ts", "find": "} else if (vision.has(wagon.space)) {", "replace": "} else {", "tests": ["server/test/wagons.test.ts"]},
+  {"id": "503-others-see-arrival", "area": "view", "file": "server/src/world/view.ts", "find": "others.push({ id, seat: wagon.seat, travel, cargo: inGoodsOrder(wagon.cargo) });", "replace": "others.push({ id, seat: wagon.seat, travel, cargo: inGoodsOrder(wagon.cargo), arrivesAt: travel.arrivesAt } as never);", "tests": ["server/test/wagons.test.ts"]},
+  {"id": "503-hold-without-cap", "area": "settle", "file": "server/src/world/wagons.ts", "find": "atHold ? supplyCap(config, good) : TOWN_LIMIT", "replace": "TOWN_LIMIT", "tests": ["server/test/wagons.test.ts"]},
+  {"id": "503-enters-raider-unharmed", "area": "combat", "file": "server/src/world/wagons.ts", "find": "if (await isDeadly(client, gameId, wagon.space)) {", "replace": "if (false) {", "tests": ["server/test/wagons.test.ts"]},
+  {"id": "503-caught-wagons-spared", "area": "combat", "file": "server/src/world/noncombatants.ts", "find": "await loseWagon(client, moment, wagon);\n", "replace": "\n", "tests": ["server/test/wagons.test.ts"]},
+  {"id": "503-not-stopped-by-fight", "area": "combat", "file": "server/src/world/noncombatants.ts", "find": "UPDATE wagons w SET paused_at = $2 WHERE w.game_id = $1 AND w.paused_at IS NULL", "replace": "UPDATE wagons w SET paused_at = w.paused_at WHERE w.game_id = $1 AND w.paused_at IS NULL", "tests": ["server/test/wagons.test.ts"]},
+  {"id": "503-foreign-place-allowed", "area": "qa", "file": "server/src/world/wagons.ts", "find": "if (!own) {", "replace": "if (false) {", "tests": ["server/test/wagons.test.ts"]},
+  {"id": "503-client-notice-without-cargo", "area": "screens", "file": "scripts/ui/loss_notice.gd", "find": "carried = \"\\nwith \" + SupplyPanel.cargo_text(loss.cargo)", "replace": "pass", "tests": ["tests/unit/test_wagons.gd"]},
+  {"id": "503-client-no-wagon-stone", "area": "screens", "file": "scripts/ui/map_loss_marks.gd", "find": "[\"soldier\", \"builder\", \"wagon\"]", "replace": "[\"soldier\", \"builder\"]", "tests": ["tests/unit/test_wagons.gd"]},
+  {"id": "503-client-wagons-not-drawn", "area": "screens", "file": "scripts/ui/map_view.gd", "find": "\t_draw_wagons(camera, radius, server_ms)\n", "replace": "\tpass\n", "tests": ["tests/unit/test_wagons.gd"]},
+  {"id": "503-client-tap-opens-nothing", "area": "screens", "file": "scripts/ui/game_screen.gd", "find": "_wagon_info.open(_poller.view, space, now)", "replace": "pass", "tests": ["tests/unit/test_wagons.gd"]}
 ]
