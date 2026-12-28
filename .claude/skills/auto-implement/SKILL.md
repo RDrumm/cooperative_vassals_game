@@ -422,7 +422,7 @@ When the designer says it is merged: run the FRESHNESS CHECK, confirm the issue 
 orchestrators of the queue's other open PRs to update their branch from `main` and read CI again, and remove your own
 implementer's worktree: delete its `KEEP-WORKTREE` file, then `git worktree remove` (without `--force`; if it refuses,
 leave it and say so). Also remove the security reviewer's and the finding check's worktrees if `git worktree list`
-still shows them, without `--force`.
+still shows them, without `--force`. Then see "The Archive button".
 
 ## Passing the baton
 WHO SENDS GO: the orchestrator of the issue being waited FOR. Always, and nobody else: not the master chat, not the
@@ -441,7 +441,21 @@ The waiting list is one line per waiting session:
   changes and whether it is merged, and change the line's `WAITING` to `SENT`. Lines already `SENT` are done.
 - Tell the designer in one line whom you woke, or that nobody was waiting. If a send fails, say so and ask them to open
   that chat and type `GO`.
-- If you stop for good without finishing, tell the designer which sessions were waiting for you and send no `GO`.
+- If you stop for good without finishing, tell the designer which sessions were waiting for you and send no `GO`. Then see "The Archive button".
+
+## The Archive button
+Your chat always ends with the app's Archive button once its work is really over, and never shows it earlier. Over means
+one of:
+- finished: the PR is merged, the issue is closed, your worktrees are removed or reported, and every session that waited
+  for you has been sent `GO`. A session whose `GO` send failed counts once you have told the designer and asked them to
+  type `GO` in that chat;
+- stopped for good without finishing: after you have reported what you leave. A stop the designer can still resolve is
+  not for good.
+While you wait (for an answer, the merge, CI or a subagent) the work is not over.
+Then call `mcp__ccd_turn__wrap_up` (load it with ToolSearch if needed) with its `archive` app action as the only button
+and one short question. Ask only once for each ending, never twice for the same one. If work resumed after the button,
+show it again at the next real end. Add no status line or other wording about it. Only if the app does not offer the
+button, say in one line that the chat can be archived.
 
 ## The queue file
 `auto-implement-queue.md`, in this project's Claude Code folder under `~/.claude/projects/`: next to its `memory/`
@@ -458,7 +472,7 @@ messaging any session.
 ## Limits, progress and resuming
 - You work in the main folder on `main`: edit, commit, stash, switch and reset nothing there. The only change allowed is
   the fast-forward from the FRESHNESS CHECK. Temporary files go outside the repository.
-- Start no other issue. Print no secrets or email. Do not suggest archiving sessions.
+- Start no other issue. Print no secrets or email.
 - Progress notes: one short comment on your issue per stage (started, PR opened, question asked or answered, reviewed,
   ready for merge with the outcome lines) with the PR link, and no session ids or local paths. Add the same stage as a
   line under `## NOTES` in the queue file.

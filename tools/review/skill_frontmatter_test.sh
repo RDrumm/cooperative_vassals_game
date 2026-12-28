@@ -5,7 +5,8 @@
 # pr-reviewer agent stays on the Opus family (#360), that review-pr sets no `model:` (#361), and that the skills keep
 # the CI wording (#372). Neither the table nor the agent may name a model version (#379). Checks the orchestrator
 # session of auto-implement and review-pr's limits on what it runs (#411), that a fix round is pushed once (#422), and
-# the security review of a security-sensitive issue, which stays on the Opus family (#433).
+# the security review of a security-sensitive issue, which stays on the Opus family (#433), and that an orchestrator
+# chat ends with the app's Archive button (#514).
 # Also checks the checks themselves by feeding them broken copies, which must fail.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -259,6 +260,22 @@ rules=(
 	'SHARED RULES~regression cases for the old behaviour exist and would fail if the old behaviour were weakened'
 	'SHARED RULES~a high-severity finding is never grouped'
 	'SHARED RULES~the orchestrator checks for such work that the approach note was answered'
+	# The Archive button at the end of an orchestrator chat (#514).
+	'ORCHESTRATOR~always ends with the app'\''s Archive button once its work is really over, and never shows it earlier'
+	'ORCHESTRATOR~finished: the PR is merged, the issue is closed, your worktrees are removed or reported'
+	'ORCHESTRATOR~every session that waited for you has been sent `GO`'
+	'ORCHESTRATOR~stopped for good without finishing: after you have reported what you leave'
+	'ORCHESTRATOR~While you wait (for an answer, the merge, CI or a subagent) the work is not over'
+	'ORCHESTRATOR~call `mcp__ccd_turn__wrap_up`'
+	'ORCHESTRATOR~with its `archive` app action as the only button and one short question'
+	'ORCHESTRATOR~A session whose `GO` send failed counts once you have told the designer and asked them to type `GO` in that chat'
+	'ORCHESTRATOR~A stop the designer can still resolve is not for good'
+	'ORCHESTRATOR~Ask only once for each ending, never twice for the same one'
+	'ORCHESTRATOR~If work resumed after the button, show it again at the next real end'
+	'ORCHESTRATOR~still shows them, without `--force`. Then see "The Archive button"'
+	'ORCHESTRATOR~were waiting for you and send no `GO`. Then see "The Archive button"'
+	'ORCHESTRATOR~Add no status line or other wording about it'
+	'ORCHESTRATOR~Only if the app does not offer the button, say in one line that the chat can be archived'
 	'ORCHESTRATOR~`use_worktree` false, name `orch-<N>`'
 	'ORCHESTRATOR~mcp__ccd_session_mgmt__detach_session'
 	'ORCHESTRATOR~You relay nothing after that'
@@ -320,7 +337,7 @@ rules=(
 	'review~do not run it again unchanged'
 	'review~The exception is a self-test script that the PR itself changes: run it once here too'
 )
-# Text of the removed second route (separate sessions relayed by the master chat) that must not come back (#433).
+# Removed text that must not come back: the second route (separate sessions relayed by the master chat, #433) and others.
 retired=(
 	'ROUTE B'
 	'Route B'
@@ -329,6 +346,8 @@ retired=(
 	'never in a queue'
 	'refuse a `security-sensitive`'
 	'| code review |'
+	# The line the Archive button rule replaced (#514).
+	'Do not suggest archiving sessions'
 )
 
 # The checks below start no program: files are read and folded by bash itself.
