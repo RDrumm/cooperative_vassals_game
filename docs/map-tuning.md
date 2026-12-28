@@ -22,10 +22,10 @@ The pages land in `build/map-workbench/<date>_<time>/`, for example `8-players.p
 | Draw a saved set again, at the size it was saved for | `--variant wide` |
 | A saved set with one more change | `--variant wide,map_towns_per_domain=3` |
 | See the saved sets | `--list` |
-| Bigger maps, with terrain pictures | `--map-size 1800` |
+| Bigger maps, with names | `--map-size 1800` |
 
 * The maps come from the real generator and are drawn by the game's own map code, zoomed all the way out, without fog.
-* The green dots are the starting units. No hold is outlined, because the page belongs to no player.
+* The figures are the starting units, in their player's colour. No hold is outlined, because the page belongs to no player.
 * Settings the generator cannot build are shown in red on the page, and the other maps are still drawn.
 * `--save` saves only when the whole command is right and every map asked for can be drawn.
 * Saved sets live in `docs/map-settings/` and are committed. Each holds every `map_*` setting, for one

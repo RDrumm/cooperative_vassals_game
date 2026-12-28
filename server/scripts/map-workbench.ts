@@ -40,7 +40,7 @@ export const USAGE = `Draws pages of generated maps into build/map-workbench/.
   --seeds <list>       which maps, for example 1,2,7 or 1-6
   --variant <set>      default, a saved name, or map_x=1,map_y=2; give it again to compare side by side
   --save <name>        save the one --variant, for one --players size, under a name (docs/map-settings/)
-  --map-size <pixels>  size of each map, 200 to 4000 (default 900); 1800 shows terrain pictures`;
+  --map-size <pixels>  size of each map, 200 to 4000 (default 900); 1800 shows names`;
 
 const MAP_KEYS = (Object.keys(DEFAULT_RULESET) as (keyof Ruleset)[]).filter((key) => key.startsWith("map_"));
 const MAX_MAPS = 200;

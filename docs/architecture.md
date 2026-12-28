@@ -786,6 +786,18 @@ row confirms, and `GameService.send_order` reuses the idempotency key on a retry
 destination for that unit gets a new key, as does an order given up by Cancel or by leaving the
 screen.
 
+**As built (#391, visual style).** Why it looks as it does is in `docs/style.md`.
+
+- `GamePalette` holds every colour of the menus and the map; `test_style_rules.gd` fails on a colour anywhere else in
+  `scripts/ui/`. The eight player colours go by seat.
+- `GameTheme` builds the one theme from it. Each screen calls `GameTheme.apply` once: in the seat's colour inside a
+  game, in stone outside one. A control that is more than a plain button, label or panel names a variation.
+- `MapGround` paints terrain, roads, hex edges and fog (`map_ground.gdshader`) and the trees and hills into one picture,
+  a pixel per pixel of art, and shows it at the camera's zoom. It paints again only when the terrain, capital, places,
+  roads or vision change, so panning and zooming cost nothing. `MapRoads` says which sides of a hex have a road.
+- `MapSprites` cuts the pictures out of `assets/toen/tiles.png` when they are first needed, gives them a player's
+  colours and keeps them. Licences: `assets/CREDITS.md`.
+
 **As built (#353, clicking a unit).** `MapView.space_tapped` carries the hex and, for a mouse click on an own unit's
 disc, that unit's id (`MapView.own_unit_at`). A touch is told apart by the emulated mouse event's device,
 `InputEvent.DEVICE_ID_EMULATION`, and names no unit. With nothing selected, `OrderDraft.tap` selects the unit named,

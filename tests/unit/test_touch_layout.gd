@@ -324,6 +324,11 @@ func test_picker_long_list_scrolls_on_phone() -> void:
 	assert_signal_emitted(picker, "game_selected", "the last game can be chosen")
 
 
+## The strip the composer's row lies in.
+func _strip_of(edit: LineEdit) -> Rect2:
+	return edit.get_parent_control().get_parent_control().get_global_rect()
+
+
 ## The game screen (header, map, inbox, composer) fits a 360x740 phone with touch-sized controls,
 ## and the composer is the bottom row.
 func test_game_screen_fits_phone() -> void:
@@ -333,7 +338,7 @@ func test_game_screen_fits_phone() -> void:
 	_assert_fits_phone(frame, "game screen")
 	var edit := _message_box(screen)
 	assert_not_null(edit)
-	assert_almost_eq(edit.get_global_rect().end.y, PHONE.y, 1.0, "composer at the bottom")
+	assert_almost_eq(_strip_of(edit).end.y, PHONE.y, 1.0, "composer at the bottom")
 
 
 ## The debug overlay is a top strip with a touch-sized button, and does not reach the composer.
@@ -375,7 +380,7 @@ func test_composer_stays_above_keyboard() -> void:
 	TouchLayout.apply_insets(frame, Vector4(0, STATUS_BAR, 0, 0))
 	await wait_process_frames(3)
 	var edit := _message_box(screen)
-	assert_almost_eq(edit.get_global_rect().end.y, PHONE.y, 1.0, "back at the bottom")
+	assert_almost_eq(_strip_of(edit).end.y, PHONE.y, 1.0, "back at the bottom")
 
 
 ## The recipient dropdown's list items are at least the touch size tall, like the buttons.

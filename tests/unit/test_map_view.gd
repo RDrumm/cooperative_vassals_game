@@ -2,7 +2,7 @@ extends GutTest
 ## Covers MapView without drawing: the idle bearer dots in the own hold and which space gets the
 ## own-hold outline, the opening view centred on the own hold, tap, drag, mouse wheel and pinch
 ## input (a tap on a hex still works while zoomed or panned and a drag is never a tap), the ground
-## colours of every terrain, and that a generated 12-player map builds its meshes.
+## colours of every terrain, and that a generated 12-player map paints its ground.
 
 const SIZE := Vector2(360, 300)
 ## Hexes of a small map: a row from the hold of seat 0 ("-3,0") to the hold of seat 1 ("3,-3").
@@ -283,23 +283,22 @@ func test_magnify_gesture_zooms_within_limits() -> void:
 ## 2026-12-19); fog darkens.
 func test_ground_colours() -> void:
 	var seen: Array[Color] = []
-	for terrain: String in ["open", "forest", "hills", "mountains", "river", "lake"]:
-		var color := MapView.ground_color(terrain, false, false)
-		assert_false(seen.has(color), terrain)
-		seen.append(color)
-	assert_eq(MapView.ground_color("rough", false, false), MapView.ground_color("open", false, false))
-	var plain := MapView.ground_color("hills", false, false)
-	assert_ne(MapView.ground_color("hills", true, false), plain, "capital tint")
-	assert_lt(MapView.ground_color("hills", false, true).get_luminance(), plain.get_luminance(), "fog")
-	var river := MapView.ground_color("river", false, false)
-	assert_eq(MapView.ground_color("river", true, false), river, "no tint on a river")
-	for terrain: String in ["open", "forest", "hills", "mountains", "lake"]:
-		var untinted := MapView.ground_color(terrain, false, false)
-		assert_ne(MapView.ground_color(terrain, true, false), untinted, terrain)
-	assert_lt(MapView.ground_color("river", true, true).get_luminance(), river.get_luminance(), "fog")
+	for terrain in MapGround.KINDS:
+		var plain := GamePalette.ground(terrain, false)
+		assert_false(seen.has(plain[0]), terrain)
+		seen.append(plain[0])
+		var in_capital := GamePalette.ground(terrain, true)
+		if terrain == "river":
+			assert_eq(in_capital, plain, "no tint on a river")
+		else:
+			assert_ne(in_capital[0], plain[0], terrain)
+		var dark := GamePalette.shade(plain[0], true)
+		assert_lt(dark.get_luminance(), plain[0].get_luminance(), "fog over %s" % terrain)
+		assert_eq(GamePalette.shade(plain[0], false), plain[0])
+	assert_eq(GamePalette.ground("rough", false), GamePalette.ground("open", false))
 
 
-## A 12-player sized map (about two thousand hexes) builds its meshes, and the tap mapping on it is
+## A 12-player sized map (about two thousand hexes) paints its ground, and the tap mapping on it is
 ## exact at the edge of the map.
 func test_a_large_map_builds() -> void:
 	var map: MapView = autofree(MapView.new())
@@ -315,7 +314,8 @@ func test_a_large_map_builds() -> void:
 	view.holds = { 0: "-20,0" }
 	map.view = view
 	assert_eq(view.spaces.size(), 3 * radius * (radius + 1) + 1)
-	assert_not_null(map._ground)
+	assert_eq(map.ground.paintings, 1)
+	assert_eq(map.ground.terrain_of("26,-26"), view.terrain["26,-26"])
 	assert_eq(map._hex_spaces.size(), view.spaces.size())
 	watch_signals(map)
 	for corner: String in ["26,-26", "-26,26", "26,0", "0,26"]:
@@ -327,27 +327,38 @@ func test_a_large_map_builds() -> void:
 		assert_eq(get_signal_parameters(map, "space_tapped"), [corner, ""], corner)
 
 
-## A refresh that changes nothing the meshes are built from keeps them (no rebuild per poll); a
-## change of vision builds new ones.
-func test_unchanged_refresh_keeps_the_meshes() -> void:
+## A refresh that changes nothing on the ground does not paint it again (the poll brings a view
+## every few seconds); a change of vision, of the capital or of a road does, and leaves the trees
+## and hills where they stood when only the vision changed.
+func test_unchanged_refresh_keeps_the_ground() -> void:
 	var map := _map(0, [])
-	var ground := map._ground
-	assert_not_null(ground)
+	assert_eq(map.ground.paintings, 1)
 	map.view = _view(0, ["at_hold"])
-	assert_same(map._ground, ground, "same map and vision")
+	assert_eq(map.ground.paintings, 1, "same map and vision")
 	var seen := _view(0, [])
 	seen.vision.append("-3,0")
+	var features := map.ground.features
 	map.view = seen
-	assert_not_same(map._ground, ground, "vision changed")
-	var now := map._ground
+	assert_eq(map.ground.paintings, 2, "vision changed")
+	assert_same(map.ground.features, features)
 	var capital := _view(0, [])
 	capital.vision.append("-3,0")
 	capital.capital.append("0,0")
 	map.view = capital
-	assert_not_same(map._ground, now, "capital changed")
+	assert_eq(map.ground.paintings, 3, "capital changed")
+	var road := GameView.Edge.new()
+	road.from_space = "-3,0"
+	road.to_space = "-2,0"
+	road.road_condition = 100.0
+	capital.edges.append(road)
+	map.view = capital
+	assert_eq(map.ground.paintings, 4, "road built")
+	road.road_condition = 40.0
+	map.view = capital
+	assert_eq(map.ground.paintings, 5, "road worn")
 
 
-## Roads and places are worked out per view: a repaired road turns solid and a damaged one dashed
+## Roads and places are worked out per view: a repaired road turns whole and a worn one broken
 ## with the next view, only roads between hex ids are kept, and places the view does not contain
 ## are skipped.
 func test_roads_and_places_follow_the_view() -> void:
@@ -367,13 +378,18 @@ func test_roads_and_places_follow_the_view() -> void:
 	var map: MapView = autofree(MapView.new())
 	map.size = SIZE
 	map.view = view
-	assert_eq(map._road_starts.size(), 1, "only the road between hexes")
-	assert_false(map._road_solid[0], "damaged road is dashed")
-	var kinds := PackedInt32Array([0, 1, 1, 1, 2, 3])
-	assert_eq(map._place_kinds, kinds, "market, 3 holds, a known town, an unclaimed town")
+	var start := Vector2i(-3, 0)
+	var hexes: Array[Vector2i] = [start, Vector2i(-2, 0)]
+	assert_eq(map.ground.roads.sides.keys(), hexes, "only the road between hexes")
+	assert_eq(map.ground.roads.road_at(start, Vector2i.RIGHT), MapRoads.Road.WORN)
+	var drawn: Array[MapSprites.Picture] = [MapSprites.market()]
+	for seat in 3:
+		drawn.append(MapSprites.hold(seat))
+	drawn.append_array([MapSprites.town(0), MapSprites.town(GameView.UNCLAIMED)])
+	assert_eq(map._place_pictures, drawn, "market, 3 holds, a known town, an unclaimed town")
 	road.road_condition = 100.0
 	map.view = view
-	assert_true(map._road_solid[0], "repaired road is solid")
+	assert_eq(map.ground.roads.road_at(start, Vector2i.RIGHT), MapRoads.Road.WHOLE, "repaired")
 
 
 ## A road that ends in a hex at the edge of the map is carried on, straight ahead, to the middle of
@@ -393,27 +409,27 @@ func test_roads_run_out_to_the_map_edge() -> void:
 		road.to_space = way[1]
 		road.road_condition = 40.0
 		view.edges.append(road)
-	# The exits at a hold and at a town come first, so that the one carried on is added last.
 	view.road_exits = { "0,2": "0,1", "0,-2": "0,-1", "2,0": "1,0" }
 	view.holds = { 0: "0,2" }
 	view.towns = { "0,-2": 0 }
 	var map: MapView = autofree(MapView.new())
 	map.size = SIZE
 	map.view = view
-	var with_exit := map._road_starts.size()
-	var center := MapLayout.unit_center(Vector2i(2, 0))
-	var side := (center + MapLayout.unit_center(Vector2i(3, 0))) / 2.0
-	assert_almost_eq(map._road_starts[-1], center, Vector2(0.001, 0.001))
-	assert_almost_eq(map._road_ends[-1], side, Vector2(0.001, 0.001))
-	assert_false(map._road_solid[-1], "as damaged as the road it carries on")
-	assert_true(map._road_fogged[-1], "dimmed like its hex, which is out of vision")
+	var last := Vector2i(2, 0)
+	var worn := MapRoads.Road.WORN
+	assert_eq(map.ground.roads.road_at(last, Vector2i.RIGHT), worn, "as the road it carries on")
+	assert_eq(map.ground.roads.ways_out(last).size(), 2, "the road and its way out")
+	assert_eq(map.ground.roads.ways_out(Vector2i(-1, 0)).size(), 1, "ends inside the map")
+	var roads := map.ground.roads
+	assert_eq(roads.ways_out(Vector2i(0, 2)).size(), 1, "stops at the hold")
+	assert_eq(roads.ways_out(Vector2i(0, -2)).size(), 1, "stops at the town")
 	view.towns["2,0"] = 0
 	map.view = view
-	assert_eq(map._road_starts.size(), with_exit - 1, "only that road was carried on")
+	assert_eq(map.ground.roads.ways_out(last).size(), 1, "a town at its end")
 	view.towns.erase("2,0")
 	view.road_exits.clear()
 	map.view = view
-	assert_eq(map._road_starts.size(), with_exit - 1, "no exit named, none carried on")
+	assert_eq(map.ground.roads.ways_out(last).size(), 1, "no exit named, none carried on")
 
 
 ## The visible hexes are worked out again only when the camera moves.

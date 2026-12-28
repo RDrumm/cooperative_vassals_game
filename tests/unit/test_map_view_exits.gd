@@ -34,15 +34,13 @@ func _edge_map(radius: int, roads: Array, exits: Array) -> MapView:
 	return map
 
 
-## The road parts that start at `space`'s centre and end half a hex away, on its outer side.
+## The sides of `space` on the edge of the map that a road leaves it through.
 func _stubs(map: MapView, space: String) -> int:
-	var center := MapLayout.unit_center(MapLayout.hex_of(space))
-	var next := MapLayout.unit_center(Vector2i(1, 0))
-	var half := next.distance_to(MapLayout.unit_center(Vector2i.ZERO)) / 2.0
+	var hex := MapLayout.hex_of(space)
 	var found := 0
-	for index in map._road_starts.size():
-		var length := map._road_starts[index].distance_to(map._road_ends[index])
-		if map._road_starts[index].is_equal_approx(center) and is_equal_approx(length, half):
+	for step in RouteFinder.DIRECTIONS:
+		var outside := not map.view.spaces.has(MapLayout.space_of_hex(hex + step))
+		if outside and map.ground.roads.road_at(hex, step) != MapRoads.Road.NONE:
 			found += 1
 	return found
 
@@ -58,4 +56,8 @@ func test_a_road_to_the_edge_reaches_it_where_another_road_goes_on() -> void:
 	# The stub looks like the road it carries on, not like the one that goes on beside it.
 	map.view.edges[0].road_condition = 40.0
 	map.view = map.view
-	assert_false(map._road_solid[-1], "as damaged as the main road")
+	var exits: Array[MapRoads.Road] = []
+	for step in RouteFinder.DIRECTIONS:
+		if not map.view.spaces.has(MapLayout.space_of_hex(Vector2i(13, 5) + step)):
+			exits.append(map.ground.roads.road_at(Vector2i(13, 5), step))
+	assert_has(exits, MapRoads.Road.WORN, "as worn as the main road")

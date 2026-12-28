@@ -46,10 +46,9 @@ class RecordingMap:
 		drawn.append("repair %s" % space)
 		super(space, at, badge)
 
-	func _draw_idle_bearer(at: Vector2, dot: float, color: Color) -> void:
-		var grey := color == MapView.LOST_BEARER_COLOR
-		drawn.append("lost" if grey else "home")
-		super(at, dot, color)
+	func _draw_idle_bearer(at: Vector2, dot: float, lost: bool) -> void:
+		drawn.append("lost" if lost else "home")
+		super(at, dot, lost)
 
 
 ## Loads one golden contract file.
@@ -141,7 +140,11 @@ func test_map_marks_damaged_spaces_and_their_roads() -> void:
 	var map: MapView = autofree(MapView.new())
 	map.size = SIZE
 	map.view = view
-	assert_eq(map._road_damaged, [true, false] as Array[bool])
+	var roads := map.ground.roads
+	var damaged := MapRoads.Road.DAMAGED
+	assert_eq(roads.road_at(Vector2i(-3, 0), Vector2i.RIGHT), damaged)
+	assert_eq(roads.road_at(Vector2i(-2, 0), Vector2i.LEFT), damaged, "its other half too")
+	assert_eq(roads.road_at(Vector2i(-1, 0), Vector2i.RIGHT), MapRoads.Road.WHOLE)
 
 
 ## A space an own Builder repairs has a badge with nothing selected, one however many Builders work

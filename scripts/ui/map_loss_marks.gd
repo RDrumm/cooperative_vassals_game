@@ -18,8 +18,6 @@ const OFFSET := Vector2(0.66, 0.14)
 const CROWDED_OFFSET := Vector2(0.88, 0.2)
 ## The most discs that leave room for the stone inside the hex.
 const ROOMY_DISCS := 2
-const STONE_COLOR := Color(0.82, 0.82, 0.86)
-const INK_COLOR := Color(0.12, 0.12, 0.15)
 
 var map: MapView
 ## The unit ids of the losses whose stone the player removed.
@@ -102,22 +100,23 @@ func _now_ms() -> int:
 ## is half its height. A method, so that a test can see what is drawn.
 func _draw_stone(_space: String, at: Vector2, size_px: float, count: int) -> void:
 	var outline := _stone_shape(at, size_px + 1.5)
-	map.draw_colored_polygon(outline, Color.BLACK)
-	map.draw_colored_polygon(_stone_shape(at, size_px), STONE_COLOR)
+	map.draw_colored_polygon(outline, GamePalette.INK)
+	map.draw_colored_polygon(_stone_shape(at, size_px), GamePalette.GRAVE)
 	if count > 1:
 		var font := ThemeDB.fallback_font
 		var font_size := maxi(roundi(size_px * 1.5), 9)
 		var text := str(count)
 		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var start := at + Vector2(-width / 2.0, font_size * 0.38)
-		map.draw_string(font, start, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, INK_COLOR)
+		var ink := GamePalette.GRAVE_INK
+		map.draw_string(font, start, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, ink)
 		return
 	var width_px := maxf(1.5, size_px * 0.22)
 	var top := at + Vector2(0, -0.5) * size_px
-	map.draw_line(top, at + Vector2(0, 0.6) * size_px, INK_COLOR, width_px)
+	map.draw_line(top, at + Vector2(0, 0.6) * size_px, GamePalette.GRAVE_INK, width_px)
 	var arm := Vector2(0.4, 0.0) * size_px
 	var cross := at + Vector2(0, -0.15) * size_px
-	map.draw_line(cross - arm, cross + arm, INK_COLOR, width_px)
+	map.draw_line(cross - arm, cross + arm, GamePalette.GRAVE_INK, width_px)
 
 
 ## An upright slab with a rounded top.

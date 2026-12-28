@@ -61,8 +61,6 @@ const INBOX_BADGE_MARGIN := 8.0
 ## The loss notice starts under the map's two buttons.
 const LOSS_NOTICE_TOP := INBOX_BADGE_MARGIN * 2.0 + TouchLayout.MIN_TOUCH_SIZE
 const INBOX_SHOW_TEXT := "Inbox"
-const ORDER_OVERLAY_COLOR := Color(0.11, 0.11, 0.13, 0.95)
-const ORDER_OVERLAY_PADDING := 8.0
 
 var service: GameService
 var entry: GameEntry
@@ -120,6 +118,7 @@ var _sent_box: VBoxContainer
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	GameTheme.apply(self, GamePalette.menu_of(entry.seat))
 	var clock := ServerClock.new()
 	_poller = ViewPoller.new(service, entry.game_id, clock)
 	_poller.view_changed.connect(_on_view_changed)
@@ -164,14 +163,19 @@ func _process(delta: float) -> void:
 
 func _build() -> void:
 	var root := VBoxContainer.new()
+	# The strips have edges of their own, and a small phone needs the height for its keyboard.
+	root.add_theme_constant_override("separation", 0)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(root)
 
 	_banner = ConnectionBanner.new()
 	root.add_child(_banner)
 
+	var top := PanelContainer.new()
+	top.theme_type_variation = GameTheme.BAR
+	root.add_child(top)
 	var header := HFlowContainer.new()
-	root.add_child(header)
+	top.add_child(header)
 	var back := Button.new()
 	back.text = "Games"
 	back.pressed.connect(back_requested.emit)
@@ -214,7 +218,6 @@ func _build() -> void:
 	_map = MapView.new()
 	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_map.size_flags_stretch_ratio = MAP_STRETCH
-	_map.clip_contents = true
 	_map.order = _orders
 	_map.space_tapped.connect(_on_space_tapped)
 	root.add_child(_map)
@@ -231,9 +234,11 @@ func _build() -> void:
 	_recentre_button.name = "RecentreButton"
 	_recentre_button.text = "My hold"
 	_recentre_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	var width := _recentre_button.get_combined_minimum_size().x
-	_recentre_button.position.x = -(INBOX_BADGE_MARGIN + width)
-	_recentre_button.position.y = INBOX_BADGE_MARGIN
+	# It grows to the left from the margin, however wide the theme makes it.
+	_recentre_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_recentre_button.offset_left = -INBOX_BADGE_MARGIN
+	_recentre_button.offset_right = -INBOX_BADGE_MARGIN
+	_recentre_button.offset_top = INBOX_BADGE_MARGIN
 	_recentre_button.pressed.connect(_map.recentre_on_hold)
 	_map.add_child(_recentre_button)
 	_loss_notice = LossNotice.new()
@@ -285,8 +290,11 @@ func _build() -> void:
 	_build_order_overlay()
 	_loss_marks = MapLossMarks.new(_map, loss_removed)
 
+	var bottom := PanelContainer.new()
+	bottom.theme_type_variation = GameTheme.BAR
+	root.add_child(bottom)
 	var composer := HBoxContainer.new()
-	root.add_child(composer)
+	bottom.add_child(composer)
 	_recipient_button = OptionButton.new()
 	_recipient_button.item_selected.connect(_on_recipient_selected)
 	TouchLayout.touch_sized_popup(_recipient_button.get_popup())
@@ -299,6 +307,7 @@ func _build() -> void:
 	composer.add_child(TouchLayout.touch_sized(_text_edit))
 	_send_button = Button.new()
 	_send_button.text = "Send"
+	_send_button.theme_type_variation = GameTheme.MAIN_BUTTON
 	_send_button.disabled = true
 	_send_button.pressed.connect(send)
 	composer.add_child(TouchLayout.touch_sized(_send_button))
@@ -313,10 +322,6 @@ func _build_order_overlay() -> void:
 	overlay.name = "OrderOverlay"
 	overlay.visible = false
 	overlay.mouse_force_pass_scroll_events = false
-	var background := StyleBoxFlat.new()
-	background.bg_color = ORDER_OVERLAY_COLOR
-	background.set_content_margin_all(ORDER_OVERLAY_PADDING)
-	overlay.add_theme_stylebox_override("panel", background)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	overlay.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	# A touchpad pinch is not stopped by the mouse filter.

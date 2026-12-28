@@ -7,7 +7,6 @@ extends PanelContainer
 
 signal remove_pressed(unit_ids: Array[String])
 
-const BACKGROUND := Color(0.16, 0.16, 0.22, 0.97)
 ## The most losses listed; the rest are counted.
 const MAX_LINES := 4
 
@@ -23,16 +22,11 @@ var _unit_ids: Array[String] = []
 func _init() -> void:
 	visible = false
 	mouse_force_pass_scroll_events = false
-	var style := StyleBoxFlat.new()
-	style.bg_color = BACKGROUND
-	style.set_content_margin_all(8)
-	add_theme_stylebox_override("panel", style)
 	var row := HBoxContainer.new()
 	add_child(row)
 	_label = Label.new()
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_label.add_theme_color_override("font_color", Color.WHITE)
 	row.add_child(_label)
 	_remove = Button.new()
 	_remove.text = "Remove"
