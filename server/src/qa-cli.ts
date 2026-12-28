@@ -32,6 +32,8 @@ Commands:
   order <game> <unit> <space>           Order a unit to a space at once, with no bearer; its own space stops it.
   intel <game> <seat> <space> <percent>
                                         Set a seat's intel on a space, 0 to 100; it then rises or drains as normal.
+  supply <game> <seat> <good> <amount>  Set what the seat's supply holds of a good, 0 to its cap. Goods: grain, fish,
+                                        logs, stone, ore, gold, food, wood, cut_stone, metal.
   kick <game> <seat>                    Kick the seat's account now; the seat freezes with the reason qa.
   opened <game> <seat> <duration>       Make the seat last opened the game that long ago in game time (as for advance);
                                         past the grace period it is kicked at once.
@@ -213,6 +215,11 @@ function callFor(command: string, args: readonly string[]): Call {
         path: `/qa/games/${encodeURIComponent(args[0] ?? "")}/intel`,
         body: { seat: whole(args[1], "seat"), space: args[2], percent: whole(args[3], "percent") },
       };
+    }
+    case "supply": {
+      need(args, 4, "supply <game> <seat> <good> <amount>");
+      const body = { good: args[2], amount: whole(args[3], "amount") };
+      return { method: "POST", path: `${seatPath(args)}/supply`, body };
     }
     case "kick": {
       need(args, 2, "kick <game> <seat>");

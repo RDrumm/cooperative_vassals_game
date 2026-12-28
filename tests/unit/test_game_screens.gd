@@ -50,6 +50,7 @@ func _view(revision: int, messages: Array) -> ApiResult:
 				"others": [],
 			},
 			"losses": [],
+			"supply": [],
 			"vision": [],
 			"intel": [],
 			"frozenSeats": [], "kickVotes": [], "isHost": false, "inviteCode": null,

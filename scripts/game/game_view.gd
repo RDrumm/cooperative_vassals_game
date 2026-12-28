@@ -131,6 +131,14 @@ class Edge:
 	var road_condition: float = -1.0
 
 
+## One good of the viewing seat's own supply and the most it holds.
+class Supply:
+	extends RefCounted
+	var good: String = ""
+	var amount: int = 0
+	var cap: int = 0
+
+
 ## Another seat that is frozen (kicked), and why.
 class FrozenSeat:
 	extends RefCounted
@@ -186,6 +194,8 @@ var enemies: Array[Enemy] = []
 var damaged: Array[String] = []
 ## The seat's destroyed units, oldest first.
 var losses: Array[Loss] = []
+## The seat's own supply, in the server's order.
+var supply: Array[Supply] = []
 var intel: Array[Intel] = []
 var own_bearers: Array[OwnBearer] = []
 var others: Array[OtherBearer] = []
@@ -440,6 +450,8 @@ static func parse(body: Dictionary, known: GameView = null) -> GameView:
 		return null
 	if not (_parse_damaged(view, map_dict.get("damaged")) and _parse_losses(view, body.get("losses"))):
 		return null
+	if not _parse_supply(view, body.get("supply")):
+		return null
 	return view
 
 
@@ -477,6 +489,25 @@ static func _parse_losses(view: GameView, value: Variant) -> bool:
 		loss.space = "" if unknown else str(space)
 		loss.lost_at = int(data["lostAt"])
 		view.losses.append(loss)
+	return true
+
+
+## The seat's own `supply`, every entry with its good, amount and cap, into `view`.
+static func _parse_supply(view: GameView, value: Variant) -> bool:
+	if not value is Array:
+		return false
+	var list: Array = value
+	for raw: Variant in list:
+		if not raw is Dictionary:
+			return false
+		var data: Dictionary = raw
+		if not (data.get("good") is String and is_num(data.get("amount")) and is_num(data.get("cap"))):
+			return false
+		var entry := Supply.new()
+		entry.good = str(data["good"])
+		entry.amount = int(data["amount"])
+		entry.cap = int(data["cap"])
+		view.supply.append(entry)
 	return true
 
 

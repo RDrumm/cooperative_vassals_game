@@ -20,6 +20,7 @@
  * - which spaces are in its own vision (`vision`), so the client can draw fog; it follows from its hold and own units
  *   alone;
  * - its own intel levels;
+ * - its own supply (`supply`, #502): every good with its amount and cap. No other seat's is in a view;
  * - whether it is the host (`isHost`, #302) and, if so, the invite code (`inviteCode`). The code is in no other seat's
  *   view. No view names the host, but who it is is not secret: it follows from the frozen seats and the public handover
  *   rule;
@@ -67,6 +68,8 @@ import { queryVisibleMessages } from "./bearers.ts";
 import type { MessageView } from "./bearers.ts";
 import { walkedMs } from "./noncombatants.ts";
 import { loadGame } from "./game.ts";
+import { GOODS, supplyCap } from "./goods.ts";
+import type { Good } from "./goods.ts";
 import { gameTransaction } from "./game-gate.ts";
 import { recordOpened } from "./inactivity.ts";
 import { ensureCode, loadInvite } from "./invites.ts";
@@ -161,6 +164,13 @@ export interface SeatIntelState extends IntelState {
   space: SpaceId;
 }
 
+/** What a seat's supply holds of one good. */
+export interface SupplyState {
+  seat: number;
+  good: Good;
+  amount: number;
+}
+
 export type ViewConfig = Pick<
   Ruleset,
   | "vision_radius_hops"
@@ -170,6 +180,7 @@ export type ViewConfig = Pick<
   | "intel_drain_seconds"
   | "soldier_health"
   | "raider_health"
+  | `supply_cap_${Good}`
 >;
 
 /** Everything `buildView` needs; it may hold other seats' secrets, which is why the function filters. */
@@ -192,6 +203,8 @@ export interface WorldSnapshot {
   fights: readonly SpaceId[];
   /** The viewing seat's destroyed units. */
   losses: readonly LossState[];
+  /** What the viewing seat's hold holds. */
+  supply: readonly SupplyState[];
   /** The damaged spaces (`space_damage`). */
   damaged: ReadonlySet<SpaceId>;
   /** The road conditions that differ from the map's, raid damage included. */
@@ -296,6 +309,13 @@ export interface IntelView {
   changesAt: number | null;
 }
 
+/** One good of the viewing seat's supply. */
+export interface SupplyView {
+  good: Good;
+  amount: number;
+  cap: number;
+}
+
 export interface SeatView {
   serverTime: number;
   /** The game clock's speed multiplier (1 is real time); the same for every seat. */
@@ -334,6 +354,8 @@ export interface SeatView {
   messages: MessageView[];
   /** The viewing seat's destroyed units, oldest first. */
   losses: LossView[];
+  /** Every good of the viewing seat's own supply, in `GOODS` order (#502). */
+  supply: SupplyView[];
   /** The other seats that are frozen, in seat order (#301). */
   frozenSeats: FrozenSeat[];
   /** The open kick votes, in target seat order (#300); the one with `target` equal to `seat` is against this seat. */
@@ -502,6 +524,12 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
     losses: snapshot.losses
       .filter((loss) => loss.seat === seat)
       .map(({ unitId, kind, space, lostAt }) => ({ unitId, kind, space, lostAt })),
+    // Filtered again, as for losses. A good with no row is at zero.
+    supply: GOODS.map((good) => ({
+      good,
+      amount: snapshot.supply.find((entry) => entry.seat === seat && entry.good === good)?.amount ?? 0,
+      cap: supplyCap(snapshot.config, good),
+    })),
     // Field by field, as for enemies.
     frozenSeats: snapshot.frozenSeats
       .filter((frozen) => frozen.seat !== seat)
@@ -717,6 +745,13 @@ export async function loadView(
        WHERE game_id = $1 AND seat = $2 ORDER BY lost_at, unit_id`,
       [gameId, seat],
     );
+    // Only the viewing seat's hold is read at all; `buildView` filters by seat again.
+    const supplyRows = await client.query<SupplyState>(
+      `SELECT t.index AS seat, s.good, s.amount FROM stores s
+         JOIN seats t ON t.game_id = s.game_id AND t.hold_space = s.place_id
+       WHERE s.game_id = $1 AND t.index = $2 AND s.place_kind = 'hold'`,
+      [gameId, seat],
+    );
     // Only the viewing seat's rows are read at all; `buildView` filters by seat again.
     const intelRows = await client.query<IntelDbRow>(
       "SELECT seat, space, level, since, rising FROM intel WHERE game_id = $1 AND seat = $2 ORDER BY space",
@@ -751,6 +786,7 @@ export async function loadView(
           space: row.space,
           lostAt: Number(row.lost_at),
         })),
+        supply: supplyRows.rows,
         damaged,
         roads,
         messages,

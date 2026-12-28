@@ -338,7 +338,7 @@
   {"id": "client-M107-prune-keeps-all", "area": "inbox", "file": "scripts/game/seen_ids.gd", "find": "if not game_ids.has(str(id)):", "replace": "if str(id) == \"\":", "tests": ["tests/unit/test_inbox_seen.gd"]},
   {"id": "client-M108-save-drops-other-games", "area": "inbox", "file": "scripts/game/seen_ids.gd", "find": "var games := _games_of(accounts, account_id)\n\tgames[game_id]", "replace": "var games := { }\n\tgames[game_id]", "tests": ["tests/unit/test_inbox_seen.gd"]},
   {"id": "client-M109-save-drops-other-accounts", "area": "inbox", "file": "scripts/game/seen_ids.gd", "find": "var accounts := _read(path)\n", "replace": "var accounts := { }\n", "tests": ["tests/unit/test_inbox_seen.gd"]},
-  {"id": "client-M110-seats-leaves-inbox-open", "area": "screens", "file": "scripts/ui/game_screen.gd", "find": "_fights_button.button_pressed = false\n\t\tset_inbox_collapsed(true)", "replace": "_fights_button.button_pressed = false", "tests": ["tests/unit/test_inbox_collapse.gd"]},
+  {"id": "client-M110-seats-leaves-inbox-open", "area": "screens", "file": "scripts/ui/game_screen.gd", "find": "_fights_button.button_pressed = false\n\t\t_supply_button.button_pressed = false\n\t\tset_inbox_collapsed(true)", "replace": "_fights_button.button_pressed = false\n\t\t_supply_button.button_pressed = false", "tests": ["tests/unit/test_inbox_collapse.gd"]},
   {"id": "client-M111-collapsed-marks-seen", "area": "screens", "file": "scripts/ui/game_screen.gd", "find": "if _inbox_collapsed or _poller == null", "replace": "if _poller == null", "tests": ["tests/unit/test_inbox_collapse.gd"]},
   {"id": "client-M112-prune-not-wired", "area": "screens", "file": "scripts/main.gd", "find": "screen.games_listed.connect(_prune_seen)", "replace": "pass", "tests": ["tests/unit/test_main_unauthorized.gd"]},
   {"id": "client-M113-notification-stays-collapsed", "area": "screens", "file": "scripts/main.gd", "find": "_show_game(entry, true)", "replace": "_show_game(entry)", "tests": ["tests/unit/test_main_unauthorized.gd"]},
@@ -432,7 +432,7 @@
   {"id": "467-check-never-expires", "area": "screens", "file": "scripts/ui/server_check_overlay.gd", "find": "_expiry.start()", "replace": "pass", "tests": ["tests/unit/test_server_check_overlay.gd"]},
   {"id": "403-tap-no-wait", "area": "screens", "file": "scripts/main.gd", "find": "for frame in 3:", "replace": "for frame in 0:", "tests": ["tests/unit/test_notification_tap.gd"]},
   {"id": "403-tap-old-wait-reads", "area": "screens", "file": "scripts/main.gd", "find": "if resume == _resume:", "replace": "if true:", "tests": ["tests/unit/test_notification_tap.gd"]},
-  {"id": "473-seats-keeps-fights", "area": "screens", "file": "scripts/ui/game_screen.gd", "find": "\t\t_fights_button.button_pressed = false\n\t\tset_inbox_collapsed(true)", "replace": "\t\tset_inbox_collapsed(true)", "tests": ["tests/unit/test_fight_log.gd", "tests/unit/test_inbox_collapse.gd", "tests/unit/test_seat_screens.gd"]},
+  {"id": "473-seats-keeps-fights", "area": "screens", "file": "scripts/ui/game_screen.gd", "find": "\t\t_fights_button.button_pressed = false\n\t\t_supply_button.button_pressed = false\n\t\tset_inbox_collapsed(true)", "replace": "\t\t_supply_button.button_pressed = false\n\t\tset_inbox_collapsed(true)", "tests": ["tests/unit/test_fight_log.gd", "tests/unit/test_inbox_collapse.gd", "tests/unit/test_seat_screens.gd"]},
   {"id": "473-panels-keep-inbox-open", "area": "screens", "file": "scripts/ui/game_screen.gd", "find": "\t\tset_inbox_collapsed(true)\n\t\t_load_fights()", "replace": "\t\t_load_fights()", "tests": ["tests/unit/test_fight_log.gd", "tests/unit/test_inbox_collapse.gd"]},
   {"id": "399-name-three-digits", "area": "screens", "file": "scripts/game/game_name.gd", "find": "const DIGITS_USED := 4", "replace": "const DIGITS_USED := 3", "tests": ["tests/unit/test_game_name.gd"]},
   {"id": "417-fightlog-bad-fight-kept", "area": "parser", "file": "scripts/game/fight_log.gd", "find": "if fight == null:\n\t\t\treturn null", "replace": "if fight == null:\n\t\t\tcontinue", "tests": ["tests/unit/test_fight_log.gd"]},
@@ -453,5 +453,65 @@
   {"id": "391-player-colour-not-seat", "area": "screens", "file": "scripts/ui/game_screen.gd", "find": "GamePalette.menu_of(entry.seat)", "replace": "GamePalette.menu_of(0)", "tests": ["tests/unit/test_style_rules.gd"]},
   {"id": "391-click-only-middle", "area": "screens", "file": "scripts/ui/map_view.gd", "find": "return picture != null and picture.covers(offset, MapGround.art_pixel(camera.hex_size))", "replace": "return false", "tests": ["tests/unit/test_map_view_click.gd"]},
   {"id": "391-ally-seat-not-shown", "area": "screens", "file": "scripts/ui/map_view.gd", "find": "return str(marker.unit.seat) if marker.faction == MapMarkers.Faction.ALLY else \"\"", "replace": "return \"\"", "tests": ["tests/unit/test_style_rules.gd"]},
-  {"id": "391-features-on-roads", "area": "screens", "file": "scripts/ui/map_ground.gd", "find": "if near.distance_to(from) < clear:", "replace": "if false:", "tests": ["tests/unit/test_style_rules.gd"]}
+  {"id": "391-features-on-roads", "area": "screens", "file": "scripts/ui/map_ground.gd", "find": "if near.distance_to(from) < clear:", "replace": "if false:", "tests": ["tests/unit/test_style_rules.gd"]},
+ {
+  "id": "502-view-other-seats-supply",
+  "area": "fog",
+  "file": "server/src/world/view.ts",
+  "find": "entry.seat === seat && entry.good === good",
+  "replace": "entry.good === good",
+  "tests": [
+   "server/test/supply.test.ts"
+  ]
+ },
+ {
+  "id": "502-supply-over-cap",
+  "area": "settle",
+  "file": "server/src/world/goods.ts",
+  "find": "DO UPDATE SET amount = LEAST(s.amount + $5::integer, $6::integer)",
+  "replace": "DO UPDATE SET amount = s.amount + $5::integer",
+  "tests": [
+   "server/test/supply.test.ts"
+  ]
+ },
+ {
+  "id": "502-qa-supply-over-cap",
+  "area": "qa-gating",
+  "file": "server/src/world/qa.ts",
+  "find": "if (amount > cap) {",
+  "replace": "if (false) {",
+  "tests": [
+   "server/test/supply.test.ts"
+  ]
+ },
+ {
+  "id": "502-no-starting-stock",
+  "area": "settle",
+  "file": "server/src/world/game.ts",
+  "find": "await stockHold(client, config, id, map.holdForSeat(index));",
+  "replace": "",
+  "tests": [
+   "server/test/supply.test.ts"
+  ]
+ },
+ {
+  "id": "502-gold-never-queued",
+  "area": "settle",
+  "file": "server/src/world/game.ts",
+  "find": "options.holdGold ?? fixture === undefined",
+  "replace": "options.holdGold ?? false",
+  "tests": [
+   "server/test/supply.test.ts"
+  ]
+ },
+ {
+  "id": "502-supply-panel-not-filled",
+  "area": "screens",
+  "file": "scripts/ui/game_screen.gd",
+  "find": "_supply_panel.show_view(view)",
+  "replace": "pass",
+  "tests": [
+   "tests/unit/test_supply.gd"
+  ]
+ }
 ]

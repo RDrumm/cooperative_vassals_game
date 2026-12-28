@@ -3,6 +3,7 @@ import { bearerHandlers, deliverToArrivedUnit } from "./bearers.ts";
 import type { UnitDelivery } from "./bearers.ts";
 import { combatHandlers } from "./combat.ts";
 import { raiderHandlers } from "./enemies.ts";
+import { goodsHandlers } from "./goods.ts";
 import { inactivityHandlers } from "./inactivity.ts";
 import { intelHandlers } from "./intel.ts";
 import { kickVoteHandlers } from "./kick-votes.ts";
@@ -32,6 +33,7 @@ export const worldHandlers: EventHandlers = {
   ...intelHandlers,
   ...raiderHandlers,
   ...raidHandlers,
+  ...goodsHandlers,
   ...repairHandlers,
   ...combatHandlers,
   ...nonCombatantHandlers,

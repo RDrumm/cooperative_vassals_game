@@ -45,7 +45,7 @@ func _service(api: ApiClient) -> GameService:
 	return GameService.new(session)
 
 
-func _game_screen(frame: Control) -> GameScreen:
+func _game_screen(frame: Control, supply: Array[Dictionary] = []) -> GameScreen:
 	var api := FakeApiClient.new()
 	api.queue(ApiResult.success(200, {
 		"serverTime": 1000,
@@ -68,6 +68,7 @@ func _game_screen(frame: Control) -> GameScreen:
 			"others": [],
 		},
 		"losses": [],
+		"supply": supply,
 		"vision": [],
 		"intel": [],
 		"frozenSeats": [], "kickVotes": [], "isHost": false, "inviteCode": null,
@@ -339,6 +340,30 @@ func test_game_screen_fits_phone() -> void:
 	var edit := _message_box(screen)
 	assert_not_null(edit)
 	assert_almost_eq(_strip_of(edit).end.y, PHONE.y, 1.0, "composer at the bottom")
+
+
+## The game screen with "Supply" open and all ten goods full fits a 360x740 phone (#502).
+func test_open_supply_fits_phone() -> void:
+	var goods: Array[Dictionary] = []
+	for good: String in [
+		"grain", "fish", "logs", "stone", "ore", "gold", "food", "wood", "cut_stone", "metal",
+	]:
+		var cap := 200 if good == "gold" else 100
+		goods.append({ "good": good, "amount": cap, "cap": cap })
+	var frame := _frame()
+	var screen := _game_screen(frame, goods)
+	await wait_process_frames(3)
+	for node in screen.find_children("*", "Button", true, false):
+		var button := node as Button
+		if button.text == GameScreen.SUPPLY_TEXT:
+			button.button_pressed = true
+	await wait_process_frames(3)
+	var panels := screen.find_children("*", "GridContainer", true, false)
+	assert_eq(panels.size(), 1, "the supply panel")
+	var panel := panels[0] as SupplyPanel
+	assert_true(panel.is_visible_in_tree(), "Supply is open")
+	assert_eq(panel.get_child_count(), 10, "every good listed")
+	_assert_fits_phone(frame, "game screen with Supply open")
 
 
 ## The debug overlay is a top strip with a touch-sized button, and does not reach the composer.

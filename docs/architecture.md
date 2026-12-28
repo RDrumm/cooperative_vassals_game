@@ -413,6 +413,17 @@ stored too, so a log bug cannot lose the game.
 - **Open cost-relevant design input:** how often events fire (combat interval, intel ticks, upkeep) affects
   database load, and the design doc does not constrain it.
 
+**As built (#502, the supply at the hold).** Goods are one list (migration 0030): `stores(game_id, place_kind, place_id,
+good, amount)`, with the database refusing a negative amount. `place_kind` is only `hold` so far and `place_id` is the
+hold's space; later economy issues widen the kinds. The database has no list of goods, so a new good needs no
+migration: `server/src/world/goods.ts` lists the ten raw and refined ones and applies the cap, a per-game ruleset
+number (ruleset version 23: a cap and a starting amount per good, `hold_gold_per_step` and
+`hold_gold_interval_hours`, all placeholders). What goes over a cap is lost. Every seat starts with the stock, empty
+ones too, and a `hold_gold` event adds the population's gold to every hold at each interval, frozen seats included.
+A seat view carries `supply: [{good, amount, cap}]`, all ten goods, of the viewing seat's hold only; no other view
+carries a supply except QA view-as of that seat. QA reveal shows none. The client shows it behind the game screen's
+"Supply" button.
+
 ## 5. Timed messages
 
 ### C1. The bearer carries the message (one-way)
@@ -915,6 +926,11 @@ behind the same token, rate limit and sandbox check, is a `qa` event (`qa_raid`)
 raid times stay. The answer's `raid` holds `target`, `damaged`, `movedTo` and `fighting`. Nothing happens when the
 raider fights, is unprotected with no road space to damage, or is protected and cannot reach a protecting Soldier.
 An id that is no raider of the game is 404 `raider_not_found`, with nothing changed or logged.
+
+**As built (#502).** Set a supply. `POST /qa/games/:id/seats/:seat/supply` (`good`, `amount`; CLI
+`supply <game> <seat> <good> <amount>`), behind the same token, rate limit and sandbox check, is a `qa` event
+(`qa_set_supply`). Any seat of the game, empty and frozen ones too. The amount is a whole number from 0 to the game's
+cap; anything else and an unknown good are 400, an unknown seat 404, with nothing changed or logged.
 
 **As built (M1-T8).** Local run: `docker-compose.yml` (Postgres 16, named volume `cv-pgdata`, port bound to 127.0.0.1) and `tools/local/dev.sh` (`up`, `down`, `qa`, `logs`); the server runs on the host. The steps are in `docs/local-run.md`.
 

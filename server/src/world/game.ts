@@ -1,6 +1,7 @@
 /** Creating games and reading their rows. Every read of the ruleset comes from the game's own stored snapshot. */
 import type pg from "pg";
 import { startHealing } from "./combat.ts";
+import { startHoldGold, stockHold } from "./goods.ts";
 import { startRaiders } from "./enemies.ts";
 import { startInactivityTimer } from "./inactivity.ts";
 import { createInvite } from "./invites.ts";
@@ -79,6 +80,8 @@ export interface CreateGameOptions {
    * heals; on a hand-made one only a test that asks, so a test of another rule has no standing event in its queue.
    */
   dailyHealing?: boolean;
+  /** For tests only, as `dailyHealing`: whether a hand-made map queues the gold of the holds' population (#502). */
+  holdGold?: boolean;
   /** Overrides applied on top of the default ruleset for the game's size; the result is validated. */
   ruleset?: Partial<Ruleset>;
 }
@@ -198,6 +201,8 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
         options.accountIds?.[index] ?? null,
         map.holdForSeat(index),
       ]);
+      // Empty seats too, like the starting units.
+      await stockHold(client, config, id, map.holdForSeat(index));
       if (options.accountIds?.[index] !== undefined) {
         await startInactivityTimer(client, config, id, index, 0);
       }
@@ -224,6 +229,9 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
     }
     if (options.dailyHealing ?? fixture === undefined) {
       await startHealing(client, config, id);
+    }
+    if (options.holdGold ?? fixture === undefined) {
+      await startHoldGold(client, config, id);
     }
     // The host is seat 0 (designer, 2026-12-13); with no player there, the game has no host.
     if (options.accountIds?.[0] !== undefined) {

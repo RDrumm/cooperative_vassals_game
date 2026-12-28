@@ -9,8 +9,9 @@
  *   3. Allied units and their destinations: only inside vision, intel never reveals them -> "row 3: ..."
  *   4. Raiders and enemy warriors: vision and full intel -> "row 4: ..."
  *   5. Intel levels: each player sees only their own -> "row 5: ..."
- *   6. Others' stockpiles, hold food, unit counts, training queues: nobody but the owner -> "row 6: ..." (no such state
- *      exists yet, so the test pins that no field outside the known list is in any view, and that unit counts are hidden)
+ *   6. Others' stockpiles, hold food, unit counts, training queues: nobody but the owner -> "row 6: ..." (the supply, #502,
+ *      is also in `supply.test.ts`; hold food and queues do not exist yet, so the test pins that no field outside the
+ *      known list is in any view, and that unit counts are hidden)
  *   7. Market offers: everyone, live -> no test: the market is not built and no view carries offers. Add the test with it.
  *   8. A bearer in flight: anyone whose vision covers it; others get its next space as destination -> "row 8: ..."
  *   9. Message content: sender and recipient only -> "row 9: ..."
@@ -36,6 +37,7 @@ import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { sendMessage } from "../src/world/bearers.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
+import { GOODS } from "../src/world/goods.ts";
 import { FULL_INTEL } from "../src/world/intel.ts";
 import { EDGES, SEAT_HOLDS, SPACES, cheapestPath, hopDistances, FIXTURE_WORLD, FIXTURE_MAP } from "./fixtures/map.ts";
 import type { SpaceId } from "./fixtures/map.ts";
@@ -56,7 +58,7 @@ import type { TestDatabase } from "./helpers.ts";
 const BEARER_HOP_MS = 600_000;
 const SECRET = "the-hidden-body";
 /** Every field a view may carry. A new field fails the tests until the designer's table says who may see it. */
-const VIEW_KEYS = ["clockPaused", "clockSpeed", "frozenSeats", "intel", "inviteCode", "isHost", "kickVotes", "losses", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "units", "vision"];
+const VIEW_KEYS = ["clockPaused", "clockSpeed", "frozenSeats", "intel", "inviteCode", "isHost", "kickVotes", "losses", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "supply", "units", "vision"];
 const UNITS_KEYS = ["allies", "bearers", "enemies", "others", "own"];
 const MAP_KEYS = ["damaged", "edges", "places", "spaces", "terrain", "version"];
 const UNIT_KEYS = ["id", "kind", "space", "travel"];
@@ -398,7 +400,7 @@ describe("information-model table", () => {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD, bearers: [bearer],
       units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, waitingOutside: false, repair: null },
         { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, waitingOutside: false, repair: null }],
-      enemies: [], intel: [], fights: [], losses: [], damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+      enemies: [], intel: [], fights: [], losses: [], supply: [], damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
     };
     assert.equal(buildView(snapshot, 0).units.others[0]?.travel.destination, "hub");
     assert.equal(buildView(snapshot, 1).units.bearers[0]?.travel?.destination, "c1");
@@ -410,7 +412,7 @@ describe("information-model table", () => {
       ({ id, fromSeat: 0, toSeat: 1, body: "b", sentAt: 1, deliveredAt, bearerKilled: true });
     const snapshot: WorldSnapshot = {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD, bearers: [],
-      units: [], enemies: [], intel: [], fights: [], losses: [], damaged: new Set(), roads: [], messages: [killed("m1", null), killed("m2", 3)], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+      units: [], enemies: [], intel: [], fights: [], losses: [], supply: [], damaged: new Set(), roads: [], messages: [killed("m1", null), killed("m2", 3)], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
     };
     assert.deepEqual(buildView(snapshot, 0).messages.map((one) => [one.id, one.bearerKilled]), [["m1", true], ["m2", undefined]]);
     assert.deepEqual(buildView(snapshot, 1).messages.map((one) => [one.id, "bearerKilled" in one]), [["m2", false]]);
@@ -541,6 +543,8 @@ describe("property: no view holds what the table hides", () => {
     const losses = Array.from({ length: rng.nextInt(4) }, (_, index) => ({
       seat: rng.nextInt(3), unitId: token("lost", index), kind: "soldier" as const, space: pick(UNIT_SPACES), lostAt: 10,
     }));
+    // Every seat's own amounts, no two seats' alike, so a view that shows another's fails.
+    const supply = [0, 1, 2].flatMap((seat) => GOODS.map((good) => ({ seat, good, amount: seat * 30 + rng.nextInt(30) })));
     const drawn = Array.from({ length: rng.nextInt(10) }, () => ({
       seat: rng.nextInt(3), space: pick(UNIT_SPACES), level: rng.nextInt(2) === 0 ? FULL_INTEL : 100_000 * (1 + rng.nextInt(5)),
       since: 0, rising: true,
@@ -554,7 +558,7 @@ describe("property: no view holds what the table hides", () => {
     const damaged = new Set(SPACES.filter(() => rng.nextInt(5) === 0));
     const snapshot: WorldSnapshot = {
       serverTime: 60, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD,
-      bearers, units, enemies, intel, fights, losses, damaged, roads: [], messages, frozenSeats, kickVotes: [],
+      bearers, units, enemies, intel, fights, losses, supply, damaged, roads: [], messages, frozenSeats, kickVotes: [],
       // Any seat as host, or none; with a host, a code or (no server key) none.
       invite: pick([null, 0, 1, 2].map((hostSeat) => ({
         hostSeat,
@@ -600,6 +604,11 @@ describe("property: no view holds what the table hides", () => {
           hiddenCodes += hostSeat === seat ? 0 : 1;
         }
         addTally(tally, assertNoLeak(seen, seat, truth, `world ${String(seed)}, seat ${String(seat)}`));
+        assert.deepEqual(
+          seen.supply.map((entry) => [entry.good, entry.amount]),
+          snapshot.supply.filter((entry) => entry.seat === seat).map((entry) => [entry.good, entry.amount]),
+          `world ${String(seed)}, seat ${String(seat)}: the supply is the seat's own`,
+        );
         // Another seat's intel rows, levels included, change nothing in this seat's intel.
         const alone = buildView({ ...snapshot, intel: snapshot.intel.filter((row) => row.seat === seat) }, seat);
         assert.deepEqual(seen.intel, alone.intel, `world ${String(seed)}, seat ${String(seat)}: intel levels are the seat's own`);
