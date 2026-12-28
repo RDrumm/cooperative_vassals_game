@@ -8,7 +8,9 @@ import type { Rng } from "./rng.ts";
 import type { Ruleset } from "./ruleset.ts";
 
 export const DEPOSIT_KINDS = ["stone", "ore", "gold"] as const;
-export type DepositKind = (typeof DEPOSIT_KINDS)[number];
+export type RockKind = (typeof DEPOSIT_KINDS)[number];
+/** What a marked space holds: a deposit on hills, or timber, the only forest a lumber camp can go on. */
+export type DepositKind = RockKind | "timber";
 
 /** The space ids a unit can get to from the market. */
 export function reachableFrom(
@@ -170,11 +172,15 @@ export function mendHills(rng: Rng, map: Omit<GameMap, "deposits">, config: Rule
 /** What a deposit and a farm, fishery or forest space count for in a seat's total, and how far totals may differ. */
 export const DEPOSIT_WORTH = 100;
 export const SPACE_WORTH = 5;
+export const TIMBER_WORTH = 25;
+/** How many timber spots each seat gets, and how many of them in reach of its hold and starting towns. */
+export const TIMBER_SPOTS = 4;
+export const TIMBER_AT_START = 2;
 export const EVEN_PERCENT = 25;
 /** The least share of its deposit amounts a map must have. */
 export const ENOUGH_PERCENT = 85;
 
-/** For each seat, the farm, fishery and forest spaces it could build on near its hold and towns; a space counts once. */
+/** For each seat, the farm and fishery spaces it could build on near its hold and towns; a space counts once. */
 export function terrainWorth(map: Omit<GameMap, "deposits">, all: readonly Plot[]): number[] {
   const stepsFrom = stepsOn(map);
   return map.domains.map((domain, seat) => {
@@ -185,7 +191,7 @@ export function terrainWorth(map: Omit<GameMap, "deposits">, all: readonly Plot[
       }
       const bank = plot.beside.some((ground) => ground === "river" || ground === "lake");
       const land = plot.terrain === "open" || plot.terrain === "forest";
-      return plot.terrain === "forest" || (land && bank) || (plot.terrain === "open" && besideTowns.has(plot.id));
+      return (land && bank) || (plot.terrain === "open" && besideTowns.has(plot.id));
     });
     return usable.length * SPACE_WORTH;
   });
@@ -212,18 +218,18 @@ export function placeDeposits(
   );
   const own = map.domains.map((_, seat) => hills.filter((plot) => plot.inRangeOf[0] === seat));
   const worth = terrainWorth(map, all);
-  const left: Record<DepositKind, number> = {
+  const left: Record<RockKind, number> = {
     stone: config.map_stone_deposits,
     ore: config.map_ore_deposits,
     gold: config.map_gold_deposits,
   };
   const deposits = new Map<string, DepositKind>();
-  const open = (seat: number, kind: DepositKind): Plot[] =>
+  const open = (seat: number, kind: RockKind): Plot[] =>
     (own[seat] as Plot[]).filter(
       (plot) => !deposits.has(plot.id) && (kind !== "ore" || suppliesOf(plot.terrain, plot.beside).oreHills),
     );
   const draw = <T>(items: readonly T[]): T => items[rng.nextInt(items.length)] as T;
-  const put = (seat: number, kind: DepositKind): void => {
+  const put = (seat: number, kind: RockKind): void => {
     // Stone and gold leave the hills beside mountains to ore while there are others.
     const spots = open(seat, kind);
     const others = spots.filter((plot) => !suppliesOf(plot.terrain, plot.beside).oreHills);
@@ -237,6 +243,39 @@ export function placeDeposits(
   };
   const seats = map.domains.map((_, seat) => seat);
 
+  // Timber first: as many spots for each seat as the forest allows, some of them in reach from the start.
+  const stepsFrom = stepsOn(map);
+  map.domains.forEach((domain, seat) => {
+    const home = [domain.hold, ...domain.towns];
+    const walked = stepsFrom(home, range);
+    const outer = stepsFrom(domain.outerTowns, range);
+    const forest = all.filter(
+      (plot) =>
+        plot.terrain === "forest" && !plot.onRoad && plot.inRangeOf.length === 1 && plot.inRangeOf[0] === seat,
+    );
+    const near = (plot: Plot): boolean => home.some((id) => hexDistance(parseSpaceId(id), plot.hex) <= range);
+    const atStart = forest.filter((plot) => walked.has(plot.id));
+    const farther = forest.filter((plot) => outer.has(plot.id) && !near(plot));
+    let placed = 0;
+    const fill = (spots: readonly Plot[], until: number): void => {
+      while (placed < until) {
+        const free = spots.filter((plot) => !deposits.has(plot.id));
+        if (free.length === 0) {
+          return;
+        }
+        // Spread out where the forest is large enough.
+        const apart = free.filter((plot) =>
+          DIRECTIONS.every(([q, r]) => !deposits.has(spaceId({ q: plot.hex.q + q, r: plot.hex.r + r }))),
+        );
+        deposits.set(draw(apart.length > 0 ? apart : free).id, "timber");
+        worth[seat] = (worth[seat] as number) + TIMBER_WORTH;
+        placed += 1;
+      }
+    };
+    fill(atStart, TIMBER_AT_START);
+    fill(farther, TIMBER_SPOTS);
+    fill(atStart, TIMBER_SPOTS);
+  });
   // Each kind near enough seats. Ore has the fewest places.
   for (const kind of ["ore", "gold", "stone"] as const) {
     const having = new Set<number>();
@@ -251,7 +290,7 @@ export function placeDeposits(
     }
   }
   for (;;) {
-    const kindsFor = (seat: number): DepositKind[] => {
+    const kindsFor = (seat: number): RockKind[] => {
       const kinds = DEPOSIT_KINDS.filter((kind) => left[kind] > 0 && open(seat, kind).length > 0);
       // Where only ore is left and there is no place for it, stone takes its place.
       return kinds.length === 0 && left.ore > 0 && open(seat, "stone").length > 0 ? ["stone"] : kinds;
@@ -272,7 +311,7 @@ export function placeDeposits(
       left.ore -= 1;
       left.stone += 1;
     }
-    put(seat, draw(kinds.flatMap((kind) => Array<DepositKind>(left[kind]).fill(kind))));
+    put(seat, draw(kinds.flatMap((kind) => Array<RockKind>(left[kind]).fill(kind))));
   }
   return Object.fromEntries(map.spaces.flatMap((id) => (deposits.has(id) ? [[id, deposits.get(id) as DepositKind]] : [])));
 }

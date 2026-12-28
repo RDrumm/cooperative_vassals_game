@@ -20,7 +20,7 @@ const CITY_HOUSES: Array[Vector2i] = [
 	Vector2i(4, 2),
 ]
 const UNIT_KINDS: Array[String] = ["soldier", "scout", "builder"]
-## Each deposit's pixels, told apart by shape: cut blocks, pointed rocks and round nuggets.
+## Each deposit's pixels, told apart by shape: cut blocks, pointed rocks, nuggets and long logs.
 const DEPOSIT_ROWS: Dictionary[String, Array] = {
 	"stone": [
 		"   llll     ",
@@ -48,6 +48,14 @@ const DEPOSIT_ROWS: Dictionary[String, Array] = {
 		"wyyo  wyyo  ",
 		"yyoo  yyoo  ",
 		" oo    oo   ",
+	],
+	"timber": [
+		"   bbbbbll  ",
+		"   mmmmmcl  ",
+		"   ddddddd  ",
+		"bbbbbllbbbll",
+		"mmmmmclmmmcl",
+		"dddddddddddd",
 	],
 }
 
@@ -309,9 +317,13 @@ static func _make_unit(kind: String, seat: int) -> Picture:
 
 
 static func _make_deposit(kind: String) -> Picture:
-	var colors := GamePalette.STEEL
-	if kind != "stone":
-		colors = GamePalette.ORE if kind == "ore" else GamePalette.GOLD
+	var shades: Dictionary[String, Dictionary] = {
+		"stone": GamePalette.STEEL,
+		"ore": GamePalette.ORE,
+		"gold": GamePalette.GOLD,
+		"timber": GamePalette.TIMBER,
+	}
+	var colors: Dictionary[String, Color] = shades[kind]
 	var rows: Array[String] = []
 	rows.assign(DEPOSIT_ROWS[kind])
 	var image := Image.create_empty(rows[0].length(), rows.size(), false, Image.FORMAT_RGBA8)

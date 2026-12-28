@@ -3,7 +3,7 @@
  * judge a finished candidate and know nothing of how it was built, so a new rule is one more entry in `MAP_RULES`.
  * Only integer arithmetic is used, so the same candidate is judged the same everywhere.
  */
-import { DEPOSIT_KINDS, DEPOSIT_WORTH, ENOUGH_PERCENT, EVEN_PERCENT, plots, stepsOn, terrainWorth } from "./deposits.ts";
+import { DEPOSIT_KINDS, DEPOSIT_WORTH, ENOUGH_PERCENT, EVEN_PERCENT, TIMBER_WORTH, plots, stepsOn, terrainWorth } from "./deposits.ts";
 import { HexGrid, TravelTimes } from "./map-grid.ts";
 import { DIRECTIONS, TOWN_STEPS, canCross, groundUnder, hexDistance, parseSpaceId } from "./mapgen.ts";
 import type { BuiltMap, MapTerrain } from "./mapgen.ts";
@@ -80,9 +80,12 @@ export function measureMap({ map, mainRoads, marketRoads }: BuiltMap, config: Ru
     kindSeats,
     outerDeposit: [],
     outerKinds: 0,
-    deposits: found.length,
+    deposits: found.filter((each) => each.kind !== "timber").length,
     worth: terrainWorth(map, free).map(
-      (worth, seat) => worth + DEPOSIT_WORTH * found.filter((each) => each.inRangeOf.includes(seat)).length,
+      (worth, seat) =>
+        found
+          .filter((each) => each.inRangeOf.includes(seat))
+          .reduce((sum, each) => sum + (each.kind === "timber" ? TIMBER_WORTH : DEPOSIT_WORTH), worth),
     ),
   };
   const allTowns = map.domains.flatMap((domain, seat) =>

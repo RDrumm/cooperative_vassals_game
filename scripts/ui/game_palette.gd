@@ -196,6 +196,14 @@ const GOLD: Dictionary[String, Color] = {
 	"y": Color("f2bc18"),
 	"w": Color("fff2a8"),
 }
+## Felled logs: bark from light to dark, and the pale cut ends.
+const TIMBER: Dictionary[String, Color] = {
+	"b": Color("c98a4b"),
+	"m": Color("a8672f"),
+	"d": Color("6b3e1c"),
+	"l": Color("f3dfae"),
+	"c": Color("d9b673"),
+}
 const HOOD: Array[Color] = [Color("3e3234"), Color("706462")]
 const GOBLIN: Array[Color] = [Color("3e6022"), Color("628e32"), Color("86b246")]
 const GOBLIN_BOOTS := Color("2c1e1a")
