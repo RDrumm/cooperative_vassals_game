@@ -60,7 +60,8 @@ describe("map generator: roads over many seeds", () => {
    * many rivers, and with roads that go far out of their way.
    */
   it("keeps town roads out of the capital", () => {
-    const tempting = { map_rivers_per_1000_edge_hexes: 60, map_bridge_detour_hexes: 10 };
+    // Far outer towns too: their longer roads are the ones a river tempts through the capital.
+    const tempting = { map_rivers_per_1000_edge_hexes: 60, map_bridge_detour_hexes: 10, map_outer_town_max_minutes: 90 };
     for (const players of PLAYER_COUNTS) {
       for (const [seed, map] of builtMaps(100, players, resolveRuleset(tempting, players), 50)) {
         const capital = new Set(map.capital);
