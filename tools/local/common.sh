@@ -124,6 +124,12 @@ json_get() {
 	node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let v=JSON.parse(s);for(const k of process.argv[1].split("."))v=v==null?v:v[k];if(v==null)process.exit(1);console.log(String(v))})' "$1"
 }
 
+# Prints a new INVITE_CODE_KEY: 32 random bytes in base64url, which has no "/". Git Bash rewrites an environment value
+# that starts with "/" into a Windows path when it hands it to the server, which then refuses the key (#494).
+new_invite_code_key() {
+	node -p 'require("node:crypto").randomBytes(32).toString("base64url")'
+}
+
 # True when the argument is a whole number from 1 to the second argument.
 is_count_in_range() {
 	[[ "$1" =~ ^[0-9]+$ ]] && ((10#$1 >= 1 && 10#$1 <= $2))

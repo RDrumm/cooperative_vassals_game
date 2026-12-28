@@ -81,6 +81,22 @@ expect "json_get fails on null" 1 $?
 echo '{}' | json_get missing.deeper >/dev/null 2>&1
 expect "json_get fails on a missing path" 1 $?
 
+# A new invite key reaches the server as it was made (#494). Git Bash rewrites an environment value that starts with "/",
+# and plain base64 starts with it for some bytes: all 0xFF bytes give that key, so the random source is replaced with them.
+stub_dir="$(mktemp -d)"
+echo 'require("node:crypto").randomBytes = (size) => Buffer.alloc(size, 255);' >"$stub_dir/all-ones.cjs"
+key="$(
+	node() { command node --require "$stub_dir/all-ones.cjs" "$@"; }
+	new_invite_code_key
+)"
+[[ "$key" =~ ^[A-Za-z0-9_-]{43}$ ]] || { echo "FAIL: the new invite key for all 0xFF bytes is not 43 base64url characters"; fail=1; }
+INVITE_CODE_KEY="$key" node -e 'process.exit(Buffer.from(process.env.INVITE_CODE_KEY, "base64").equals(Buffer.alloc(32, 255)) ? 0 : 1)'
+expect "the server's process reads the new invite key as the same 32 bytes" 0 $?
+rm -rf "$stub_dir"
+# Without the stub the key is random: two calls differ.
+[[ "$(new_invite_code_key)" != "$(new_invite_code_key)" ]] || { echo "FAIL: two new invite keys are the same"; fail=1; }
+grep -q '^[[:space:]]*export INVITE_CODE_KEY="${INVITE_CODE_KEY:-$(new_invite_code_key)}"$' tools/local/dev.sh || { echo "FAIL: dev.sh does not make its invite key with new_invite_code_key"; fail=1; }
+
 # is_count_in_range accepts 1..max only.
 is_count_in_range 3 20
 expect "count 3 accepted" 0 $?
