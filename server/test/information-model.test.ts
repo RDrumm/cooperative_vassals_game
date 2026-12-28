@@ -60,7 +60,7 @@ const SECRET = "the-hidden-body";
 /** Every field a view may carry. A new field fails the tests until the designer's table says who may see it. */
 const VIEW_KEYS = ["clockPaused", "clockSpeed", "frozenSeats", "intel", "inviteCode", "isHost", "kickVotes", "losses", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "supply", "units", "vision"];
 const UNITS_KEYS = ["allies", "bearers", "enemies", "others", "own"];
-const MAP_KEYS = ["damaged", "edges", "places", "spaces", "terrain", "version"];
+const MAP_KEYS = ["damaged", "deposits", "edges", "places", "spaces", "terrain", "version"];
 const UNIT_KEYS = ["id", "kind", "space", "travel"];
 /** A Soldier's entry also says how it is (#416): the table gives this to its owner and to everyone who sees it. */
 const SOLDIER_KEYS = [...UNIT_KEYS, "fighting", "health", "heldDestination", "maxHealth"].sort();
@@ -300,6 +300,7 @@ describe("information-model table", () => {
       assert.deepEqual(seen.map, views[0]?.map);
       assert.deepEqual(seen.map.spaces, SPACES);
       assert.deepEqual(seen.map.terrain, FIXTURE_MAP.terrain);
+      assert.deepEqual(seen.map.deposits, FIXTURE_MAP.deposits);
       const damaged = seen.map.edges.find((edge) => edge.from === "b1" && edge.to === "B_hold");
       assert.equal(damaged?.road?.condition, 20, "the damage is in the view of a seat that cannot see the road");
     }

@@ -96,6 +96,8 @@ func test_view_seat0_map_units_and_intel() -> void:
 	var view := GameView.parse(_golden("view_seat0.json"))
 	assert_not_null(view)
 	assert_eq([view.terrain["-1,0"], view.terrain["0,0"]], ["forest", "open"])
+	var deposits: Dictionary[String, String] = { "-1,0": "stone", "0,0": "ore", "1,-1": "gold" }
+	assert_eq(view.deposits, deposits)
 	var damaged := view.edges[1]
 	assert_eq(damaged.road_condition, 40.0)
 	var seen := ["-3,0", "-2,0", "-1,0", "0,0", "1,-1", "2,-2", "3,-3", "0,1"]

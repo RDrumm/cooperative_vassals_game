@@ -25,6 +25,7 @@ func _view_body() -> Dictionary:
 		"map": {
 			"spaces": ["-3,0", "-2,0", "3,-3"],
 			"terrain": { "-3,0": "open", "-2,0": "open", "3,-3": "open" },
+			"deposits": { },
 			"edges": [{ "from": "-3,0", "to": "-2,0", "road": null }],
 			"damaged": [],
 			"places": {

@@ -48,6 +48,7 @@ func _view_result(revision: int, server_time: int = 1000) -> ApiResult:
 			"map": {
 				"spaces": ["-3,0"],
 				"terrain": { "-3,0": "open" },
+				"deposits": { },
 				"edges": [],
 				"damaged": [],
 				"places": { "market": "", "capital": [], "holds": [], "towns": [], "roadExits": [] },

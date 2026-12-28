@@ -66,6 +66,8 @@ func test_view_of_a_map() -> void:
 	assert_eq(view.edges.size(), 1)
 	assert_eq(view.edges[0].road_condition, 100.0)
 	assert_eq(view.road_exits, { "-1,0": "0,0" } as Dictionary[String, String])
+	var deposits: Dictionary[String, String] = { "0,-1": "stone", "1,0": "ore", "0,0": "gold" }
+	assert_eq(view.deposits, deposits)
 	assert_eq(view.ally_units.size(), 1)
 	assert_eq(view.ally_units[0].kind, "scout")
 	assert_eq(view.hold_of(view.seat), "", "no hold is outlined as the viewer's own")
@@ -124,6 +126,7 @@ func _big_map(radius: int) -> Dictionary:
 	return {
 		"spaces": spaces,
 		"terrain": terrain,
+		"deposits": { },
 		"market": "0,0",
 		"capital": ["0,0"],
 		"roads": [],

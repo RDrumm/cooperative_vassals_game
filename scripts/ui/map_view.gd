@@ -104,6 +104,10 @@ var _place_pictures: Array[MapSprites.Picture] = []
 var _place_fogged: Array[bool] = []
 var _place_names: Dictionary[String, String] = { }
 var _place_name_fogged: Dictionary[String, bool] = { }
+## The deposits as unit points, their pictures and whether each is outside the vision.
+var _deposit_points := PackedVector2Array()
+var _deposit_pictures: Array[MapSprites.Picture] = []
+var _deposit_fogged: Array[bool] = []
 ## The visible hexes for the camera state in `_visible_key`, so a still camera does no culling.
 var _visible_cache := PackedInt32Array()
 var _visible_key: Array = []
@@ -343,8 +347,22 @@ func _rebuild_places() -> void:
 				_place_name_fogged[space] = fogged
 
 
+func _rebuild_deposits() -> void:
+	_deposit_points = PackedVector2Array()
+	_deposit_pictures = []
+	_deposit_fogged = []
+	if view == null:
+		return
+	for space: String in view.deposits:
+		if view.spaces.has(space) and MapLayout.has_space(space):
+			_deposit_points.append(MapLayout.unit_center(MapLayout.hex_of(space)))
+			_deposit_pictures.append(MapSprites.deposit(view.deposits[space]))
+			_deposit_fogged.append(not view.vision.has(space))
+
+
 func _rebuild() -> void:
 	_rebuild_places()
+	_rebuild_deposits()
 	ground.show_view(view)
 	_visible_key = []
 	_hex_spaces = []
@@ -365,6 +383,7 @@ func _draw() -> void:
 	var visible := _visible_indices()
 	ground.follow(camera)
 	_draw_damage(radius)
+	_draw_deposits(radius)
 	_draw_places(radius)
 	if radius >= DETAIL_MIN_SIZE:
 		_draw_details(visible, radius, server_ms)
@@ -460,15 +479,30 @@ func _draw_lost_times(radius: float, server_ms: int) -> void:
 		_draw_lost_text(below, text, radius)
 
 
+## Every deposit on screen, at any zoom and also outside the vision: they are public (#395).
+func _draw_deposits(radius: float) -> void:
+	_draw_pictures(_deposit_points, _deposit_pictures, _deposit_fogged, radius)
+
+
 ## The market, every hold and every town that is on screen. Always drawn, since a 12-player map is
 ## mostly seen from far away and these are what to find on it: where a place is is public.
 func _draw_places(radius: float) -> void:
+	_draw_pictures(_place_points, _place_pictures, _place_fogged, radius)
+
+
+## Each picture on screen at its point, dimmed where it is outside the vision.
+func _draw_pictures(
+		points: PackedVector2Array,
+		pictures: Array[MapSprites.Picture],
+		fogged: Array[bool],
+		radius: float,
+) -> void:
 	var rect := Rect2(Vector2.ZERO, size).grow(radius * 2.0)
 	var pixel := MapGround.art_pixel(radius)
-	for index in _place_points.size():
-		var at := camera.to_screen(_place_points[index])
+	for index in points.size():
+		var at := camera.to_screen(points[index])
 		if rect.has_point(at):
-			_place_pictures[index].paint(self, at, pixel, _place_fogged[index])
+			pictures[index].paint(self, at, pixel, fogged[index])
 
 
 ## The text over a hex at this hex size: the place's name for a hold, town, market or capital, else

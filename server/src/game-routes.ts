@@ -16,8 +16,8 @@ import type { WorldDeps } from "./world/settle.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** A view without the map's `spaces` and `terrain`: the client named the map version it already holds (#341). */
-export type TrimmedSeatView = Omit<SeatView, "map"> & { map: Omit<SeatView["map"], "spaces" | "terrain"> };
+/** A view without the map's `spaces`, `terrain` and `deposits`: the client named the map version it holds (#341). */
+export type TrimmedSeatView = Omit<SeatView, "map"> & { map: Omit<SeatView["map"], "spaces" | "terrain" | "deposits"> };
 
 /** The reply to `?since=<n>` when `<n>` is the game's current revision: it carries nothing the revision does not. */
 export interface UnchangedReply {
@@ -237,7 +237,7 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
       return { unchanged: true, revision: view.revision, serverTime: view.serverTime };
     }
     if (knownMap === view.map.version) {
-      // Spaces and terrain are fixed once a game is made, so a client holding this version has them already.
+      // Spaces, terrain and deposits are fixed once a game is made, so a client holding this version has them already.
       return { ...view, map: { version: view.map.version, edges: view.map.edges, damaged: view.map.damaged, places: view.map.places } };
     }
     return view;

@@ -1,13 +1,12 @@
 /**
- * The rules every map meets and the score the best of them is picked by (#394, `docs/map-generation-plan.md`). They
+ * The rules every map meets and the score the best of them is picked by (#394 and #395, `docs/architecture.md`). They
  * judge a finished candidate and know nothing of how it was built, so a new rule is one more entry in `MAP_RULES`.
  * Only integer arithmetic is used, so the same candidate is judged the same everywhere.
  */
-import { DEPOSIT_KINDS, READING, plots, inReach } from "./deposits.ts";
-import type { Plot } from "./deposits.ts";
+import { DEPOSIT_KINDS, inReach, plots } from "./deposits.ts";
 import { HexGrid, TravelTimes } from "./map-grid.ts";
-import { DIRECTIONS, TOWN_STEPS, canCross, groundUnder, hexDistance, parseSpaceId, suppliesOf } from "./mapgen.ts";
-import type { BuiltMap, Hex, MapTerrain } from "./mapgen.ts";
+import { DIRECTIONS, TOWN_STEPS, canCross, groundUnder, hexDistance, parseSpaceId } from "./mapgen.ts";
+import type { BuiltMap, MapTerrain } from "./mapgen.ts";
 import { hopTimeMs, unitPace } from "./movement.ts";
 import type { Ruleset } from "./ruleset.ts";
 
@@ -24,14 +23,11 @@ export interface MapMeasures {
   townGap: number[];
   /** How many of the seat's towns are on a main road, of any seat. */
   townsOnMainRoad: number[];
-  /** Free open hexes near the starting towns. */
+  /** Open spaces next to the starting towns that a farm could go on. */
   farmRoom: number[];
-  /** Whether a free hex of each kind is near one of the seat's outer towns. */
-  outerHills: boolean[];
-  /** Whether a free hex of each kind is near any of the seat's towns. */
+  /** Whether a forest the seat could build on is near one of its towns. */
   forest: boolean[];
-  oreHills: boolean[];
-  /** For each deposit kind, how many seats have one near. */
+  /** For each deposit kind, in `DEPOSIT_KINDS` order, how many seats have one near their towns. */
   kindSeats: number[];
   /** Whether a deposit is near one of the seat's outer towns. */
   outerDeposit: boolean[];
@@ -58,11 +54,12 @@ export function measureMap({ map, mainRoads, marketRoads }: BuiltMap, config: Ru
     times.addRoad(from, to);
     onRoad.add(from).add(to);
   }
-  const range = config.map_near_hexes;
+  const range = config.build_range_hexes;
   const free = plots(map, range);
-  const found = (map.deposits ?? []).flatMap((deposit) =>
-    free.filter((plot) => plot.id === deposit.space).map((plot) => ({ ...plot, kind: deposit.kind })),
-  );
+  const found = free.flatMap((plot) => {
+    const kind = map.deposits[plot.id];
+    return kind === undefined ? [] : [{ ...plot, kind }];
+  });
   const kindSeats = DEPOSIT_KINDS.map(() => 0);
   const outerKinds = new Set<string>();
   const measures: MapMeasures = {
@@ -74,9 +71,7 @@ export function measureMap({ map, mainRoads, marketRoads }: BuiltMap, config: Ru
     townGap: [],
     townsOnMainRoad: [],
     farmRoom: [],
-    outerHills: [],
     forest: [],
-    oreHills: [],
     kindSeats,
     outerDeposit: [],
     outerKinds: 0,
@@ -112,15 +107,11 @@ export function measureMap({ map, mainRoads, marketRoads }: BuiltMap, config: Ru
     );
     const starting = domain.towns.map(parseSpaceId);
     const outer = domain.outerTowns.map(parseSpaceId);
-    const all: Hex[] = [...starting, ...outer, ...(READING.hold ? [parseSpaceId(domain.hold)] : [])];
-    const mine = (plot: Plot): boolean => !READING.closer || plot.owner === seat;
-    const some = (places: readonly Hex[], wanted: (plot: Plot) => boolean): boolean =>
-      free.some((plot) => inReach(plot, places, range) && mine(plot) && wanted(plot));
-    const supplies = (plot: Plot): ReturnType<typeof suppliesOf> => suppliesOf(plot.terrain, plot.beside);
-    measures.farmRoom.push(free.filter((plot) => inReach(plot, starting, 1) && supplies(plot).farm).length);
-    measures.outerHills.push(some(outer, (plot) => supplies(plot).hills));
-    measures.forest.push(some(all, (plot) => supplies(plot).forest));
-    measures.oreHills.push(some(all, (plot) => supplies(plot).oreHills));
+    const all = [...starting, ...outer];
+    measures.farmRoom.push(free.filter((plot) => plot.terrain === "open" && inReach(plot, starting, 1)).length);
+    measures.forest.push(
+      free.some((plot) => plot.terrain === "forest" && plot.owner === seat && inReach(plot, all, range)),
+    );
     DEPOSIT_KINDS.forEach((kind, at) => {
       const has = found.some((each) => each.kind === kind && inReach(each, all, range));
       kindSeats[at] = (kindSeats[at] as number) + (has ? 1 : 0);
@@ -182,12 +173,7 @@ export const MAP_RULES: readonly MapRule[] = [
     met: (measures, config) =>
       config.map_towns_per_domain === 0 || measures.farmRoom.every((room) => room >= config.map_farm_room),
   },
-  {
-    name: "hills near outer towns",
-    met: (measures, config) => config.map_outer_towns_per_domain === 0 || measures.outerHills.every(Boolean),
-  },
   { name: "seats near forest", met: (measures, config) => enough(measures.forest, config.map_access_seats) },
-  { name: "seats near ore hills", met: (measures, config) => enough(measures.oreHills, config.map_access_seats) },
   ...DEPOSIT_KINDS.map((kind, at): MapRule => ({
     name: `deposits: ${kind}`,
     met: (measures, config) =>

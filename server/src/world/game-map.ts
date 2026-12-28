@@ -5,6 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import type pg from "pg";
+import type { DepositKind } from "./deposits.ts";
 import { DIRECTIONS, canCross, groundUnder, isPassable, parseSpaceId, spaceId } from "./mapgen.ts";
 import type { GameMap, Hex, MapTerrain } from "./mapgen.ts";
 
@@ -51,10 +52,12 @@ export class WorldMap {
   readonly spaces: readonly SpaceId[];
   readonly terrain: Readonly<Record<SpaceId, Terrain>>;
   /**
-   * A tag for `spaces` and `terrain`, which never change after creation: clients keep them and send the tag back
-   * (`GET /games/:id/view?map=<version>`) so the server leaves them out. Same spaces and terrain, same tag.
+   * A tag for `spaces`, `terrain` and `deposits`, which never change after creation: clients keep them and send the tag
+   * back (`GET /games/:id/view?map=<version>`) so the server leaves them out. Same three, same tag.
    */
   readonly version: string;
+  /** The kind of deposit on each space that has one (#395). */
+  readonly deposits: Readonly<Record<SpaceId, DepositKind>>;
   /** The edges with a road, each in the order the map lists it, which `road_conditions` rows follow. */
   readonly roads: readonly Edge[];
   private readonly holds: readonly SpaceId[];
@@ -73,8 +76,17 @@ export class WorldMap {
   constructor(stored: StoredMap) {
     this.spaces = stored.spaces;
     this.terrain = Object.fromEntries(stored.spaces.map((space) => [space, stored.terrain[space] as Terrain]));
+    // A game stored before generator version 11 has no deposits, whatever the type says.
+    // Remove when: no game made before map generator version 11 is left (#395).
+    this.deposits = "deposits" in stored ? stored.deposits : {};
     this.version = createHash("sha256")
-      .update(JSON.stringify([this.spaces, this.spaces.map((space) => this.terrain[space])]))
+      .update(
+        JSON.stringify([
+          this.spaces,
+          this.spaces.map((space) => this.terrain[space]),
+          this.spaces.map((space) => this.deposits[space] ?? null),
+        ]),
+      )
       .digest("hex")
       .slice(0, 16);
     this.holds = stored.domains.map((domain) => domain.hold);

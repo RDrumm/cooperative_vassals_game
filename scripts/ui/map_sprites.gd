@@ -1,7 +1,8 @@
 class_name MapSprites
 extends RefCounted
-## The pixel pictures on the map (#391): terrain features, holds, towns, the market, units and the
-## goblin raider. They are cut from Toen's Medieval Strategy Sprite Pack (`assets/toen/`, CC BY 4.0,
+## The pixel pictures on the map (#391): terrain features, deposits, holds, towns, the market, units
+## and the goblin raider. All but the deposits, which are drawn here (#395),
+## are cut from Toen's Medieval Strategy Sprite Pack (`assets/toen/`, CC BY 4.0,
 ## changes listed there), simplified, given a player's colours and helmets, and kept once made.
 
 const SHEET: Texture2D = preload("res://assets/toen/tiles.png")
@@ -19,6 +20,37 @@ const CITY_HOUSES: Array[Vector2i] = [
 	Vector2i(4, 2),
 ]
 const UNIT_KINDS: Array[String] = ["soldier", "scout", "builder"]
+## Each deposit's pixels, told apart by shape: cut blocks, pointed rocks and round nuggets.
+## Remove when: the designer has chosen how deposits look (#391).
+const DEPOSIT_ROWS: Dictionary[String, Array] = {
+	"stone": [
+		"   llll     ",
+		"   lmmd     ",
+		"   dddd     ",
+		"llll  llll  ",
+		"lmmd  lmmd  ",
+		"lmmd  lmmd  ",
+		"dddd  dddd  ",
+	],
+	"ore": [
+		"     r      ",
+		"    rmd     ",
+		" r  mmd     ",
+		"rmd mmd  r  ",
+		"mmd mmd rmd ",
+		"mmddmmddmmdd",
+		"dddddddddddd",
+	],
+	"gold": [
+		"    wy      ",
+		"   wyyo     ",
+		"   yyoo     ",
+		" wy oo wy   ",
+		"wyyo  wyyo  ",
+		"yyoo  yyoo  ",
+		" oo    oo   ",
+	],
+}
 
 
 ## A picture and the pixel of it that lies on the point it is drawn at.
@@ -72,6 +104,12 @@ static func features(terrain: String) -> Array[Picture]:
 			found.append(_feature("hill", 2, 7, _hill_color))
 			found.append(_feature("hill turned", 2, 7, _hill_color, true))
 	return found
+
+
+## A deposit of a kind; a kind the client does not know is drawn as stone.
+static func deposit(kind: String) -> Picture:
+	var known := kind if DEPOSIT_ROWS.has(kind) else "stone"
+	return _picture("deposit " + known, _make_deposit.bind(known))
 
 
 static func market() -> Picture:
@@ -264,6 +302,18 @@ static func _make_unit(kind: String, seat: int) -> Picture:
 			]
 			_stamp(image, helmet, Vector2i(4, 1), steel)
 	return Picture.new(_outlined(image), Vector2(9, 9))
+
+
+static func _make_deposit(kind: String) -> Picture:
+	var colors := GamePalette.STEEL
+	if kind != "stone":
+		colors = GamePalette.ORE if kind == "ore" else GamePalette.GOLD
+	var rows: Array[String] = []
+	rows.assign(DEPOSIT_ROWS[kind])
+	var image := Image.create_empty(rows[0].length(), rows.size(), false, Image.FORMAT_RGBA8)
+	_stamp(image, rows, Vector2i.ZERO, colors)
+	# Its middle lies a little below the hex's, under the hex's number.
+	return Picture.new(_outlined(image), Vector2(7, 3))
 
 
 static func _make_raider() -> Picture:

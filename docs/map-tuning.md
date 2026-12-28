@@ -97,7 +97,7 @@ The same for both sizes (placeholders, but for the towns and starting units):
 | `map_river_min_length_percent`, `map_river_max_length_percent` | 56, 94 |
 | `map_bridge_max_hexes`, `map_bridge_detour_hexes` | 3, 2 |
 | `map_fair_market_percent`, `map_fair_town_percent`, `map_fair_outer_percent`, `map_fair_edge_percent` | 35, 35, 50, 80 |
-| `map_near_minutes`, `map_candidates` | 30, 30 (placeholders) |
+| `map_candidates` | 30 (placeholder) |
 | `map_candidates_max` | 300 |
 | `map_farm_room`, `map_access_seats` | 4; 2 with 4 players and 3 with 8 |
 | `map_starting_scouts` | 1 |
@@ -114,9 +114,11 @@ No town is on a main road (#446), which leaves less room again. With 8 players a
 games could be made, after about 233 candidates each (all 20 before, after about 36). With the default 2, and with 3,
 every game tried was made (measured 2026-12-27).
 
-Since #394 a game's map is the best of `map_candidates` maps that meet the rules of `docs/map-generation-plan.md`, with
-towns chosen for even trips. The workbench draws those, so a page takes longer: about half a second for each 8-player
-map. The fair limits and counts are the designer's; "near" and the number of candidates are placeholders.
+Since #394 a game's map is the best of `map_candidates` maps that meet the rules under "Fair maps" in
+`docs/architecture.md`, with towns chosen for even trips. The workbench draws those, deposits of stone, ore and gold
+included (#395), so a page takes longer: about three quarters of a second for each 8-player map. The fair limits and counts
+are the designer's; the number of candidates and the deposit amounts (`map_*_deposits`,
+`map_deposit_outer_percent`) are placeholders. How deposits look is a placeholder too: the designer has not seen it.
 
 The two `map_outer_town_*_minutes` settings are the knobs for how far out the outer towns lie: a unit's fastest trip from
 the hold to each, in game minutes, on the new map. With the defaults every seed from 1 to 100 gives a map at both sizes,

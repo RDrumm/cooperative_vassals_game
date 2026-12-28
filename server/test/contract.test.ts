@@ -261,6 +261,7 @@ function worldMapOf(map: PathMap): WorldMap {
     terrain: map.terrain,
     roads: map.roads,
     roadExits: [],
+    deposits: {},
     domains: [],
   };
   return new WorldMap(stored);
@@ -516,6 +517,7 @@ describe("golden contract fixtures", () => {
       } as const,
       roads: [{ from: "-1,0", to: "0,0", condition: 100 }],
       roadExits: [{ space: "-1,0", from: "0,0" }],
+      deposits: { "0,-1": "stone" as const, "1,0": "ore" as const, "0,0": "gold" as const },
       domains: [{ seat: 0, hold: "-1,0", towns: ["1,0"], outerTowns: ["2,-1"], units: [{ kind: "scout" as const, space: "0,0" }] }],
     };
     const options = parseArgs(["--players", "4", "--seeds", "5"]);
