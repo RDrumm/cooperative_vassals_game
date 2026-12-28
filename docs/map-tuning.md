@@ -85,7 +85,7 @@ The same for both sizes (placeholders, but for the towns and starting units):
 | --- | --- |
 | `map_towns_per_domain` | 2 |
 | `map_outer_towns_per_domain` | 2 |
-| `map_outer_town_min_minutes`, `map_outer_town_max_minutes` | 30 (placeholder), 60 (designer, 2026-12-27, #474) |
+| `map_outer_town_min_steps`, `map_outer_town_max_steps` | 6 (placeholder), 12 (designer, 2026-12-27, #474, then 60 minutes) |
 | `map_town_distance_hexes` | 3 |
 | `map_outward_pull` | 3 |
 | `map_forest_percent`, `map_forest_min_hexes`, `map_forest_max_hexes` | 35, 15, 25 |
@@ -99,9 +99,13 @@ The same for both sizes (placeholders, but for the towns and starting units):
 | `map_fair_market_percent`, `map_fair_town_percent`, `map_fair_outer_percent`, `map_fair_edge_percent` | 35, 35, 50, 80 |
 | `map_candidates` | 30 (placeholder) |
 | `map_candidates_max` | 300 |
-| `map_farm_room`, `map_access_seats` | 4; 2 with 4 players and 3 with 8 |
+| `map_farm_room` | 1 |
 | `map_stone_deposits`, `map_ore_deposits`, `map_gold_deposits` | 10, 8, 3 with 4 players; 18, 14, 5 with 8 (placeholders) |
-| `map_deposit_outer_percent` | 80 (placeholder) |
+| `map_deposit_min_percent` | 85 (placeholder) |
+| `map_timber_spots`, `map_start_timber_spots` | 4 (placeholder), 2 |
+| `map_fish_spots`, `map_start_fish_spots` | 4, 2 (placeholders) |
+| `map_worth_deposit`, `map_worth_timber`, `map_worth_fish`, `map_worth_farm` | 100, 25, 25, 5 (placeholders) |
+| `map_fair_worth_percent` | 25 |
 | `build_range_hexes` | 3 |
 | `map_starting_scouts` | 1 |
 | `map_starting_soldiers` | 1 |
@@ -121,15 +125,15 @@ games could be made, after about 233 candidates each (all 20 before, after about
 every game tried was made (measured 2026-12-27).
 
 Since #394 a game's map is the best of `map_candidates` maps that meet the rules under "Fair maps" in
-`docs/architecture.md`, with towns chosen for even trips. The workbench draws those, deposits of stone, ore and gold
-included (#395), so a page takes longer: about three quarters of a second for each 8-player map. The fair limits and counts
-are the designer's; the number of candidates and the deposit amounts (`map_*_deposits`,
-`map_deposit_outer_percent`) are placeholders.
-The designer accepted how deposits look on 2026-12-28, and asked for them to lie mostly far out: the filling deposits go
-past the starting towns.
+`docs/architecture.md`, with towns chosen for even trips. The workbench draws those, with the marked spaces: deposits of
+stone, ore and gold (#395), timber and fish (#525). A page takes about three quarters of a second for each 8-player map.
+The designer accepted how deposits look on 2026-12-28.
 
-The two `map_outer_town_*_minutes` settings are the knobs for how far out the outer towns lie: a unit's fastest trip from
-the hold to each, in game minutes, on the new map. With the defaults every seed from 1 to 100 gives a map at both sizes,
+To tune what players can collect, change the `map_worth_*` settings (what each kind counts for), `map_fair_worth_percent`
+(how even it must be) and the amounts. The designer expects to do so once more of the economy exists (round 5).
+
+The two `map_outer_town_*_steps` settings are the knobs for how far out the outer towns lie: a unit's fastest trip from
+the hold to each on the new map, counted in steps along a road over open ground, 5 minutes each today. With the defaults every seed from 1 to 100 gives a map at both sizes,
 and the median trip is 50 minutes at both (measured 2026-12-27, over 100 seeds; 60 with 4 players and 70 with 8 while
 the longest trip was 90). Every two towns are at least 3 steps apart (#445, a rule, not a
 setting).
@@ -415,7 +419,62 @@ First as whole maps with markings, which were confusing, then as one map per siz
 allows shaded. The designer chose 60 minutes ("Let's do B"). A limit in spaces from the main road was not chosen, so none
 was built.
 
+## Round 5 (2026-12-28, #525)
+
+Aim: where resource deposits lie and how many there are. The designer could not tell by looking, and set the measure:
+
+> How many/which resources are available to be collected by starting towns; How many/which resources are available to be
+> collected by outer towns. We need to consider two things, both that each individual player has an overall balanced
+> amount of resources (And we may need to weigh resources differently, since wood and food are more easily accessible than
+> stone/ore/gold) and that the overall balance between ALL middle ring resources and ALL outer ring resources is correct.
+
+Their answers: no stone, ore or gold in reach from the start; players' totals within 25%; every deposit counts the same;
+food and wood count with a small weight. On try 7 they said that a proper balance is hard to determine now, but that it
+"puts us in a position where we should be able to adjust things at a later point, as things become clearer".
+
+Before, deposits were drawn at random. The richest player could collect up to 2.6 times as much as the poorest with 4
+players and 7 times with 8.
+
+| Try | Change | Candidates that pass, 4 and 8 players |
+| --- | --- | --- |
+| 1 | Each deposit goes to the player with the least so far, all near outer towns; outer towns chosen for their hills | not recorded |
+| 2 | At least 85% of the deposits, because some maps stayed even by having only 6 | not recorded |
+| 3 | Deposits within 3 steps of travel. The designer saw some that their town could not reach: 14% and 17% were cut off by water or mountains | 34%, 12% |
+| 4 | Hills added where a player is short of them; candidates with uneven roads to the map edge given up early | about 53%, 34% |
+| 5 | The hold to market limit and the rules that counted resources for each player dropped | 84%, 67% |
+| 6 | Wood only from marked timber spots | 84%, 67% |
+| 7 | At least 2 timber spots at the start, a little forest added where there are too few, and marked fish spots | 83%, 58% |
+
+What try 7 gives (360 games with 4 players and 180 with 8, all with a map):
+
+| | 4 players | 8 players |
+| --- | --- | --- |
+| Richest player above the poorest, average and worst | 9%, 25% | 15%, 23% |
+| Stone, ore and gold for each player | 4 to 6 | 3 to 6 |
+| Stone, ore, gold for each map | 11.6, 6.4, 3.0 | 20.0, 12.0, 5.0 |
+| Players with all 4 timber spots | 95% | 91% |
+| Players with no fish | 12% | 16% |
+| Average distance of a deposit past the ring of holds, in spaces (before: 4.8 and 6.4) | 5.5 | 7.3 |
+| Slowest trip to the market above the fastest, average and worst | 2%, 33% | 6%, 38% |
+| Games where one player has all the gold; all the ore | 3.9%; 4.4% | none |
+
+* The designer accepts that one player may have the only source of a kind: "4% is small enough and trading makes it so that
+  gold can still be available to all players".
+* Trips to the market still count when the best map is picked, so they stay close to even without a limit. "We can test
+  that later" (designer).
+* Not decided: growing the little added woods into clumps of 3 or 4, and 20 candidates for each game instead of 30.
+
 ## Tried and dropped
+
+* 2026-12-28 (round 5): these rules of #394 and #395, each dropped by the designer. Room for 4 farms (now 1, as every
+  player gets a starting farm, #506). Forest near at least 2 or 3 players: timber spots replace it. A deposit of each kind
+  near at least 2 or 3 players, a deposit near every player's outer towns, and two kinds near outer towns: even totals are
+  enough. At most 35% longer from hold to market: every hold is as many spaces from the market.
+* 2026-12-28 (round 5): limits in minutes for the outer towns. Travel speed may change a lot later, and steps do not depend
+  on it.
+* 2026-12-28 (round 5): wood from the outermost layer of each forest only. Not chosen over marked timber spots.
+* 2026-12-28 (round 5): `map_deposit_outer_percent`, the share of deposits past the starting towns. All of them now lie out
+  of reach of the holds and starting towns.
 
 * 2026-12-19: a town takes a dry hex whenever there is one, and a river bends around a hold's own hex (round 4, try 1).
   Together they left a split river on only 3% and 5% of maps. Dropped by the designer after seeing both.

@@ -398,7 +398,7 @@ Map, one at a time:
 4. *Must* – M7-T1-M2: keep at least 2 spaces between towns (#445).
 5. *Must* – M7-T1-M3: towns never sit on the main road (#446).
 6. *Must* – M7-T1-M4: outer towns lie closer to the hold and the main road (#474).
-7. *Must* – M7-T2-M1: deposits of stone, ore and gold on the map (#395). Follows the map rules under "Fair maps" in `docs/architecture.md`.
+7. *Must* – M7-T2-M1: deposits of stone, ore and gold on the map (#395); M7-T2-M2: tuned, with timber and fish spots (#525). Follows the map rules under "Fair maps" in `docs/architecture.md`.
 
 Economy:
 

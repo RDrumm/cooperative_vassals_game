@@ -1,12 +1,10 @@
 {
-  "generatorVersion": 7,
+  "generatorVersion": 12,
   "players": 8,
   "settings": {
     "map_hold_spacing_hexes": 6,
     "map_towns_per_domain": 2,
     "map_outer_towns_per_domain": 2,
-    "map_outer_town_min_minutes": 30,
-    "map_outer_town_max_minutes": 60,
     "map_starting_scouts": 1,
     "map_starting_soldiers": 1,
     "map_starting_builders": 1,
@@ -40,10 +38,20 @@
     "map_stone_deposits": 18,
     "map_ore_deposits": 14,
     "map_gold_deposits": 5,
-    "map_deposit_outer_percent": 80,
-    "map_farm_room": 4,
-    "map_access_seats": 3,
+    "map_farm_room": 1,
     "map_candidates": 30,
-    "map_candidates_max": 300
+    "map_candidates_max": 300,
+    "map_outer_town_min_steps": 6,
+    "map_outer_town_max_steps": 12,
+    "map_fair_worth_percent": 25,
+    "map_start_timber_spots": 2,
+    "map_deposit_min_percent": 85,
+    "map_timber_spots": 4,
+    "map_fish_spots": 4,
+    "map_start_fish_spots": 2,
+    "map_worth_deposit": 100,
+    "map_worth_timber": 25,
+    "map_worth_fish": 25,
+    "map_worth_farm": 5
   }
 }
