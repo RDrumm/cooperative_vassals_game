@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { neighbourIds } from "../src/world/mapgen.ts";
+import type { GameMap } from "../src/world/mapgen.ts";
 import { PLAYER_COUNTS, defaultRuleset, resolveRuleset } from "../src/world/ruleset.ts";
 import { builtMaps, generateMap, fromCentre, LONG_BRIDGES, BARE, byRoad, isWater, bridges } from "./fixtures/mapgen.ts";
 
