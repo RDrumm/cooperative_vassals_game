@@ -76,7 +76,7 @@ function assertRules({ map, mainRoads, marketRoads }: BuiltMap, players: PlayerC
     assert.ok(kind !== "ore" || beside(id, "mountains"), `${label}: ore at ${id} has no mountain beside it`);
     assert.ok(free(id) && !onRoad.has(id), `${label}: ${kind} at ${id} is on a road, a place or the capital`);
     const seats = map.domains.filter((domain) => steps(id, placesOf(domain)) <= 3).length;
-    assert.ok(seats <= 1, `${label}: ${kind} at ${id} is in the range of ${String(seats)} players`);
+    assert.equal(seats, 1, `${label}: ${kind} at ${id} is in the range of ${String(seats)} players`);
   }
   const outerKinds = new Set<string>();
   const kindSeats = new Map<string, number>();

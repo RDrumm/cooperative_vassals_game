@@ -76,9 +76,7 @@ export class WorldMap {
   constructor(stored: StoredMap) {
     this.spaces = stored.spaces;
     this.terrain = Object.fromEntries(stored.spaces.map((space) => [space, stored.terrain[space] as Terrain]));
-    // A game stored before generator version 11 has no deposits, whatever the type says.
-    // Remove when: no game made before map generator version 11 is left (#395).
-    this.deposits = "deposits" in stored ? stored.deposits : {};
+    this.deposits = stored.deposits;
     this.version = createHash("sha256")
       .update(
         JSON.stringify([

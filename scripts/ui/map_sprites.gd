@@ -21,7 +21,6 @@ const CITY_HOUSES: Array[Vector2i] = [
 ]
 const UNIT_KINDS: Array[String] = ["soldier", "scout", "builder"]
 ## Each deposit's pixels, told apart by shape: cut blocks, pointed rocks and round nuggets.
-## Remove when: the designer has chosen how deposits look (#391).
 const DEPOSIT_ROWS: Dictionary[String, Array] = {
 	"stone": [
 		"   llll     ",
@@ -138,6 +137,11 @@ static func town(seat: int) -> Picture:
 static func unit(kind: String, seat: int) -> Picture:
 	var known := kind if UNIT_KINDS.has(kind) else UNIT_KINDS[0]
 	return _picture("%s %d" % [known, _colour_index(seat)], _make_unit.bind(known, seat))
+
+
+## A Wagon: a crate on two wheels under a cover in the colours of the player in `seat`.
+static func wagon(seat: int) -> Picture:
+	return _picture("wagon %d" % _colour_index(seat), _make_wagon.bind(seat))
 
 
 static func raider() -> Picture:
@@ -314,6 +318,35 @@ static func _make_deposit(kind: String) -> Picture:
 	_stamp(image, rows, Vector2i.ZERO, colors)
 	# Its middle lies a little below the hex's, under the hex's number.
 	return Picture.new(_outlined(image), Vector2(7, 3))
+
+
+static func _make_wagon(seat: int) -> Picture:
+	var shades := GamePalette.player(seat)
+	var colors: Dictionary[String, Color] = {
+		"a": shades[1],
+		"b": shades[2],
+		"c": shades[3],
+		"k": GamePalette.OUTLINE,
+		"w": GamePalette.IRON["m"],
+	}
+	var image := Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
+	image.blend_rect(_cut(6, 7, 1), Rect2i(0, 0, TILE, TILE), Vector2i(0, -1))
+	var cover: Array[String] = [
+		"   cccccc   ",
+		" ccbbbbbbbb ",
+		"cbbbbbbbbbba",
+		"abbbbbbbbbaa",
+	]
+	_stamp(image, cover, Vector2i(2, 1), colors)
+	var wheel: Array[String] = [
+		" kk ",
+		"kwwk",
+		"kwwk",
+		" kk ",
+	]
+	_stamp(image, wheel, Vector2i(2, 11), colors)
+	_stamp(image, wheel, Vector2i(10, 11), colors)
+	return Picture.new(_outlined(image), Vector2(9, 9))
 
 
 static func _make_raider() -> Picture:

@@ -84,6 +84,10 @@ const L3 = "30000000-0000-4000-8000-0000000000f3";
 const L4 = "30000000-0000-4000-8000-0000000000f4";
 const E1 = "50000000-0000-4000-8000-000000000001";
 const E2 = "50000000-0000-4000-8000-000000000002";
+const W1 = "90000000-0000-4000-8000-000000000001";
+const W2 = "90000000-0000-4000-8000-000000000002";
+const W3 = "90000000-0000-4000-8000-000000000003";
+const L5 = "90000000-0000-4000-8000-0000000000f5";
 
 function idleUnit(seat: number, id: string, kind: UnitState["kind"], space: UnitState["space"]): UnitState {
   return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, waitingOutside: false, repair: null };
@@ -97,6 +101,7 @@ function idleUnit(seat: number, id: string, kind: UnitState["kind"], space: Unit
  * Seat 0 also has a destroyed bearer, its message marked and its loss without a place (#444), and a fight has stopped seat 2's (#419).
  * The fixture is synthetic: it is not a state the server can reach (seat 0 is frozen while also the host and the target of
  * an open kick vote), chosen so each view carries a different mix of freeze reasons.
+ * Seat 0 has a Wagon on the way home and has lost one; seat 2 has one on the road and one a fight has stopped (#503).
  */
 function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPaused = false): WorldSnapshot {
   const messages: MessageView[] = [
@@ -119,10 +124,25 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
     // Seat 0 is the host: the code is in its view and not in seat 1's.
     invite: { hostSeat: 0, code: "K7QM-2XPA" },
     fights: ["2,-2"],
+    wagons: [
+      {
+        seat: 0, id: W1, space: "-1,0", destination: "-3,0", nextSpace: "-2,0", departedAt: 1000, arrivesAt: 901_000,
+        pausedAt: null, waitingOutside: false, cargo: [{ good: "food", amount: 7 }, { good: "grain", amount: 40 }],
+      },
+      {
+        seat: 2, id: W2, space: "0,0", destination: "0,2", nextSpace: "0,1", departedAt: 2000, arrivesAt: 902_000,
+        pausedAt: null, waitingOutside: false, cargo: [{ good: "gold", amount: 12 }],
+      },
+      {
+        seat: 2, id: W3, space: "0,2", destination: "0,0", nextSpace: "0,1", departedAt: 3000, arrivesAt: 903_000,
+        pausedAt: 4000, waitingOutside: true, cargo: [{ good: "metal", amount: 3 }],
+      },
+    ],
     losses: [
       { seat: 0, unitId: L4, kind: "bearer", space: null, lostAt: 2500 },
       { seat: 0, unitId: L1, kind: "soldier", space: "1,-1", lostAt: 3000 },
       { seat: 0, unitId: L2, kind: "builder", space: "0,1", lostAt: 4000 },
+      { seat: 0, unitId: L5, kind: "wagon", space: "0,2", lostAt: 2000, cargo: [{ good: "wood", amount: 9 }, { good: "logs", amount: 2 }] },
       { seat: 1, unitId: L3, kind: "soldier", space: "2,-2", lostAt: 4500 },
     ],
     damaged: new Set(["0,1", "-2,0"]),

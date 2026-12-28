@@ -21,6 +21,8 @@ export interface Ruleset {
   /** Game seconds a bearer needs to hop into an open space without a road; terrain and roads then scale it. */
   bearer_seconds_per_hop: number;
   bearers_per_seat: number;
+  /** As `bearer_seconds_per_hop`, for a Wagon (MH-22). */
+  wagon_seconds_per_hop: number;
   message_max_length: number;
   /** How far from its seat's hold a space is in vision. */
   vision_radius_hops: number;
@@ -131,7 +133,8 @@ export interface Ruleset {
   build_range_hexes: number;
   /**
    * How many deposits of each kind a map is filled up to; the ones the map rules need are placed whatever the number.
-   * `map_deposit_outer_percent` of the filling draws are beyond the holds.
+   * `map_deposit_outer_percent` of the filling draws are beyond the starting towns: farther from the centre than the
+   * ring of holds plus `map_town_distance_hexes`.
    */
   map_stone_deposits: number;
   map_ore_deposits: number;
@@ -206,9 +209,11 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 24,
+  version: 25,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
+  // Placeholder (#503). Remove when: the designer sets the Wagons' speed at playtest.
+  wagon_seconds_per_hop: 900,
   message_max_length: 280,
   vision_radius_hops: 2,
   unit_seconds_per_hop: 600,

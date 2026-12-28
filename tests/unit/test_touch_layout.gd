@@ -70,6 +70,7 @@ func _game_screen(frame: Control, supply: Array[Dictionary] = []) -> GameScreen:
 		},
 		"losses": [],
 		"supply": supply,
+		"wagons": { "own": [], "others": [] },
 		"vision": [],
 		"intel": [],
 		"frozenSeats": [], "kickVotes": [], "isHost": false, "inviteCode": null,

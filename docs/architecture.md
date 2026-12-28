@@ -265,8 +265,8 @@ version 2, placeholders; the rough percentage is at least 100 and the road one a
 #300, 7 adds the map settings (#333), 8 sets them per game size (#350), 9 replaces the terrain odds with the terrain features (#346), 10 sets the river width per
 game size (#356) and 11 sets terrain in percent with a smallest and largest size, scales rivers with the map and adds the
 bridge settings (#358), 12 adds the outer towns (#345), 13 makes the outer ring fuller and resizes the capital (#364), 22 shortens the
-longest trip to an outer town (#474) and 24 adds the building range and the deposit amounts (#395); only the current
-version can be loaded.
+longest trip to an outer town (#474), 24 adds the Wagons (#503) and 25 adds the building range and the deposit amounts
+(#395); only the current version can be loaded.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
 drops it and starts again. Unit ids are random, so they reveal no counts. Before #334 one fixed map (decided 2026-12-14
@@ -352,13 +352,16 @@ minutes, so measure again then.
   with a tie it is nobody's (designer, 2026-12-28).
 
 **Deposits (#395, `deposits.ts`).** Stone, ore and gold lie on top of the terrain, one space each, on hills; ore only on
-hills beside mountains. None is on a road, a hold or a town, in the capital, or within the building range of two players'
-holds, towns or reserved outer towns. They are placed after the towns and roads: first what the rules ask for, then each
-kind up to `map_stone_deposits`, `map_ore_deposits` and `map_gold_deposits` (placeholders: 10, 8 and 3 with 4 players,
-18, 14 and 5 with 8), `map_deposit_outer_percent` (80) of those draws beyond the holds. What the rules need is placed
-whatever the amounts, so an amount is a target, not a limit. The map stores them as `deposits` (space id to kind), and
-they are part of `map.version`: the view sends them with `spaces` and `terrain`, to every seat, and leaves all three out
-together. A map stored before generator version 11 is read as having none.
+hills beside mountains. None is on a road, a hold or a town, or in the capital. Each is within the building range of
+exactly one player's hold, towns or reserved outer towns, so every deposit can be mined by someone and never by two. They
+are placed after the towns and roads: first what the rules ask for, then each kind up to `map_stone_deposits`,
+`map_ore_deposits` and `map_gold_deposits` (placeholders: 10, 8 and 3 with 4 players, 18, 14 and 5 with 8). Of those
+filling draws `map_deposit_outer_percent` (80) go past the starting towns: farther from the centre than the ring of holds
+plus `map_town_distance_hexes` (designer, 2026-12-28). Where the hills on the wanted side run out, a draw takes the other
+side, which happens more with 8 players. What the rules need is placed whatever the amounts, and a kind can end below its
+amount when the hills run out, so an amount is a target. The map stores them as `deposits` (space id to kind), and they
+are part of `map.version`: the view sends them with `spaces` and `terrain`, to every seat, and leaves all three out
+together.
 
 **Measured** (generator version 11, default settings, 2026-12-28, 5,000 candidates and 1,000 simulated games for each
 size): 66.1% of candidates meet every rule with 4 players and 39.5% with 8, and no game was left without a map. The market
@@ -478,6 +481,17 @@ ones too, and a `hold_gold` event adds the population's gold to every hold at ea
 A seat view carries `supply: [{good, amount, cap}]`, all ten goods, of the viewing seat's hold only; no other view
 carries a supply except QA view-as of that seat. QA reveal shows none. The client shows it behind the game screen's
 "Supply" button.
+
+**As built (#503, Wagons).** Migration 0031 adds `wagons(id, game_id, seat, space, destination, next_space,
+departed_at, arrives_at, paused_at, waiting_outside)`. A Wagon is the third non-combatant and shares the walking,
+waiting, destroying and loss code of bearers and Builders (`noncombatants.ts`, `wagons.ts`); it is not a unit, so it
+takes no order and gives no vision. Its cargo is rows of `stores` with `place_kind` `wagon` and the Wagon's id; on
+arrival at a hold it joins the supply up to the cap, at a town it becomes `town` rows without a cap (up to a technical
+limit of 1,000,000,000) that nothing reads until #504. A loss is a `losses` row of kind `wagon` with the cargo as
+JSON. The speed is `wagon_seconds_per_hop` (ruleset version 24, a placeholder), slowed by rough ground and damaged
+roads as for units. A seat view carries `wagons: {own, others}`: own ones anywhere with their step, destination,
+cargo and estimated arrival; another seat's only while its space is in the viewer's vision, with its seat,
+step, destination and cargo, and never its arrival time. Nothing in play sends a Wagon yet; QA does.
 
 ## 5. Timed messages
 
@@ -986,6 +1000,12 @@ An id that is no raider of the game is 404 `raider_not_found`, with nothing chan
 `supply <game> <seat> <good> <amount>`), behind the same token, rate limit and sandbox check, is a `qa` event
 (`qa_set_supply`). Any seat of the game, empty and frozen ones too. The amount is a whole number from 0 to the game's
 cap; anything else and an unknown good are 400, an unknown seat 404, with nothing changed or logged.
+
+**As built (#503).** Send a Wagon. `POST /qa/games/:id/seats/:seat/wagon` (`from`, `to`, `cargo`: a list of `good`
+and `amount`; CLI `wagon <game> <seat> <from> <to> <good>=<amount>...`), behind the same token, rate limit and sandbox
+check, is a `qa` event (`qa_send_wagon`). `from` and `to` are the seat's own hold or one of its own towns and differ;
+amounts are whole numbers from 1 to 1,000,000; the cargo comes from no store. The answer holds `wagonId`. A refused
+request changes and logs nothing.
 
 **As built (M1-T8).** Local run: `docker-compose.yml` (Postgres 16, named volume `cv-pgdata`, port bound to 127.0.0.1) and `tools/local/dev.sh` (`up`, `down`, `qa`, `logs`); the server runs on the host. The steps are in `docs/local-run.md`.
 

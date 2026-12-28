@@ -1,15 +1,15 @@
 class_name MapLossMarks
 extends RefCounted
-## The gravestones on the map where the player lost a Soldier or Builder (#454), drawn on `MapView`
-## under the units (`under_units`), so that no disc or health box is ever covered. One stone per
-## space, with a count when more were lost there, for `LIFETIME_MS` of game time from each loss or
-## until the player removes it. A bearer's loss, and one in a space the view does not contain, gets
-## none. `space_of_tap` says which stone a tap on the map belongs to; it never takes the tap from
-## the map.
+## The gravestones on the map where the player lost a Soldier or Builder (#454) or Wagon (#503),
+## drawn on `MapView` under the units (`under_units`), so that no disc or health box is ever
+## covered. One stone per space, with a count when more were lost there, for `LIFETIME_MS` of game
+## time from each loss or until the player removes it. A bearer's loss, and one in a space the view
+## does not contain, gets none. `space_of_tap` says which stone a tap on the map belongs to; it
+## never takes the tap from the map.
 
 ## Three days of game time.
 const LIFETIME_MS := 3 * 24 * 60 * 60 * 1000
-const KINDS: Array[String] = ["soldier", "builder"]
+const KINDS: Array[String] = ["soldier", "builder", "wagon"]
 ## Where the stone sits, in hex sizes from the hex's centre: right of the discs, clear of the intel
 ## line, the repair badge and a bearer's dot and pause badge. From three discs there is no room
 ## inside the hex, so it sits on the hex's right side, where the discs and health boxes over it hide

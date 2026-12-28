@@ -146,6 +146,18 @@ hold or in the King's land, and the game also adds its own every 6 game hours.
 3. `dev.sh qa advance 30d`: gold stops at its cap.
 4. `dev.sh qa supply 0 stone 40`: window 1 shows the stone at its next refresh, window 2 does not.
 
+## Wagons (#503)
+
+`bash tools/local/dev.sh up`, then open the game in both windows. Nothing in play sends a Wagon yet, so QA does.
+`dev.sh qa view 0` and `dev.sh qa reveal` show the space ids of seat 0's hold and towns.
+
+1. `dev.sh qa wagon 0 <hold> <town> wood=5 food=3`: window 1 shows a cart in seat 0's colour. Tap it to see
+   where it goes, what it carries and when it arrives.
+2. `dev.sh qa advance 2h`: it arrives and is gone. Send one from a town to the hold to see the supply go up.
+3. Send another, then `dev.sh qa spawn enemy <a space on its way>` and advance: window 1 shows "Wagon lost" with the
+   cargo and a gravestone.
+4. Window 2 sees seat 0's Wagon only while it is inside window 2's vision, with seat number, destination and cargo.
+
 ## The Milestone 1 click-through
 
 1. `bash tools/local/dev.sh up --players 3`. Each window shows "Your games" with one game; open it. The game screen

@@ -1,7 +1,8 @@
 /**
  * Goods and where they are (#502, design MH-12). Every amount is a row of `stores`: a place, a good and how much of it.
- * So far the only places are holds, whose rows are the seat's supply. Caps, the starting stock and the gold of the
- * hold's population are ruleset numbers; what goes over a cap is lost.
+ * The places are holds, whose rows are the seat's supply, towns, which keep what Wagons bring them (#503; no view
+ * shows it yet, #504), and Wagons, whose rows are their cargo. Caps, the starting stock and the gold of the hold's
+ * population are ruleset numbers; what goes over a cap is lost.
  */
 import type pg from "pg";
 import { loadSeats, scheduleEvent } from "./game.ts";
@@ -16,11 +17,23 @@ export function isGood(value: unknown): value is Good {
   return (GOODS as readonly unknown[]).includes(value);
 }
 
-/** A place that holds goods. A hold is named by its space. */
+/** A place that holds goods. A hold or a town is named by its space, a Wagon by its id. */
 export interface Place {
-  kind: "hold";
+  kind: "hold" | "town" | "wagon";
   id: string;
 }
+
+export interface GoodAmount {
+  good: Good;
+  amount: number;
+}
+
+/** In the order a view lists goods. */
+export const inGoodsOrder = (goods: readonly GoodAmount[]): GoodAmount[] =>
+  goods.map(({ good, amount }) => ({ good, amount })).sort((a, b) => GOODS.indexOf(a.good) - GOODS.indexOf(b.good));
+
+/** A town has no cap (MH-25); this only keeps an amount inside the column. */
+export const TOWN_LIMIT = 1_000_000_000;
 
 export const HOLD_GOLD = "hold_gold";
 
@@ -62,6 +75,15 @@ export async function setGoods(
      ON CONFLICT (game_id, place_kind, place_id, good) DO UPDATE SET amount = EXCLUDED.amount`,
     [gameId, place.kind, place.id, good, amount],
   );
+}
+
+/** Empties a Wagon and says what it carried. */
+export async function takeCargo(client: pg.PoolClient, gameId: string, wagonId: string): Promise<GoodAmount[]> {
+  const taken = await client.query<GoodAmount>(
+    "DELETE FROM stores WHERE game_id = $1 AND place_kind = 'wagon' AND place_id = $2 RETURNING good, amount",
+    [gameId, wagonId],
+  );
+  return inGoodsOrder(taken.rows);
 }
 
 /** Gives a new game's hold its starting stock. */

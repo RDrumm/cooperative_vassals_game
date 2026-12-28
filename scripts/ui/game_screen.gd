@@ -85,6 +85,7 @@ var _map: MapView
 var _loss_notice: LossNotice
 var _loss_marks: MapLossMarks
 var _loss_info: LossInfo
+var _wagon_info: WagonInfo
 var _time_label: Label
 var _status_label: Label
 var _banner: ConnectionBanner
@@ -260,6 +261,13 @@ func _build() -> void:
 	_loss_info.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_loss_info.remove_pressed.connect(_on_loss_mark_removed)
 	_map.add_child(_loss_info)
+	_wagon_info = WagonInfo.new()
+	_wagon_info.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_map.add_child(_wagon_info)
+	# It lies under whatever of the two above it is showing.
+	for above: Control in [_loss_notice, _loss_info]:
+		above.resized.connect(_place_wagon_info)
+		above.visibility_changed.connect(_place_wagon_info)
 
 	# While the lists show, the order row shares their part of the screen, and while they do not it
 	# lies over the map (`_place_order_bar`): showing it never resizes the map under the
@@ -551,6 +559,8 @@ func _on_view_changed(view: GameView) -> void:
 	service.settle_vote_starts(entry.game_id, view)
 	_update_seats(view)
 	_supply_panel.show_view(view)
+	if _wagon_info.visible:
+		_wagon_info.refresh(view)
 	_rebuild_list(_received_box, "Received", Inbox.received(view), false)
 	_rebuild_list(_sent_box, "Sent", Inbox.sent(view), true)
 	_mark_shown_seen()
@@ -578,6 +588,14 @@ func _show_loss_info(space: String) -> void:
 	_loss_info.offset_top = LOSS_NOTICE_TOP + notice_height
 
 
+func _place_wagon_info() -> void:
+	var top: float = LOSS_NOTICE_TOP
+	for above: Control in [_loss_notice, _loss_info]:
+		if above.visible:
+			top += above.size.y
+	_wagon_info.offset_top = top
+
+
 func _on_loss_mark_removed(unit_ids: Array[String]) -> void:
 	loss_removed.add(unit_ids)
 	_loss_info.close()
@@ -592,6 +610,12 @@ func _on_space_tapped(space: String, unit_id: String = "") -> void:
 	# A tap that chooses a destination opens nothing; any other tap off a stone closes.
 	var stone := "" if was_selecting else _loss_marks.space_of_tap(_map.tapped_at)
 	_show_loss_info(stone)
+	if was_selecting:
+		_wagon_info.close()
+	else:
+		var now := _poller.clock.now_ms(ServerClock.device_now_ms())
+		_wagon_info.open(_poller.view, space, now)
+		_place_wagon_info()
 	if not was_selecting and _orders.is_selecting() and _status_label.text == ORDER_SENT_TEXT:
 		_status_label.text = ""
 	_update_order_bar()

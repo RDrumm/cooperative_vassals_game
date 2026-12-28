@@ -46,8 +46,8 @@ need a special building that only some players have [You].
    [You].
 8. "Near" means within the building range, 3 spaces (config), of one of that player's starting or reserved outer towns;
    for farms, the 6 spaces next to a starting town [You]. A road on the space does not matter for farms and forest, and a
-   forest counts only for the player whose hold or town is closer to it than anyone else's [You]. No deposit is on a road
-   or within two players' building range [You].
+   forest counts only for the player whose hold or town is closer to it than anyone else's [You]. No deposit is on a road,
+   and each is within exactly one player's building range [You].
 9. Every player starts with one farm [You], placed near a starting town [S].
 
 ## How resources move

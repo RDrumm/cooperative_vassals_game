@@ -8,8 +8,7 @@ import { buildApp } from "../src/app.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
-import { MAP_CACHE_LIMIT, WorldMap, clearMapCache, loadMap } from "../src/world/game-map.ts";
-import type { StoredMap } from "../src/world/game-map.ts";
+import { MAP_CACHE_LIMIT, clearMapCache, loadMap } from "../src/world/game-map.ts";
 import type { SeatView } from "../src/world/view.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
@@ -228,10 +227,7 @@ describe("game routes", () => {
     assert.equal((await loadMap(db.pool, second)).version, (await loadMap(db.pool, gameId)).version);
   });
 
-  /**
-   * Guards that the deposits are part of the map version (#395): a map that differs only in them gets another tag, and a
-   * game stored before there were deposits is read as having none.
-   */
+  /** Guards that the deposits are part of the map version (#395): a map that differs only in them gets another tag. */
   it("changes the map version with the deposits", async () => {
     const space = FIXTURE_MAP.spaces[1] as string;
     const stored = { ...FIXTURE_MAP, deposits: { [space]: "stone" as const } };
@@ -239,8 +235,6 @@ describe("game routes", () => {
     const changed = await loadMap(db.pool, second);
     assert.deepEqual(changed.deposits, { [space]: "stone" });
     assert.notEqual(changed.version, (await loadMap(db.pool, gameId)).version);
-    const { deposits, ...older } = FIXTURE_MAP;
-    assert.deepEqual(new WorldMap(older as StoredMap).deposits, deposits);
   });
 
   /** Guards #341: a game's map is read from the database once, then served from the cache. */

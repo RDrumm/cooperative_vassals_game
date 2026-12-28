@@ -408,10 +408,13 @@ describe("map generator", () => {
       ["map_access_seats", 0, 8],
       ["map_candidates", 1, 1000],
       ["map_candidates_max", 1, 3000],
+      ["build_range_hexes", 1, 10],
     ];
     assert.deepEqual(
       bounds.map(([key]) => key).sort(),
-      Object.keys(DEFAULT_RULESET).filter((key) => key.startsWith("map_")).sort(),
+      Object.keys(DEFAULT_RULESET)
+        .filter((key) => key.startsWith("map_") || key === "build_range_hexes")
+        .sort(),
     );
     const rangeProblem = (key: keyof Ruleset, value: number): string | undefined => {
       try {

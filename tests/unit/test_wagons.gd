@@ -1,0 +1,180 @@
+extends GutTest
+## Covers how the app shows Wagons (#503): what the parser reads of own and other Wagons and of a
+## lost one's cargo, what the map draws, what a tap on a Wagon shows and that it follows the view,
+## and that a lost Wagon gets the loss notice and a gravestone that both say what it carried.
+
+const GOLDEN := "res://tests/contract/view_seat0.json"
+const STORE_PATH := "user://test_wagons.json"
+## Game time at which both golden Wagons are still in the space they left.
+const NOW := 5000
+
+
+## A MapView that notes the Wagons it draws, and still draws them.
+class RecordingMap:
+	extends MapView
+
+	var drawn: Array[String] = []
+
+	func _draw_wagon(
+			wagon: GameView.Wagon,
+			server_ms: int,
+			on: MapCamera,
+			radius: float,
+	) -> void:
+		drawn.append("%d %s" % [wagon.seat, wagon.travel.from_space])
+		super(wagon, server_ms, on, radius)
+
+
+func after_each() -> void:
+	DirAccess.remove_absolute(STORE_PATH)
+	DirAccess.remove_absolute(STORE_PATH + ".tmp")
+
+
+func _body() -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string(GOLDEN))
+
+
+func _view() -> GameView:
+	return GameView.parse(_body())
+
+
+func _lost_wagon(view: GameView) -> GameView.Loss:
+	for loss in view.losses:
+		if loss.kind == "wagon":
+			return loss
+	return null
+
+
+## Own Wagons carry the viewer's seat and an arrival time, another seat's its own seat and no
+## arrival time; both carry where they go and what they carry.
+func test_parses_own_and_other_wagons() -> void:
+	var view := _view()
+	assert_eq(view.wagons.size(), 2)
+	var own := view.wagons[0]
+	assert_eq(own.seat, view.seat)
+	assert_eq(own.arrives_at, 1351000)
+	assert_eq(own.travel.destination, "-3,0")
+	assert_eq(SupplyPanel.cargo_text(own.cargo), "Grain 40, Food 7")
+	var other := view.wagons[1]
+	assert_eq(other.seat, 2)
+	assert_eq(other.arrives_at, -1)
+	assert_eq(SupplyPanel.cargo_text(other.cargo), "Gold 12")
+
+
+## A lost Wagon's loss is read with its cargo, and a view that leaves the cargo out is refused.
+func test_parses_a_lost_wagons_cargo() -> void:
+	var loss := _lost_wagon(_view())
+	assert_eq(SupplyPanel.cargo_text(loss.cargo), "Logs 2, Wood 9")
+	var body := _body()
+	for entry: Dictionary in body["losses"]:
+		if entry["kind"] == "wagon":
+			entry.erase("cargo")
+	assert_null(GameView.parse(body))
+
+
+## The loss notice and the gravestone's info name a lost Wagon, its space and what it carried.
+func test_lost_wagon_notice_and_stone_say_what_it_carried() -> void:
+	var view := _view()
+	var loss := _lost_wagon(view)
+	var notice := LossNotice.notice_text(view, loss, 0)
+	assert_string_contains(notice, "Wagon lost")
+	assert_string_contains(notice, "Logs 2, Wood 9")
+	var stones: Array = MapLossMarks.by_space(view, NOW, SeenIds.new()).get(loss.space, [])
+	assert_has(stones, loss, "a gravestone where it was lost")
+	var info := LossInfo.info_text(view, loss.space, [loss])
+	assert_string_contains(info, "Wagon with Logs 2, Wood 9")
+
+
+## The text of an own Wagon has destination, cargo and arrival time; another seat's names the seat
+## and gives no arrival time; a stopped one says that it waits.
+func test_wagon_text() -> void:
+	var view := _view()
+	var own := WagonInfo.wagon_text(view, view.wagons[0])
+	assert_string_starts_with(own, "Your Wagon to ")
+	assert_string_contains(own, "Grain 40, Food 7")
+	assert_string_contains(own, ServerClock.format_game_time(1351000))
+	var other := WagonInfo.wagon_text(view, view.wagons[1])
+	assert_string_starts_with(other, "%s's Wagon to " % GameEntry.seat_label(2))
+	assert_string_contains(other, "Gold 12")
+	assert_false(other.contains("Arrives"), other)
+	view.wagons[0].travel.waiting = true
+	assert_string_contains(WagonInfo.wagon_text(view, view.wagons[0]), "Waiting for a fight")
+
+
+## A tap's space names the Wagons drawn there: the space left until the step's end, then the next.
+func test_which_wagons_a_space_holds() -> void:
+	var view := _view()
+	var own := view.wagons[0]
+	assert_eq(WagonInfo.ids_in(view, "-1,0", NOW), [own.id] as Array[String])
+	assert_eq(WagonInfo.ids_in(view, "-2,0", NOW), [] as Array[String])
+	assert_eq(WagonInfo.ids_in(view, "-2,0", own.travel.arrives_at), [own.id] as Array[String])
+
+
+## The info follows its Wagon into the next view and closes when the Wagon is no longer in it.
+func test_info_follows_the_view_and_closes() -> void:
+	var view := _view()
+	var info := WagonInfo.new()
+	add_child_autofree(info)
+	info.open(view, "-1,0", NOW)
+	assert_true(info.visible)
+	view.wagons[0].travel.from_space = "-2,0"
+	view.wagons[0].cargo[0].amount = 1
+	info.refresh(view)
+	assert_string_contains(info.text(), "Grain 1,")
+	view.wagons.remove_at(0)
+	info.refresh(view)
+	assert_false(info.visible)
+	info.open(view, "5,5", NOW)
+	assert_false(info.visible, "nothing there")
+
+
+## The map draws every Wagon of the view in its owner's seat.
+func test_map_draws_wagons() -> void:
+	var map := RecordingMap.new()
+	map.size = Vector2(360, 300)
+	map.clock = ServerClock.new()
+	map.clock.observe(NOW, ServerClock.device_now_ms(), 1.0, true)
+	add_child_autofree(map)
+	map.view = _view()
+	await wait_process_frames(2)
+	map.drawn.clear()
+	map.queue_redraw()
+	await wait_process_frames(1)
+	assert_has(map.drawn, "0 -1,0")
+	assert_has(map.drawn, "2 0,0")
+
+
+## Each player colour has its own Wagon picture.
+func test_wagon_picture_per_player() -> void:
+	assert_ne(MapSprites.wagon(0), MapSprites.wagon(1))
+	assert_eq(MapSprites.wagon(1), MapSprites.wagon(1))
+
+
+## On the game screen a tap on a Wagon's hex opens its info, the cross closes it, and a tap
+## elsewhere closes it too.
+func test_tap_on_the_game_screen_opens_the_info() -> void:
+	var store := SessionStore.new(ServerConfig.DEFAULT_URL, STORE_PATH)
+	store.write("acc-1", "tok-1")
+	var api := FakeApiClient.new()
+	api.queue(ApiResult.success(200, _body()))
+	var session := Session.new(api, store)
+	session.load_saved()
+	var service := GameService.new(session)
+	var entry := GameEntry.new()
+	entry.game_id = "g1"
+	entry.seat = 0
+	entry.seat_count = 3
+	var screen := GameScreen.new()
+	screen.service = service
+	screen.entry = entry
+	add_child_autofree(screen)
+	screen.set_process(false)
+	screen.refresh_now()
+	screen._on_space_tapped("-1,0")
+	assert_true(screen._wagon_info.visible)
+	assert_string_contains(screen._wagon_info.text(), "Grain 40")
+	screen._wagon_info.close_button().pressed.emit()
+	assert_false(screen._wagon_info.visible)
+	screen._on_space_tapped("-1,0")
+	screen._on_space_tapped("-3,0")
+	assert_false(screen._wagon_info.visible)

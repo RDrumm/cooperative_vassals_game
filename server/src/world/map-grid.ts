@@ -155,11 +155,10 @@ export class TravelTimes {
   }
 
   /**
-   * The milliseconds of the fastest way from the hex `start` to every hex, Infinity where there is none or it takes
-   * more than `limit`. With `toStart` they are the times of the ways to `start` instead, which differ by what it costs
-   * to enter each end. Hexes are numbered as in the grid. The array is overwritten by the next call.
+   * The milliseconds of the fastest way from the hex `start` to every hex, Infinity where there is none. Hexes are
+   * numbered as in the grid. The array is overwritten by the next call.
    */
-  from(start: number, limit = Infinity, toStart = false): Float64Array {
+  from(start: number): Float64Array {
     const size = this.grid.hexes.length;
     this.best.fill(Infinity);
     this.best[start] = 0;
@@ -178,9 +177,8 @@ export class TravelTimes {
         if (next < 0 || !this.canCross(road === 1, this.terrain[at] as MapTerrain, this.terrain[next] as MapTerrain)) {
           continue;
         }
-        const entered = toStart ? at : next;
-        const reached = total + (this.hops[2 * (this.rough[entered] as number) + road] as number);
-        if (reached <= limit && reached < (this.best[next] as number)) {
+        const reached = total + (this.hops[2 * (this.rough[next] as number) + road] as number);
+        if (reached < (this.best[next] as number)) {
           this.best[next] = reached;
           this.queue.push(reached * size + next);
         }

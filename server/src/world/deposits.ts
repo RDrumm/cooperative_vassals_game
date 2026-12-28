@@ -93,9 +93,9 @@ const DEPOSIT_COUNTS = {
 
 /**
  * The deposits of a finished candidate, by space id. First come those the rules ask for, as far as the ground allows, then
- * each kind is filled up to its amount at random, `map_deposit_outer_percent` of the draws beyond the holds. So a kind
- * can end above a small amount, or below a large one when the hills run out. None is on a road or a space two players
- * could build on.
+ * each kind is filled up to its amount at random, `map_deposit_outer_percent` of the draws beyond the starting towns. So a
+ * kind can end above a small amount, or below a large one when the hills run out. Each is in the building range of exactly
+ * one player, and none is on a road.
  */
 export function placeDeposits(
   rng: Rng,
@@ -105,7 +105,7 @@ export function placeDeposits(
 ): Record<string, DepositKind> {
   const range = config.build_range_hexes;
   const hills = plots({ ...map, deposits: {} }, range).filter(
-    (plot) => plot.terrain === "hills" && !plot.onRoad && plot.inRangeOf.length <= 1,
+    (plot) => plot.terrain === "hills" && !plot.onRoad && plot.inRangeOf.length === 1,
   );
   const towns = map.domains.map((domain) => [...domain.towns, ...domain.outerTowns].map(parseSpaceId));
   const outer = map.domains.map((domain) => domain.outerTowns.map(parseSpaceId));
@@ -154,7 +154,9 @@ export function placeDeposits(
     const plot = draw(open);
     put(plot, fits(plot, "ore") && count("ore") < count("stone") ? "ore" : "stone");
   });
-  const beyond = (plot: Plot): boolean => hexDistance({ q: 0, r: 0 }, plot.hex) > holdRadius;
+  // The outer ring, for these draws, starts past the starting towns (designer, 2026-12-28).
+  const townRing = holdRadius + config.map_town_distance_hexes;
+  const beyond = (plot: Plot): boolean => hexDistance({ q: 0, r: 0 }, plot.hex) > townRing;
   for (const kind of ["gold", "ore", "stone"] as const) {
     while (count(kind) < config[DEPOSIT_COUNTS[kind]]) {
       const open = hills.filter((plot) => fits(plot, kind));
