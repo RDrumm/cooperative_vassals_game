@@ -120,8 +120,9 @@ map. The fair limits and counts are the designer's; "near" and the number of can
 
 The two `map_outer_town_*_minutes` settings are the knobs for how far out the outer towns lie: a unit's fastest trip from
 the hold to each, in game minutes, on the new map. With the defaults every seed from 1 to 100 gives a map at both sizes,
-and the median trip is 60 minutes with 4 players and 65 with 8 (measured 2026-12-27, over 100 seeds; 60 and 70 after
-#394, 50 and 60 before that). Every two towns are at least 3 steps apart (#445, a rule, not a setting).
+and the median trip is 60 minutes with 4 players and 70 with 8 (measured 2026-12-27, over 100 seeds; 60 and 65 after
+#445, 60 and 70 after #394, 50 and 60 before that). Every two towns are at least 3 steps apart (#445, a rule, not a
+setting).
 Narrow limits can leave no place, and the map is then refused.
 
 What that gives, averaged over 100 maps (the fastest way, with today's unit speed; hexes in a straight line):

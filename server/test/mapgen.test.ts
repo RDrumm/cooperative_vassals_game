@@ -218,7 +218,7 @@ describe("map generator", () => {
     }
   });
 
-  /** Guards the towns: two per domain (config), near their own hold, outside the capital and not on one another. */
+  /** Guards the towns: two per domain (config), near their own hold and no other, outside the capital, not on one another. */
   it("puts the configured number of towns near each hold", () => {
     for (const count of [2, 3]) {
       const map = generateMap(2, 8, resolveRuleset({ map_towns_per_domain: count }, 8));
@@ -229,6 +229,10 @@ describe("map generator", () => {
         for (const town of domain.towns) {
           assert.equal(hexDistance(parseSpaceId(town), parseSpaceId(domain.hold)), 3);
           assert.ok(!map.capital.includes(town));
+          // It is never as near another player's hold as its own.
+          for (const other of map.domains.filter((each) => each !== domain)) {
+            assert.ok(hexDistance(parseSpaceId(town), parseSpaceId(other.hold)) > 3, `${town} and ${other.hold}`);
+          }
         }
       }
     }
