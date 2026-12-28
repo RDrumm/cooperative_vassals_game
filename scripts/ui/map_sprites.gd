@@ -26,11 +26,19 @@ class Picture:
 	extends RefCounted
 	var texture: Texture2D
 	var anchor: Vector2
+	var _solid := BitMap.new()
 
 	func _init(image: Image, p_anchor: Vector2) -> void:
+		_solid.create_from_image_alpha(image)
 		image.generate_mipmaps()
 		texture = ImageTexture.create_from_image(image)
 		anchor = p_anchor
+
+	## Whether the picture, drawn as `paint` does, has something at `offset` from where it stands.
+	func covers(offset: Vector2, pixel: float) -> bool:
+		var spot := Vector2i((offset / pixel + anchor).floor())
+		var inside := Rect2i(Vector2i.ZERO, _solid.get_size()).has_point(spot)
+		return inside and _solid.get_bitv(spot)
 
 	## Draws it at the pixel `at`, `pixel` screen pixels to a pixel of the picture.
 	func paint(on: CanvasItem, at: Vector2, pixel: float, fogged: bool = false) -> void:

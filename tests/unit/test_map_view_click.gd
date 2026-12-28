@@ -1,7 +1,7 @@
 extends GutTest
-## Covers picking a unit by clicking its disc on the map (#353): a mouse click on an own unit's disc
-## names that unit, while a touch, a miss, a "+N" disc, another faction's disc, a progress marker
-## and choosing a destination all act on the hex as before.
+## Covers picking a unit by clicking its picture on the map (#353, #391): a mouse click on an own
+## unit's picture names that unit, while a touch, a miss, a "+N", another faction's unit, a progress
+## marker and choosing a destination all act on the hex as before.
 
 const SIZE := Vector2(360, 300)
 const SPACES: Array[String] = ["-1,0", "0,0", "1,0"]
@@ -100,13 +100,40 @@ func test_engine_touch_emulation_names_no_unit() -> void:
 	assert_eq(get_signal_parameters(map, "space_tapped"), ["0,0", ""])
 
 
-## A click in the hex that misses every disc, far from them or just outside a rim, names no unit.
+## A click on any part of a unit's picture names that unit, also in a crowded hex; where pictures
+## overlap it is the one whose middle is nearest.
+func test_click_anywhere_on_a_picture_names_that_unit() -> void:
+	for count: int in [1, 2, 5]:
+		var map := _map(_view(count))
+		map.camera.hex_size = 60.0
+		var pixel := MapGround.art_pixel(60.0)
+		var picture := MapSprites.unit("soldier", 0)
+		var clicked := 0
+		for index in count:
+			for y in range(-9, 9):
+				for x in range(-9, 9):
+					var offset := Vector2(x + 0.5, y + 0.5) * pixel
+					var at := _disc(map, index) + offset
+					var own := range(count).all(
+						func(other: int) -> bool:
+							return other == index or at.distance_to(_disc(map, other)) > offset.length()
+					)
+					var in_hex := MapLayout.space_at(at, map.camera) == "0,0"
+					if own and in_hex and picture.covers(offset, pixel):
+						clicked += 1
+						if map.own_unit_at(at) != "u%d" % (index + 1):
+							fail_test("%d units, unit %d, pixel %d,%d" % [count, index, x, y])
+		assert_gt(clicked, 100 * count, "most of every picture was clicked")
+
+
+## A click in the hex that misses every picture, far from them or on the empty corner of one, names
+## no unit.
 func test_miss_names_no_unit() -> void:
 	var map := _map(_view(2))
 	var at := MapLayout.center_of("0,0", map.camera) + Vector2(0, 0.6 * map.camera.hex_size)
 	assert_eq(_click(map, at), ["0,0", ""])
-	var above := Vector2(0, -1.1 * MapView.DISC_RADIUS * map.camera.hex_size)
-	assert_eq(_click(map, _disc(map, 0) + above), ["0,0", ""], "just outside the rim")
+	var corner := Vector2(-8.5, -8.5) * MapGround.art_pixel(map.camera.hex_size)
+	assert_eq(_click(map, _disc(map, 0) + corner)[1], "", "beside the helmet")
 
 
 ## The "+N" disc names no unit, and the units it stands for have no disc to click.

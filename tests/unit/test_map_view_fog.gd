@@ -26,7 +26,8 @@ func test_fog_dims_hexes_and_places() -> void:
 	for space in SPACES:
 		assert_eq(map.ground.is_fogged(space), not view.vision.has(space), space)
 	# Holds of seats 0, 1 and 2 are "-3,0" (seen), "3,-3" and "0,2" (fogged); the market is fogged.
-	assert_eq(map._place_kinds, PackedInt32Array([0, 1, 1, 1]))
+	assert_same(map._place_pictures[0], MapSprites.market())
+	assert_eq(map._place_pictures.size(), 4)
 	assert_eq(map._place_fogged, [true, false, true, true] as Array[bool])
 	view.vision.assign(["0,0", "1,-1"])
 	map.view = view

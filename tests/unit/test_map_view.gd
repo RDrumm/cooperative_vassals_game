@@ -382,8 +382,11 @@ func test_roads_and_places_follow_the_view() -> void:
 	var hexes: Array[Vector2i] = [start, Vector2i(-2, 0)]
 	assert_eq(map.ground.roads.sides.keys(), hexes, "only the road between hexes")
 	assert_eq(map.ground.roads.road_at(start, Vector2i.RIGHT), MapRoads.Road.WORN)
-	var kinds := PackedInt32Array([0, 1, 1, 1, 2, 3])
-	assert_eq(map._place_kinds, kinds, "market, 3 holds, a known town, an unclaimed town")
+	var drawn: Array[MapSprites.Picture] = [MapSprites.market()]
+	for seat in 3:
+		drawn.append(MapSprites.hold(seat))
+	drawn.append_array([MapSprites.town(0), MapSprites.town(GameView.UNCLAIMED)])
+	assert_eq(map._place_pictures, drawn, "market, 3 holds, a known town, an unclaimed town")
 	road.road_condition = 100.0
 	map.view = view
 	assert_eq(map.ground.roads.road_at(start, Vector2i.RIGHT), MapRoads.Road.WHOLE, "repaired")

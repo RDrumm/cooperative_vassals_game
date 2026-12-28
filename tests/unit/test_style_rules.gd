@@ -96,6 +96,17 @@ func test_colours_are_in_the_palette_alone() -> void:
 	assert_gt(files, 10, "the folder was read")
 
 
+## Every screen script in the folder is among the screens these tests look at, so a new one cannot
+## go without the theme unseen.
+func test_no_screen_is_left_out() -> void:
+	var looked_at: Array[String] = []
+	for screen: Control in await _screens():
+		looked_at.append((screen.get_script() as Script).resource_path.get_file())
+	for file in DirAccess.get_files_at(UI_FOLDER):
+		if file.ends_with("_screen.gd"):
+			assert_has(looked_at, file, "add it to _screens()")
+
+
 ## Every button, box, label and panel on every screen gets its looks from the screen's shared theme:
 ## none has a style or colour of its own.
 func test_every_screen_uses_the_shared_theme() -> void:

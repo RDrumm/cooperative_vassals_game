@@ -36,7 +36,7 @@ const DETAIL_MIN_SIZE := 14.0
 const NAME_MIN_SIZE := 30.0
 ## The smallest writing on the map, in UI units (a phone's dp).
 const TEXT_MIN_SIZE := 10
-## How far from the middle of a unit's picture a click still picks it.
+## How far from the middle of a unit's picture a click picks it even beside the picture.
 const DISC_RADIUS := 0.22
 const SELECTED_RADIUS := 0.46
 ## Where a unit's label goes, in hex sizes from the middle of its picture: beside its feet.
@@ -99,7 +99,6 @@ var _hex_centers := PackedVector2Array()
 ## The market (kind 0), holds (1), owned towns (2) and unclaimed towns (3) as unit points, worked
 ## out once per view.
 var _place_points := PackedVector2Array()
-var _place_kinds := PackedInt32Array()
 var _place_pictures: Array[MapSprites.Picture] = []
 ## Whether each place is outside the vision (drawn dimmed).
 var _place_fogged: Array[bool] = []
@@ -230,17 +229,37 @@ func _on_button(press: InputEventMouseButton) -> void:
 		space_tapped.emit(space, unit_id)
 
 
-## The id of the own unit whose disc covers the pixel `point`, or "": an ally's, an enemy's and the
-## "+N" disc name none, and neither does a moving unit's progress marker. Needs `view`.
+## The id of the own unit whose picture covers the pixel `point` in its hex, the nearest one where
+## pictures overlap, or "": an ally's, an enemy's and the "+N" name none, and neither does a moving
+## unit's progress marker. Needs `view`.
 func own_unit_at(point: Vector2) -> String:
+	var space := MapLayout.space_at(point, camera)
+	var nearest := INF
+	var found := ""
 	for marker in MapMarkers.for_view(view):
-		if marker.faction != MapMarkers.Faction.OWN or marker.unit == null:
+		if marker.space != space:
 			continue
-		if not MapLayout.has_space(marker.space):
-			continue
-		if point.distance_to(disc_center(marker, camera)) <= camera.hex_size * DISC_RADIUS:
-			return marker.unit.id
-	return ""
+		var offset := point - disc_center(marker, camera)
+		if offset.length() < nearest and _marker_covers(marker, offset):
+			nearest = offset.length()
+			var is_own := marker.faction == MapMarkers.Faction.OWN and marker.unit != null
+			found = marker.unit.id if is_own else ""
+	return found
+
+
+## Whether a marker is under a click at `offset` from its middle: on its picture or close by.
+func _marker_covers(marker: MapMarkers.Marker, offset: Vector2) -> bool:
+	if offset.length() <= camera.hex_size * DISC_RADIUS:
+		return true
+	var picture := _marker_picture(marker)
+	return picture != null and picture.covers(offset, MapGround.art_pixel(camera.hex_size))
+
+
+## The picture a unit or raider is drawn with; null for a "+N".
+static func _marker_picture(marker: MapMarkers.Marker) -> MapSprites.Picture:
+	if marker.enemy != null:
+		return MapSprites.raider()
+	return MapSprites.unit(marker.unit.kind, marker.unit.seat) if marker.unit != null else null
 
 
 ## The pixel centre of a marker's disc.
@@ -301,25 +320,22 @@ func _on_touch_drag(drag: InputEventScreenDrag) -> void:
 func _rebuild_places() -> void:
 	_place_fogged = []
 	_place_points = PackedVector2Array()
-	_place_kinds = PackedInt32Array()
 	_place_pictures = []
 	_place_names = { }
 	_place_name_fogged = { }
 	if view == null:
 		return
-	var spots: Array[Array] = [[view.market, 0, MapSprites.market()]]
+	var spots: Array[Array] = [[view.market, MapSprites.market()]]
 	for seat: int in view.holds:
-		spots.append([view.holds[seat], 1, MapSprites.hold(seat)])
+		spots.append([view.holds[seat], MapSprites.hold(seat)])
 	for space: String in view.towns:
-		var kind := 3 if view.towns[space] == GameView.UNCLAIMED else 2
-		spots.append([space, kind, MapSprites.town(view.towns[space])])
+		spots.append([space, MapSprites.town(view.towns[space])])
 	for spot in spots:
 		var space: String = spot[0]
 		if view.spaces.has(space) and MapLayout.has_space(space):
 			var fogged := not view.vision.has(space)
 			_place_points.append(MapLayout.unit_center(MapLayout.hex_of(space)))
-			_place_kinds.append(spot[1])
-			_place_pictures.append(spot[2] as MapSprites.Picture)
+			_place_pictures.append(spot[1] as MapSprites.Picture)
 			_place_fogged.append(fogged)
 			var place_name := MapMarkers.place_name(view, space)
 			if not place_name.is_empty():
@@ -433,7 +449,7 @@ func _draw_fight_badges(radius: float) -> void:
 			MapWarArt.swords(self, at, radius)
 
 
-## The time until each lost bearer is due back, under the own hold that shows its grey dot.
+## The time until each lost bearer is due back, under the own hold that shows its grey ring.
 func _draw_lost_times(radius: float, server_ms: int) -> void:
 	var hold := view.hold_of(view.seat)
 	var text := MapMarkers.lost_bearer_text(view, server_ms)
