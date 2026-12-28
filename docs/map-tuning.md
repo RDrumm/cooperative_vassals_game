@@ -110,14 +110,19 @@ A `map_outer_width_hexes` below 4 often has no room for the outer towns, so maps
 With 8 players, 5 or 6 starting towns per player (`map_towns_per_domain`) can no longer make a game: they do not fit
 with 2 spaces between towns (#445). The allowed range is still 0 to 6; narrowing it is deferred (#512).
 
+No town is on a main road (#446), which leaves less room again. With 8 players and 4 starting towns per player, 8 of 20
+games could be made, after about 227 candidates each (all 20 before, after about 36). With the default 2, and with 3,
+every game tried was made (measured 2026-12-27).
+
 Since #394 a game's map is the best of `map_candidates` maps that meet the rules of `docs/map-generation-plan.md`, with
 towns chosen for even trips. The workbench draws those, so a page takes longer: about half a second for each 8-player
 map. The fair limits and counts are the designer's; "near" and the number of candidates are placeholders.
 
 The two `map_outer_town_*_minutes` settings are the knobs for how far out the outer towns lie: a unit's fastest trip from
 the hold to each, in game minutes, on the new map. With the defaults every seed from 1 to 100 gives a map at both sizes,
-and the median trip is 60 minutes with 4 players and 65 with 8 (measured 2026-12-27, over 100 seeds; 60 and 70 after
-#394, 50 and 60 before that). Every two towns are at least 3 steps apart (#445, a rule, not a setting).
+and the median trip is 60 minutes with 4 players and 70 with 8 (measured 2026-12-27, over 100 seeds; 60 and 65 after
+#445, 60 and 70 after #394, 50 and 60 before that). Every two towns are at least 3 steps apart (#445, a rule, not a
+setting).
 Narrow limits can leave no place, and the map is then refused.
 
 What that gives, averaged over 100 maps (the fastest way, with today's unit speed; hexes in a straight line):

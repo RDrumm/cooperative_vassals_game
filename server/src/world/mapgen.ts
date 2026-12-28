@@ -18,7 +18,7 @@ import { PLAYER_COUNTS_TEXT, isPlayerCount } from "./ruleset.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { UnitKind } from "./units.ts";
 
-export const MAP_GENERATOR_VERSION = 9;
+export const MAP_GENERATOR_VERSION = 10;
 
 /** How many places are tried for each feature's start; more spreads features more evenly. */
 const SPREAD_TRIES = 3;
@@ -326,7 +326,8 @@ function roadPath(rng: Rng, from: Hex, isEnd: (at: number) => boolean, rules: Ro
 
 /**
  * The same roads from the nearest of `sources` to any hex asked for, searched once for all of them. The end is taken to
- * be dry, as a town's hex is. Returns null where no road can go.
+ * be dry, as a town's hex is, and to be none of the sources, as no town is on a main road. Returns null where no road can
+ * go.
  */
 function roadsFrom(
   rng: Rng,
@@ -358,11 +359,7 @@ function roadsFrom(
     }
     return false;
   });
-  const source = new Set(sources);
   return (to) => {
-    if (source.has(to)) {
-      return [grid.hexes[to] as Hex];
-    }
     const beside = [...grid.around.subarray(6 * to, 6 * to + 6)].flatMap((at) => cheapest.get(at) ?? []);
     if (beside.length === 0) {
       return null;
@@ -834,10 +831,16 @@ function chooseTowns(
   });
 }
 
-/** A candidate map and each seat's main road, from its hold to the map edge, which the rules measure. */
+/**
+ * A candidate map and each seat's main road, which the rules measure. It runs from the capital through the hold to the
+ * map edge, and is kept here in two parts, each starting at the hold.
+ */
 export interface BuiltMap {
   map: GameMap;
+  /** From each hold to the map edge. */
   mainRoads: string[][];
+  /** From each hold to the market. */
+  marketRoads: string[][];
 }
 
 /**
@@ -957,6 +960,10 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
     return { toCapital, toEdge };
   });
 
+  // No town goes on a main road, of any seat (#446). All of them are laid by now.
+  const onMainRoad = new Set(
+    fromHolds.flatMap(({ toCapital, toEdge }) => [...toCapital, ...toEdge].map((hex) => grid.of(hex))),
+  );
   const taken: Hex[] = [];
   const held = new Set([...holdHexes.map((hold) => grid.of(hold))]);
   /** What could supply a town on a site: the free hexes from which a unit reaches it in time. */
@@ -993,6 +1000,7 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
       (hex) =>
         hexDistance(hold, hex) === config.map_town_distance_hexes &&
         hexDistance(CENTRE, hex) > capitalRadius &&
+        !onMainRoad.has(grid.of(hex)) &&
         holdHexes.every((other, index) => index === seat || hexDistance(other, hex) > config.map_town_distance_hexes),
     );
     const roadTo = roadsFrom(
@@ -1069,6 +1077,7 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
       (hex) =>
         hexDistance(hold, hex) > config.map_town_distance_hexes &&
         hexDistance(hold, hex) <= farthest &&
+        !onMainRoad.has(grid.of(hex)) &&
         taken.every((town) => hexDistance(town, hex) >= TOWN_STEPS),
     );
     // Nor does it pass over water the main road crosses, which would join it there.
@@ -1085,13 +1094,9 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
         return [];
       }
       const fromHold = reach[seat] as Float64Array;
-      // From whichever hex of the new road is soonest reached; a town on a road already is reached as it is.
+      // From whichever hex of the new road before the town is soonest reached.
       const time = Math.min(
-        ...road.map((each, index) =>
-          index < road.length - 1 || road.length === 1
-            ? (fromHold[grid.of(each)] as number) + roadTime(road.slice(index), true)
-            : Infinity,
-        ),
+        ...road.slice(0, -1).map((each, index) => (fromHold[grid.of(each)] as number) + roadTime(road.slice(index), true)),
       );
       return time < shortest || time > longest ? [] : [siteAt(hex, road, time)];
     });
@@ -1132,5 +1137,6 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
       domains,
     },
     mainRoads: fromHolds.map(({ toEdge }) => toEdge.map(spaceId)),
+    marketRoads: fromHolds.map(({ toCapital }) => toCapital.map(spaceId)),
   };
 }

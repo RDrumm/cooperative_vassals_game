@@ -27,7 +27,7 @@ function assertEven(values: readonly number[], percent: number, label: string): 
 }
 
 /** Every rule of #394, checked with the game's own movement on a finished candidate. */
-function assertRules({ map, mainRoads }: BuiltMap, players: PlayerCount, label: string): void {
+function assertRules({ map, mainRoads, marketRoads }: BuiltMap, players: PlayerCount, label: string): void {
   const config = defaultRuleset(players);
   const pace = unitPace(config);
   const world = new WorldMap(map);
@@ -70,6 +70,9 @@ function assertRules({ map, mainRoads }: BuiltMap, players: PlayerCount, label: 
       assert.ok(hexDistance(parseSpaceId(town), parseSpaceId(other)) >= 3, `${label}: towns ${town} and ${other}`);
     }
   }
+  // No town is on a main road, of any seat: capital, hold, map edge (#446).
+  const onMainRoad = new Set([...mainRoads, ...marketRoads].flat());
+  assert.deepEqual(towns.filter((town) => onMainRoad.has(town)), [], `${label}: towns on a main road`);
   for (const domain of map.domains) {
     for (const town of domain.outerTowns) {
       const minutes = trip(domain.hold, town) / MINUTE;
