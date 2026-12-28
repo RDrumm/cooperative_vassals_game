@@ -80,6 +80,7 @@ func _rebuild() -> void:
 		return
 	for fight in _log.fights:
 		var button := Button.new()
+		button.theme_type_variation = GameTheme.LIST_BUTTON
 		button.text = summary_text(_view, fight, _log.server_time)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

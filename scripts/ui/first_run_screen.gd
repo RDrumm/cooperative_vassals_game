@@ -15,6 +15,7 @@ var _status_label: Label
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	GameTheme.apply(self, GamePalette.stone_menu())
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
@@ -35,6 +36,7 @@ func _ready() -> void:
 
 	_start_button = Button.new()
 	_start_button.text = "Start"
+	_start_button.theme_type_variation = GameTheme.MAIN_BUTTON
 	_start_button.pressed.connect(submit)
 	column.add_child(TouchLayout.touch_sized(_start_button))
 

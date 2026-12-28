@@ -48,6 +48,7 @@ var _retry_elapsed: float = 0.0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	GameTheme.apply(self, GamePalette.stone_menu())
 	# Centres the column across the width and gives it the full height.
 	var row := HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -88,6 +89,7 @@ func _ready() -> void:
 	join_row.add_child(TouchLayout.touch_sized(_code_edit))
 	_join_button = Button.new()
 	_join_button.text = "Join"
+	_join_button.theme_type_variation = GameTheme.MAIN_BUTTON
 	_join_button.disabled = true
 	_join_button.pressed.connect(join)
 	join_row.add_child(TouchLayout.touch_sized(_join_button))

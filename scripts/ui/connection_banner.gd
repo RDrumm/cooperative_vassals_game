@@ -16,13 +16,10 @@ var _label: Label
 
 func _init() -> void:
 	visible = false
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.55, 0.12, 0.1)
-	style.set_content_margin_all(8)
-	add_theme_stylebox_override("panel", style)
+	theme_type_variation = GameTheme.WARNING
 	_label = Label.new()
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_label.add_theme_color_override("font_color", Color.WHITE)
+	_label.theme_type_variation = GameTheme.WARNING_LABEL
 	add_child(_label)
 
 

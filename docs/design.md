@@ -208,7 +208,8 @@ Water may pile up where rivers meet. Shares are not evened out: seats are not ow
 
 * Engine: Godot.
 * Target platform: mobile. Push notifications are available for urgent events (WL-10).
-* Everything else (resolution, input, performance budget, art/audio pipeline): TBD.
+* Visual style (*decided 2026-12-27*, #391): pixel art in the manner of Advance Wars, cut from Toen's Medieval Strategy Sprite Pack; menus in the player's own colour; the engine's font, Open Sans. What was tried, dropped and why is in `docs/style.md`; the licences are in `assets/CREDITS.md`. Final artwork is Milestone 8B.
+* Everything else (resolution, input, performance budget, audio pipeline): TBD.
 
 ### Information model and server authority (drafted 2026-10-31)
 
@@ -524,3 +525,6 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
 |2026-12-27|Queued orders and messages are a list the player can see. Items leave in the order added, each can be removed or reordered until its bearer leaves, and there is a limit. An order counts as given when its bearer leaves.|Designer's answer to the Milestone 7 design questions (#501). MH-02, #496.|
 |2026-12-27|Milestone 7 is split: 7A is a player's own realm (map work, claiming, buildings, towns and refining, Wagons, training, upkeep), 7B is trading (market, recurring trades, special buildings, advanced goods). The visual style (#391) comes before any new screen. All costs, amounts, rates, caps, intervals and the stolen portion are placeholders in the ruleset config.|Designer's answer to the Milestone 7 design questions (#501). See `docs/roadmap.md`.|
 |2026-12-27|The materials of the supply Wagon that claims an outer town are used up by the claim; they never enter the town's store.|Designer's answer on #501: "used up". MH-22, MH-25.|
+|2026-12-27|The game looks like "a fantasy Advance Wars, with simple sprites": Toen's Medieval Strategy Sprite Pack for the map, menus fully in the player's colour, Open Sans for all text.|The designer chose it over ten map tries and four menu and font tries (#391, `docs/style.md`).|
+|2026-12-27|Red is for enemies and danger only. The eight player colours, by seat, are blue, black, yellow, purple, teal, orange, white and pink; another seat's units also show its seat number.|An enemy has to stand out from every player, and nothing may be told apart by colour alone (#391).|
+|2026-12-27|The capital is drawn as a dense city: paved, full of brown-roofed houses along its streets. Replaces the gold tint (2026-12-19). Rivers keep their own colour in it.|In gold it "looks like a desert, but is meant to be the densest metropolitan area on the map" (#391).|
