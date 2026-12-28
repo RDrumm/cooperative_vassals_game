@@ -45,3 +45,9 @@ worked; descriptions in art terms and figures drawn by hand in code did not.
 | 8 | Soft, thin hex edges in rough terrain too, with the pattern beside them calmed so the line shows (three strengths) | "The outlines are good now." Dropped: one dirt road everywhere, almost impossible to see in the hills. |
 | 9 | Grey cobblestone roads on open ground, pale dirt roads with dark sides in rough terrain | Dropped: the dark sides, too harsh, above all in the hills. Asked: a hold closer to the cobblestone's colour. |
 | 10 | Dirt roads whose sides are only a little darker than the ground; the hold's walls in the grey of the cobblestone | **Map look: "keep this" (2026-12-27).** |
+
+### Menus and text
+
+| Try | What it was | Result |
+| --- | --- | --- |
+| M1 | Three styles on the game's real buttons and texts, nothing moved: blue command boxes, parchment and wood, stone and steel | Waiting for the designer. |
