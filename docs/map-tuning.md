@@ -111,7 +111,7 @@ With 8 players, 5 or 6 starting towns per player (`map_towns_per_domain`) can no
 with 2 spaces between towns (#445). The allowed range is still 0 to 6; narrowing it is deferred (#512).
 
 No town is on a main road (#446), which leaves less room again. With 8 players and 4 starting towns per player, 8 of 20
-games could be made, after about 227 candidates each (all 20 before, after about 36). With the default 2, and with 3,
+games could be made, after about 233 candidates each (all 20 before, after about 36). With the default 2, and with 3,
 every game tried was made (measured 2026-12-27).
 
 Since #394 a game's map is the best of `map_candidates` maps that meet the rules of `docs/map-generation-plan.md`, with
