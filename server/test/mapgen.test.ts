@@ -237,7 +237,7 @@ describe("map generator", () => {
   /** Guards that the travel time settings are followed, and that limits no place can meet are refused. */
   it("places outer towns by the travel time settings", () => {
     const towns = (overrides: Partial<Ruleset>): string[] =>
-      generateMap(2, 8, resolveRuleset(overrides, 8)).domains.flatMap((domain) => domain.outerTowns);
+      generateMap(1, 8, resolveRuleset(overrides, 8)).domains.flatMap((domain) => domain.outerTowns);
     assert.notDeepEqual(towns({ map_outer_town_min_minutes: 60 }), towns({}));
     assert.notDeepEqual(towns({ map_outer_town_max_minutes: 45 }), towns({}));
     assert.throws(() => towns({ map_outer_town_min_minutes: 500, map_outer_town_max_minutes: 600 }), /travel time limits/);
@@ -251,7 +251,12 @@ describe("map generator", () => {
   /** Guards the refusal when the outer ring has no room for the outer towns asked for. */
   it("refuses outer towns that do not fit", () => {
     assert.throws(
-      () => generateMap(1, 8, resolveRuleset({ map_outer_width_hexes: 1, map_outer_towns_per_domain: 6 }, 8)),
+      () =>
+        generateMap(
+          1,
+          8,
+          resolveRuleset({ map_outer_width_hexes: 1, map_outer_towns_per_domain: 6, map_towns_per_domain: 0 }, 8),
+        ),
       /no room for every outer town/,
     );
   });

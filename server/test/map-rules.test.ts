@@ -21,6 +21,7 @@ function evenMeasures(): MapMeasures {
     edge: four(40 * MINUTE),
     outerTrips: four([50 * MINUTE, 50 * MINUTE]),
     townGap: four(3),
+    townsOnMainRoad: four(0),
     farmRoom: four(4),
     outerHills: four(true),
     forest: four(true),
@@ -48,6 +49,7 @@ describe("map rules", () => {
         "even trips: outer",
         "outer town travel times",
         "towns apart",
+        "towns off main roads",
         "farm room",
         "hills near outer towns",
       ]) {
@@ -75,12 +77,13 @@ describe("map rules", () => {
     assert.deepEqual(broken((m) => (m.outerTrips[1] = [90 * MINUTE + 1])), ["outer town travel times"]);
     assert.deepEqual(broken((m) => (m.townGap[2] = 3)), []);
     assert.deepEqual(broken((m) => (m.townGap[2] = 2)), ["towns apart"]);
+    assert.deepEqual(broken((m) => (m.townsOnMainRoad[2] = 1)), ["towns off main roads"]);
     assert.deepEqual(broken((m) => (m.farmRoom[3] = 3)), ["farm room"]);
     assert.deepEqual(broken((m) => (m.outerHills[3] = false)), ["hills near outer towns"]);
     assert.deepEqual(broken((m) => (m.forest = [true, true, false, false])), []);
     assert.deepEqual(broken((m) => (m.forest = [true, false, false, false])), ["seats near forest"]);
     assert.deepEqual(broken((m) => (m.oreHills = [false, true, false, false])), ["seats near ore hills"]);
-    assert.equal(MAP_RULES.length, 10);
+    assert.equal(MAP_RULES.length, 11);
   });
 
   /** Guards that a game with no towns of a kind is not asked for what would be near them. */
@@ -111,7 +114,8 @@ describe("map rules", () => {
       roads: [{ from: "4,0", to: "5,0", condition: 100 }],
       domains: [{ seat: 0, hold: "0,0", towns: ["2,0"], outerTowns: ["-3,0"], units: [] }],
     };
-    const measures = measureMap({ map, mainRoads: [["0,0", "1,0", "2,0", "3,0"]] }, defaultRuleset(4));
+    const roads = { mainRoads: [["0,0", "1,0", "2,0", "3,0"]], marketRoads: [["0,0"]] };
+    const measures = measureMap({ map, ...roads }, defaultRuleset(4));
     assert.deepEqual(measures, {
       market: [40 * MINUTE],
       towns: [20 * MINUTE],
@@ -119,6 +123,8 @@ describe("map rules", () => {
       edge: [15 * MINUTE],
       outerTrips: [[30 * MINUTE]],
       townGap: [5],
+      // The starting town at 2 is on the road to the map edge.
+      townsOnMainRoad: [1],
       // -1, 1 and 3: the hold and the town are used, 4 and 5 carry a road, and -2 is too far from the starting town.
       farmRoom: [3],
       outerHills: [true],
@@ -133,13 +139,13 @@ describe("map rules", () => {
    */
   it("measures the steps to the nearest other town, of any seat", () => {
     const config = defaultRuleset(4);
-    const { map, mainRoads } = buildMap(1, 4, config);
+    const { map, ...roads } = buildMap(1, 4, config);
     const gap = (towns: readonly [string[], string[]][]): number[] => {
       const domains = map.domains.map((domain, seat) => {
         const [starting, outer] = towns[seat] ?? [[], []];
         return { ...domain, towns: starting, outerTowns: outer };
       });
-      return measureMap({ map: { ...map, domains }, mainRoads }, config).townGap;
+      return measureMap({ map: { ...map, domains }, ...roads }, config).townGap;
     };
     // Own starting towns 4 apart; seat 1's outer town is 2 from seat 0's first; seats 2 and 3 are far off.
     assert.deepEqual(gap([[["0,4", "4,4"], []], [[], ["0,6"]], [["-8,0"], []], [[], []]]), [2, 2, 12, Infinity]);
@@ -147,6 +153,29 @@ describe("map rules", () => {
     // Two towns on one hex are 0 steps apart, whether of one seat or of two.
     assert.deepEqual(gap([[["0,4"], ["0,4"]], [[], []], [[], []], [[], []]]), [0, Infinity, Infinity, Infinity]);
     assert.deepEqual(gap([[["0,4"], []], [["0,4"], []], [[], []], [[], []]]), [0, 0, Infinity, Infinity]);
+  });
+
+  /**
+   * Guards what counts as a main road (#446): both parts of any seat's, to the map edge and to the market, for a seat's
+   * starting and outer towns alike.
+   */
+  it("counts the towns on any seat's main road, to the map edge or to the market", () => {
+    const config = defaultRuleset(4);
+    const built = buildMap(1, 4, config);
+    const onRoad = (mainRoads: string[][], marketRoads: string[][]): number[] => {
+      const domains = built.map.domains.map((domain, seat) => ({
+        ...domain,
+        towns: [`${String(seat)},4`],
+        outerTowns: [`${String(seat)},7`],
+      }));
+      return measureMap({ map: { ...built.map, domains }, mainRoads, marketRoads }, config).townsOnMainRoad;
+    };
+    const elsewhere = built.map.domains.map((domain) => [domain.hold]);
+    const roads = (...first: string[]): string[][] => [first, ...elsewhere.slice(1)];
+    assert.deepEqual(onRoad(elsewhere, elsewhere), [0, 0, 0, 0]);
+    assert.deepEqual(onRoad(roads("1,4"), elsewhere), [0, 1, 0, 0]);
+    assert.deepEqual(onRoad(elsewhere, roads("2,7")), [0, 0, 1, 0]);
+    assert.deepEqual(onRoad(roads("0,4"), roads("0,7")), [2, 0, 0, 0]);
   });
 
   /** Guards the score: nothing for a map with equal trips, and more the further a seat is behind, each by its limit. */

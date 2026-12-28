@@ -20,6 +20,8 @@ export interface MapMeasures {
   outerTrips: number[][];
   /** Steps from the seat's towns to the nearest other town, of any seat; Infinity where there is none. */
   townGap: number[];
+  /** How many of the seat's towns are on a main road, of any seat. */
+  townsOnMainRoad: number[];
   /** Free open hexes near the starting towns. */
   farmRoom: number[];
   /** Whether a free hex of each kind is near one of the seat's outer towns. */
@@ -29,7 +31,7 @@ export interface MapMeasures {
   oreHills: boolean[];
 }
 
-export function measureMap({ map, mainRoads }: BuiltMap, config: Ruleset): MapMeasures {
+export function measureMap({ map, mainRoads, marketRoads }: BuiltMap, config: Ruleset): MapMeasures {
   const hexes = map.spaces.map(parseSpaceId);
   const grid = new HexGrid(map.radius, hexes, map.spaces, DIRECTIONS);
   const pace = unitPace(config);
@@ -72,6 +74,7 @@ export function measureMap({ map, mainRoads }: BuiltMap, config: Ruleset): MapMe
     edge: [],
     outerTrips: [],
     townGap: [],
+    townsOnMainRoad: [],
     farmRoom: [],
     outerHills: [],
     forest: [],
@@ -80,6 +83,7 @@ export function measureMap({ map, mainRoads }: BuiltMap, config: Ruleset): MapMe
   const allTowns = map.domains.flatMap((domain, seat) =>
     [...domain.towns, ...domain.outerTowns].map((id) => ({ seat, hex: parseSpaceId(id) })),
   );
+  const onMainRoad = new Set([...mainRoads, ...marketRoads].flat());
   map.domains.forEach((domain, seat) => {
     const fromHold = times.from(grid.numberOf(domain.hold));
     const to = (id: string): number => fromHold[grid.numberOf(id)] as number;
@@ -96,6 +100,7 @@ export function measureMap({ map, mainRoads }: BuiltMap, config: Ruleset): MapMe
         : [],
     );
     measures.townGap.push(Math.min(...gaps));
+    measures.townsOnMainRoad.push([...domain.towns, ...domain.outerTowns].filter((id) => onMainRoad.has(id)).length);
     const road = mainRoads[seat] as string[];
     measures.edge.push(
       sum(
@@ -154,6 +159,10 @@ export const MAP_RULES: readonly MapRule[] = [
   {
     name: "towns apart",
     met: (measures) => measures.townGap.every((steps) => steps >= TOWN_STEPS),
+  },
+  {
+    name: "towns off main roads",
+    met: (measures) => measures.townsOnMainRoad.every((towns) => towns === 0),
   },
   {
     name: "farm room",

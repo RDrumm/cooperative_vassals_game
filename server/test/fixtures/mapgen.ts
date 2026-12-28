@@ -15,13 +15,18 @@ export const CENTRE = { q: 0, r: 0 };
 
 /**
  * The candidates of seeds 0 up to `seeds` that could be built, each with its seed. Under settings that crowd the map a
- * candidate may have no room for its towns (they are kept apart, #445), and a game tries another. Fails when fewer than
- * `least` percent of the seeds build.
+ * candidate may have no room for its towns (they are kept apart, #445, and off the main roads, #446), and a game tries
+ * another. Fails when fewer than `least` percent of the seeds build.
  */
 export function builtMaps(seeds: number, players: number, config: Ruleset, least: number): [number, GameMap][] {
-  const maps = Array.from({ length: seeds }, (_, seed) => seed).flatMap((seed): [number, GameMap][] => {
+  return built(seeds, least, (seed) => generateMap(seed, players, config));
+}
+
+/** As `builtMaps`, for whatever `make` builds from a seed. */
+export function built<T>(seeds: number, least: number, make: (seed: number) => T): [number, T][] {
+  const maps = Array.from({ length: seeds }, (_, seed) => seed).flatMap((seed): [number, T][] => {
     try {
-      return [[seed, generateMap(seed, players, config)]];
+      return [[seed, make(seed)]];
     } catch (error) {
       if (!(error instanceof RangeError && error.message.startsWith("there is no room"))) {
         throw error;
