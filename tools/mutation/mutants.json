@@ -453,5 +453,65 @@
   {"id": "391-player-colour-not-seat", "area": "screens", "file": "scripts/ui/game_screen.gd", "find": "GamePalette.menu_of(entry.seat)", "replace": "GamePalette.menu_of(0)", "tests": ["tests/unit/test_style_rules.gd"]},
   {"id": "391-click-only-middle", "area": "screens", "file": "scripts/ui/map_view.gd", "find": "return picture != null and picture.covers(offset, MapGround.art_pixel(camera.hex_size))", "replace": "return false", "tests": ["tests/unit/test_map_view_click.gd"]},
   {"id": "391-ally-seat-not-shown", "area": "screens", "file": "scripts/ui/map_view.gd", "find": "return str(marker.unit.seat) if marker.faction == MapMarkers.Faction.ALLY else \"\"", "replace": "return \"\"", "tests": ["tests/unit/test_style_rules.gd"]},
-  {"id": "391-features-on-roads", "area": "screens", "file": "scripts/ui/map_ground.gd", "find": "if near.distance_to(from) < clear:", "replace": "if false:", "tests": ["tests/unit/test_style_rules.gd"]}
+  {"id": "391-features-on-roads", "area": "screens", "file": "scripts/ui/map_ground.gd", "find": "if near.distance_to(from) < clear:", "replace": "if false:", "tests": ["tests/unit/test_style_rules.gd"]},
+ {
+  "id": "502-view-other-seats-supply",
+  "area": "fog",
+  "file": "server/src/world/view.ts",
+  "find": "entry.seat === seat && entry.good === good",
+  "replace": "entry.good === good",
+  "tests": [
+   "server/test/supply.test.ts"
+  ]
+ },
+ {
+  "id": "502-supply-over-cap",
+  "area": "settle",
+  "file": "server/src/world/goods.ts",
+  "find": "DO UPDATE SET amount = LEAST(s.amount + $5::integer, $6::integer)",
+  "replace": "DO UPDATE SET amount = s.amount + $5::integer",
+  "tests": [
+   "server/test/supply.test.ts"
+  ]
+ },
+ {
+  "id": "502-qa-supply-over-cap",
+  "area": "qa-gating",
+  "file": "server/src/world/qa.ts",
+  "find": "if (amount > cap) {",
+  "replace": "if (false) {",
+  "tests": [
+   "server/test/supply.test.ts"
+  ]
+ },
+ {
+  "id": "502-no-starting-stock",
+  "area": "settle",
+  "file": "server/src/world/game.ts",
+  "find": "await stockHold(client, config, id, map.holdForSeat(index));",
+  "replace": "",
+  "tests": [
+   "server/test/supply.test.ts"
+  ]
+ },
+ {
+  "id": "502-gold-never-queued",
+  "area": "settle",
+  "file": "server/src/world/game.ts",
+  "find": "options.holdGold ?? fixture === undefined",
+  "replace": "options.holdGold ?? false",
+  "tests": [
+   "server/test/supply.test.ts"
+  ]
+ },
+ {
+  "id": "502-supply-panel-not-filled",
+  "area": "screens",
+  "file": "scripts/ui/game_screen.gd",
+  "find": "_supply_panel.show_view(view)",
+  "replace": "pass",
+  "tests": [
+   "tests/unit/test_supply.gd"
+  ]
+ }
 ]
