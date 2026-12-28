@@ -24,7 +24,7 @@ Notes for this issue and for the final look in Milestone 8B. The quotes are the 
 - **The edge of every hex is easy to tell**, also in hills and forests, but soft: a thin see-through line that blends in,
   as on the plains and lakes.
 - **No visible eyes** on the figures; helmets instead.
-- **Roads** run under the terrain, not on top, and look the same straight and diagonal.
+- **Roads** are cobblestone on open ground and dirt in rough terrain, and easy to see on both. They run under the terrain, not on top, and look the same straight and diagonal.
 - **Crisp, not "blurry"** (said of Tiny Battle, which was otherwise "almost right"; it was shown as a stretched
   screenshot, so the scaling may be the cause).
 
@@ -42,4 +42,5 @@ worked; descriptions in art terms and figures drawn by hand in code did not.
 | 5 | Real art sets side by side (previews only) | Yes: Toen's Medieval Strategy, closest so far, units not perfect yet. Partly: MiniWorld (buildings and paths yes, units no), Kenney Tiny Battle (almost right, but looks "blurry"). No: Kenney Tiny Town and Tiny Dungeon, Kenney Medieval RTS, Wesnoth-style sprites. |
 | 6 | Toen's art on a real generated map: terrain joined across hexes, roads under it, orange-brown hills and a goblin recoloured from Toen's sprites, simplified and outlined units and roofs in the player's colour | Good enough for now ("not perfect, but it doesn't need to be at this point"). Two changes asked: the edge of a hex must be easy to tell in hills and forests, and no visible eyes. |
 | 7 | Try 6 with dark hex edges over rough terrain (three strengths to compare) and helmets or a low hat over the eyes | **Units: "good, keep them".** Dropped: the dark edges, too harsh; the soft ones of the plains and lakes are "perfect". |
-| 8 | Soft, thin hex edges in rough terrain too, with the pattern beside them calmed so the line shows (three strengths) | Waiting for the designer. |
+| 8 | Soft, thin hex edges in rough terrain too, with the pattern beside them calmed so the line shows (three strengths) | "The outlines are good now." Dropped: one dirt road everywhere, almost impossible to see in the hills. |
+| 9 | Grey cobblestone roads on open ground, pale dirt roads with dark sides in rough terrain | Waiting for the designer. |
