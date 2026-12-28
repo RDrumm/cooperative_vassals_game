@@ -114,36 +114,54 @@ export interface Ruleset {
   map_town_distance_hexes: number;
   /** Unclaimed towns in each seat's stretch of the outer ring. */
   map_outer_towns_per_domain: number;
-  /** The shortest and longest game minutes a unit takes from a hold to each of its outer towns, on the new map. */
-  map_outer_town_min_minutes: number;
-  map_outer_town_max_minutes: number;
+  /**
+   * The shortest and longest trip from a hold to each of its outer towns on the new map, in steps along a road over open
+   * ground. Steps, not minutes, so that a change of travel speed leaves the maps alone (designer, 2026-12-28).
+   */
+  map_outer_town_min_steps: number;
+  map_outer_town_max_steps: number;
   /**
    * Fairness between players (#394): how much longer, in percent, the slowest seat's trip may be than the fastest's,
    * from its hold to the market, to its starting towns and its outer towns (each the average of its towns), and from the
-   * map edge along its main road to its hold.
+   * map edge along its main road to its hold. The market one is no limit since 2026-12-28: it only says how much uneven
+   * trips there count when the best map is picked.
    */
   map_fair_market_percent: number;
   map_fair_town_percent: number;
   map_fair_outer_percent: number;
   map_fair_edge_percent: number;
   /**
-   * How far from their hold or an owned town a player may build, in spaces. The map's resource rules count a source
-   * within this of a town as near (#395).
+   * How far from their hold or an owned town a player may build, in spaces in a straight line. The map also needs each
+   * marked space to be within as many steps of travel of the player it is for (#395).
    */
   build_range_hexes: number;
   /**
-   * How many deposits of each kind a map is filled up to; the ones the map rules need are placed whatever the number.
-   * `map_deposit_outer_percent` of the filling draws are beyond the starting towns: farther from the centre than the
-   * ring of holds plus `map_town_distance_hexes`.
+   * How many deposits of each kind a map aims for, all near outer towns, and the least share of them, in percent, that a
+   * map must have. Stone takes the place of ore that has none.
    */
   map_stone_deposits: number;
   map_ore_deposits: number;
   map_gold_deposits: number;
-  map_deposit_outer_percent: number;
+  map_deposit_min_percent: number;
+  /**
+   * Timber and fish spots for each seat, where the ground allows, and how many of them in reach of its hold and starting
+   * towns. Every seat is promised the timber at the start; the rest it may lack.
+   */
+  map_timber_spots: number;
+  map_start_timber_spots: number;
+  map_fish_spots: number;
+  map_start_fish_spots: number;
   /** Room for this many farms is needed next to each seat's starting towns. */
   map_farm_room: number;
-  /** How many seats need forest near their towns, and a deposit of each kind. */
-  map_access_seats: number;
+  /**
+   * What each marked space, and each open space next to a town, counts for in a seat's worth, and how much more, in
+   * percent, the richest seat may be worth than the poorest. They only balance the map.
+   */
+  map_worth_deposit: number;
+  map_worth_timber: number;
+  map_worth_fish: number;
+  map_worth_farm: number;
+  map_fair_worth_percent: number;
   /** How many maps are made for a game; the most even one that meets every rule is kept. */
   map_candidates: number;
   /** When none of those meets every rule, more are made until one does, up to this many in all. */
@@ -189,13 +207,12 @@ export interface Ruleset {
 
 /** The map settings that differ between the game sizes, tuned by the designer (2026-12-18 and 2026-12-19, `docs/map-tuning.md`). */
 const MAP_LAYOUTS = {
-  4: { map_hold_spacing_hexes: 9, map_capital_radius_hexes: 2, map_outer_width_hexes: 7, map_river_width: 2, map_access_seats: 0 },
+  4: { map_hold_spacing_hexes: 9, map_capital_radius_hexes: 2, map_outer_width_hexes: 7, map_river_width: 2 },
   8: {
     map_hold_spacing_hexes: 6,
     map_capital_radius_hexes: 3,
     map_outer_width_hexes: 10,
     map_river_width: 3,
-    map_access_seats: 0,
     map_stone_deposits: 18,
     map_ore_deposits: 14,
     map_gold_deposits: 5,
@@ -209,7 +226,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 25,
+  version: 26,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   // Placeholder (#503). Remove when: the designer sets the Wagons' speed at playtest.
@@ -279,21 +296,31 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   map_outer_towns_per_domain: 2,
   // The designer chose to have the two limits (2026-12-20). The shortest is a placeholder proposed from measured maps.
   // Remove when: the designer sets the shortest outer town travel time in a tuning round.
-  map_outer_town_min_minutes: 30,
-  // Not a placeholder: the designer chose 60, down from 90 (2026-12-27, #474).
-  map_outer_town_max_minutes: 60,
-  // Not placeholders: the four limits, the 4 farms and the 2 of 4 and 3 of 8 seats are the designer's (2026-12-23).
+  map_outer_town_min_steps: 6,
+  // Not a placeholder: the designer chose 60 minutes, 12 steps at today's speed, down from 90 (2026-12-27, #474).
+  map_outer_town_max_steps: 12,
+  // Not placeholders: the four limits are the designer's (2026-12-23), as are the least 1 farm, the 25% and the 2 timber
+  // spots at the start below (2026-12-28).
   map_fair_market_percent: 35,
   map_fair_town_percent: 35,
   map_fair_outer_percent: 50,
   map_fair_edge_percent: 80,
   map_farm_room: 1,
+  map_fair_worth_percent: 25,
+  map_start_timber_spots: 2,
   // Placeholders. Remove when: the designer sets them in a tuning round.
   build_range_hexes: 3,
   map_stone_deposits: 10,
   map_ore_deposits: 8,
   map_gold_deposits: 3,
-  map_deposit_outer_percent: 80,
+  map_deposit_min_percent: 85,
+  map_timber_spots: 4,
+  map_fish_spots: 4,
+  map_start_fish_spots: 2,
+  map_worth_deposit: 100,
+  map_worth_timber: 25,
+  map_worth_fish: 25,
+  map_worth_farm: 5,
   map_candidates: 30,
   // Not a placeholder: the designer chose 300 (2026-12-23).
   map_candidates_max: 300,
@@ -353,8 +380,8 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
   map_towns_per_domain: [0, 6],
   map_town_distance_hexes: [2, 10],
   map_outer_towns_per_domain: [0, 6],
-  map_outer_town_min_minutes: [1, 1000],
-  map_outer_town_max_minutes: [1, 1000],
+  map_outer_town_min_steps: [1, 200],
+  map_outer_town_max_steps: [1, 200],
   map_fair_market_percent: [0, 1000],
   map_fair_town_percent: [0, 1000],
   map_fair_outer_percent: [0, 1000],
@@ -363,9 +390,17 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
   map_stone_deposits: [0, 100],
   map_ore_deposits: [0, 100],
   map_gold_deposits: [0, 100],
-  map_deposit_outer_percent: [0, 100],
+  map_deposit_min_percent: [0, 100],
+  map_timber_spots: [0, 20],
+  map_start_timber_spots: [0, 20],
+  map_fish_spots: [0, 20],
+  map_start_fish_spots: [0, 20],
   map_farm_room: [0, 20],
-  map_access_seats: [0, 8],
+  map_worth_deposit: [0, 1000],
+  map_worth_timber: [0, 1000],
+  map_worth_fish: [0, 1000],
+  map_worth_farm: [0, 1000],
+  map_fair_worth_percent: [0, 1000],
   map_candidates: [1, 1000],
   map_candidates_max: [1, 3000],
   map_outward_pull: [0, 3],
@@ -395,7 +430,9 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
 
 /** The smallest and largest of a size: the first may not be above the second. */
 const SIZES: readonly (readonly [keyof Ruleset, keyof Ruleset])[] = [
-  ["map_outer_town_min_minutes", "map_outer_town_max_minutes"],
+  ["map_outer_town_min_steps", "map_outer_town_max_steps"],
+  ["map_start_timber_spots", "map_timber_spots"],
+  ["map_start_fish_spots", "map_fish_spots"],
   ["map_candidates", "map_candidates_max"],
   ["supply_start_grain", "supply_cap_grain"],
   ["supply_start_fish", "supply_cap_fish"],
