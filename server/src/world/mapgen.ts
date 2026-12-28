@@ -11,7 +11,7 @@
  * Determinism: only integer arithmetic (and rounding of its quotients) and the seeded `Rng` are used, and random
  * numbers are drawn in a fixed order. Bump `MAP_GENERATOR_VERSION` when a change alters the map a seed gives.
  */
-import { placeDeposits, reachableFrom } from "./deposits.ts";
+import { mendHills, placeDeposits, reachableFrom } from "./deposits.ts";
 import type { DepositKind } from "./deposits.ts";
 import { HexGrid, TravelTimes } from "./map-grid.ts";
 import { hopTimeMs, unitPace } from "./movement.ts";
@@ -856,6 +856,12 @@ export interface BuiltMap {
   marketRoads: string[][];
 }
 
+/** Prototype only: how much `mendHills` changed. */
+export const mendCount = { hexes: 0, maps: 0 };
+
+/** Terrain on which no map could have even trips. */
+export class UnevenTerrain extends RangeError {}
+
 /**
  * One candidate map of `players` (4 or 8) for a seed (unsigned 32-bit). Its towns are chosen for even trips, but nothing
  * says the map meets the rules. Throws a RangeError for a bad player count or seed, and for settings under which the
@@ -975,6 +981,18 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
     return { toCapital, toEdge };
   });
 
+  if (!process.env.NO_EARLY) {
+    survey();
+    const uneven = (trips: readonly number[], percent: number): boolean =>
+      (Math.max(...trips) - Math.min(...trips)) * 100 > Math.min(...trips) * percent;
+    const centre = grid.of(CENTRE);
+    const market = holdHexes.map((hold) => times.from(grid.of(hold))[centre] as number);
+    // As `measureMap` counts them: from the map edge to the hold, without the last hex.
+    const edge = fromHolds.map(({ toEdge }) => roadTime([...toEdge].reverse(), true));
+    if (uneven(market, config.map_fair_market_percent) || uneven(edge, config.map_fair_edge_percent)) {
+      throw new UnevenTerrain("the holds' roads are too uneven");
+    }
+  }
   // No town goes on a main road, of any seat (#446). All of them are laid by now.
   const onMainRoad = new Set(
     fromHolds.flatMap(({ toCapital, toEdge }) => [...toCapital, ...toEdge].map((hex) => grid.of(hex))),
@@ -1257,6 +1275,10 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
     })),
     domains,
   };
+  if (!process.env.NO_MEND) {
+    mendCount.hexes += mendHills(rng, map, config);
+    mendCount.maps += 1;
+  }
   return {
     map: { ...map, deposits: placeDeposits(rng, map, config) },
     mainRoads: fromHolds.map(({ toEdge }) => toEdge.map(spaceId)),

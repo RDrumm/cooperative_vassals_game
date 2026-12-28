@@ -126,6 +126,47 @@ const DEPOSIT_COUNTS = {
   gold: "map_gold_deposits",
 } as const;
 
+/**
+ * Turns open ground or forest into hills where a seat has too few of its own near its outer towns to hold its share of
+ * the deposits, beside mountains or other hills where it can. Roads, and the spaces next to a town, stay as they are.
+ * Hills are as passable as what they replace, so no way across the map opens or closes. Returns how many it changed.
+ */
+export function mendHills(rng: Rng, map: Omit<GameMap, "deposits">, config: Ruleset): number {
+  const range = config.build_range_hexes;
+  const amount = config.map_stone_deposits + config.map_ore_deposits + config.map_gold_deposits;
+  const wanted = Math.ceil(amount / map.players);
+  const homes = map.domains.flatMap((domain) => [domain.hold, ...domain.towns]).map(parseSpaceId);
+  const towns = map.domains.flatMap((domain) => [...domain.towns, ...domain.outerTowns]).map(parseSpaceId);
+  const free = plots({ ...map, deposits: {} }, range).filter(
+    (plot) =>
+      !plot.onRoad &&
+      plot.inRangeOf.length === 1 &&
+      plot.walkedBy.length === 1 &&
+      homes.every((home) => hexDistance(home, plot.hex) > range),
+  );
+  let changed = 0;
+  map.domains.forEach((_, seat) => {
+    const own = free.filter((plot) => plot.inRangeOf[0] === seat);
+    let hills = own.filter((plot) => plot.terrain === "hills").length;
+    let open = own.filter(
+      (plot) => plot.terrain !== "hills" && towns.every((town) => hexDistance(town, plot.hex) > 1),
+    );
+    while (hills < wanted && open.length > 0) {
+      const beside = (kind: MapTerrain): Plot[] =>
+        open.filter((plot) =>
+          DIRECTIONS.some(([q, r]) => map.terrain[spaceId({ q: plot.hex.q + q, r: plot.hex.r + r })] === kind),
+        );
+      const choices = [beside("mountains"), beside("hills"), open].find((each) => each.length > 0) as Plot[];
+      const plot = choices[rng.nextInt(choices.length)] as Plot;
+      map.terrain[plot.id] = "hills";
+      open = open.filter((each) => each !== plot);
+      hills += 1;
+      changed += 1;
+    }
+  });
+  return changed;
+}
+
 /** What a deposit and a farm, fishery or forest space count for in a seat's total, and how far totals may differ. */
 export const DEPOSIT_WORTH = 100;
 export const SPACE_WORTH = 5;
@@ -183,7 +224,10 @@ export function placeDeposits(
     );
   const draw = <T>(items: readonly T[]): T => items[rng.nextInt(items.length)] as T;
   const put = (seat: number, kind: DepositKind): void => {
-    deposits.set(draw(open(seat, kind)).id, kind);
+    // Stone and gold leave the hills beside mountains to ore while there are others.
+    const spots = open(seat, kind);
+    const others = spots.filter((plot) => !suppliesOf(plot.terrain, plot.beside).oreHills);
+    deposits.set(draw(kind === "ore" || others.length === 0 ? spots : others).id, kind);
     worth[seat] = (worth[seat] as number) + DEPOSIT_WORTH;
     left[kind] -= 1;
   };
