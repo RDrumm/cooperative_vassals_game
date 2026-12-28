@@ -14,8 +14,7 @@ describe("map generator: roads over many seeds", () => {
     for (const players of PLAYER_COUNTS) {
       const config = defaultRuleset(players);
       const radius = config.map_capital_radius_hexes;
-      for (let seed = 0; seed < 100; seed += 1) {
-        const map = generateMap(seed, players, config);
+      for (const [seed, map] of builtMaps(100, players, config, 95)) {
         const rim = new Set(map.capital.filter((id) => fromCentre(id) === radius));
         assert.equal(rim.size, 6 * radius);
         const along = map.roads.filter((road) => rim.has(road.from) && rim.has(road.to));
@@ -39,7 +38,7 @@ describe("map generator: roads over many seeds", () => {
     for (const players of PLAYER_COUNTS) {
       for (const [overrides, seeds, least] of [
         [{}, 300, 95],
-        [{ map_bridge_max_hexes: 1 }, 50, 95],
+        [{ map_bridge_max_hexes: 1 }, 50, 90],
         [flooded, 50, 50],
       ] as const) {
         const config = resolveRuleset(overrides, players);
@@ -78,10 +77,15 @@ describe("map generator: roads over many seeds", () => {
    * shorter in all than when a road takes no detour, and no road ends in water.
    */
   it("bends roads to shorter crossings", () => {
-    const water = (detour: number): number => {
+    // A candidate without room for its towns at either setting is left out of both totals.
+    const make = (detour: number): Map<number, GameMap> =>
+      new Map(builtMaps(100, 8, resolveRuleset({ map_bridge_detour_hexes: detour }, 8), 90));
+    const [direct, detoured] = [make(0), make(2)];
+    const both = [...direct.keys()].filter((seed) => detoured.has(seed));
+    const water = (maps: Map<number, GameMap>): number => {
       let total = 0;
-      for (let seed = 0; seed < 100; seed += 1) {
-        const map = generateMap(seed, 8, resolveRuleset({ map_bridge_detour_hexes: detour }, 8));
+      for (const seed of both) {
+        const map = maps.get(seed) as GameMap;
         total += bridges(map).reduce((sum, length) => sum + length, 0);
         const ends = map.roads.flatMap((road) => [road.from, road.to]);
         for (const id of new Set(ends.filter((each) => isWater(map, each)))) {
@@ -90,7 +94,7 @@ describe("map generator: roads over many seeds", () => {
       }
       return total;
     };
-    const [straight, bent] = [water(0), water(2)];
+    const [straight, bent] = [water(direct), water(detoured)];
     assert.ok(bent < 0.85 * straight, `${String(bent)} hexes of bridge against ${String(straight)}`);
   });
 

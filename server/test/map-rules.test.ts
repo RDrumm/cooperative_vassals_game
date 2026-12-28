@@ -9,6 +9,7 @@ import type { MapMeasures } from "../src/world/map-rules.ts";
 import { buildMap, spaceId } from "../src/world/mapgen.ts";
 import type { GameMap, MapTerrain } from "../src/world/mapgen.ts";
 import { PLAYER_COUNTS, defaultRuleset, resolveRuleset } from "../src/world/ruleset.ts";
+import { built } from "./fixtures/mapgen.ts";
 
 const MINUTE = 60_000;
 /** Four seats alike in everything, which every rule accepts. */
@@ -39,8 +40,8 @@ describe("map rules", () => {
     for (const players of PLAYER_COUNTS) {
       const config = defaultRuleset(players);
       const broken = new Map<string, number>();
-      for (let seed = 0; seed < 60; seed += 1) {
-        for (const name of brokenRules(measureMap(buildMap(seed, players, config), config), config)) {
+      for (const [, candidate] of built(60, 90, (seed) => buildMap(seed, players, config))) {
+        for (const name of brokenRules(measureMap(candidate, config), config)) {
           broken.set(name, (broken.get(name) ?? 0) + 1);
         }
       }
@@ -72,9 +73,9 @@ describe("map rules", () => {
       assert.deepEqual(broken((m) => (m[measure][2] = limit)), []);
       assert.deepEqual(broken((m) => (m[measure][2] = limit + 1)), [`even trips: ${measure}`]);
     }
-    assert.deepEqual(broken((m) => (m.outerTrips[1] = [30 * MINUTE, 90 * MINUTE])), []);
+    assert.deepEqual(broken((m) => (m.outerTrips[1] = [30 * MINUTE, 60 * MINUTE])), []);
     assert.deepEqual(broken((m) => (m.outerTrips[1] = [30 * MINUTE - 1])), ["outer town travel times"]);
-    assert.deepEqual(broken((m) => (m.outerTrips[1] = [90 * MINUTE + 1])), ["outer town travel times"]);
+    assert.deepEqual(broken((m) => (m.outerTrips[1] = [60 * MINUTE + 1])), ["outer town travel times"]);
     assert.deepEqual(broken((m) => (m.townGap[2] = 3)), []);
     assert.deepEqual(broken((m) => (m.townGap[2] = 2)), ["towns apart"]);
     assert.deepEqual(broken((m) => (m.townsOnMainRoad[2] = 1)), ["towns off main roads"]);

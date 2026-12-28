@@ -65,7 +65,7 @@ describe("map grid", () => {
           times.addRoad(from, to);
         });
         const hold = map.domains[0]?.hold as string;
-        const targets = map.spaces.filter((_, at) => at % 17 === 0);
+        const targets = map.spaces.filter((id, at) => at % 17 === 0 && id !== hold);
         const world = new WorldMap(map);
         const expected = travelTimesMs(pace, world, hold, targets, Number.MAX_SAFE_INTEGER);
         const found = [...times.from(map.spaces.indexOf(hold))];
