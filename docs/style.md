@@ -60,7 +60,7 @@ worked; descriptions in art terms and figures drawn by hand in code did not.
 | Try | What it was | Result |
 | --- | --- | --- |
 | G1 | The kept look built into the game. New here, not seen in a mock-up: broken roads have gaps, with scorched spots at a damaged space; bearers are letters with a seal in the player's colour; another seat's units show its seat number; place names are larger than hex numbers and stay bright in the fog; a lake's glints lie flat and a river's run slantwise; around the map is dark grey-blue, because a blue page looked like water | "Keep this" (2026-12-27), then two remarks: the capital "looks like a desert" but is the densest city on the map, and mountains with a road through them lack peaks and look like hills. |
-| G2 | The capital is paved and packed with houses and towers along its streets, with brown roofs (no player is brown). Peaks stand right up to a road, and rock is greyer than the hills | Waiting for the designer. |
+| G2 | The capital is paved and packed with houses and towers along its streets, with brown roofs (no player is brown). Peaks stand right up to a road, and rock is greyer than the hills | **"Keep this" (2026-12-27).** |
 
 Known limit: a black player's roofs are close to the grey ones of an unclaimed town. The flag tells them apart, since only
 a claimed town has one.
