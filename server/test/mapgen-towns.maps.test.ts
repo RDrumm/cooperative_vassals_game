@@ -139,7 +139,7 @@ describe("map generator: towns over many seeds", () => {
       map_towns_per_domain: 0,
       map_capital_radius_hexes: 0,
       map_bridge_detour_hexes: 0,
-      map_outer_town_max_minutes: 1000,
+      map_outer_town_max_steps: 200,
     };
     let offered = 0;
     for (const players of PLAYER_COUNTS) {
@@ -171,24 +171,25 @@ describe("map generator: towns over many seeds", () => {
 
   /**
    * Guards the travel time limits (#345, designer 2026-12-20): on the picked map a unit's fastest way from a hold to each
-   * of its outer towns takes no less than the shortest and no more than the longest time set. Tried at both sizes, on the
-   * picked maps of seeds 1 to 5 with the defaults and of seeds 1 to 3 with limits of 45 and 75 minutes.
+   * of its outer towns takes no less than the shortest and no more than the longest set, in steps of 5 minutes along a road. Tried
+   * at both sizes, on the picked maps of seeds 1 to 5 with the defaults and of seeds 1 to 3 with limits of 9 and 15 steps.
+   * Slower travel leaves the same towns in place (designer, 2026-12-28).
    */
   it("keeps outer towns within the travel time limits of their hold", () => {
     for (const players of PLAYER_COUNTS) {
       for (const [overrides, seeds] of [
         [{}, 5],
-        [{ map_outer_town_min_minutes: 45, map_outer_town_max_minutes: 75 }, 3],
+        [{ map_outer_town_min_steps: 9, map_outer_town_max_steps: 15 }, 3],
       ] as const) {
         const config = resolveRuleset(overrides, players);
         for (let seed = 1; seed <= seeds; seed += 1) {
           const map = pickedMap(seed, players, config);
           for (const { hold, outerTowns } of map.domains) {
             for (const town of outerTowns) {
-              const minutes = travelMinutes(map, config, hold, town);
+              const steps = travelMinutes(map, config, hold, town) / 5;
               assert.ok(
-                minutes >= config.map_outer_town_min_minutes && minutes <= config.map_outer_town_max_minutes,
-                `${String(players)} players, seed ${String(seed)}: ${town} is ${String(minutes)} minutes away`,
+                steps >= config.map_outer_town_min_steps && steps <= config.map_outer_town_max_steps,
+                `${String(players)} players, seed ${String(seed)}: ${town} is ${String(steps)} steps away`,
               );
             }
           }
@@ -196,9 +197,11 @@ describe("map generator: towns over many seeds", () => {
       }
     }
     assert.deepEqual(
-      [DEFAULT_RULESET.map_outer_town_min_minutes, DEFAULT_RULESET.map_outer_town_max_minutes],
-      [30, 60],
+      [DEFAULT_RULESET.map_outer_town_min_steps, DEFAULT_RULESET.map_outer_town_max_steps],
+      [6, 12],
     );
+    const slower = resolveRuleset({ unit_seconds_per_hop: 3 * DEFAULT_RULESET.unit_seconds_per_hop });
+    assert.deepEqual(pickedMap(1, 4, slower), pickedMap(1, 4, defaultRuleset(4)));
   });
 
   /**

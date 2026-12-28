@@ -19,8 +19,8 @@ const SETTINGS: Partial<Ruleset> = {
   map_towns_per_domain: 2,
   map_town_distance_hexes: 3,
   map_outer_towns_per_domain: 2,
-  map_outer_town_min_minutes: 30,
-  map_outer_town_max_minutes: 90,
+  map_outer_town_min_steps: 6,
+  map_outer_town_max_steps: 18,
   map_outward_pull: 3,
   map_forest_percent: 35,
   map_forest_min_hexes: 15,
@@ -51,8 +51,17 @@ const SETTINGS: Partial<Ruleset> = {
   map_stone_deposits: 10,
   map_ore_deposits: 8,
   map_gold_deposits: 3,
-  map_deposit_outer_percent: 80,
-  map_farm_room: 4,
+  map_deposit_min_percent: 85,
+  map_timber_spots: 4,
+  map_start_timber_spots: 2,
+  map_fish_spots: 4,
+  map_start_fish_spots: 2,
+  map_farm_room: 1,
+  map_worth_deposit: 100,
+  map_worth_timber: 25,
+  map_worth_fish: 25,
+  map_worth_farm: 5,
+  map_fair_worth_percent: 25,
   map_candidates: 10,
   map_candidates_max: 300,
 };
@@ -63,14 +72,12 @@ const LAYOUTS = {
     map_capital_radius_hexes: 2,
     map_outer_width_hexes: 7,
     map_river_width: 2,
-    map_access_seats: 2,
   },
   8: {
     map_hold_spacing_hexes: 6,
     map_capital_radius_hexes: 3,
     map_outer_width_hexes: 10,
     map_river_width: 3,
-    map_access_seats: 3,
     map_stone_deposits: 18,
     map_ore_deposits: 14,
     map_gold_deposits: 5,
@@ -112,18 +119,18 @@ const CASES: readonly {
     overrides: {},
     seeds: [...upTo(60), 1234, 99_999, 4_294_967_295],
     expected: {
-      4: "d922fa4b92a72b5d8e51f8af3cfbe6c5fa014559ba93f5a794f3b0d4e5c8bccc",
-      8: "6c88ad74af0873959b56210732e838e177ceef7176729c7a94cabd90f4fc53e8",
+      4: "0cea50d4fc01077b20545e59eef0a49c08583b10531ddee18fd417d368b85de4",
+      8: "63c23bf5acf45b927d17d2aa3f1c5f04b012befeabca1b9f47580190ef805fc3",
     },
   },
   {
     // Narrow limits and more towns: many tries are taken back, and some seeds are refused.
     name: "narrow travel time limits",
-    overrides: { map_outer_towns_per_domain: 3, map_outer_town_min_minutes: 55, map_outer_town_max_minutes: 75 },
+    overrides: { map_outer_towns_per_domain: 3, map_outer_town_min_steps: 11, map_outer_town_max_steps: 15 },
     seeds: upTo(30),
     expected: {
-      4: "b5d14089e8c88964ee0d15a80f9a93e4159ea6c97dc34164c0f5273660aa538a",
-      8: "b69465fe169ebd520c0ca2107b87c394cbdf1dc4cad4987800a16f3d385f97c8",
+      4: "8cfe000f680bfd0c341e4fb6a4345c2f2206e9f435f9ce17b6d1a08156f67d8b",
+      8: "fb90d11e580aca2a20b533e8f37d3b3575d1a3ca8e2b4d4646eae5ee0a0aa45c",
     },
   },
   {
@@ -132,8 +139,8 @@ const CASES: readonly {
     overrides: { map_lake_percent: 100, map_rivers_per_1000_edge_hexes: 100, map_bridge_max_hexes: 1 },
     seeds: [...upTo(20), 519, 618],
     expected: {
-      4: "fe54f28e4025887fb9d716bef0e490055640e4557f7a3bd613243852ae7b1c7b",
-      8: "41f737f1a73a60da51fe87e17de00e12a0c3257b60fc783f1850aca5c624c6db",
+      4: "b66e1a689df63f614d7c428d9843ef3dd202bb943af7be644f31764d4256e40d",
+      8: "3f2528cc753f4d7448db14273801cbbc9437b89283ce249f75ebce9c23433fa1",
     },
   },
   {
@@ -148,8 +155,8 @@ const CASES: readonly {
     },
     seeds: [261, 342, 10_653],
     expected: {
-      4: "c0b9f6d5bceb89c0a4ff81dcbd4dc2d8e6e96152bda9addadd6415bb5a502838",
-      8: "68e0601f9a56da635851670a6a425af06f171ea4df101cdefdfca0aa3f7b7bf3",
+      4: "18e59529e54892eb6c60032824545509b8f9a5a81e26fd5b48a259205dd92fb3",
+      8: "e4017c0845c95a75493c06f49429a77e8f6b9601303a403bb4bed5a7dfdfc33e",
     },
   },
   {
@@ -166,15 +173,15 @@ const CASES: readonly {
     },
     seeds: upTo(20),
     expected: {
-      4: "8fbf87ab10a4514e9079a2a55f8a5e5f46c4f11b3a972644d62805ce40ad7b7d",
-      8: "17ee936fa5608db6214698f5a9da4e090a2a87e090af8937c52f7341b68207da",
+      4: "14842c90e207819f2bd159888bbb4460c60abffd9a3e068200068792ea451313",
+      8: "16fc64a3a648739e7eb0b7630de489c5b8b7177e31220c13be72e10b4273d271",
     },
   },
 ];
 
 const PICKED: Record<4 | 8, string> = {
-  4: "db7ffca0555d294fc90f1c3ab0f56b3b943120b4c3710ac1eadc42be4538cf8f",
-  8: "1853d565371f429f252f113edeb83158d1fa138d332c4b7b8d9f64040cc40498",
+  4: "57848a7a8c659a3edf7930b8865dcc252b1e5714fe1ce3983c52115942c37203",
+  8: "0c0273e35a1a03d3e46bc17628852cef85fe016f06b9f545b5b5490a31b99554",
 };
 
 describe("map generator output", () => {

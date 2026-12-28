@@ -93,7 +93,9 @@ describe("map picking", () => {
       map_lake_percent: 0,
       map_rivers_per_1000_edge_hexes: 0,
       map_outer_towns_per_domain: 0,
-      map_access_seats: 0,
+      map_stone_deposits: 0,
+      map_ore_deposits: 0,
+      map_gold_deposits: 0,
     });
     const tied = Array.from({ length: 20 }, (_, seed) => {
       const numbers = new Rng(seed);
@@ -130,7 +132,7 @@ describe("map picking", () => {
 
   /** Guards that settings the generator refuses are refused from the thread too, with the same words. */
   it("refuses from the thread what the generator refuses", async () => {
-    const config = resolveRuleset({ map_candidates: 2, map_outer_town_min_minutes: 1, map_outer_town_max_minutes: 1 });
+    const config = resolveRuleset({ map_candidates: 2, map_outer_town_min_steps: 1, map_outer_town_max_steps: 1 });
     await assert.rejects(generateMapOffThread(1, 4, config), (error: unknown) => {
       return error instanceof RangeError && /travel time limits/.test(error.message);
     });

@@ -243,14 +243,20 @@ describe("map generator", () => {
   it("places outer towns by the travel time settings", () => {
     const towns = (overrides: Partial<Ruleset>): string[] =>
       generateMap(1, 8, resolveRuleset(overrides, 8)).domains.flatMap((domain) => domain.outerTowns);
-    assert.notDeepEqual(towns({ map_outer_town_min_minutes: 45 }), towns({}));
-    assert.notDeepEqual(towns({ map_outer_town_max_minutes: 45 }), towns({}));
-    assert.throws(() => towns({ map_outer_town_min_minutes: 500, map_outer_town_max_minutes: 600 }), /travel time limits/);
-    assert.throws(() => towns({ map_outer_town_min_minutes: 1, map_outer_town_max_minutes: 1 }), /travel time limits/);
+    assert.notDeepEqual(towns({ map_outer_town_min_steps: 9 }), towns({}));
+    assert.notDeepEqual(towns({ map_outer_town_max_steps: 11 }), towns({}));
+    assert.throws(() => towns({ map_outer_town_min_steps: 100, map_outer_town_max_steps: 120 }), /travel time limits/);
+    assert.throws(() => towns({ map_outer_town_min_steps: 1, map_outer_town_max_steps: 1 }), /travel time limits/);
     assert.throws(
-      () => resolveRuleset({ map_outer_town_min_minutes: 61 }),
-      /map_outer_town_min_minutes must be at most map_outer_town_max_minutes/,
+      () => resolveRuleset({ map_outer_town_min_steps: 13 }),
+      /map_outer_town_min_steps must be at most map_outer_town_max_steps/,
     );
+  });
+
+  /** Guards the order of the marked spots: no more timber or fish spots at the start than a player gets in all. */
+  it("refuses more timber or fish spots at the start than in all", () => {
+    assert.throws(() => resolveRuleset({ map_start_timber_spots: 5 }), /map_start_timber_spots must be at most map_timber_spots/);
+    assert.throws(() => resolveRuleset({ map_start_fish_spots: 5 }), /map_start_fish_spots must be at most map_fish_spots/);
   });
 
   /** Guards the refusal when the outer ring has no room for the outer towns asked for. */
@@ -371,8 +377,8 @@ describe("map generator", () => {
       ["map_towns_per_domain", 0, 6],
       ["map_town_distance_hexes", 2, 10],
       ["map_outer_towns_per_domain", 0, 6],
-      ["map_outer_town_min_minutes", 1, 1000],
-      ["map_outer_town_max_minutes", 1, 1000],
+      ["map_outer_town_min_steps", 1, 200],
+      ["map_outer_town_max_steps", 1, 200],
       ["map_outward_pull", 0, 3],
       ["map_forest_percent", 0, 100],
       ["map_forest_min_hexes", 1, 200],
@@ -403,9 +409,17 @@ describe("map generator", () => {
       ["map_stone_deposits", 0, 100],
       ["map_ore_deposits", 0, 100],
       ["map_gold_deposits", 0, 100],
-      ["map_deposit_outer_percent", 0, 100],
+      ["map_deposit_min_percent", 0, 100],
+      ["map_timber_spots", 0, 20],
+      ["map_start_timber_spots", 0, 20],
+      ["map_fish_spots", 0, 20],
+      ["map_start_fish_spots", 0, 20],
+      ["map_worth_deposit", 0, 1000],
+      ["map_worth_timber", 0, 1000],
+      ["map_worth_fish", 0, 1000],
+      ["map_worth_farm", 0, 1000],
+      ["map_fair_worth_percent", 0, 1000],
       ["map_farm_room", 0, 20],
-      ["map_access_seats", 0, 8],
       ["map_candidates", 1, 1000],
       ["map_candidates_max", 1, 3000],
       ["build_range_hexes", 1, 10],

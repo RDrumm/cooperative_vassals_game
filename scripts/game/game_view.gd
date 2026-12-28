@@ -193,8 +193,8 @@ var spaces: Array[String] = []
 var edges: Array[Edge] = []
 ## Terrain ("open", "forest", "hills", "mountains", "river" or "lake") of every space in `spaces`.
 var terrain: Dictionary[String, String] = { }
-## The kind of deposit ("stone", "ore" or "gold") on each space that has one. Every seat sees all of
-## them, whatever its vision (#395).
+## The kind of deposit ("stone", "ore", "gold", "timber" or "fish") on each space that has one.
+## Every seat sees all of them, whatever its vision (#395).
 var deposits: Dictionary[String, String] = { }
 ## The market's space ("" when the server names none).
 var market: String = ""
