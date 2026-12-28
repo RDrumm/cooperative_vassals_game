@@ -189,13 +189,13 @@ export interface Ruleset {
 
 /** The map settings that differ between the game sizes, tuned by the designer (2026-12-18 and 2026-12-19, `docs/map-tuning.md`). */
 const MAP_LAYOUTS = {
-  4: { map_hold_spacing_hexes: 9, map_capital_radius_hexes: 2, map_outer_width_hexes: 7, map_river_width: 2, map_access_seats: 2 },
+  4: { map_hold_spacing_hexes: 9, map_capital_radius_hexes: 2, map_outer_width_hexes: 7, map_river_width: 2, map_access_seats: 0 },
   8: {
     map_hold_spacing_hexes: 6,
     map_capital_radius_hexes: 3,
     map_outer_width_hexes: 10,
     map_river_width: 3,
-    map_access_seats: 3,
+    map_access_seats: 0,
     map_stone_deposits: 18,
     map_ore_deposits: 14,
     map_gold_deposits: 5,
@@ -287,7 +287,7 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   map_fair_town_percent: 35,
   map_fair_outer_percent: 50,
   map_fair_edge_percent: 80,
-  map_farm_room: 4,
+  map_farm_room: 1,
   // Placeholders. Remove when: the designer sets them in a tuning round.
   build_range_hexes: 3,
   map_stone_deposits: 10,

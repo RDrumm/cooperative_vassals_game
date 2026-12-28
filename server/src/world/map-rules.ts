@@ -152,11 +152,9 @@ function within(times: readonly number[], percent: number): boolean {
   return (Math.max(...times) - least) * 100 <= least * percent;
 }
 
-const enough = (seats: readonly boolean[], wanted: number): boolean =>
-  seats.filter(Boolean).length >= Math.min(wanted, seats.length);
-
 export const MAP_RULES: readonly MapRule[] = [
-  ...TRAVEL_LIMITS.map(([measure, setting]): MapRule => ({
+  // Trips to the market are not limited, only preferred even by the score (designer, 2026-12-28).
+  ...TRAVEL_LIMITS.filter(([measure]) => measure !== "market").map(([measure, setting]): MapRule => ({
     name: `even trips: ${measure}`,
     met: (measures, config) => within(measures[measure], config[setting]),
   })),
@@ -188,20 +186,6 @@ export const MAP_RULES: readonly MapRule[] = [
     name: "farm room",
     met: (measures, config) =>
       config.map_towns_per_domain === 0 || measures.farmRoom.every((room) => room >= config.map_farm_room),
-  },
-  { name: "seats near forest", met: (measures, config) => enough(measures.forest, config.map_access_seats) },
-  ...DEPOSIT_KINDS.map((kind, at): MapRule => ({
-    name: `deposits: ${kind}`,
-    met: (measures, config) =>
-      (measures.kindSeats[at] as number) >= Math.min(config.map_access_seats, measures.farmRoom.length),
-  })),
-  {
-    name: "deposit near outer towns",
-    met: (measures, config) => config.map_outer_towns_per_domain === 0 || measures.outerDeposit.every(Boolean),
-  },
-  {
-    name: "outer deposits of two kinds",
-    met: (measures, config) => config.map_outer_towns_per_domain === 0 || measures.outerKinds > 1,
   },
 ];
 

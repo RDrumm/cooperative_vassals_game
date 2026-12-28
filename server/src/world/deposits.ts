@@ -251,8 +251,11 @@ export function placeDeposits(
     }
   }
   for (;;) {
-    const kindsFor = (seat: number): DepositKind[] =>
-      DEPOSIT_KINDS.filter((kind) => left[kind] > 0 && open(seat, kind).length > 0);
+    const kindsFor = (seat: number): DepositKind[] => {
+      const kinds = DEPOSIT_KINDS.filter((kind) => left[kind] > 0 && open(seat, kind).length > 0);
+      // Where only ore is left and there is no place for it, stone takes its place.
+      return kinds.length === 0 && left.ore > 0 && open(seat, "stone").length > 0 ? ["stone"] : kinds;
+    };
     const able = seats.filter((seat) => kindsFor(seat).length > 0);
     if (able.length === 0) {
       break;
@@ -264,7 +267,12 @@ export function placeDeposits(
       break;
     }
     // A kind is as likely as there are still deposits of it to place.
-    put(seat, draw(kindsFor(seat).flatMap((kind) => Array<DepositKind>(left[kind]).fill(kind))));
+    const kinds = kindsFor(seat);
+    if (kinds.every((kind) => left[kind] === 0)) {
+      left.ore -= 1;
+      left.stone += 1;
+    }
+    put(seat, draw(kinds.flatMap((kind) => Array<DepositKind>(left[kind]).fill(kind))));
   }
   return Object.fromEntries(map.spaces.flatMap((id) => (deposits.has(id) ? [[id, deposits.get(id) as DepositKind]] : [])));
 }

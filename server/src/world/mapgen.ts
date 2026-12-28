@@ -985,11 +985,9 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
     survey();
     const uneven = (trips: readonly number[], percent: number): boolean =>
       (Math.max(...trips) - Math.min(...trips)) * 100 > Math.min(...trips) * percent;
-    const centre = grid.of(CENTRE);
-    const market = holdHexes.map((hold) => times.from(grid.of(hold))[centre] as number);
     // As `measureMap` counts them: from the map edge to the hold, without the last hex.
     const edge = fromHolds.map(({ toEdge }) => roadTime([...toEdge].reverse(), true));
-    if (uneven(market, config.map_fair_market_percent) || uneven(edge, config.map_fair_edge_percent)) {
+    if (uneven(edge, config.map_fair_edge_percent)) {
       throw new UnevenTerrain("the holds' roads are too uneven");
     }
   }
