@@ -58,7 +58,7 @@ import type { TestDatabase } from "./helpers.ts";
 const BEARER_HOP_MS = 600_000;
 const SECRET = "the-hidden-body";
 /** Every field a view may carry. A new field fails the tests until the designer's table says who may see it. */
-const VIEW_KEYS = ["clockPaused", "clockSpeed", "frozenSeats", "intel", "inviteCode", "isHost", "kickVotes", "losses", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "supply", "units", "vision"];
+const VIEW_KEYS = ["clockPaused", "clockSpeed", "frozenSeats", "intel", "inviteCode", "isHost", "kickVotes", "losses", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "supply", "units", "vision", "wagons"];
 const UNITS_KEYS = ["allies", "bearers", "enemies", "others", "own"];
 const MAP_KEYS = ["damaged", "edges", "places", "spaces", "terrain", "version"];
 const UNIT_KEYS = ["id", "kind", "space", "travel"];
@@ -73,6 +73,8 @@ interface Truth {
   /** Every bearer; `space` is the one space it is in (its hold while waiting, the space it left while travelling). */
   bearers: { seat: number; slot: number; away: boolean; space: SpaceId; lost: boolean }[];
   units: { id: string; seat: number; space: SpaceId }[];
+  /** Every Wagon under way, in the space it left. */
+  wagons: { id: string; seat: number; space: SpaceId }[];
   enemies: { id: string; space: SpaceId }[];
   /** The spaces with a running fight. */
   fights: Set<SpaceId>;
@@ -117,10 +119,12 @@ interface Tally {
   fightShown: number;
   fightHidden: number;
   hiddenLosses: number;
+  hiddenWagons: number;
+  shownWagons: number;
 }
 
 function emptyTally(): Tally {
-  return { hiddenMessages: 0, hiddenUnits: 0, unseenEnemies: 0, foreignIntel: 0, hiddenBearers: 0, lostBearers: 0, shownBearers: 0, hiddenDeliveries: 0, shownFrozen: 0, fightShown: 0, fightHidden: 0, hiddenLosses: 0 };
+  return { hiddenMessages: 0, hiddenUnits: 0, unseenEnemies: 0, foreignIntel: 0, hiddenBearers: 0, lostBearers: 0, shownBearers: 0, hiddenDeliveries: 0, shownFrozen: 0, fightShown: 0, fightHidden: 0, hiddenLosses: 0, hiddenWagons: 0, shownWagons: 0 };
 }
 
 function addTally(into: Tally, more: Tally): void {
@@ -178,6 +182,25 @@ function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string)
       assert.ok(view.units.enemies.some((shown) => shown.id === enemy.id), `${label}: the enemy in ${enemy.space} is shown`);
       tally.fightShown += ownFull.has(enemy.space) ? 0 : 1;
     }
+  }
+  // Wagons (#503): a seat's own wherever they are, another's only in its vision, and none other in any form.
+  assert.deepEqual(Object.keys(view.wagons).sort(), ["others", "own"], `${label}: wagon lists`);
+  const ownWagons = truth.wagons.filter((wagon) => wagon.seat === seat).map((wagon) => wagon.id);
+  assert.deepEqual(view.wagons.own.map((wagon) => wagon.id).sort(), ownWagons.sort(), `${label}: own wagons`);
+  const seenWagons = truth.wagons.filter((wagon) => wagon.seat !== seat && vision.has(wagon.space)).map((wagon) => wagon.id);
+  assert.deepEqual(view.wagons.others.map((wagon) => wagon.id).sort(), seenWagons.sort(), `${label}: foreign wagons`);
+  for (const wagon of truth.wagons) {
+    if (wagon.seat !== seat && !vision.has(wagon.space)) {
+      tally.hiddenWagons += 1;
+      assert.equal(text.includes(wagon.id), false, `${label}: hidden wagon in ${wagon.space}`);
+    }
+  }
+  tally.shownWagons += seenWagons.length;
+  for (const own of view.wagons.own) {
+    assert.deepEqual(Object.keys(own).sort(), ["arrivesAt", "cargo", "id", "travel"], `${label}: own wagon fields`);
+  }
+  for (const other of view.wagons.others) {
+    assert.deepEqual(Object.keys(other).sort(), ["cargo", "id", "seat", "travel"], `${label}: foreign wagon fields`);
   }
   for (const loss of truth.losses) {
     if (loss.seat !== seat) {
@@ -400,7 +423,7 @@ describe("information-model table", () => {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD, bearers: [bearer],
       units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, waitingOutside: false, repair: null },
         { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, waitingOutside: false, repair: null }],
-      enemies: [], intel: [], fights: [], losses: [], supply: [], damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+      wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
     };
     assert.equal(buildView(snapshot, 0).units.others[0]?.travel.destination, "hub");
     assert.equal(buildView(snapshot, 1).units.bearers[0]?.travel?.destination, "c1");
@@ -412,7 +435,7 @@ describe("information-model table", () => {
       ({ id, fromSeat: 0, toSeat: 1, body: "b", sentAt: 1, deliveredAt, bearerKilled: true });
     const snapshot: WorldSnapshot = {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD, bearers: [],
-      units: [], enemies: [], intel: [], fights: [], losses: [], supply: [], damaged: new Set(), roads: [], messages: [killed("m1", null), killed("m2", 3)], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+      units: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], damaged: new Set(), roads: [], messages: [killed("m1", null), killed("m2", 3)], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
     };
     assert.deepEqual(buildView(snapshot, 0).messages.map((one) => [one.id, one.bearerKilled]), [["m1", true], ["m2", undefined]]);
     assert.deepEqual(buildView(snapshot, 1).messages.map((one) => [one.id, "bearerKilled" in one]), [["m2", false]]);
@@ -541,8 +564,18 @@ describe("property: no view holds what the table hides", () => {
     }
     const enemies = Array.from({ length: rng.nextInt(6) }, (_, index) => ({ id: token("enemy", index), space: pick(UNIT_SPACES), damage: 0 }));
     const losses = Array.from({ length: rng.nextInt(4) }, (_, index) => ({
-      seat: rng.nextInt(3), unitId: token("lost", index), kind: "soldier" as const, space: pick(UNIT_SPACES), lostAt: 10,
+      seat: rng.nextInt(3), unitId: token("lost", index), space: pick(UNIT_SPACES), lostAt: 10,
+      ...(rng.nextInt(2) === 0 ? { kind: "soldier" as const } : { kind: "wagon" as const, cargo: [{ good: "gold" as const, amount: 1 }] }),
     }));
+    const wagons = Array.from({ length: rng.nextInt(5) }, (_, index) => {
+      const route = cheapestPath({ spaces: SPACES, edges: EDGES }, pick(UNIT_SPACES), pick(UNIT_SPACES), () => 1) ?? [];
+      const [space, nextSpace] = route.length > 1 ? [route[0] as SpaceId, route[1] as SpaceId] : (["hub", "a2"] as const);
+      return {
+        seat: rng.nextInt(3), id: token("wagon", index), space, nextSpace,
+        destination: route.length > 1 ? (route.at(-1) as SpaceId) : "a2", departedAt: 0, arrivesAt: 100, pausedAt: null,
+        waitingOutside: false, cargo: [{ good: pick(GOODS), amount: 1 + rng.nextInt(9) }],
+      };
+    });
     // Every seat's own amounts, no two seats' alike, so a view that shows another's fails.
     const supply = [0, 1, 2].flatMap((seat) => GOODS.map((good) => ({ seat, good, amount: seat * 30 + rng.nextInt(30) })));
     const drawn = Array.from({ length: rng.nextInt(10) }, () => ({
@@ -558,7 +591,7 @@ describe("property: no view holds what the table hides", () => {
     const damaged = new Set(SPACES.filter(() => rng.nextInt(5) === 0));
     const snapshot: WorldSnapshot = {
       serverTime: 60, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD,
-      bearers, units, enemies, intel, fights, losses, supply, damaged, roads: [], messages, frozenSeats, kickVotes: [],
+      bearers, units, wagons, enemies, intel, fights, losses, supply, damaged, roads: [], messages, frozenSeats, kickVotes: [],
       // Any seat as host, or none; with a host, a code or (no server key) none.
       invite: pick([null, 0, 1, 2].map((hostSeat) => ({
         hostSeat,
@@ -581,6 +614,7 @@ describe("property: no view holds what the table hides", () => {
           space: bearer.route === null || bearer.fromIndex === null ? SEAT_HOLDS[bearer.seat] as SpaceId : bearer.route[bearer.fromIndex] as SpaceId,
         })),
         units: units.map((unit) => ({ id: unit.id, seat: unit.seat, space: unit.space as SpaceId })),
+        wagons: wagons.map((wagon) => ({ id: wagon.id, seat: wagon.seat, space: wagon.space })),
         enemies, fights: new Set(fights), damaged, losses, intelSpaces,
       },
     };
@@ -615,7 +649,7 @@ describe("property: no view holds what the table hides", () => {
       }
     }
     assert.ok(shownCodes > 0 && hiddenCodes > 0, "control: codes were both shown and hidden");
-    for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers", "lostBearers", "shownFrozen", "fightShown", "fightHidden", "hiddenLosses"] as const) {
+    for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers", "lostBearers", "shownFrozen", "fightShown", "fightHidden", "hiddenLosses", "hiddenWagons", "shownWagons"] as const) {
       assert.ok(tally[key] > 20, `control: the worlds hide and show every kind of thing (${key} is ${String(tally[key])})`);
     }
   });
@@ -662,7 +696,10 @@ describe("property: no view holds what the table hides", () => {
       for (const row of intel.rows) {
         intelSpaces.set(row.seat, (intelSpaces.get(row.seat) ?? new Set<SpaceId>()).add(row.space));
       }
+      const wagons = await db.pool.query<{ id: string; seat: number; space: SpaceId }>(
+        "SELECT id, seat, space FROM wagons WHERE game_id = $1", [gameId]);
       return {
+        wagons: wagons.rows,
         messages: messages.rows.map((row) => ({
           id: row.id, body: row.body, from: row.sender_seat, to: row.recipient_seat, delivered: row.delivered_at !== null,
           senderKnows: row.sender_saw_delivery || row.bearer_returned_at !== null,

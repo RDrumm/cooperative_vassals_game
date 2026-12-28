@@ -1,5 +1,6 @@
 /**
- * Non-combatants, the message bearers and Builders (design MH-22, #419). Each is in the space it left until it arrives.
+ * Non-combatants: the message bearers, Builders and Wagons (design MH-22, #419, #503). Each is in the space it left until
+ * it arrives.
  *
  * - In a raider's space with no Soldier of any seat there, it is destroyed, whether it walked in, the raider appeared,
  *   or the last Soldier left or fell.
@@ -9,6 +10,7 @@
  * - A destroyed one comes back at its seat's hold `respawn_hours` later, or once no raider is on the hold. A bearer is
  *   kept as `lost` meanwhile, carrying nothing; a Builder is noted in `losses` and replaced by a new one, so orders to
  *   the old one are dropped.
+ * - A destroyed Wagon is gone with its cargo and does not come back; `losses` notes the space and what it carried.
  *
  * `syncNonCombatants` is run by `syncFights` (`combat.ts`), so whatever calls that covers this too. A bearer's arrival
  * is not a fights matter and calls `isDeadly` and `loseBearer` itself (`bearers.ts`). Nothing here draws.
@@ -18,12 +20,15 @@ import type { SpaceId } from "./game-map.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
 import { syncFights } from "./combat.ts";
 import { UNIT_ARRIVE, createUnit } from "./units.ts";
+import { takeCargo } from "./goods.ts";
 import { visionOf } from "./vision.ts";
 import type { Moment } from "./units.ts";
 
 export const RESPAWN = "noncombatant_respawn";
 /** Kept here rather than in `bearers.ts`, which would make the two import each other. */
 export const BEARER_ARRIVE = "bearer_arrive";
+/** As `BEARER_ARRIVE`, for `wagons.ts`. */
+export const WAGON_ARRIVE = "wagon_arrive";
 
 /** How far a step gets while its walker waits outside a fight: short of the whole, so it never enters meanwhile. */
 export const WAITING_CAP_PERCENT = 99;
@@ -31,7 +36,7 @@ export const WAITING_CAP_PERCENT = 99;
 const HOUR_MS = 3_600_000;
 
 /**
- * Game milliseconds of its step that a stopped bearer or Builder has walked at `now`. A step already past the cap when
+ * Game milliseconds of its step that a stopped bearer, Builder or Wagon has walked at `now`. A step already past the cap when
  * it stopped keeps what it had. `rebaseStopped` has the same sum in SQL.
  */
 export function walkedMs(
@@ -160,6 +165,30 @@ async function loseBuilder(
   await moment.schedule(RESPAWN, returnsAt, {});
 }
 
+async function cancelWagonArrival(client: pg.PoolClient, gameId: string, wagonId: string): Promise<void> {
+  await client.query("DELETE FROM events WHERE game_id = $1 AND kind = $2 AND payload->>'wagonId' = $3", [
+    gameId,
+    WAGON_ARRIVE,
+    wagonId,
+  ]);
+}
+
+/** Destroys a Wagon with its cargo. Its owner is told the space, whether or not they can see it (MH-22). */
+export async function loseWagon(
+  client: pg.PoolClient,
+  moment: Moment,
+  wagon: { id: string; seat: number; space: SpaceId },
+): Promise<void> {
+  const cargo = await takeCargo(client, moment.gameId, wagon.id);
+  await cancelWagonArrival(client, moment.gameId, wagon.id);
+  await client.query("DELETE FROM wagons WHERE game_id = $1 AND id = $2", [moment.gameId, wagon.id]);
+  await client.query(
+    `INSERT INTO losses (game_id, seat, unit_id, kind, space, lost_at, cargo)
+     VALUES ($1, $2, $3, 'wagon', $4, $5, $6)`,
+    [moment.gameId, wagon.seat, wagon.id, wagon.space, moment.now, JSON.stringify(cargo)],
+  );
+}
+
 async function destroyCaught(client: pg.PoolClient, moment: Moment): Promise<void> {
   const spaces = await deadlySpaces(client, moment.gameId);
   if (spaces.length === 0) {
@@ -183,11 +212,20 @@ async function destroyCaught(client: pg.PoolClient, moment: Moment): Promise<voi
   for (const { seat, slot } of bearers.rows) {
     await loseBearer(client, moment, seat, slot);
   }
+  const wagons = await client.query<{ id: string; seat: number; space: SpaceId }>(
+    "SELECT id, seat, space FROM wagons WHERE game_id = $1 AND space = ANY($2) ORDER BY seat, id",
+    [moment.gameId, spaces],
+  );
+  for (const wagon of wagons.rows) {
+    await loseWagon(client, moment, wagon);
+  }
 }
 
 /** Whether a fight runs where the bearer `b` is or where it is walking to. */
 const BEARER_BY_FIGHT = `EXISTS (SELECT 1 FROM fights f WHERE f.game_id = b.game_id
   AND f.space IN (b.route[b.from_index + 1], b.route[b.to_index + 1]))`;
+const WAGON_BY_FIGHT = `EXISTS (SELECT 1 FROM fights f WHERE f.game_id = w.game_id
+  AND f.space IN (w.space, w.next_space))`;
 const BUILDER_BY_FIGHT = `EXISTS (SELECT 1 FROM fights f WHERE f.game_id = u.game_id
   AND f.space IN (u.space, u.next_space))`;
 
@@ -196,7 +234,7 @@ const BUILDER_BY_FIGHT = `EXISTS (SELECT 1 FROM fights f WHERE f.game_id = u.gam
  * (`walkedMs`). The caller then says afresh whether it is outside the fight.
  */
 async function rebaseStopped(client: pg.PoolClient, gameId: string, now: number): Promise<void> {
-  for (const table of ["bearers", "units"]) {
+  for (const table of ["bearers", "units", "wagons"]) {
     await client.query(
       `UPDATE ${table} SET departed_at = $2 - walked, arrives_at = $2 - walked + (arrives_at - departed_at),
          paused_at = $2
@@ -234,6 +272,19 @@ async function pauseAndResume(client: pg.PoolClient, { gameId, now, schedule }: 
       id,
     ]);
   }
+  const stoppedWagons = await client.query<{ id: string }>(
+    `UPDATE wagons w SET paused_at = $2 WHERE w.game_id = $1 AND w.paused_at IS NULL AND ${WAGON_BY_FIGHT}
+     RETURNING w.id`,
+    [gameId, now],
+  );
+  for (const { id } of stoppedWagons.rows) {
+    await cancelWagonArrival(client, gameId, id);
+  }
+  await client.query(
+    `UPDATE wagons w SET waiting_outside = NOT EXISTS (SELECT 1 FROM fights f WHERE f.game_id = w.game_id
+       AND f.space = w.space) WHERE w.game_id = $1 AND w.paused_at IS NOT NULL`,
+    [gameId],
+  );
   await client.query(
     `UPDATE bearers b SET waiting_outside = NOT EXISTS (SELECT 1 FROM fights f WHERE f.game_id = b.game_id
        AND f.space = b.route[b.from_index + 1]) WHERE b.game_id = $1 AND b.paused_at IS NOT NULL`,
@@ -267,6 +318,17 @@ async function pauseAndResume(client: pg.PoolClient, { gameId, now, schedule }: 
   for (const { id, arrives_at: arrivesAt } of builders.rows) {
     await schedule(UNIT_ARRIVE, Number(arrivesAt), { unitId: id });
   }
+  const wagons = await client.query<{ id: string; arrives_at: string }>(
+    `WITH resumed AS (
+       UPDATE wagons w SET paused_at = NULL
+       WHERE w.game_id = $1 AND w.paused_at IS NOT NULL AND NOT ${WAGON_BY_FIGHT}
+       RETURNING w.seat, w.id, w.arrives_at)
+     SELECT * FROM resumed ORDER BY seat, id`,
+    [gameId],
+  );
+  for (const { id, arrives_at: arrivesAt } of wagons.rows) {
+    await schedule(WAGON_ARRIVE, Number(arrivesAt), { wagonId: id });
+  }
 }
 
 /** Brings back every destroyed bearer and Builder whose time has come and whose hold has no raider. */
@@ -297,7 +359,7 @@ async function restore(client: pg.PoolClient, moment: Moment): Promise<void> {
   }
 }
 
-/** Brings bearers and Builders in line with where raiders, Soldiers and fights are now. Calling it again does nothing. */
+/** Brings bearers, Builders and Wagons in line with where raiders, Soldiers and fights are now. Calling it again does nothing. */
 export async function syncNonCombatants(client: pg.PoolClient, moment: Moment): Promise<void> {
   await destroyCaught(client, moment);
   await pauseAndResume(client, moment);

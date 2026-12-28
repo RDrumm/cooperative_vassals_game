@@ -21,6 +21,10 @@
  *   alone;
  * - its own intel levels;
  * - its own supply (`supply`, #502): every good with its amount and cap. No other seat's is in a view;
+ * - its own Wagons (`wagons.own`, #503, MH-22), wherever they are, with their cargo and when they should arrive: the
+ *   fastest way under the roads as they are now, which takes no raider or fight ahead into account. Another seat's
+ *   Wagon (`wagons.others`) only while the space it is in is in vision, then with its destination and cargo but no
+ *   arrival time; intel never matters. Wagons give no vision. What a town holds is in no view;
  * - whether it is the host (`isHost`, #302) and, if so, the invite code (`inviteCode`). The code is in no other seat's
  *   view. No view names the host, but who it is is not secret: it follows from the frozen seats and the public handover
  *   rule;
@@ -53,13 +57,13 @@
  * A seat's own Builder carries `repair`: the space it is repairing and when that is done, counting every Builder on
  * it, those the seat cannot see included (#420; accepted by the designer, 2026-12-25). No other seat gets it.
  *
- * A bearer or Builder that a fight has stopped carries `waiting` in its travel, with the times of its step as if it
+ * A bearer, Builder or Wagon that a fight has stopped carries `waiting` in its travel, with the times of its step as if it
  * went on now with the progress it has by now (`walkedMs`; one waiting outside the fight gains some, #443).
  *
  * A Soldier's entry, own or another seat's, also carries its health, whether it is fighting and where a fight has held
  * it from going. A raider's entry carries its health and the fight only while it fights. Beside each health is
  * `maxHealth`, the game's rule for that kind, the same for everyone (#421). A seat's `losses` are its own
- * destroyed units and bearers; they are in no other seat's view and say nothing about what destroyed them. A bearer's
+ * destroyed units, bearers and Wagons (a Wagon's with what it carried); they are in no other seat's view and say nothing about what destroyed them. A bearer's
  * `space` is null when the seat could not see it die (#444; decided once, then).
  */
 import type pg from "pg";
@@ -68,8 +72,8 @@ import { queryVisibleMessages } from "./bearers.ts";
 import type { MessageView } from "./bearers.ts";
 import { walkedMs } from "./noncombatants.ts";
 import { loadGame } from "./game.ts";
-import { GOODS, supplyCap } from "./goods.ts";
-import type { Good } from "./goods.ts";
+import { GOODS, inGoodsOrder, supplyCap } from "./goods.ts";
+import type { Good, GoodAmount } from "./goods.ts";
 import { gameTransaction } from "./game-gate.ts";
 import { recordOpened } from "./inactivity.ts";
 import { ensureCode, loadInvite } from "./invites.ts";
@@ -82,7 +86,7 @@ import { FULL_INTEL, intelChangesAt, intelGround, intelLevelAt } from "./intel.t
 import type { IntelState } from "./intel.ts";
 import { loadMap } from "./game-map.ts";
 import type { Edge, MapPlaces, SpaceId, Terrain, WorldMap } from "./game-map.ts";
-import { currentEdges } from "./movement.ts";
+import { currentEdges, routeTimeMs, wagonPace } from "./movement.ts";
 import type { RoadCondition } from "./movement.ts";
 import type { Ruleset } from "./ruleset.ts";
 import { runCommand, settle } from "./settle.ts";
@@ -145,10 +149,27 @@ export interface EnemyState {
   damage: number;
 }
 
+export interface WagonState {
+  seat: number;
+  id: string;
+  /** The space the Wagon is in: the one it left. */
+  space: SpaceId;
+  destination: SpaceId;
+  nextSpace: SpaceId;
+  departedAt: number;
+  arrivesAt: number;
+  /** As for a bearer. */
+  pausedAt: number | null;
+  waitingOutside: boolean;
+  cargo: readonly GoodAmount[];
+}
+
 export interface LossState {
   seat: number;
   unitId: string;
-  kind: UnitKind | "bearer";
+  kind: UnitKind | "bearer" | "wagon";
+  /** What a lost Wagon carried. */
+  cargo?: readonly GoodAmount[];
   /** Null for a bearer its seat could not see die. */
   space: SpaceId | null;
   lostAt: number;
@@ -181,6 +202,9 @@ export type ViewConfig = Pick<
   | "soldier_health"
   | "raider_health"
   | `supply_cap_${Good}`
+  | "wagon_seconds_per_hop"
+  | "rough_terrain_time_percent"
+  | "road_time_percent"
 >;
 
 /** Everything `buildView` needs; it may hold other seats' secrets, which is why the function filters. */
@@ -197,6 +221,8 @@ export interface WorldSnapshot {
   map: WorldMap;
   bearers: readonly BearerState[];
   units: readonly UnitState[];
+  /** Every seat's Wagons under way. */
+  wagons: readonly WagonState[];
   enemies: readonly EnemyState[];
   intel: readonly SeatIntelState[];
   /** The spaces where a fight is running. */
@@ -290,10 +316,27 @@ export interface EnemyView {
   fighting?: true;
 }
 
-/** A unit or bearer the viewing seat lost. */
+export interface OwnWagonView {
+  id: string;
+  travel: Travel;
+  cargo: GoodAmount[];
+  /** When it reaches its destination if nothing changes. */
+  arrivesAt: number;
+}
+
+export interface OtherWagonView {
+  id: string;
+  seat: number;
+  travel: Travel;
+  cargo: GoodAmount[];
+}
+
+/** A unit, bearer or Wagon the viewing seat lost. */
 export interface LossView {
   unitId: string;
-  kind: UnitKind | "bearer";
+  kind: UnitKind | "bearer" | "wagon";
+  /** Sent for a Wagon only. */
+  cargo?: GoodAmount[];
   space: SpaceId | null;
   lostAt: number;
 }
@@ -347,6 +390,11 @@ export interface SeatView {
     bearers: OwnBearerView[];
     /** Other seats' bearers. */
     others: OtherBearerView[];
+  };
+  wagons: {
+    own: OwnWagonView[];
+    /** Other seats' Wagons. */
+    others: OtherWagonView[];
   };
   /** The spaces in the viewing seat's vision, in map order (decided 2026-11-29, #202). */
   vision: SpaceId[];
@@ -418,6 +466,30 @@ export function enemyView({ id, space, damage }: EnemyState, { config, fights }:
     return { id, space };
   }
   return { id, space, health: config.raider_health - damage, maxHealth: config.raider_health, fighting: true };
+}
+
+function wagonTravel(wagon: WagonState, serverTime: number): Travel {
+  const { space, nextSpace, destination, departedAt, arrivesAt } = wagon;
+  return { from: space, to: nextSpace, ...stepTimes(departedAt, arrivesAt, wagon, serverTime), destination };
+}
+
+/** The seat's Wagons and, of the others', those in the spaces it sees, field by field. */
+function wagonViews(snapshot: WorldSnapshot, seat: number, vision: ReadonlySet<SpaceId>): SeatView["wagons"] {
+  const own: OwnWagonView[] = [];
+  const others: OtherWagonView[] = [];
+  const pace = wagonPace(snapshot.config);
+  for (const wagon of snapshot.wagons) {
+    const { id } = wagon;
+    if (wagon.seat === seat) {
+      const travel = wagonTravel(wagon, snapshot.serverTime);
+      const rest = routeTimeMs(pace, snapshot.map, snapshot.roads, travel.to, travel.destination);
+      own.push({ id, travel, cargo: inGoodsOrder(wagon.cargo), arrivesAt: travel.arrivesAt + rest });
+    } else if (vision.has(wagon.space)) {
+      const travel = wagonTravel(wagon, snapshot.serverTime);
+      others.push({ id, seat: wagon.seat, travel, cargo: inGoodsOrder(wagon.cargo) });
+    }
+  }
+  return { own, others };
 }
 
 /** The one space a bearer is in: its hold while waiting, the space it left until it arrives while travelling. */
@@ -510,6 +582,7 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
       bearers,
       others,
     },
+    wagons: wagonViews(snapshot, seat, vision),
     vision: snapshot.map.spaces.filter((space) => vision.has(space)),
     intel,
     // Filtered again: only the sender is told of a destroyed bearer, and not of a delivery it has learned of.
@@ -523,7 +596,13 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
     // Filtered again, though only the seat's own rows are read, and field by field.
     losses: snapshot.losses
       .filter((loss) => loss.seat === seat)
-      .map(({ unitId, kind, space, lostAt }) => ({ unitId, kind, space, lostAt })),
+      .map(({ unitId, kind, space, lostAt, cargo }) => ({
+        unitId,
+        kind,
+        space,
+        lostAt,
+        ...(kind === "wagon" ? { cargo: inGoodsOrder(cargo ?? []) } : {}),
+      })),
     // Filtered again, as for losses. A good with no row is at zero.
     supply: GOODS.map((good) => ({
       good,
@@ -648,6 +727,41 @@ export async function loadUnitRows(db: pg.Pool | pg.PoolClient, gameId: string):
   return result.rows;
 }
 
+/** Every Wagon under way, with its cargo. Unfiltered: `buildView` decides who is sent which. */
+async function loadWagons(client: pg.PoolClient, gameId: string): Promise<WagonState[]> {
+  const rows = await client.query<{
+    seat: number;
+    id: string;
+    space: SpaceId;
+    destination: SpaceId;
+    next_space: SpaceId;
+    departed_at: string;
+    arrives_at: string;
+    paused_at: string | null;
+    waiting_outside: boolean;
+  }>(
+    `SELECT seat, id, space, destination, next_space, departed_at, arrives_at, paused_at, waiting_outside
+     FROM wagons WHERE game_id = $1 ORDER BY seat, id`,
+    [gameId],
+  );
+  const cargo = await client.query<GoodAmount & { place_id: string }>(
+    "SELECT place_id, good, amount FROM stores WHERE game_id = $1 AND place_kind = 'wagon'",
+    [gameId],
+  );
+  return rows.rows.map((row) => ({
+    seat: row.seat,
+    id: row.id,
+    space: row.space,
+    destination: row.destination,
+    nextSpace: row.next_space,
+    departedAt: Number(row.departed_at),
+    arrivesAt: Number(row.arrives_at),
+    pausedAt: toNumber(row.paused_at),
+    waitingOutside: row.waiting_outside,
+    cargo: cargo.rows.filter((entry) => entry.place_id === row.id),
+  }));
+}
+
 /** The spaces of a game where a fight is running. */
 export async function loadFights(db: pg.Pool | pg.PoolClient, gameId: string): Promise<SpaceId[]> {
   const result = await db.query<{ space: SpaceId }>("SELECT space FROM fights WHERE game_id = $1 ORDER BY space", [
@@ -740,8 +854,9 @@ export async function loadView(
       kind: LossState["kind"];
       space: SpaceId | null;
       lost_at: string;
+      cargo: GoodAmount[] | null;
     }>(
-      `SELECT seat, unit_id, kind, space, lost_at FROM losses
+      `SELECT seat, unit_id, kind, space, lost_at, cargo FROM losses
        WHERE game_id = $1 AND seat = $2 ORDER BY lost_at, unit_id`,
       [gameId, seat],
     );
@@ -776,6 +891,7 @@ export async function loadView(
         map,
         bearers: bearerRows.rows.map(bearerStateOf),
         units: unitRows.map(unitStateOf),
+        wagons: await loadWagons(client, gameId),
         enemies: enemyRows.rows,
         intel: intelRows.rows.map(intelStateOf),
         fights,
@@ -785,6 +901,7 @@ export async function loadView(
           kind: row.kind,
           space: row.space,
           lostAt: Number(row.lost_at),
+          ...(row.cargo === null ? {} : { cargo: row.cargo }),
         })),
         supply: supplyRows.rows,
         damaged,

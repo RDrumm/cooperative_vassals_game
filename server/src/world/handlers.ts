@@ -14,6 +14,7 @@ import { repairHandlers } from "./repairs.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
 import { UNIT_ARRIVE, onUnitArrive, unitHandlers } from "./units.ts";
 import type { ArrivalOutcome } from "./units.ts";
+import { wagonHandlers } from "./wagons.ts";
 
 /**
  * A unit's arrival, after which every order bearer for it that is in the space it entered hands its order over (#198).
@@ -34,6 +35,7 @@ export const worldHandlers: EventHandlers = {
   ...raiderHandlers,
   ...raidHandlers,
   ...goodsHandlers,
+  ...wagonHandlers,
   ...repairHandlers,
   ...combatHandlers,
   ...nonCombatantHandlers,

@@ -25,6 +25,9 @@ func after_each() -> void:
 func _view_result(revision: int) -> ApiResult:
 	var body: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(GOLDEN))
 	body["revision"] = revision
+	# A lost Wagon's notice is covered in test_wagons.gd.
+	var losses: Array = body["losses"]
+	body["losses"] = losses.filter(func(loss: Dictionary) -> bool: return loss["kind"] != "wagon")
 	return ApiResult.success(200, body)
 
 

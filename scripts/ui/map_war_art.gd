@@ -85,7 +85,7 @@ static func letter(on: CanvasItem, at: Vector2, half: float, seal: Color) -> voi
 	on.draw_circle(at + Vector2(0, half * 0.1), half * 0.42, seal)
 
 
-## The white pause badge of a bearer or Builder that a fight has stopped.
+## The white pause badge of a bearer, Builder or Wagon that a fight has stopped.
 static func pause(on: CanvasItem, at: Vector2, radius: float) -> void:
 	var size := maxf(radius * 0.13, 4.0)
 	on.draw_circle(at, size + 1.0, GamePalette.INK)

@@ -20,6 +20,8 @@ import type { StoredMap } from "./game-map.ts";
 import { DEFAULT_PLAYER_COUNT } from "./ruleset.ts";
 import { orderAtOnce } from "./orders.ts";
 import { raid } from "./raids.ts";
+import { sendWagon } from "./wagons.ts";
+import type { NewWagon } from "./wagons.ts";
 import type { RaidOutcome } from "./raids.ts";
 import { logAction, runCommand, runQaAction, settle } from "./settle.ts";
 import type { EventContext, EventHandlers, SettleResult, WorldDeps } from "./settle.ts";
@@ -51,6 +53,7 @@ export const QA_EVENT_KICK_SEAT = "qa_kick_seat";
 export const QA_EVENT_SET_LAST_OPENED = "qa_set_last_opened";
 export const QA_EVENT_RAID = "qa_raid";
 export const QA_EVENT_SET_SUPPLY = "qa_set_supply";
+export const QA_EVENT_SEND_WAGON = "qa_send_wagon";
 
 /** The kind a QA spawn takes besides the unit kinds: a raider (#415). */
 export const ENEMY_KIND = "enemy";
@@ -147,6 +150,14 @@ async function onSetSupply(context: EventContext): Promise<Json> {
   return { seat, good, amount };
 }
 
+/** Sends a Wagon whose cargo comes from no store (#503). Its places are checked by `sendWagon`. */
+async function onSendWagon(context: EventContext): Promise<Json> {
+  const wagon = context.event.payload as unknown as NewWagon;
+  await requireSeat(context.client, context.gameId, wagon.seat);
+  await sendWagon(context.client, momentOf(context), wagon);
+  return { seat: wagon.seat, wagonId: wagon.id };
+}
+
 /** Both kick tools need a seat of this game that an account holds. */
 async function requireOccupiedSeat(client: pg.PoolClient, gameId: string, seat: number): Promise<void> {
   await requireSeat(client, gameId, seat);
@@ -185,6 +196,7 @@ async function onSetLastOpened(context: EventContext): Promise<Json> {
 export const qaHandlers: EventHandlers = {
   [QA_EVENT_SPAWN_UNIT]: onSpawnUnit,
   [QA_EVENT_REMOVE_UNIT]: onRemoveUnit,
+  [QA_EVENT_SEND_WAGON]: onSendWagon,
   [QA_EVENT_ORDER]: onOrder,
   [QA_EVENT_SET_INTEL]: onSetIntel,
   [QA_EVENT_KICK_SEAT]: onKickSeat,
@@ -445,6 +457,18 @@ export async function qaRaid(
   );
   const { target, damaged, movedTo, fighting } = (logged.rows[0] as { outcome: QaRaidOutcome }).outcome;
   return { ...result, unitId: id, raid: { target, damaged, movedTo, fighting } };
+}
+
+/** Sends a Wagon at once from one of a seat's places to another; it happens in this call. */
+export async function qaSendWagon(
+  deps: WorldDeps,
+  gameId: string,
+  wagon: Omit<NewWagon, "id">,
+): Promise<QaClockResult & { wagonId: string }> {
+  const wagonId = randomUUID();
+  const payload = { ...wagon, id: wagonId, cargo: wagon.cargo.map(({ good, amount }) => ({ good, amount })) };
+  const result = await runQaEvent(deps, gameId, QA_EVENT_SEND_WAGON, payload);
+  return { ...result, wagonId };
 }
 
 /** Gives a unit an order with no bearer; it applies in this call. */

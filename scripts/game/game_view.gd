@@ -15,7 +15,7 @@ class Travel:
 	var departed_at: int = 0
 	var arrives_at: int = 0
 	var destination: String = ""
-	## True while a fight has stopped a bearer or Builder; the times are then as if it went on now.
+	## True while a fight has stopped a bearer, Builder or Wagon; times are then as if it went on now.
 	var waiting: bool = false
 
 	## 0.0 at departure to 1.0 at arrival, from the given server time.
@@ -72,7 +72,26 @@ class Enemy:
 	var fighting: bool = false
 
 
-## A unit (#421) or bearer (#444) the seat lost.
+## So much of one good, in a Wagon or lost with one.
+class Cargo:
+	extends RefCounted
+	var good: String = ""
+	var amount: int = 0
+
+
+## A Wagon the seat sees (#503): its own anywhere, another seat's only while in vision.
+class Wagon:
+	extends RefCounted
+	var id: String = ""
+	## The owning seat; for an own Wagon, the viewing seat.
+	var seat: int = 0
+	var travel: Travel = null
+	var cargo: Array[Cargo] = []
+	## When an own Wagon reaches its destination, or -1 for another seat's, which is not told.
+	var arrives_at: int = -1
+
+
+## A unit (#421), bearer (#444) or Wagon (#503) the seat lost.
 class Loss:
 	extends RefCounted
 	var unit_id: String = ""
@@ -80,6 +99,8 @@ class Loss:
 	## Empty for a bearer the seat could not see die.
 	var space: String = ""
 	var lost_at: int = 0
+	## What a lost Wagon carried.
+	var cargo: Array[Cargo] = []
 
 
 ## The viewing seat's own intel on one space, as it was at the view's `server_time`.
@@ -197,6 +218,8 @@ var losses: Array[Loss] = []
 ## The seat's own supply, in the server's order.
 var supply: Array[Supply] = []
 var intel: Array[Intel] = []
+## The seat's own Wagons first, then other seats'.
+var wagons: Array[Wagon] = []
 var own_bearers: Array[OwnBearer] = []
 var others: Array[OtherBearer] = []
 var messages: Array[Message] = []
@@ -441,6 +464,8 @@ static func parse(body: Dictionary, known: GameView = null) -> GameView:
 		if other.travel == null:
 			return null
 		view.others.append(other)
+	if not _parse_wagons(view, body.get("wagons")):
+		return null
 	for raw_message: Variant in message_list:
 		var message := _parse_message(raw_message)
 		if message == null:
@@ -488,8 +513,62 @@ static func _parse_losses(view: GameView, value: Variant) -> bool:
 		loss.kind = str(data["kind"])
 		loss.space = "" if unknown else str(space)
 		loss.lost_at = int(data["lostAt"])
+		if loss.kind == "wagon" and not _parse_cargo(data.get("cargo"), loss.cargo):
+			return false
 		view.losses.append(loss)
 	return true
+
+
+## `[{ good, amount }]` appended to `into`; false when it is not that.
+static func _parse_cargo(value: Variant, into: Array[Cargo]) -> bool:
+	if not value is Array:
+		return false
+	var list: Array = value
+	for raw: Variant in list:
+		if not raw is Dictionary:
+			return false
+		var data: Dictionary = raw
+		if not (data.get("good") is String and is_num(data.get("amount"))):
+			return false
+		var entry := Cargo.new()
+		entry.good = str(data["good"])
+		entry.amount = int(data["amount"])
+		into.append(entry)
+	return true
+
+
+## `wagons`: `own`, each with when it arrives, and `others`, each with its seat.
+static func _parse_wagons(view: GameView, value: Variant) -> bool:
+	if not value is Dictionary:
+		return false
+	var lists: Dictionary = value
+	for list_name: String in ["own", "others"]:
+		if not lists.get(list_name) is Array:
+			return false
+		var list: Array = lists[list_name]
+		for raw: Variant in list:
+			var wagon := _parse_wagon(raw, list_name == "own", view.seat)
+			if wagon == null:
+				return false
+			view.wagons.append(wagon)
+	return true
+
+
+static func _parse_wagon(raw: Variant, own: bool, own_seat: int) -> Wagon:
+	if not raw is Dictionary:
+		return null
+	var data: Dictionary = raw
+	if not data.get("id") is String or not is_num(data.get("arrivesAt" if own else "seat")):
+		return null
+	var wagon := Wagon.new()
+	wagon.id = str(data["id"])
+	wagon.seat = own_seat if own else int(data["seat"])
+	if own:
+		wagon.arrives_at = int(data["arrivesAt"])
+	wagon.travel = _parse_travel(data.get("travel"))
+	if wagon.travel == null or not _parse_cargo(data.get("cargo"), wagon.cargo):
+		return null
+	return wagon
 
 
 ## The seat's own `supply`, every entry with its good, amount and cap, into `view`.

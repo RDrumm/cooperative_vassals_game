@@ -9,10 +9,23 @@ func _init() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
+## "Cut stone" for "cut_stone".
+static func good_name(good: String) -> String:
+	var spaced := good.replace("_", " ")
+	return spaced.left(1).to_upper() + spaced.substr(1)
+
+
 ## "Cut stone: 3 / 100".
 static func line_text(entry: GameView.Supply) -> String:
-	var good := entry.good.replace("_", " ")
-	return "%s%s: %d / %d" % [good.left(1).to_upper(), good.substr(1), entry.amount, entry.cap]
+	return "%s: %d / %d" % [good_name(entry.good), entry.amount, entry.cap]
+
+
+## "Food 7, Cut stone 3", as a Wagon carries it (#503).
+static func cargo_text(cargo: Array[GameView.Cargo]) -> String:
+	var parts: PackedStringArray = []
+	for entry in cargo:
+		parts.append("%s %d" % [good_name(entry.good), entry.amount])
+	return ", ".join(parts)
 
 
 ## Shows `view`'s supply.

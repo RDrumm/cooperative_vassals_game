@@ -179,7 +179,7 @@ if grep -niE '(echo|printf).*(seat[[:space:]]*[$%]|player\$)' tools/local/dev.sh
 fi
 
 # Only the QA commands that take a game id get one filled in.
-for cmd in pause resume speed refresh advance view deliver spawn remove raid order intel reveal kick opened frozen; do
+for cmd in pause resume speed refresh advance view deliver spawn remove raid order intel reveal kick opened frozen supply wagon; do
 	qa_command_needs_game "$cmd"
 	expect "qa $cmd takes the current game" 0 $?
 done

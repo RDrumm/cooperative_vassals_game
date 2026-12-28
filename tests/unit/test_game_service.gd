@@ -61,6 +61,7 @@ func _view_result(revision: int, server_time: int = 1000) -> ApiResult:
 			},
 			"losses": [],
 			"supply": [],
+			"wagons": { "own": [], "others": [] },
 			"vision": [],
 			"intel": [],
 			"frozenSeats": [], "kickVotes": [], "isHost": false, "inviteCode": null,

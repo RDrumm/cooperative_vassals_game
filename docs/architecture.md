@@ -424,6 +424,17 @@ A seat view carries `supply: [{good, amount, cap}]`, all ten goods, of the viewi
 carries a supply except QA view-as of that seat. QA reveal shows none. The client shows it behind the game screen's
 "Supply" button.
 
+**As built (#503, Wagons).** Migration 0031 adds `wagons(id, game_id, seat, space, destination, next_space,
+departed_at, arrives_at, paused_at, waiting_outside)`. A Wagon is the third non-combatant and shares the walking,
+waiting, destroying and loss code of bearers and Builders (`noncombatants.ts`, `wagons.ts`); it is not a unit, so it
+takes no order and gives no vision. Its cargo is rows of `stores` with `place_kind` `wagon` and the Wagon's id; on
+arrival at a hold it joins the supply up to the cap, at a town it becomes `town` rows without a cap (up to a technical
+limit of 1,000,000,000) that nothing reads until #504. A loss is a `losses` row of kind `wagon` with the cargo as
+JSON. The speed is `wagon_seconds_per_hop` (ruleset version 24, a placeholder), slowed by rough ground and damaged
+roads as for units. A seat view carries `wagons: {own, others}`: own ones anywhere with their step, destination,
+cargo and estimated arrival; another seat's only while its space is in the viewer's vision, with its seat,
+step, destination and cargo, and never its arrival time. Nothing in play sends a Wagon yet; QA does.
+
 ## 5. Timed messages
 
 ### C1. The bearer carries the message (one-way)
@@ -931,6 +942,12 @@ An id that is no raider of the game is 404 `raider_not_found`, with nothing chan
 `supply <game> <seat> <good> <amount>`), behind the same token, rate limit and sandbox check, is a `qa` event
 (`qa_set_supply`). Any seat of the game, empty and frozen ones too. The amount is a whole number from 0 to the game's
 cap; anything else and an unknown good are 400, an unknown seat 404, with nothing changed or logged.
+
+**As built (#503).** Send a Wagon. `POST /qa/games/:id/seats/:seat/wagon` (`from`, `to`, `cargo`: a list of `good`
+and `amount`; CLI `wagon <game> <seat> <from> <to> <good>=<amount>...`), behind the same token, rate limit and sandbox
+check, is a `qa` event (`qa_send_wagon`). `from` and `to` are the seat's own hold or one of its own towns and differ;
+amounts are whole numbers from 1 to 1,000,000; the cargo comes from no store. The answer holds `wagonId`. A refused
+request changes and logs nothing.
 
 **As built (M1-T8).** Local run: `docker-compose.yml` (Postgres 16, named volume `cv-pgdata`, port bound to 127.0.0.1) and `tools/local/dev.sh` (`up`, `down`, `qa`, `logs`); the server runs on the host. The steps are in `docs/local-run.md`.
 
