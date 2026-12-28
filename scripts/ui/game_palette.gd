@@ -204,6 +204,12 @@ const TIMBER: Dictionary[String, Color] = {
 	"l": Color("f3dfae"),
 	"c": Color("d9b673"),
 }
+const FISH: Dictionary[String, Color] = {
+	"l": Color("ffb08a"),
+	"m": Color("ee7a50"),
+	"d": Color("b3452c"),
+	"k": Color("17131a"),
+}
 const HOOD: Array[Color] = [Color("3e3234"), Color("706462")]
 const GOBLIN: Array[Color] = [Color("3e6022"), Color("628e32"), Color("86b246")]
 const GOBLIN_BOOTS := Color("2c1e1a")

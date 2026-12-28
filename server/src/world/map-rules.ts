@@ -3,10 +3,10 @@
  * judge a finished candidate and know nothing of how it was built, so a new rule is one more entry in `MAP_RULES`.
  * Only integer arithmetic is used, so the same candidate is judged the same everywhere.
  */
-import { DEPOSIT_KINDS, DEPOSIT_WORTH, ENOUGH_PERCENT, EVEN_PERCENT, TIMBER_WORTH, plots, stepsOn, terrainWorth } from "./deposits.ts";
+import { DEPOSIT_KINDS, DEPOSIT_WORTH, ENOUGH_PERCENT, EVEN_PERCENT, SPOTS_AT_START, SPOT_WORTH, plots, stepsOn, terrainWorth } from "./deposits.ts";
 import { HexGrid, TravelTimes } from "./map-grid.ts";
 import { DIRECTIONS, TOWN_STEPS, canCross, groundUnder, hexDistance, parseSpaceId } from "./mapgen.ts";
-import type { BuiltMap, MapTerrain } from "./mapgen.ts";
+import type { BuiltMap, Hex, MapTerrain } from "./mapgen.ts";
 import { hopTimeMs, unitPace } from "./movement.ts";
 import type { Ruleset } from "./ruleset.ts";
 
@@ -35,6 +35,8 @@ export interface MapMeasures {
   outerKinds: number;
   /** What each seat can collect in all: its deposits and its farm, fishery and forest spaces, weighted. */
   worth: number[];
+  /** Timber spots in reach of each seat's hold and starting towns. */
+  startTimber: number[];
   /** How many deposits the map has. */
   deposits: number;
 }
@@ -61,9 +63,13 @@ export function measureMap({ map, mainRoads, marketRoads }: BuiltMap, config: Ru
   const range = config.build_range_hexes;
   const free = plots(map, range);
   const stepsFrom = stepsOn(map);
-  const found = free.flatMap((plot) => {
-    const kind = map.deposits[plot.id];
-    return kind === undefined ? [] : [{ ...plot, kind }];
+  const places = map.domains.map((domain) => [domain.hold, ...domain.towns, ...domain.outerTowns].map(parseSpaceId));
+  const starts = map.domains.map((domain) => [domain.hold, ...domain.towns].map(parseSpaceId));
+  const inRange = (own: readonly (readonly Hex[])[], hex: Hex): number[] =>
+    own.flatMap((each, seat) => (each.some((place) => hexDistance(place, hex) <= range) ? [seat] : []));
+  const found = Object.entries(map.deposits).map(([id, kind]) => {
+    const hex = parseSpaceId(id);
+    return { id, kind, inRangeOf: inRange(places, hex), fromStart: inRange(starts, hex) };
   });
   const kindSeats = DEPOSIT_KINDS.map(() => 0);
   const outerKinds = new Set<string>();
@@ -80,12 +86,15 @@ export function measureMap({ map, mainRoads, marketRoads }: BuiltMap, config: Ru
     kindSeats,
     outerDeposit: [],
     outerKinds: 0,
-    deposits: found.filter((each) => each.kind !== "timber").length,
+    startTimber: map.domains.map(
+      (_, seat) => found.filter((each) => each.kind === "timber" && each.fromStart.includes(seat)).length,
+    ),
+    deposits: found.filter((each) => each.kind !== "timber" && each.kind !== "fish").length,
     worth: terrainWorth(map, free).map(
       (worth, seat) =>
         found
           .filter((each) => each.inRangeOf.includes(seat))
-          .reduce((sum, each) => sum + (each.kind === "timber" ? TIMBER_WORTH : DEPOSIT_WORTH), worth),
+          .reduce((sum, each) => sum + (each.kind === "timber" || each.kind === "fish" ? SPOT_WORTH : DEPOSIT_WORTH), worth),
     ),
   };
   const allTowns = map.domains.flatMap((domain, seat) =>
@@ -161,6 +170,7 @@ export const MAP_RULES: readonly MapRule[] = [
     name: `even trips: ${measure}`,
     met: (measures, config) => within(measures[measure], config[setting]),
   })),
+  { name: "timber at the start", met: (measures) => measures.startTimber.every((spots) => spots >= SPOTS_AT_START) },
   {
     name: "enough deposits",
     met: (measures, config) =>

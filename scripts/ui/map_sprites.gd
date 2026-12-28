@@ -20,7 +20,7 @@ const CITY_HOUSES: Array[Vector2i] = [
 	Vector2i(4, 2),
 ]
 const UNIT_KINDS: Array[String] = ["soldier", "scout", "builder"]
-## Each deposit's pixels, told apart by shape: cut blocks, pointed rocks, nuggets and long logs.
+## Each deposit's pixels, told apart by shape: cut blocks, pointed rocks, nuggets, logs and a fish.
 const DEPOSIT_ROWS: Dictionary[String, Array] = {
 	"stone": [
 		"   llll     ",
@@ -56,6 +56,15 @@ const DEPOSIT_ROWS: Dictionary[String, Array] = {
 		"bbbbbllbbbll",
 		"mmmmmclmmmcl",
 		"dddddddddddd",
+	],
+	"fish": [
+		"    mm    m ",
+		"  mllllm mm ",
+		" mlllllmmm  ",
+		"mklllllllm  ",
+		" llllllddm  ",
+		"  dllldd dm ",
+		"    dd    d ",
 	],
 }
 
@@ -322,6 +331,7 @@ static func _make_deposit(kind: String) -> Picture:
 		"ore": GamePalette.ORE,
 		"gold": GamePalette.GOLD,
 		"timber": GamePalette.TIMBER,
+		"fish": GamePalette.FISH,
 	}
 	var colors: Dictionary[String, Color] = shades[kind]
 	var rows: Array[String] = []

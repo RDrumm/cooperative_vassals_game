@@ -11,7 +11,7 @@
  * Determinism: only integer arithmetic (and rounding of its quotients) and the seeded `Rng` are used, and random
  * numbers are drawn in a fixed order. Bump `MAP_GENERATOR_VERSION` when a change alters the map a seed gives.
  */
-import { mendHills, placeDeposits, reachableFrom } from "./deposits.ts";
+import { mendGround, placeDeposits, reachableFrom } from "./deposits.ts";
 import type { DepositKind } from "./deposits.ts";
 import { HexGrid, TravelTimes } from "./map-grid.ts";
 import { hopTimeMs, unitPace } from "./movement.ts";
@@ -856,8 +856,8 @@ export interface BuiltMap {
   marketRoads: string[][];
 }
 
-/** Prototype only: how much `mendHills` changed. */
-export const mendCount = { hexes: 0, maps: 0 };
+/** Prototype only: how much `mendGround` changed. */
+export const mendCount = { hexes: 0, forest: 0, maps: 0 };
 
 /** Terrain on which no map could have even trips. */
 export class UnevenTerrain extends RangeError {}
@@ -1274,7 +1274,9 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
     domains,
   };
   if (!process.env.NO_MEND) {
-    mendCount.hexes += mendHills(rng, map, config);
+    const mended = mendGround(rng, map, config);
+    mendCount.hexes += mended.hills;
+    mendCount.forest += mended.forest;
     mendCount.maps += 1;
   }
   return {
