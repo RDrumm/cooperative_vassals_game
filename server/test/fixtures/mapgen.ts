@@ -1,4 +1,5 @@
 /** What the map generator's test files share (#405): one candidate map per seed, and what is measured on it. */
+import assert from "node:assert/strict";
 import { buildMap, hexDistance, neighbourIds, parseSpaceId } from "../../src/world/mapgen.ts";
 import type { GameMap, MapTerrain } from "../../src/world/mapgen.ts";
 import { defaultRuleset, resolveRuleset } from "../../src/world/ruleset.ts";
@@ -11,6 +12,26 @@ import type { Ruleset } from "../../src/world/ruleset.ts";
 export const generateMap = (seed: number, players: number, config: Ruleset): GameMap => buildMap(seed, players, config).map;
 
 export const CENTRE = { q: 0, r: 0 };
+
+/**
+ * The candidates of seeds 0 up to `seeds` that could be built, each with its seed. Under settings that crowd the map a
+ * candidate may have no room for its towns (they are kept apart, #445), and a game tries another. Fails when fewer than
+ * `least` percent of the seeds build.
+ */
+export function builtMaps(seeds: number, players: number, config: Ruleset, least: number): [number, GameMap][] {
+  const maps = Array.from({ length: seeds }, (_, seed) => seed).flatMap((seed): [number, GameMap][] => {
+    try {
+      return [[seed, generateMap(seed, players, config)]];
+    } catch (error) {
+      if (!(error instanceof RangeError && error.message.startsWith("there is no room"))) {
+        throw error;
+      }
+      return [];
+    }
+  });
+  assert.ok(maps.length * 100 >= seeds * least, `only ${String(maps.length)} of ${String(seeds)} candidates built`);
+  return maps;
+}
 
 export const SEEDS = [0, 1, 2, 3, 42, 1234, 99_999, 4_294_967_295];
 

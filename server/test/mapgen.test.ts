@@ -237,7 +237,7 @@ describe("map generator", () => {
   /** Guards that the travel time settings are followed, and that limits no place can meet are refused. */
   it("places outer towns by the travel time settings", () => {
     const towns = (overrides: Partial<Ruleset>): string[] =>
-      generateMap(3, 8, resolveRuleset(overrides, 8)).domains.flatMap((domain) => domain.outerTowns);
+      generateMap(2, 8, resolveRuleset(overrides, 8)).domains.flatMap((domain) => domain.outerTowns);
     assert.notDeepEqual(towns({ map_outer_town_min_minutes: 60 }), towns({}));
     assert.notDeepEqual(towns({ map_outer_town_max_minutes: 45 }), towns({}));
     assert.throws(() => towns({ map_outer_town_min_minutes: 500, map_outer_town_max_minutes: 600 }), /travel time limits/);

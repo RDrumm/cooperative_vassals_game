@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { neighbourIds } from "../src/world/mapgen.ts";
 import { PLAYER_COUNTS, defaultRuleset, resolveRuleset } from "../src/world/ruleset.ts";
-import { generateMap, fromCentre, LONG_BRIDGES, BARE, byRoad, isWater, bridges } from "./fixtures/mapgen.ts";
+import { builtMaps, generateMap, fromCentre, LONG_BRIDGES, BARE, byRoad, isWater, bridges } from "./fixtures/mapgen.ts";
 
 describe("map generator: roads over many seeds", () => {
   /**
@@ -37,14 +37,14 @@ describe("map generator: roads over many seeds", () => {
   it("never builds a bridge longer than set", () => {
     const flooded = { map_lake_percent: 60, map_rivers_per_1000_edge_hexes: 100 };
     for (const players of PLAYER_COUNTS) {
-      for (const [overrides, seeds] of [
-        [{}, 300],
-        [{ map_bridge_max_hexes: 1 }, 50],
-        [flooded, 50],
+      for (const [overrides, seeds, least] of [
+        [{}, 300, 95],
+        [{ map_bridge_max_hexes: 1 }, 50, 95],
+        [flooded, 50, 50],
       ] as const) {
         const config = resolveRuleset(overrides, players);
-        for (let seed = 0; seed < seeds; seed += 1) {
-          const longest = Math.max(0, ...bridges(generateMap(seed, players, config)));
+        for (const [seed, map] of builtMaps(seeds, players, config, least)) {
+          const longest = Math.max(0, ...bridges(map));
           assert.ok(
             longest <= config.map_bridge_max_hexes,
             `${String(players)} players, seed ${String(seed)}: a bridge of ${String(longest)}`,
@@ -62,12 +62,12 @@ describe("map generator: roads over many seeds", () => {
   it("keeps town roads out of the capital", () => {
     const tempting = { map_rivers_per_1000_edge_hexes: 60, map_bridge_detour_hexes: 10 };
     for (const players of PLAYER_COUNTS) {
-      for (let seed = 0; seed < 100; seed += 1) {
-        const map = generateMap(seed, players, resolveRuleset(tempting, players));
+      for (const [seed, map] of builtMaps(100, players, resolveRuleset(tempting, players), 50)) {
         const capital = new Set(map.capital);
         for (const domain of map.domains) {
           const outside = byRoad(map, domain.hold, (id) => capital.has(id));
-          assert.ok(domain.towns.every((town) => outside.has(town)), `${String(players)} players, seed ${String(seed)}`);
+          const towns = [...domain.towns, ...domain.outerTowns];
+          assert.ok(towns.every((town) => outside.has(town)), `${String(players)} players, seed ${String(seed)}`);
         }
       }
     }
@@ -157,10 +157,9 @@ describe("map generator: roads over many seeds", () => {
       map_rivers_per_1000_edge_hexes: 100,
     };
     for (const players of PLAYER_COUNTS) {
-      for (const [overrides, seeds] of [[{}, 100], [crowded, 5]] as const) {
+      for (const [overrides, seeds, least] of [[{}, 100, 95], [crowded, 20, 50]] as const) {
         const config = resolveRuleset(overrides, players);
-        for (let seed = 0; seed < seeds; seed += 1) {
-          const map = generateMap(seed, players, config);
+        for (const [seed, map] of builtMaps(seeds, players, config, least)) {
           const reached = byRoad(map, map.market);
           for (const domain of map.domains) {
             for (const id of [domain.hold, ...domain.towns, ...domain.outerTowns]) {

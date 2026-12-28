@@ -63,6 +63,13 @@ function assertRules({ map, mainRoads }: BuiltMap, players: PlayerCount, label: 
     80,
     `${label} edge`,
   );
+  const towns = map.domains.flatMap((domain) => [...domain.towns, ...domain.outerTowns]);
+  for (const [index, town] of towns.entries()) {
+    for (const other of towns.slice(index + 1)) {
+      // At least 2 hexes between them, whosever they are (#445).
+      assert.ok(hexDistance(parseSpaceId(town), parseSpaceId(other)) >= 3, `${label}: towns ${town} and ${other}`);
+    }
+  }
   for (const domain of map.domains) {
     for (const town of domain.outerTowns) {
       const minutes = trip(domain.hold, town) / MINUTE;
