@@ -201,6 +201,17 @@ describe("fights", () => {
     assert.deepEqual(await fights(id), []);
   });
 
+  /** Guards a raider's damage adding up over the rounds: with health 2 it survives one hit and falls to the second, in a later round. */
+  it("destroy a raider once its damage over the rounds reaches its health", async () => {
+    const id = await game({ ...SOLDIERS_WIN, raider_health: 2 });
+    const { raiderId } = await fight(id);
+    await pass(id, HOUR);
+    assert.deepEqual(await raiderIds(id), [raiderId]);
+    await pass(id, HOUR);
+    assert.deepEqual(await raiderIds(id), []);
+    assert.deepEqual(await fights(id), []);
+  });
+
   /** Guards that both sides roll before damage: both fall in the same round. */
   it("can destroy both sides in one round", async () => {
     const id = await game({ soldier_health: 1, soldier_hit_percent: 100, raider_hit_percent: 100 });

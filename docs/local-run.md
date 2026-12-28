@@ -140,8 +140,8 @@ hold or in the King's land, and the game also adds its own every 6 game hours.
 
 1. `bash tools/local/dev.sh up --players 3`. Each window shows "Your games" with one game; open it. The game screen
    shows the game's name, "Seat N", a small "ID <first 8 characters>", the game time, the hex map (your hold outlined,
-   fog outside your vision), the composer (recipient, message, Send) and the Received and Sent lists. The view
-   refreshes every 5 seconds.
+   fog outside your vision) and the composer (recipient, message, Send). The inbox starts closed: press Inbox in each
+   window to see the Received and Sent lists. The view refreshes every 5 seconds.
 2. In window 1 pick the recipient seat for window 2, type a message, press Send. A bearer leaves seat 0's hold on the
    map, and the Sent list shows "dispatched". Window 2's Received list stays empty until the bearer arrives.
 3. `bash tools/local/dev.sh qa advance 10m` (or `speed 60`) until the bearer arrives: the message shows in window 2's

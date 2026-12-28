@@ -15,7 +15,8 @@ Reads the hook event JSON on stdin. Exit 2 blocks the tool call; any other exit 
 - A `git push` whose target is remote `main` is blocked from ANY folder, including a feature-branch
   worktree: a refspec whose destination is `main` or `refs/heads/main` (`HEAD:main`, `feature:main`,
   `+HEAD:main`, `:main` which deletes it, `HEAD:refs/heads/main`, `HEAD:heads/main`, a glob such
-  as `refs/heads/*:refs/heads/*` or `*:*`, or a bare `origin main`), and any push with `--mirror`,
+  as `refs/heads/*:refs/heads/*` or `*:*`, or a bare `origin main`), the matching refspec `:` or
+  `+:` (it pushes every branch both sides have), and any push with `--mirror`,
   `--all` or `--branches`, with the
   remote given by name or URL and with any options before or after it. Pushing a feature branch, a
   tag, or a branch that merely contains "main" in its name is allowed. A push with no refspec is
@@ -298,6 +299,8 @@ def push_targets_main(args: list[str]) -> bool:
             index += 1
     refspecs = positional if has_repo else positional[1:]
     for refspec in refspecs:
+        if refspec.lstrip("+") == ":":  # a "matching" push: every branch both sides have, main included
+            return True
         destination = refspec.lstrip("+").split(":", 1)[-1]
         if destination in PROTECTED_REFS:
             return True
