@@ -1,6 +1,6 @@
 # Visual style (#391)
 
-The map look is decided (try 10, "keep this", 2026-12-27). Menus and text are still open.
+The map look is decided (try 10, "keep this", 2026-12-27). So are the menus (player's colour), the player colours and the font (tries M1 to M4).
 
 ## Aim
 
@@ -53,4 +53,4 @@ worked; descriptions in art terms and figures drawn by hand in code did not.
 | M1 | Three styles on the game's real buttons and texts, nothing moved: blue command boxes, parchment and wood, stone and steel | No style picked. The designer's idea: menus in the player's own colour. |
 | M2 | Menus in the player's colour, all eight colours: A everything coloured, B stone menus with coloured edges and main button. The connection warning is black and yellow stripes, so it can't be mistaken for a player's menu | **"A: fully coloured" (2026-12-27).** B dropped. Yellow changed afterwards to real yellow with dark text, because darkened it looked brown. |
 | M3 | **Red belongs to the enemies, so no player is red** (the designer, 2026-12-27). Goblins in red; the connection warning is red again; black or lime green as the eighth player colour | **"Black" (2026-12-27).** Lime green dropped. Player colours: blue, black, yellow, purple, teal, orange, white, pink. |
-| M4 | Fonts (all SIL Open Font License): today's Open Sans, Pixelify Sans, Jersey 20, Alegreya Sans, and two mixes with pixel letters on buttons and titles only. Seen: Pixelify's 2 looks like an 8; Alegreya Sans needs its lining digits, or 0 looks like o | Dropped: everything with Pixelify Sans, and Jersey 20 for all text. Left: Open Sans, Alegreya Sans, and Jersey 20 on buttons and titles with Alegreya Sans for reading. |
+| M4 | Fonts (all SIL Open Font License): today's Open Sans, Pixelify Sans, Jersey 20, Alegreya Sans, and two mixes with pixel letters on buttons and titles only. Seen: Pixelify's 2 looks like an 8; Alegreya Sans needs its lining digits, or 0 looks like o | Dropped: everything with Pixelify Sans, and Jersey 20 for all text. Left: Open Sans, Alegreya Sans, and Jersey 20 on buttons and titles with Alegreya Sans for reading. **Chosen: Open Sans, the font the engine already has ("my favorite", 2026-12-27).** The main button is shaded like a pressed button (one dark edge in its own colour), without white and grey bars. |
