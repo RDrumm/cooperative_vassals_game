@@ -60,6 +60,10 @@ func _numbers() -> Array[Array]:
 	paths.append(["losses", 0, "lostAt"])
 	for key: String in ["amount", "cap"]:
 		paths.append(["supply", 0, key])
+	paths.append(["wagons", "own", 0, "arrivesAt"])
+	paths.append(["wagons", "own", 0, "travel", "arrivesAt"])
+	paths.append(["wagons", "own", 0, "cargo", 0, "amount"])
+	paths.append(["wagons", "others", 0, "seat"])
 	for key: String in ["target", "yes", "needed"]:
 		paths.append(["kickVotes", 0, key])
 	return paths
@@ -91,12 +95,16 @@ func _strings() -> Array[Array]:
 	# Loss 0 is a bearer lost out of sight, its space null; loss 1 is a Soldier's and must name one.
 	paths.append(["losses", 1, "space"])
 	paths.append(["supply", 0, "good"])
+	for list: String in ["own", "others"]:
+		paths.append(["wagons", list, 0, "id"])
+		paths.append(["wagons", list, 0, "travel", "destination"])
+		paths.append(["wagons", list, 0, "cargo", 0, "good"])
 	paths.append(["kickVotes", 0, "voteId"])
 	return paths
 
 
 func _dictionaries() -> Array[Array]:
-	return [["map"], ["map", "terrain"], ["map", "places"], ["units"], OTHER_TRAVEL]
+	return [["map"], ["map", "terrain"], ["map", "places"], ["units"], ["wagons"], OTHER_TRAVEL]
 
 
 func _arrays() -> Array[Array]:
@@ -117,6 +125,9 @@ func _arrays() -> Array[Array]:
 		["map", "damaged"],
 		["losses"],
 		["supply"],
+		["wagons", "own"],
+		["wagons", "others"],
+		["wagons", "own", 0, "cargo"],
 		["intel"],
 		["frozenSeats"],
 		["kickVotes"],

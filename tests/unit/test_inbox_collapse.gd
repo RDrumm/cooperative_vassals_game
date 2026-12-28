@@ -46,6 +46,7 @@ func _view(revision: int, messages: Array) -> ApiResult:
 			"units": { "own": [], "allies": [], "enemies": [], "bearers": [], "others": [] },
 			"losses": [],
 			"supply": [],
+			"wagons": { "own": [], "others": [] },
 			"vision": [],
 			"intel": [],
 			"frozenSeats": [], "kickVotes": [], "isHost": false, "inviteCode": null,

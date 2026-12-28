@@ -11,8 +11,8 @@ extends Control
 ## will cross, inside and outside vision (`RouteFinder`), an order not yet sent has a dashed line
 ## along the route it would give, idle bearers are dots in the own hold, lost ones rings in the same
 ## row, and travelling bearers are letters in the space they are in, labelled with where they are
-## going. A lighter progress marker moves along the edge from the server clock; it is a testing aid
-## switched off with `show_progress`.
+## going, as are Wagons, drawn as carts (#503). A lighter progress marker moves along the edge from
+## the server clock; it is a testing aid switched off with `show_progress`.
 ##
 ## Input: a drag pans, the mouse wheel and a two-finger pinch zoom (a touchpad pinch too), and a tap
 ## (a press and release that did not drag) on a hex emits `space_tapped`, at any zoom. A mouse
@@ -48,6 +48,11 @@ const BEARER_OFFSET := Vector2(0.55, -0.42)
 ## a phone when zoomed out.
 const BEARER_RADIUS := 0.16
 const BEARER_MIN_RADIUS := 5.0
+## Where a Wagon is drawn, in hex sizes from the hex's centre: opposite the travelling bearers.
+const WAGON_OFFSET := Vector2(-0.52, -0.36)
+## The smallest a Wagon's picture gets, in screen pixels to a pixel of it, so it can be found on a
+## phone when zoomed out.
+const WAGON_MIN_PIXEL := 1.0
 const ROUTE_WIDTH := 3.0
 ## The preview's dash, in hex sizes, and its shortest and longest in pixels.
 const PREVIEW_DASH := 0.25
@@ -375,6 +380,7 @@ func _draw() -> void:
 	# After the rings and discs, so that neither covers a dot.
 	_draw_idle_bearers(camera, radius)
 	_draw_bearers(camera, radius, server_ms)
+	_draw_wagons(camera, radius, server_ms)
 	_draw_lost_times(radius, server_ms)
 	# After the discs and dots, so that none covers it.
 	_draw_repairs(radius)
@@ -766,6 +772,32 @@ func _draw_bearer(
 	_draw_text(above, label, radius * 0.8, GamePalette.TEXT)
 	if travel.waiting:
 		_draw_pause(point + Vector2(dot, dot) * 0.8, radius)
+
+
+func _draw_wagons(on: MapCamera, radius: float, server_ms: int) -> void:
+	for wagon in view.wagons:
+		if draws_bearer(wagon.travel):
+			_draw_wagon(wagon, server_ms, on, radius)
+
+
+## A Wagon in its owner's colour where it is, labelled with where it is going; another seat's also
+## carries its seat number.
+func _draw_wagon(wagon: GameView.Wagon, server_ms: int, on: MapCamera, radius: float) -> void:
+	var travel := wagon.travel
+	var offset := WAGON_OFFSET * radius
+	var point := MapLayout.bearer_space_position(travel, server_ms, on) + offset
+	var pixel := maxf(MapGround.art_pixel(radius), WAGON_MIN_PIXEL)
+	if show_progress and not travel.waiting:
+		var along := MapLayout.progress_position(travel, server_ms, on) + offset
+		_draw_progress_dot(along, bearer_radius(radius), GamePalette.player_color(wagon.seat))
+	MapSprites.wagon(wagon.seat).paint(self, point, pixel)
+	if radius >= DETAIL_MIN_SIZE:
+		var label := bearer_label(travel)
+		if wagon.seat != view.seat:
+			label = "%d %s" % [wagon.seat, label]
+		_draw_text(point + Vector2(0, -10.0 * pixel), label, radius * 0.8, GamePalette.TEXT)
+	if travel.waiting:
+		_draw_pause(point + Vector2(6.0, 4.0) * pixel, radius)
 
 
 ## Where the intel text and its arrow go in a hex of size `radius`, relative to its centre:

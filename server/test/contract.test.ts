@@ -139,10 +139,10 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       },
     ],
     losses: [
-      { seat: 0, unitId: L5, kind: "wagon", space: "0,2", lostAt: 4200, cargo: [{ good: "wood", amount: 9 }, { good: "logs", amount: 2 }] },
       { seat: 0, unitId: L4, kind: "bearer", space: null, lostAt: 2500 },
       { seat: 0, unitId: L1, kind: "soldier", space: "1,-1", lostAt: 3000 },
       { seat: 0, unitId: L2, kind: "builder", space: "0,1", lostAt: 4000 },
+      { seat: 0, unitId: L5, kind: "wagon", space: "0,2", lostAt: 2000, cargo: [{ good: "wood", amount: 9 }, { good: "logs", amount: 2 }] },
       { seat: 1, unitId: L3, kind: "soldier", space: "2,-2", lostAt: 4500 },
     ],
     damaged: new Set(["0,1", "-2,0"]),

@@ -67,6 +67,7 @@ func _view_result() -> ApiResult:
 			"units": { "own": [], "allies": [], "enemies": [], "bearers": [], "others": [] },
 			"losses": [],
 			"supply": [],
+			"wagons": { "own": [], "others": [] },
 			"vision": [],
 			"intel": [],
 			"messages": [],

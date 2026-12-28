@@ -50,6 +50,8 @@ static func info_text(view: GameView, at: String, losses: Array) -> String:
 		var loss: GameView.Loss = losses[index]
 		var unit: String = LossNotice.KIND_TEXTS.get(loss.kind, loss.kind.capitalize())
 		var when := ServerClock.format_game_time(loss.lost_at)
+		if not loss.cargo.is_empty():
+			unit = "%s with %s" % [unit, SupplyPanel.cargo_text(loss.cargo)]
 		lines.append("%s, game time %s" % [unit, when])
 	if losses.size() > MAX_LINES:
 		lines.append("and %d more" % (losses.size() - MAX_LINES))
