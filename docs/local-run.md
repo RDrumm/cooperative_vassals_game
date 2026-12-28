@@ -63,6 +63,7 @@ bash tools/local/dev.sh qa remove <unit>            # a unit or a raider
 bash tools/local/dev.sh qa raid <raider>            # that raider raids now; "raid" in the answer says what it did
 bash tools/local/dev.sh qa intel 0 -2,2 100           # a seat's intel on a space, 0 to 100; pause first to keep 100
 bash tools/local/dev.sh qa reveal                   # everything in the game, no fog (no message bodies)
+bash tools/local/dev.sh qa supply 0 gold 150          # set seat 0's amount of a good, 0 to its cap
 bash tools/local/dev.sh qa kick 1                  # kick seat 1's account now; the seat freezes (reason qa)
 bash tools/local/dev.sh qa opened 1 2d             # seat 1 last opened the game 2 game days ago; past the grace it is kicked
 bash tools/local/dev.sh qa frozen                  # frozen seats and why
@@ -135,6 +136,15 @@ hold or in the King's land, and the game also adds its own every 6 game hours.
 6. **Lose a bearer or Builder.** Send your Builder to a raider's space with no Soldier on it and advance until it gets
    there: the strip names the loss. For a bearer, send a message to seat 1, find the space it is in with
    `dev.sh qa reveal` and put a raider on it: a grey ring beside your waiting bearers shows it, with the time until it is back.
+
+## Supplies at the hold (#502)
+
+`bash tools/local/dev.sh up`, then open the game in both windows.
+
+1. In window 1 press "Supply": all ten goods with their caps, with a starting stock of wood, food and gold.
+2. `dev.sh qa advance 6h`: gold in both windows goes up, each in its own supply.
+3. `dev.sh qa advance 30d`: gold stops at its cap.
+4. `dev.sh qa supply 0 stone 40`: window 1 shows the stone at its next refresh, window 2 does not.
 
 ## The Milestone 1 click-through
 

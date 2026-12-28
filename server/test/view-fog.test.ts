@@ -20,7 +20,7 @@ const NOW = 50_000_000;
 function snapshot(parts: Partial<WorldSnapshot> = {}, config: Partial<ViewConfig> = {}): WorldSnapshot {
   return {
     serverTime: NOW, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: { ...DEFAULT_RULESET, ...config }, map: FIXTURE_WORLD,
-    bearers: [], units: [], enemies: [], intel: [], fights: [], losses: [], damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null }, ...parts,
+    bearers: [], units: [], enemies: [], intel: [], fights: [], losses: [], supply: [], damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null }, ...parts,
   };
 }
 

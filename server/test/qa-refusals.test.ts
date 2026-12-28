@@ -37,6 +37,7 @@ const gameCalls = (id: string): Call[] => [
   ["POST", `/qa/games/${id}/advance`, { durationMs: 1000 }],
   ["POST", `/qa/games/${id}/deliver`, { seat: 0, slot: 0 }],
   ["GET", `/qa/games/${id}/view/0`],
+  ["POST", `/qa/games/${id}/seats/0/supply`, { good: "gold", amount: 1 }],
 ];
 
 describe("QA and player refusals kept from before #200", () => {
@@ -89,7 +90,7 @@ describe("QA and player refusals kept from before #200", () => {
   /** Everything a refused call must leave alone. */
   async function state(gameId: string): Promise<unknown> {
     const tables: Record<string, unknown> = {};
-    for (const table of ["units", "enemies", "intel", "orders", "bearers", "events", "event_log", "messages"]) {
+    for (const table of ["stores", "units", "enemies", "intel", "orders", "bearers", "events", "event_log", "messages"]) {
       const rows = await db.pool.query(`SELECT * FROM ${table} WHERE game_id = $1 ORDER BY 1, 2, 3`, [gameId]);
       tables[table] = rows.rows;
     }
@@ -193,7 +194,7 @@ describe("QA and player refusals kept from before #200", () => {
       assert.equal(response.statusCode, 200);
       const view = response.json<SeatView>();
       assert.deepEqual([view.units.own, view.units.allies, view.units.enemies, view.intel, view.messages], [[], [], [], [], []]);
-      assert.deepEqual(Object.keys(view).sort(), ["clockPaused", "clockSpeed", "frozenSeats", "intel", "inviteCode", "isHost", "kickVotes", "losses", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "units", "vision"]);
+      assert.deepEqual(Object.keys(view).sort(), ["clockPaused", "clockSpeed", "frozenSeats", "intel", "inviteCode", "isHost", "kickVotes", "losses", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "supply", "units", "vision"]);
       for (const secret of [...hidden, SECRET]) {
         assert.equal(response.body.includes(secret), false, secret);
       }

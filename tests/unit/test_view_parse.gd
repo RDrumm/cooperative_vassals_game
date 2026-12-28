@@ -58,6 +58,8 @@ func _numbers() -> Array[Array]:
 	paths.append(["intel", 0, "level"])
 	paths.append(["frozenSeats", 0, "seat"])
 	paths.append(["losses", 0, "lostAt"])
+	for key: String in ["amount", "cap"]:
+		paths.append(["supply", 0, key])
 	for key: String in ["target", "yes", "needed"]:
 		paths.append(["kickVotes", 0, key])
 	return paths
@@ -88,6 +90,7 @@ func _strings() -> Array[Array]:
 		paths.append(["losses", 0, key])
 	# Loss 0 is a bearer lost out of sight, its space null; loss 1 is a Soldier's and must name one.
 	paths.append(["losses", 1, "space"])
+	paths.append(["supply", 0, "good"])
 	paths.append(["kickVotes", 0, "voteId"])
 	return paths
 
@@ -113,6 +116,7 @@ func _arrays() -> Array[Array]:
 		["vision"],
 		["map", "damaged"],
 		["losses"],
+		["supply"],
 		["intel"],
 		["frozenSeats"],
 		["kickVotes"],

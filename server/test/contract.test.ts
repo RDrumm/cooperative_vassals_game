@@ -126,6 +126,14 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       { seat: 1, unitId: L3, kind: "soldier", space: "2,-2", lostAt: 4500 },
     ],
     damaged: new Set(["0,1", "-2,0"]),
+    // Different amounts for each seat, and nothing for most goods, which the view then lists at zero.
+    supply: [
+      { seat: 0, good: "gold", amount: 35 },
+      { seat: 0, good: "wood", amount: 100 },
+      { seat: 1, good: "gold", amount: 7 },
+      { seat: 1, good: "cut_stone", amount: 12 },
+      { seat: 2, good: "metal", amount: 99 },
+    ],
     kickVotes: [
       { voteId: V1, target: 1, yes: 2, needed: 3, youVoted: true },
       { voteId: V2, target: 0, yes: 0, needed: 2, youVoted: false },

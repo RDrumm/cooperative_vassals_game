@@ -31,10 +31,12 @@ import {
   qaSetLastOpened,
   qaSetRefresh,
   qaSetSpeed,
+  qaSetSupply,
   qaSpawnUnit,
   qaViewAs,
 } from "./world/qa.ts";
 import type { QaSpawn } from "./world/qa.ts";
+import { GOODS, isGood } from "./world/goods.ts";
 import { PLAYER_COUNTS_TEXT, isPlayerCount } from "./world/ruleset.ts";
 import { loadRevealView } from "./world/qa-reveal.ts";
 import type { WorldDeps } from "./world/settle.ts";
@@ -257,6 +259,17 @@ export function registerQaRoutes(app: FastifyInstance, config: Config, world: Wo
       const space = text(body["space"], "space");
       const percent = wholeNumber(body["percent"], "percent", 0, 100);
       return qaSetIntel(world, parseGameId(request.params.id), seat, space, percent);
+    });
+    scope.post<{ Params: { id: string; seat: string } }>("/qa/games/:id/seats/:seat/supply", (request) => {
+      const body = bodyObject(request);
+      const good = body["good"];
+      if (!isGood(good)) {
+        throw badRequest(`good must be one of ${GOODS.join(", ")}.`);
+      }
+      // The game's cap is checked where the game is loaded; this only bounds what is queued.
+      const amount = wholeNumber(body["amount"], "amount", 0, 1_000_000);
+      const seat = paramNumber(request.params.seat, "seat", 32_766);
+      return qaSetSupply(world, parseGameId(request.params.id), seat, good, amount);
     });
     scope.post<{ Params: { id: string; seat: string } }>("/qa/games/:id/seats/:seat/kick", (request) =>
       qaKickSeat(world, parseGameId(request.params.id), paramNumber(request.params.seat, "seat", 32_766)),

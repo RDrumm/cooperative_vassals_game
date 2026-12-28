@@ -6,8 +6,9 @@ extends Control
 ## #304, #322); a vote against this seat shows as a notice under the status line whether or not it
 ## is open.
 ## The "Fights" button shows the `FightsPanel` (#417); the list is asked for each time it is opened.
-## The inbox, Seats and Fights share one space and at most one of them is open (#473): opening one
-## closes the others, and a closed one does not come back by itself.
+## The "Supply" button shows the `SupplyPanel`: the seat's own goods and their caps (#502).
+## The inbox, Seats, Fights and Supply share one space and at most one of them is open (#473):
+## opening one closes the others, and a closed one does not come back by itself.
 ## When a poll finds the game gone and the game list says this account was removed, polling stops
 ## and the screen says so.
 ## The composer is built once and never rebuilt by a refresh, so a refresh cannot overwrite a draft.
@@ -52,6 +53,7 @@ const YES_TAKEN_BACK_TEXT := "Yes taken back."
 const CODE_COPIED_TEXT := "Invite code copied."
 const SEATS_TEXT := "Seats"
 const FIGHTS_TEXT := "Fights"
+const SUPPLY_TEXT := "Supply"
 const CODE_TEXT := "ID %s"
 const CODE_FONT_SIZE := 11
 ## The map's share of the height left over, against 1 for the message lists.
@@ -97,6 +99,8 @@ var _seats_button: Button
 var _seats_panel: SeatsPanel
 var _fights_button: Button
 var _fights_panel: FightsPanel
+var _supply_button: Button
+var _supply_panel: SupplyPanel
 ## Counts the openings of the Fights view, so an answer to an earlier one is dropped.
 var _fights_request: int = 0
 var _inbox_box: VBoxContainer
@@ -207,6 +211,11 @@ func _build() -> void:
 	_fights_button.toggle_mode = true
 	_fights_button.toggled.connect(_on_fights_toggled)
 	header.add_child(TouchLayout.touch_sized(_fights_button))
+	_supply_button = Button.new()
+	_supply_button.text = SUPPLY_TEXT
+	_supply_button.toggle_mode = true
+	_supply_button.toggled.connect(_on_supply_toggled)
+	header.add_child(TouchLayout.touch_sized(_supply_button))
 	_status_label = Label.new()
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(_status_label)
@@ -281,6 +290,9 @@ func _build() -> void:
 	_fights_panel = FightsPanel.new()
 	_fights_panel.visible = false
 	lists.add_child(_fights_panel)
+	_supply_panel = SupplyPanel.new()
+	_supply_panel.visible = false
+	lists.add_child(_supply_panel)
 
 	_order_bar = OrderBar.new()
 	_order_bar.unit_chosen.connect(_on_unit_chosen)
@@ -412,6 +424,7 @@ func _update_send_button() -> void:
 func _on_seats_toggled(pressed: bool) -> void:
 	if pressed:
 		_fights_button.button_pressed = false
+		_supply_button.button_pressed = false
 		set_inbox_collapsed(true)
 	_show_panels()
 
@@ -419,8 +432,17 @@ func _on_seats_toggled(pressed: bool) -> void:
 func _on_fights_toggled(pressed: bool) -> void:
 	if pressed:
 		_seats_button.button_pressed = false
+		_supply_button.button_pressed = false
 		set_inbox_collapsed(true)
 		_load_fights()
+	_show_panels()
+
+
+func _on_supply_toggled(pressed: bool) -> void:
+	if pressed:
+		_seats_button.button_pressed = false
+		_fights_button.button_pressed = false
+		set_inbox_collapsed(true)
 	_show_panels()
 
 
@@ -429,8 +451,10 @@ func _on_fights_toggled(pressed: bool) -> void:
 func _show_panels() -> void:
 	_seats_panel.visible = _seats_button.button_pressed
 	_fights_panel.visible = _fights_button.button_pressed
+	_supply_panel.visible = _supply_button.button_pressed
 	_inbox_box.visible = not _inbox_collapsed
 	var shown := _inbox_box.visible or _seats_panel.visible or _fights_panel.visible
+	shown = shown or _supply_panel.visible
 	_lists_scroll.visible = shown
 	_below.size_flags_vertical = Control.SIZE_EXPAND_FILL if shown else Control.SIZE_SHRINK_BEGIN
 	_place_order_bar()
@@ -459,13 +483,14 @@ func toggle_inbox() -> void:
 	set_inbox_collapsed(not _inbox_collapsed)
 
 
-## Closes or opens the inbox; opening it closes Seats and Fights. While none of the three is open
+## Closes or opens the inbox; opening it closes Seats, Fights and Supply. While none of them is open
 ## the map takes the freed height and the order row lies over the bottom of the map.
 func set_inbox_collapsed(collapsed: bool) -> void:
 	_inbox_collapsed = collapsed
 	if not collapsed:
 		_seats_button.button_pressed = false
 		_fights_button.button_pressed = false
+		_supply_button.button_pressed = false
 	_show_panels()
 	_update_inbox_badge()
 
@@ -525,6 +550,7 @@ func _on_view_changed(view: GameView) -> void:
 	_loss_notice.show_view(view, loss_seen)
 	service.settle_vote_starts(entry.game_id, view)
 	_update_seats(view)
+	_supply_panel.show_view(view)
 	_rebuild_list(_received_box, "Received", Inbox.received(view), false)
 	_rebuild_list(_sent_box, "Sent", Inbox.sent(view), true)
 	_mark_shown_seen()
@@ -660,6 +686,8 @@ func _show_removed() -> void:
 	_seats_button.disabled = true
 	_fights_button.button_pressed = false
 	_fights_button.disabled = true
+	_supply_button.button_pressed = false
+	_supply_button.disabled = true
 	_update_send_button()
 
 

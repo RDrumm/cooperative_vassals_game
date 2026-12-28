@@ -13,6 +13,8 @@ import { createGame, loadGame, loadSeats, scheduleEvent } from "./game.ts";
 import type { GameStatus, Json } from "./game.ts";
 import { kickSeat, recordAllOpened, setLastOpened } from "./inactivity.ts";
 import { NO_PLAYER } from "./seat-access.ts";
+import { setGoods, supplyCap } from "./goods.ts";
+import type { Good } from "./goods.ts";
 import { FULL_INTEL, setIntel } from "./intel.ts";
 import type { StoredMap } from "./game-map.ts";
 import { DEFAULT_PLAYER_COUNT } from "./ruleset.ts";
@@ -48,6 +50,7 @@ export const QA_EVENT_SET_INTEL = "qa_set_intel";
 export const QA_EVENT_KICK_SEAT = "qa_kick_seat";
 export const QA_EVENT_SET_LAST_OPENED = "qa_set_last_opened";
 export const QA_EVENT_RAID = "qa_raid";
+export const QA_EVENT_SET_SUPPLY = "qa_set_supply";
 
 /** The kind a QA spawn takes besides the unit kinds: a raider (#415). */
 export const ENEMY_KIND = "enemy";
@@ -129,6 +132,21 @@ async function onSetIntel(context: EventContext): Promise<Json> {
   return { seat, space, level, rising };
 }
 
+/** Sets what a seat's supply holds of a good, from 0 to the game's cap. */
+async function onSetSupply(context: EventContext): Promise<Json> {
+  const { seat, good, amount } = context.event.payload as { seat: number; good: Good; amount: number };
+  const { client, gameId, config } = context;
+  await requireSeat(client, gameId, seat);
+  const cap = supplyCap(config, good);
+  if (amount > cap) {
+    throw new AppError(400, "bad_request", `amount must be at most the cap of ${good}, ${String(cap)}.`);
+  }
+  // `requireSeat` above found it.
+  const held = (await loadSeats(client, gameId)).find((row) => row.index === seat) as { holdSpace: string };
+  await setGoods(client, gameId, { kind: "hold", id: held.holdSpace }, good, amount);
+  return { seat, good, amount };
+}
+
 /** Both kick tools need a seat of this game that an account holds. */
 async function requireOccupiedSeat(client: pg.PoolClient, gameId: string, seat: number): Promise<void> {
   await requireSeat(client, gameId, seat);
@@ -172,6 +190,7 @@ export const qaHandlers: EventHandlers = {
   [QA_EVENT_KICK_SEAT]: onKickSeat,
   [QA_EVENT_SET_LAST_OPENED]: onSetLastOpened,
   [QA_EVENT_RAID]: onRaidNow,
+  [QA_EVENT_SET_SUPPLY]: onSetSupply,
   [QA_EVENT_CREATE_GAME]: (context) => {
     const accountIds = (context.event.payload as { accountIds: string[] }).accountIds;
     return { seats: (context.event.payload as { seats?: number }).seats ?? QA_DEFAULT_SEATS, accountIds };
@@ -454,6 +473,18 @@ export function qaSetIntel(
   percent: number,
 ): Promise<QaClockResult> {
   return runQaEvent(deps, gameId, QA_EVENT_SET_INTEL, { seat, space, percent });
+}
+
+/** Sets a seat's amount of a good. */
+export async function qaSetSupply(
+  deps: WorldDeps,
+  gameId: string,
+  seat: number,
+  good: Good,
+  amount: number,
+): Promise<QaClockResult & { seat: number; good: Good; amount: number }> {
+  const result = await runQaEvent(deps, gameId, QA_EVENT_SET_SUPPLY, { seat, good, amount });
+  return { ...result, seat, good, amount };
 }
 
 /** Kicks the seat's account now, freezing the seat. */

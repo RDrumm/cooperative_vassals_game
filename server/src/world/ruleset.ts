@@ -74,6 +74,32 @@ export interface Ruleset {
   heal_interval_hours: number;
   /** Game hours a past fight stays in a seat's combat log (#417). */
   fight_log_hours: number;
+  /** Game hours between the moments that a hold's population makes gold, the first one that long after the start. */
+  hold_gold_interval_hours: number;
+  /** The gold each hold's population makes at each of those moments (MH-12, #502). */
+  hold_gold_per_step: number;
+  /** The most a supply holds of each good; what comes over it is lost (MH-12). */
+  supply_cap_grain: number;
+  supply_cap_fish: number;
+  supply_cap_logs: number;
+  supply_cap_stone: number;
+  supply_cap_ore: number;
+  supply_cap_gold: number;
+  supply_cap_food: number;
+  supply_cap_wood: number;
+  supply_cap_cut_stone: number;
+  supply_cap_metal: number;
+  /** What every seat's supply holds of each good when the game starts; at most the cap. */
+  supply_start_grain: number;
+  supply_start_fish: number;
+  supply_start_logs: number;
+  supply_start_stone: number;
+  supply_start_ore: number;
+  supply_start_gold: number;
+  supply_start_food: number;
+  supply_start_wood: number;
+  supply_start_cut_stone: number;
+  supply_start_metal: number;
   /** The map (`mapgen.ts`): hex steps wanted between neighbouring holds. */
   map_hold_spacing_hexes: number;
   /** Hex steps from the market to the rim of the capital. */
@@ -160,7 +186,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 22,
+  version: 23,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   message_max_length: 280,
@@ -198,6 +224,29 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   heal_interval_hours: 24,
   // The designer's (2026-12-26): a past fight stays in the list for 7 days.
   fight_log_hours: 168,
+  // Placeholders (#502). Remove when: the designer sets the goods numbers at playtest (OQ-07).
+  hold_gold_interval_hours: 6,
+  hold_gold_per_step: 5,
+  supply_cap_grain: 100,
+  supply_cap_fish: 100,
+  supply_cap_logs: 100,
+  supply_cap_stone: 100,
+  supply_cap_ore: 100,
+  supply_cap_gold: 200,
+  supply_cap_food: 100,
+  supply_cap_wood: 100,
+  supply_cap_cut_stone: 100,
+  supply_cap_metal: 100,
+  supply_start_grain: 0,
+  supply_start_fish: 0,
+  supply_start_logs: 0,
+  supply_start_stone: 0,
+  supply_start_ore: 0,
+  supply_start_gold: 20,
+  supply_start_food: 20,
+  supply_start_wood: 20,
+  supply_start_cut_stone: 0,
+  supply_start_metal: 0,
   ...MAP_LAYOUTS[DEFAULT_PLAYER_COUNT],
   // Not placeholders: 2 towns and one unit of each kind are the designer's (2026-12-14).
   map_towns_per_domain: 2,
@@ -257,6 +306,17 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
   soldier_health: [1, 100],
   raider_health: [1, 100],
   soldier_hit_percent: [0, 100],
+  hold_gold_per_step: [0, 1_000_000],
+  supply_start_grain: [0, 1_000_000],
+  supply_start_fish: [0, 1_000_000],
+  supply_start_logs: [0, 1_000_000],
+  supply_start_stone: [0, 1_000_000],
+  supply_start_ore: [0, 1_000_000],
+  supply_start_gold: [0, 1_000_000],
+  supply_start_food: [0, 1_000_000],
+  supply_start_wood: [0, 1_000_000],
+  supply_start_cut_stone: [0, 1_000_000],
+  supply_start_metal: [0, 1_000_000],
   raider_hit_percent: [0, 100],
   map_hold_spacing_hexes: [2, 30],
   map_capital_radius_hexes: [0, 20],
@@ -304,6 +364,16 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
 const SIZES: readonly (readonly [keyof Ruleset, keyof Ruleset])[] = [
   ["map_outer_town_min_minutes", "map_outer_town_max_minutes"],
   ["map_candidates", "map_candidates_max"],
+  ["supply_start_grain", "supply_cap_grain"],
+  ["supply_start_fish", "supply_cap_fish"],
+  ["supply_start_logs", "supply_cap_logs"],
+  ["supply_start_stone", "supply_cap_stone"],
+  ["supply_start_ore", "supply_cap_ore"],
+  ["supply_start_gold", "supply_cap_gold"],
+  ["supply_start_food", "supply_cap_food"],
+  ["supply_start_wood", "supply_cap_wood"],
+  ["supply_start_cut_stone", "supply_cap_cut_stone"],
+  ["supply_start_metal", "supply_cap_metal"],
   ["map_forest_min_hexes", "map_forest_max_hexes"],
   ["map_range_min_length", "map_range_max_length"],
   ["map_hill_group_min_hexes", "map_hill_group_max_hexes"],

@@ -239,6 +239,58 @@
       "lostAt": 4500
     }
   ],
+  "supply": [
+    {
+      "good": "grain",
+      "amount": 0,
+      "cap": 100
+    },
+    {
+      "good": "fish",
+      "amount": 0,
+      "cap": 100
+    },
+    {
+      "good": "logs",
+      "amount": 0,
+      "cap": 100
+    },
+    {
+      "good": "stone",
+      "amount": 0,
+      "cap": 100
+    },
+    {
+      "good": "ore",
+      "amount": 0,
+      "cap": 100
+    },
+    {
+      "good": "gold",
+      "amount": 7,
+      "cap": 200
+    },
+    {
+      "good": "food",
+      "amount": 0,
+      "cap": 100
+    },
+    {
+      "good": "wood",
+      "amount": 0,
+      "cap": 100
+    },
+    {
+      "good": "cut_stone",
+      "amount": 12,
+      "cap": 100
+    },
+    {
+      "good": "metal",
+      "amount": 0,
+      "cap": 100
+    }
+  ],
   "frozenSeats": [
     {
       "seat": 0,
