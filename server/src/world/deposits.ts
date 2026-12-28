@@ -2,7 +2,7 @@
  * Resource deposits, and the spaces around the towns that the map's resource rules count (#395). A deposit of stone, ore
  * or gold is one space of hills, on top of the terrain.
  */
-import { DIRECTIONS, canCross, parseSpaceId, spaceId, suppliesOf } from "./mapgen.ts";
+import { DIRECTIONS, canCross, hexDistance, parseSpaceId, spaceId, suppliesOf } from "./mapgen.ts";
 import type { GameMap, Hex, MapTerrain } from "./mapgen.ts";
 import type { Rng } from "./rng.ts";
 import type { Ruleset } from "./ruleset.ts";
@@ -78,9 +78,11 @@ export interface Plot {
   terrain: MapTerrain;
   beside: (MapTerrain | undefined)[];
   onRoad: boolean;
-  /** The seats with a hold, a town or a reserved outer town within the building range. */
+  /** The seats that may build here: with a hold, a town or a reserved outer town within the range in a straight line. */
   inRangeOf: number[];
-  /** The one seat in range whose hold or town is fewer steps away than every other seat's, or -1. */
+  /** The seats that get here from a hold or town of theirs in as many steps of travel as the building range. */
+  walkedBy: number[];
+  /** The one seat whose hold or town is closer than every other seat's, or -1. */
   owner: number;
 }
 
@@ -96,12 +98,14 @@ export function plots(map: GameMap, range: number): Plot[] {
   const onRoad = new Set(map.roads.flatMap(({ from, to }) => [from, to]));
   const reachable = reachableFrom(map.market, map.terrain, map.roads);
   const stepsFrom = stepsOn(map);
-  const reach = map.domains.map((domain) => stepsFrom([domain.hold, ...domain.towns, ...domain.outerTowns], range));
+  const own = map.domains.map((domain) => [domain.hold, ...domain.towns, ...domain.outerTowns]);
+  const places = own.map((ids) => ids.map(parseSpaceId));
+  const walks = own.map((ids) => stepsFrom(ids, range));
   return map.spaces
     .filter((id) => !used.has(id) && reachable.has(id))
     .map((id) => {
       const hex = parseSpaceId(id);
-      const nearest = reach.map((steps) => steps.get(id) ?? Infinity);
+      const nearest = places.map((mine) => Math.min(...mine.map((place) => hexDistance(place, hex))));
       const least = Math.min(...nearest);
       return {
         id,
@@ -110,6 +114,7 @@ export function plots(map: GameMap, range: number): Plot[] {
         beside: DIRECTIONS.map(([q, r]) => map.terrain[spaceId({ q: hex.q + q, r: hex.r + r })]),
         onRoad: onRoad.has(id),
         inRangeOf: nearest.flatMap((steps, seat) => (steps <= range ? [seat] : [])),
+        walkedBy: walks.flatMap((steps, seat) => (steps.has(id) ? [seat] : [])),
         owner: nearest.indexOf(least) === nearest.lastIndexOf(least) ? nearest.indexOf(least) : -1,
       };
     });
@@ -134,7 +139,7 @@ export function terrainWorth(map: Omit<GameMap, "deposits">, all: readonly Plot[
   return map.domains.map((domain, seat) => {
     const besideTowns = stepsFrom([...domain.towns, ...domain.outerTowns], 1);
     const usable = all.filter((plot) => {
-      if (plot.owner !== seat || !plot.inRangeOf.includes(seat) || plot.terrain === "hills") {
+      if (plot.owner !== seat || !plot.walkedBy.includes(seat) || plot.terrain === "hills") {
         return false;
       }
       const bank = plot.beside.some((ground) => ground === "river" || ground === "lake");
@@ -157,13 +162,12 @@ export function placeDeposits(
 ): Record<string, DepositKind> {
   const range = config.build_range_hexes;
   const all = plots({ ...map, deposits: {} }, range);
-  const homes = stepsOn(map)(
-    map.domains.flatMap((domain) => [domain.hold, ...domain.towns]),
-    range,
-  );
+  const homes = map.domains.flatMap((domain) => [domain.hold, ...domain.towns]).map(parseSpaceId);
   const hills = all.filter(
     (plot) =>
-      plot.terrain === "hills" && !plot.onRoad && plot.inRangeOf.length === 1 && !homes.has(plot.id),
+      plot.terrain === "hills" && !plot.onRoad && plot.inRangeOf.length === 1 &&
+      plot.walkedBy.length === 1 &&
+      homes.every((home) => hexDistance(home, plot.hex) > range),
   );
   const own = map.domains.map((_, seat) => hills.filter((plot) => plot.inRangeOf[0] === seat));
   const worth = terrainWorth(map, all);

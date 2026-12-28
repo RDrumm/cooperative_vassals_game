@@ -1139,9 +1139,13 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
   survey();
   // Every road laid so far can shorten the way to an outer town, not only the main road it joins.
   const reach = holdHexes.map((hold) => Float64Array.from(times.from(grid.of(hold))));
-  const nearStart = holdHexes.map((hold, seat) =>
-    nearTo([grid.of(hold), ...(towns[seat] as Site[]).map((town) => town.at)]),
-  );
+  /** The hexes each seat may build on from the start, in a straight line from its hold and starting towns. */
+  const nearStart = holdHexes.map((hold, seat) => {
+    const homes = [hold, ...(towns[seat] as Site[]).map((town) => town.hex)];
+    return new Set(
+      hexes.flatMap((hex, index) => (homes.some((home) => hexDistance(home, hex) <= range) ? [index] : [])),
+    );
+  });
   /** Whether no other seat's hold or starting town is within range of a hex. */
   const aloneBeforeOuter = (index: number, seat: number): boolean =>
     nearStart.every((near, other) => other === seat || !near.has(index));
@@ -1172,8 +1176,9 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
           if (seen.size === wantedHills) {
             break;
           }
+          const hex = hexes[spot] as Hex;
           const shared = outerOf.some(
-            (others, other) => other !== mine && others.some((town) => town.near.has(spot)),
+            (others, other) => other !== mine && others.some((town) => hexDistance(town.hex, hex) <= range),
           );
           if (!shared) {
             seen.add(spot);
