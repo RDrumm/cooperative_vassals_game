@@ -289,8 +289,8 @@ func _pack_hex(hex: Vector2i, terrain: String, pictures: Array, shores: Array[Ve
 			features.append([pictures[random.randi_range(0, pictures.size() - 1)], at])
 
 
-## Whether a feature with its middle at `from` (art pixels from the hex's centre) would stand closer than `clear` to
-## the middle of a road or in the water.
+## Whether a feature with its middle at `from` (art pixels from the hex's centre) would stand closer
+## than `clear` to the middle of a road, or in the water.
 func _is_blocked(hex: Vector2i, from: Vector2, clear: float, shores: Array[Vector2]) -> bool:
 	for way in roads.ways_out(hex):
 		var near := Geometry2D.get_closest_point_to_segment(from, Vector2.ZERO, way * PER_UNIT)
