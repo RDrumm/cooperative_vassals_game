@@ -39,7 +39,7 @@ describe("map generator: roads over many seeds", () => {
     for (const players of PLAYER_COUNTS) {
       for (const [overrides, seeds, least] of [
         [{}, 300, 95],
-        [{ map_bridge_max_hexes: 1 }, 50, 90],
+        [{ map_bridge_max_hexes: 1 }, 50, players === 4 ? 95 : 90],
         [flooded, 50, 50],
       ] as const) {
         const config = resolveRuleset(overrides, players);

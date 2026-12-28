@@ -40,7 +40,7 @@ describe("map rules", () => {
     for (const players of PLAYER_COUNTS) {
       const config = defaultRuleset(players);
       const broken = new Map<string, number>();
-      for (const [, candidate] of built(60, 90, (seed) => buildMap(seed, players, config))) {
+      for (const [, candidate] of built(60, players === 4 ? 95 : 90, (seed) => buildMap(seed, players, config))) {
         for (const name of brokenRules(measureMap(candidate, config), config)) {
           broken.set(name, (broken.get(name) ?? 0) + 1);
         }

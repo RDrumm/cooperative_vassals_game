@@ -34,7 +34,7 @@ describe("map generator: towns over many seeds", () => {
     for (const players of PLAYER_COUNTS) {
       for (const count of [2, 3]) {
         const config = resolveRuleset({ map_outer_towns_per_domain: count }, players);
-        for (const [seed, map] of builtMaps(100, players, config, count === 2 ? 95 : 70)) {
+        for (const [seed, map] of builtMaps(100, players, config, count === 2 || players === 4 ? 95 : 70)) {
           const label = `${String(players)} players, seed ${String(seed)}`;
           const holds = map.domains.map((domain) => parseSpaceId(domain.hold));
           for (const domain of map.domains) {
@@ -68,7 +68,7 @@ describe("map generator: towns over many seeds", () => {
     for (const players of PLAYER_COUNTS) {
       for (const count of [2, 3]) {
         const config = resolveRuleset({ map_towns_per_domain: count, map_outer_towns_per_domain: count }, players);
-        for (const [seed, { map, mainRoads, marketRoads }] of built(100, count === 2 ? 95 : 55, (each) =>
+        for (const [seed, { map, mainRoads, marketRoads }] of built(100, count === 2 || players === 4 ? 95 : 55, (each) =>
           buildMap(each, players, config),
         )) {
           const label = `${String(players)} players, ${String(count)} towns, seed ${String(seed)}`;
@@ -170,10 +170,9 @@ describe("map generator: towns over many seeds", () => {
   });
 
   /**
-   * Guards the travel time limits (#345, designer 2026-12-20): every seed from 1 to 500 builds at both sizes with the
-   * defaults, and on the finished map a unit's fastest way from a hold to each of its outer towns takes no less than the
-   * shortest and no more than the longest time set, also with other limits. Narrow limits may refuse a map, so they are
-   * tried on seeds 9 to 58, which all build (seed 8 is refused with 4 players since #364).
+   * Guards the travel time limits (#345, designer 2026-12-20): on the picked map a unit's fastest way from a hold to each
+   * of its outer towns takes no less than the shortest and no more than the longest time set. Tried at both sizes, on the
+   * picked maps of seeds 1 to 5 with the defaults and of seeds 1 to 3 with limits of 45 and 75 minutes.
    */
   it("keeps outer towns within the travel time limits of their hold", () => {
     for (const players of PLAYER_COUNTS) {

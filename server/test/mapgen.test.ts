@@ -286,7 +286,7 @@ describe("map generator", () => {
   /** Guards the terrain gradient: a capital that only rivers enter, then rough and impassable ground rarer at the holds than beyond, on default maps (which have lakes). */
   it("makes rough and impassable terrain more common farther out", () => {
     for (const players of PLAYER_COUNTS) {
-      const maps = builtMaps(30, players, defaultRuleset(players), 90).map(([, each]) => each);
+      const maps = builtMaps(30, players, defaultRuleset(players), players === 4 ? 95 : 90).map(([, each]) => each);
       const map = maps[0] as GameMap;
       const capital = Math.max(...map.capital.map(fromCentre));
       const holds = fromCentre((map.domains[0] as GameMap["domains"][number]).hold);
