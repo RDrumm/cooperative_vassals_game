@@ -65,7 +65,8 @@ describe("map grid", () => {
           times.addRoad(from, to);
         });
         const hold = map.domains[0]?.hold as string;
-        const targets = map.spaces.filter((_, at) => at % 17 === 0);
+        // Not the hold itself: the trip to it takes 0, so "past the limit" means nothing there.
+        const targets = map.spaces.filter((id, at) => at % 17 === 0 && id !== hold);
         const world = new WorldMap(map);
         const expected = travelTimesMs(pace, world, hold, targets, Number.MAX_SAFE_INTEGER);
         const found = [...times.from(map.spaces.indexOf(hold))];

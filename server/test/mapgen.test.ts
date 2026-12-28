@@ -29,6 +29,7 @@ import {
 import type { Ruleset } from "../src/world/ruleset.ts";
 import {
   generateMap,
+  builtMaps,
   CENTRE,
   SEEDS,
   fromCentre,
@@ -242,12 +243,12 @@ describe("map generator", () => {
   it("places outer towns by the travel time settings", () => {
     const towns = (overrides: Partial<Ruleset>): string[] =>
       generateMap(1, 8, resolveRuleset(overrides, 8)).domains.flatMap((domain) => domain.outerTowns);
-    assert.notDeepEqual(towns({ map_outer_town_min_minutes: 60 }), towns({}));
+    assert.notDeepEqual(towns({ map_outer_town_min_minutes: 45 }), towns({}));
     assert.notDeepEqual(towns({ map_outer_town_max_minutes: 45 }), towns({}));
     assert.throws(() => towns({ map_outer_town_min_minutes: 500, map_outer_town_max_minutes: 600 }), /travel time limits/);
     assert.throws(() => towns({ map_outer_town_min_minutes: 1, map_outer_town_max_minutes: 1 }), /travel time limits/);
     assert.throws(
-      () => resolveRuleset({ map_outer_town_min_minutes: 91 }),
+      () => resolveRuleset({ map_outer_town_min_minutes: 61 }),
       /map_outer_town_min_minutes must be at most map_outer_town_max_minutes/,
     );
   });
@@ -285,7 +286,7 @@ describe("map generator", () => {
   /** Guards the terrain gradient: a capital that only rivers enter, then rough and impassable ground rarer at the holds than beyond, on default maps (which have lakes). */
   it("makes rough and impassable terrain more common farther out", () => {
     for (const players of PLAYER_COUNTS) {
-      const maps = Array.from({ length: 30 }, (_, seed) => generateMap(seed, players, defaultRuleset(players)));
+      const maps = builtMaps(30, players, defaultRuleset(players), players === 4 ? 95 : 90).map(([, each]) => each);
       const map = maps[0] as GameMap;
       const capital = Math.max(...map.capital.map(fromCentre));
       const holds = fromCentre((map.domains[0] as GameMap["domains"][number]).hold);

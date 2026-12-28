@@ -76,7 +76,7 @@ function assertRules({ map, mainRoads, marketRoads }: BuiltMap, players: PlayerC
   for (const domain of map.domains) {
     for (const town of domain.outerTowns) {
       const minutes = trip(domain.hold, town) / MINUTE;
-      assert.ok(minutes >= 30 && minutes <= 90, `${label}: outer town ${town} at ${String(minutes)} minutes`);
+      assert.ok(minutes >= 30 && minutes <= 60, `${label}: outer town ${town} at ${String(minutes)} minutes`);
     }
     assert.ok(near(domain.towns, is("open")).length >= 4, `${label}: farm room of seat ${String(domain.seat)}`);
     assert.ok(near(domain.outerTowns, is("hills")).length > 0, `${label}: hills of seat ${String(domain.seat)}`);
@@ -90,7 +90,10 @@ function assertRules({ map, mainRoads, marketRoads }: BuiltMap, players: PlayerC
 
 describe("map rules over many seeds", () => {
   for (const players of PLAYER_COUNTS) {
-    /** Guards the promise of #394: whatever the seed, a game's map meets every rule. */
+    /**
+     * Guards the promise of #394: whatever the seed, a game's map meets every rule. Among them, no outer town is more
+     * than 60 minutes from its hold (designer, 2026-12-27, #474).
+     */
     it(`are met by every picked map, ${String(players)} players`, () => {
       const config = resolveRuleset({ map_candidates: CANDIDATES }, players);
       for (let seed = 0; seed < SEEDS; seed += 1) {

@@ -160,7 +160,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 21,
+  version: 22,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   message_max_length: 280,
@@ -203,10 +203,11 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   map_towns_per_domain: 2,
   // Not a placeholder: 2 more towns per player are the designer's (2026-12-18).
   map_outer_towns_per_domain: 2,
-  // Placeholders proposed from measured maps; the designer chose to have the two limits (2026-12-20).
-  // Remove when: the designer sets the outer town travel times in a tuning round.
+  // The designer chose to have the two limits (2026-12-20). The shortest is a placeholder proposed from measured maps.
+  // Remove when: the designer sets the shortest outer town travel time in a tuning round.
   map_outer_town_min_minutes: 30,
-  map_outer_town_max_minutes: 90,
+  // Not a placeholder: the designer chose 60, down from 90 (2026-12-27, #474).
+  map_outer_town_max_minutes: 60,
   // Not placeholders: the four limits, the 4 farms and the 2 of 4 and 3 of 8 seats are the designer's (2026-12-23).
   map_fair_market_percent: 35,
   map_fair_town_percent: 35,

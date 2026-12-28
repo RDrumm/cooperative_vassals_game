@@ -37,7 +37,15 @@ describe("map picking", () => {
    */
   it("keeps trying until a candidate passes", () => {
     const config = resolveRuleset({ map_candidates: 1 }, 8);
-    const passes = (seed: number): boolean => brokenRules(measureMap(buildMap(seed, 8, config), config), config).length === 0;
+    // A candidate with no room for its towns does not pass, as for `pickMap`.
+    const passes = (seed: number): boolean => {
+      try {
+        return brokenRules(measureMap(buildMap(seed, 8, config), config), config).length === 0;
+      } catch (error) {
+        assert.ok(error instanceof RangeError);
+        return false;
+      }
+    };
     let checked = 0;
     for (let seed = 0; checked < 3; seed += 1) {
       const numbers = new Rng(seed);

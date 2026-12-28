@@ -36,7 +36,8 @@ again then.
   equal two middling ones (designer, 2026-12-23).
 * "Near" in the resource rules is a trip of at most 30 minutes from the source to one of that player's starting or reserved
   outer towns, a placeholder. Wagons do not exist yet, so the speed of units stands in for theirs.
-* The shortest and longest trip to an outer town (`map_outer_town_*_minutes`) stay as they are.
+* The trip to an outer town is at least 30 and at most 60 minutes (`map_outer_town_*_minutes`; the designer lowered the
+  longest from 90 on 2026-12-27, #474).
 * Uneven terrain and resources are wanted. Only the rules above limit them.
 
 What stays: every game gets a new random map, for 4 or 8 players, on hexes. The terrain types, colours, capital and market
