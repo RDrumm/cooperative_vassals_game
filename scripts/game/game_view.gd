@@ -186,13 +186,16 @@ var revision: int = 0
 var seat: int = 0
 ## The server's refresh interval for this game in milliseconds, or -1 when it sets none.
 var refresh_interval_ms: int = -1
-## The server's tag for `spaces` and `terrain` ("" when it names none). The client sends it back
-## (`GameService.fetch_view`) and the server then leaves both out of the view (#341).
+## The server's tag for `spaces`, `terrain` and `deposits` ("" when it names none). The client sends
+## it back (`GameService.fetch_view`) and the server then leaves all three out of the view (#341).
 var map_version: String = ""
 var spaces: Array[String] = []
 var edges: Array[Edge] = []
 ## Terrain ("open", "forest", "hills", "mountains", "river" or "lake") of every space in `spaces`.
 var terrain: Dictionary[String, String] = { }
+## The kind of deposit ("stone", "ore" or "gold") on each space that has one. Every seat sees all of
+## them, whatever its vision (#395).
+var deposits: Dictionary[String, String] = { }
 ## The market's space ("" when the server names none).
 var market: String = ""
 ## The capital's spaces: the King's land.
@@ -272,6 +275,18 @@ static func _parse_places(view: GameView, value: Variant) -> bool:
 	return _parse_road_exits(view, places.get("roadExits"))
 
 
+## Reads `{ space: kind }` into `view`; false when it is not that.
+static func _parse_deposits(view: GameView, value: Variant) -> bool:
+	if not value is Dictionary:
+		return false
+	var found: Dictionary = value
+	for space: Variant in found:
+		if not space is String or not found[space] is String:
+			return false
+		view.deposits[str(space)] = str(found[space])
+	return true
+
+
 ## Reads `[{ space, from }]` into `view`; false when it is not that.
 static func _parse_road_exits(view: GameView, value: Variant) -> bool:
 	if not value is Array:
@@ -316,9 +331,9 @@ static func _seat_space(entry: Variant) -> Dictionary:
 	return { "seat": int(dict["seat"]), "space": str(dict["space"]) }
 
 
-## `known` is the view the client already holds. A body that leaves out `spaces` and `terrain`
-## (the client named its map version) takes them from `known`, and is rejected when there is no
-## `known` or its map version differs.
+## `known` is the view the client already holds. A body that leaves out `spaces`, `terrain` and
+## `deposits` (the client named its map version) takes them from `known`, and is rejected when there
+## is no `known` or its map version differs.
 static func parse(body: Dictionary, known: GameView = null) -> GameView:
 	var view := GameView.new()
 	for key: String in ["serverTime", "revision", "seat"]:
@@ -356,12 +371,13 @@ static func parse(body: Dictionary, known: GameView = null) -> GameView:
 		if not version_value is String or str(version_value) == "":
 			return null
 		view.map_version = str(version_value)
-	var trimmed := not map_dict.has("spaces") and not map_dict.has("terrain")
+	var trimmed := not (map_dict.has("spaces") or map_dict.has("terrain") or map_dict.has("deposits"))
 	if trimmed:
 		if known == null or view.map_version == "" or known.map_version != view.map_version:
 			return null
 		view.spaces = known.spaces.duplicate()
 		view.terrain = known.terrain.duplicate()
+		view.deposits = known.deposits.duplicate()
 	elif not map_dict.get("spaces") is Array:
 		return null
 	if not map_dict.get("edges") is Array:
@@ -370,6 +386,8 @@ static func parse(body: Dictionary, known: GameView = null) -> GameView:
 		if not units.get(key) is Array:
 			return null
 	if not trimmed and not map_dict.get("terrain") is Dictionary:
+		return null
+	if not trimmed and not _parse_deposits(view, map_dict.get("deposits")):
 		return null
 	if not _parse_places(view, map_dict.get("places")):
 		return null

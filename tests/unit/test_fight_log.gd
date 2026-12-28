@@ -54,6 +54,7 @@ func _view_result() -> ApiResult:
 			"map": {
 				"spaces": [],
 				"terrain": { },
+				"deposits": { },
 				"edges": [],
 				"damaged": [],
 				"places": {

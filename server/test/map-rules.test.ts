@@ -24,9 +24,10 @@ function evenMeasures(): MapMeasures {
     townGap: four(3),
     townsOnMainRoad: four(0),
     farmRoom: four(4),
-    outerHills: four(true),
     forest: four(true),
-    oreHills: four(true),
+    kindSeats: [2, 2, 2],
+    outerDeposit: four(true),
+    outerKinds: 2,
   };
 }
 
@@ -52,7 +53,8 @@ describe("map rules", () => {
         "towns apart",
         "towns off main roads",
         "farm room",
-        "hills near outer towns",
+        "deposit near outer towns",
+        "outer deposits of two kinds",
       ]) {
         assert.ok((broken.get(name) ?? 0) <= 9, `${String(players)} players, ${name}: ${String(broken.get(name))} of 60`);
       }
@@ -80,11 +82,14 @@ describe("map rules", () => {
     assert.deepEqual(broken((m) => (m.townGap[2] = 2)), ["towns apart"]);
     assert.deepEqual(broken((m) => (m.townsOnMainRoad[2] = 1)), ["towns off main roads"]);
     assert.deepEqual(broken((m) => (m.farmRoom[3] = 3)), ["farm room"]);
-    assert.deepEqual(broken((m) => (m.outerHills[3] = false)), ["hills near outer towns"]);
     assert.deepEqual(broken((m) => (m.forest = [true, true, false, false])), []);
     assert.deepEqual(broken((m) => (m.forest = [true, false, false, false])), ["seats near forest"]);
-    assert.deepEqual(broken((m) => (m.oreHills = [false, true, false, false])), ["seats near ore hills"]);
-    assert.equal(MAP_RULES.length, 11);
+    for (const [at, kind] of ["stone", "ore", "gold"].entries()) {
+      assert.deepEqual(broken((m) => (m.kindSeats[at] = 1)), [`deposits: ${kind}`]);
+    }
+    assert.deepEqual(broken((m) => (m.outerDeposit[3] = false)), ["deposit near outer towns"]);
+    assert.deepEqual(broken((m) => (m.outerKinds = 1)), ["outer deposits of two kinds"]);
+    assert.equal(MAP_RULES.length, 14);
   });
 
   /** Guards that a game with no towns of a kind is not asked for what would be near them. */
@@ -97,7 +102,7 @@ describe("map rules", () => {
 
   /**
    * Guards what the measures count, on a row of hexes with known answers: the trips, the edge trip along the main road,
-   * farm room near the starting towns only, the outer towns' hills, and forest and ore hills, none on a used hex.
+   * farm room next to the starting towns only, forest, and the deposits near the towns, none that a unit cannot reach.
    */
   it("measures a small map as worked out by hand", () => {
     const places = Array.from({ length: 14 }, (_, index) => ({ q: index - 8, r: 0 }));
@@ -106,6 +111,7 @@ describe("map rules", () => {
     const map: GameMap = {
       generatorVersion: 0,
       roadExits: [],
+      deposits: { "-7,0": "gold", "-5,0": "ore", "-1,0": "stone", "5,0": "gold" },
       players: 4,
       radius: 8,
       market: "4,0",
@@ -126,12 +132,53 @@ describe("map rules", () => {
       townGap: [5],
       // The starting town at 2 is on the road to the map edge.
       townsOnMainRoad: [1],
-      // -1, 1 and 3: the hold and the town are used, 4 and 5 carry a road, and -2 is too far from the starting town.
-      farmRoom: [3],
-      outerHills: [true],
+      // 1 and 3, next to the starting town.
+      farmRoom: [2],
       forest: [true],
-      oreHills: [true],
+      // Stone, ore, gold. The gold at 5 counts for a starting town; that at -7, past the mountains, is out of reach.
+      kindSeats: [1, 1, 1],
+      outerDeposit: [true],
+      outerKinds: 2,
     });
+  });
+
+  /**
+   * Guards who a forest counts for (designer, 2026-12-28, #395): the seat with a town in range of it whose hold or town
+   * is closer to it than anyone else's, and nobody where two are equally close. A road on it changes nothing, as a
+   * building may stand there. A hold alone brings no forest and no deposit near.
+   */
+  it("counts a forest for the one seat that could build on it", () => {
+    const places = Array.from({ length: 21 }, (_, index) => ({ q: index - 10, r: 0 }));
+    const measured = (forest: number, towns: [string[], string[]]): MapMeasures => {
+      const map: GameMap = {
+        generatorVersion: 0,
+        roadExits: [],
+        deposits: { [`${String(forest)},0`]: "stone" },
+        players: 4,
+        radius: 10,
+        market: "0,0",
+        capital: [],
+        spaces: places.map(spaceId),
+        terrain: Object.fromEntries(places.map(({ q }) => [`${String(q)},0`, q === forest ? "forest" : "open"])),
+        roads: [{ from: `${String(forest)},0`, to: `${String(forest + 1)},0`, condition: 100 }],
+        domains: [
+          { seat: 0, hold: "-9,0", towns: towns[0], outerTowns: [], units: [] },
+          { seat: 1, hold: "9,0", towns: towns[1], outerTowns: [], units: [] },
+        ],
+      };
+      const roads = { mainRoads: [["-9,0"], ["9,0"]], marketRoads: [["-9,0"], ["9,0"]] };
+      return measureMap({ map, ...roads }, defaultRuleset(4));
+    };
+    const towns: [string[], string[]] = [["-3,0"], ["2,0"]];
+    // 2 from the first seat's town and 3 from the second's.
+    assert.deepEqual(measured(-1, towns).forest, [true, false]);
+    // 3 from the first's and 2 from the second's.
+    assert.deepEqual(measured(0, towns).forest, [false, true]);
+    // 3 from both: nobody's.
+    assert.deepEqual(measured(0, [["-3,0"], ["3,0"]]).forest, [false, false]);
+    // By the hold alone, 2 spaces from it.
+    const held = measured(-7, [["5,0"], ["6,0"]]);
+    assert.deepEqual([held.forest, held.kindSeats], [[false, false], [0, 0, 0]]);
   });
 
   /**

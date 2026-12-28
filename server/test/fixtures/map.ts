@@ -180,6 +180,7 @@ export const FIXTURE_MAP: StoredMap = {
   terrain: Object.fromEntries(SPACES.map((space) => [space, TERRAIN[space] === "rough" ? "forest" : "open"])),
   roads: EDGES.flatMap(({ from, to, road }) => (road === null ? [] : [{ from, to, condition: road.condition }])),
   roadExits: [],
+  deposits: {},
   domains: SEAT_HOLDS.map((hold, seat) => ({ seat, hold, towns: [], outerTowns: [], units: [] })),
   hexes: { ...HEXES },
 };
@@ -236,6 +237,10 @@ function hexIdMap(): StoredMap {
       outerTowns: domain.seat === 1 ? [id("b1")] : [],
     })),
     // One exit, on the map's first road, so the golden views carry the field.
+    // One of each kind, for the golden view's client tests (#395).
+    deposits: Object.fromEntries(
+      (["stone", "ore", "gold"] as const).map((kind, at) => [id(FIXTURE_MAP.spaces[at + 2] as string), kind]),
+    ),
     roadExits: FIXTURE_MAP.roads.slice(0, 1).map((road) => ({ space: id(road.to), from: id(road.from) })),
   };
 }

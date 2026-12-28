@@ -47,7 +47,11 @@ const SETTINGS: Partial<Ruleset> = {
   map_fair_town_percent: 35,
   map_fair_outer_percent: 50,
   map_fair_edge_percent: 80,
-  map_near_minutes: 30,
+  build_range_hexes: 3,
+  map_stone_deposits: 10,
+  map_ore_deposits: 8,
+  map_gold_deposits: 3,
+  map_deposit_outer_percent: 80,
   map_farm_room: 4,
   map_candidates: 10,
   map_candidates_max: 300,
@@ -67,6 +71,9 @@ const LAYOUTS = {
     map_outer_width_hexes: 10,
     map_river_width: 3,
     map_access_seats: 3,
+    map_stone_deposits: 18,
+    map_ore_deposits: 14,
+    map_gold_deposits: 5,
   },
 } as const;
 
@@ -105,8 +112,8 @@ const CASES: readonly {
     overrides: {},
     seeds: [...upTo(60), 1234, 99_999, 4_294_967_295],
     expected: {
-      4: "f7074029c804d092fa5bb1981ef39eef82da474f554a2a4eae35e4312054fa63",
-      8: "d8ea9f8460e29d316232ad0ffeb7db834237f691d85459bf564edc2f61f91aa5",
+      4: "d922fa4b92a72b5d8e51f8af3cfbe6c5fa014559ba93f5a794f3b0d4e5c8bccc",
+      8: "6c88ad74af0873959b56210732e838e177ceef7176729c7a94cabd90f4fc53e8",
     },
   },
   {
@@ -115,8 +122,8 @@ const CASES: readonly {
     overrides: { map_outer_towns_per_domain: 3, map_outer_town_min_minutes: 55, map_outer_town_max_minutes: 75 },
     seeds: upTo(30),
     expected: {
-      4: "bf3751ab3a33be9285b73fcf18bdd2400740da46b9500842550fa4e5701de301",
-      8: "723a1685e41f7a5fa88d9f70eb12a89b45fa0bfa45d9b4f98af5b2d3a6b81052",
+      4: "b5d14089e8c88964ee0d15a80f9a93e4159ea6c97dc34164c0f5273660aa538a",
+      8: "b69465fe169ebd520c0ca2107b87c394cbdf1dc4cad4987800a16f3d385f97c8",
     },
   },
   {
@@ -125,8 +132,8 @@ const CASES: readonly {
     overrides: { map_lake_percent: 100, map_rivers_per_1000_edge_hexes: 100, map_bridge_max_hexes: 1 },
     seeds: [...upTo(20), 519, 618],
     expected: {
-      4: "44a2bf6b9df7f035a5e66c6f1f9ecdbe957c207c442e0b02cafafa01083e8427",
-      8: "a8d96b1b8b21f2689fb927e518c5ae1b6eb4843ade748de94eaf62ffe69ddba0",
+      4: "fe54f28e4025887fb9d716bef0e490055640e4557f7a3bd613243852ae7b1c7b",
+      8: "41f737f1a73a60da51fe87e17de00e12a0c3257b60fc783f1850aca5c624c6db",
     },
   },
   {
@@ -139,10 +146,10 @@ const CASES: readonly {
       map_lake_percent: 100,
       map_rivers_per_1000_edge_hexes: 100,
     },
-    seeds: [306, 376, 2277],
+    seeds: [261, 342, 10_653],
     expected: {
-      4: "6498e78ebc87f31c469f87a48c2ae0ad954eb5464c1409d5892e9832b8686c66",
-      8: "037654d08225b5c5c77067835d42d4663ba342bb0891e9801603703040fc131c",
+      4: "c0b9f6d5bceb89c0a4ff81dcbd4dc2d8e6e96152bda9addadd6415bb5a502838",
+      8: "68e0601f9a56da635851670a6a425af06f171ea4df101cdefdfca0aa3f7b7bf3",
     },
   },
   {
@@ -159,15 +166,15 @@ const CASES: readonly {
     },
     seeds: upTo(20),
     expected: {
-      4: "08ea574254ce0f2dc72367e328a52afa72e8957e75942856c4def44b7f47e0a0",
-      8: "d85849294ac90e49aff61de97e9ee362a62691dc8bc83e662b7d0e628d761797",
+      4: "8fbf87ab10a4514e9079a2a55f8a5e5f46c4f11b3a972644d62805ce40ad7b7d",
+      8: "17ee936fa5608db6214698f5a9da4e090a2a87e090af8937c52f7341b68207da",
     },
   },
 ];
 
 const PICKED: Record<4 | 8, string> = {
-  4: "9f89a2e2ed73cd776b7efd8628a7d42d5ce8181a667c31058b384c5a80383d8b",
-  8: "acbf42620d85e2289f4a649d5776ddae8e686b3a0ec9dbca0e9a5cf0cbb1daac",
+  4: "db7ffca0555d294fc90f1c3ab0f56b3b943120b4c3710ac1eadc42be4538cf8f",
+  8: "1853d565371f429f252f113edeb83158d1fa138d332c4b7b8d9f64040cc40498",
 };
 
 describe("map generator output", () => {

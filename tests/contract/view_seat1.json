@@ -6,7 +6,7 @@
   "refreshIntervalMs": 1500,
   "seat": 1,
   "map": {
-    "version": "460728116eaedcda",
+    "version": "e02d6eaa13d5e8b2",
     "spaces": [
       "-3,0",
       "-2,0",
@@ -28,6 +28,11 @@
       "3,-3": "open",
       "0,1": "forest",
       "0,2": "open"
+    },
+    "deposits": {
+      "-1,0": "stone",
+      "0,0": "ore",
+      "1,-1": "gold"
     },
     "edges": [
       {

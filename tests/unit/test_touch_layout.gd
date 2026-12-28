@@ -56,6 +56,7 @@ func _game_screen(frame: Control, supply: Array[Dictionary] = []) -> GameScreen:
 		"map": {
 			"spaces": ["-3,0", "3,-3"],
 			"terrain": { "-3,0": "open", "3,-3": "open" },
+			"deposits": { },
 			"edges": [],
 			"damaged": [],
 			"places": { "market": "", "capital": [], "holds": [], "towns": [], "roadExits": [] },

@@ -32,6 +32,7 @@ func _trimmed() -> Dictionary:
 	var map_dict: Dictionary = body["map"]
 	map_dict.erase("spaces")
 	map_dict.erase("terrain")
+	map_dict.erase("deposits")
 	return body
 
 
@@ -48,7 +49,8 @@ func test_version_is_parsed() -> void:
 	assert_ne(view.map_version, "")
 
 
-## A trimmed view takes its spaces and terrain from the held view and everything else from the body.
+## A trimmed view takes its spaces, terrain and deposits from the held view and everything else
+## from the body.
 func test_trimmed_view_takes_spaces_and_terrain_from_the_held_view() -> void:
 	var held := GameView.parse(_golden())
 	var body := _trimmed()
@@ -57,6 +59,8 @@ func test_trimmed_view_takes_spaces_and_terrain_from_the_held_view() -> void:
 	assert_not_null(view)
 	assert_eq(view.spaces, held.spaces)
 	assert_eq(view.terrain, held.terrain)
+	assert_false(held.deposits.is_empty())
+	assert_eq(view.deposits, held.deposits)
 	assert_eq(view.revision, held.revision + 1)
 	assert_eq(view.edges.size(), held.edges.size())
 	assert_ne(view.spaces.size(), 0)
@@ -85,7 +89,8 @@ func test_trimmed_view_is_rejected_without_a_matching_held_view() -> void:
 	assert_null(GameView.parse(body, held), "no version named")
 
 
-## A body with only one of spaces and terrain, or a version of the wrong type, is rejected.
+## A body with only one of spaces, terrain and deposits, or a version of the wrong type,
+## is rejected.
 func test_half_trimmed_or_mistyped_version_is_rejected() -> void:
 	var held := GameView.parse(_golden())
 	var only_spaces := _trimmed()
@@ -96,6 +101,10 @@ func test_half_trimmed_or_mistyped_version_is_rejected() -> void:
 	var terrain_map: Dictionary = only_terrain["map"]
 	terrain_map["terrain"] = { }
 	assert_null(GameView.parse(only_terrain, held))
+	var only_deposits := _trimmed()
+	var deposits_map: Dictionary = only_deposits["map"]
+	deposits_map["deposits"] = { }
+	assert_null(GameView.parse(only_deposits, held))
 	for bad: Variant in [5, "", true]:
 		var body := _golden()
 		var map_dict: Dictionary = body["map"]

@@ -181,6 +181,9 @@ describe("games on generated maps", () => {
     assert.ok(view !== null);
     assert.deepEqual(view.map.spaces, map.spaces);
     assert.deepEqual(view.map.terrain, map.terrain);
+    // Every seat sees every deposit, wherever its vision is (#395).
+    assert.ok(Object.keys(map.deposits).length > 0);
+    assert.deepEqual(view.map.deposits, map.deposits);
     assert.deepEqual(view.map.edges, map.roads.map(({ from, to, condition }) => ({ from, to, road: { condition } })));
     const hold = parseSpaceId(map.domains[0]?.hold ?? "");
     for (const space of map.spaces.filter((id2) => hexDistance(hold, parseSpaceId(id2)) <= 2)) {

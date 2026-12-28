@@ -264,8 +264,9 @@ from 100% at condition 0 or no road, in a straight line to `road_time_percent` a
 version 2, placeholders; the rough percentage is at least 100 and the road one at most 100). Version 6 came with
 #300, 7 adds the map settings (#333), 8 sets them per game size (#350), 9 replaces the terrain odds with the terrain features (#346), 10 sets the river width per
 game size (#356) and 11 sets terrain in percent with a smallest and largest size, scales rivers with the map and adds the
-bridge settings (#358), 12 adds the outer towns (#345), 13 makes the outer ring fuller and resizes the capital (#364) and 22 shortens the
-longest trip to an outer town (#474); only the current version can be loaded.
+bridge settings (#358), 12 adds the outer towns (#345), 13 makes the outer ring fuller and resizes the capital (#364), 22 shortens the
+longest trip to an outer town (#474), 24 adds the Wagons (#503) and 25 adds the building range and the deposit amounts
+(#395); only the current version can be loaded.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
 drops it and starts again. Unit ids are random, so they reveal no counts. Before #334 one fixed map (decided 2026-12-14
@@ -309,15 +310,72 @@ pins whole maps over a spread of seeds. `isPassable` and `isRough` classify the 
 even of the rest is kept, the first of equals, so a seed, player count and settings always give the same map. When none
 passes, more are made until one does, up to `map_candidates_max` (300) in all; after that `createGame` refuses with 400
 `invalid_map_settings`, "no fair map was found". The rules
-and the score are in `map-rules.ts`, apart from the building, so a new rule is one entry in `MAP_RULES`: the four travel
-limits (`map_fair_*_percent`), the outer towns' travel times, open ground for `map_farm_room` farms near the starting
-towns, every two towns at least 3 steps apart (`TOWN_STEPS`, #445), no town on a main road of any seat, from the market through a hold to the map edge (#446), hills near each seat's outer towns, and forest and hills beside mountains near `map_access_seats` seats. Near is a
-trip of at most `map_near_minutes` to a town, over hexes with no road, hold or town. The score adds, for each travel
-limit, how far the slowest seat is behind the fastest as a share of the limit. The builder aims for the rules: for each
-kind of town it finds every possible site with its road and travel time, draws random sets of sites for each seat (no town
-within 2 steps of another, and none on a main road), and takes each seat's set from one band of times that all seats can meet. `createGame` runs all this on a worker thread
-(`map-thread.ts`, `map-worker.ts`), so the server goes on answering; 30 candidates take about 0.25 s with 4 players and
-0.5 s with 8. One thread is started for each game being created.
+and the score are in `map-rules.ts`, apart from the building, so a new rule is one entry in `MAP_RULES`, with a test over
+many seeds that shows whether it breaks an older one. The rules are listed below. The score adds, for each travel limit,
+how far the slowest seat is behind the fastest as a share of the limit. The builder aims for the rules: for each kind of
+town it finds every possible site with its road and travel time, prefers sets of sites with farm room beside the starting
+towns and, for outer towns, hills no other player could build on, draws random sets of sites for each seat (no town
+within 2 steps of another, and none on a main road), and takes each seat's set from one band of times that all seats can
+meet. `createGame` runs all this on a worker thread
+(`map-thread.ts`, `map-worker.ts`), so the server goes on answering; 30 candidates take about 0.35 s with 4 players and
+0.75 s with 8. One thread is started for each game being created.
+
+**Fair maps: what every map must meet (#394, #395).** Without rules the generator accepts any map it can build, nothing
+compares the players' positions and nothing knows about resources, while every mechanic that depends on the map adds to
+that. Uneven terrain and resources are wanted; only these rules limit them. The travel limits are how much longer the
+slowest player's trip may be than the fastest's on the same map. They are percentages, not minutes, so making all travel
+faster or slower does not change them; changing how much roads or rough ground matter does, and so do limits set in
+minutes, so measure again then.
+
+| Rule | Limit |
+| --- | --- |
+| Hold to market | 35% (`map_fair_market_percent`) |
+| Hold to starting towns (average of a player's towns) | 35% (`map_fair_town_percent`) |
+| Hold to outer towns (average of a player's towns) | 50% (`map_fair_outer_percent`) |
+| Map edge to hold along the main road, which is the warning a siege gives | 80%, a loose limit (`map_fair_edge_percent`) |
+| Hold to neighbouring hold | None: some players may be more entangled than others |
+| Trip from a hold to each of its outer towns | 30 to 60 minutes (`map_outer_town_*_minutes`, #474) |
+| Steps between any two towns | At least 3 (`TOWN_STEPS`, #445) |
+| Towns on a main road (capital, hold, map edge) | None, of any player (#446) |
+| Farms | Room for `map_farm_room` (4) next to a player's two starting towns |
+| Forest | Near a town of at least `map_access_seats` players (2 with 4, 3 with 8) |
+| Stone, ore and gold | A deposit of each near the towns of at least `map_access_seats` players |
+| Outer deposits | Every player has a stone, ore or gold deposit near their outer towns, not all of one kind |
+
+* A player's two starting towns count as one average trip, and so do their two outer towns. So one near and one far town
+  can equal two middling ones (designer, 2026-12-23).
+* **Near** is within the building range, `build_range_hexes` (3), of a starting or reserved outer town, which counts as if
+  claimed. The hold does not count for these rules (designer, 2026-12-28). A source must be on a space a building could
+  go on: not in the capital, no hold or town, and within reach of a unit. A road may share the space, so it counts for
+  farms and forest (designer, 2026-12-28). Farms count only the 6 spaces next to a town.
+* A forest counts for a player only if they could build on it: their hold or town is closer to it than anyone else's, and
+  with a tie it is nobody's (designer, 2026-12-28).
+
+**Deposits (#395, `deposits.ts`).** Stone, ore and gold lie on top of the terrain, one space each, on hills; ore only on
+hills beside mountains. None is on a road, a hold or a town, or in the capital. Each is within the building range of
+exactly one player's hold, towns or reserved outer towns, so every deposit can be mined by someone and never by two. They
+are placed after the towns and roads: first what the rules ask for, then each kind up to `map_stone_deposits`,
+`map_ore_deposits` and `map_gold_deposits` (placeholders: 10, 8 and 3 with 4 players, 18, 14 and 5 with 8). Of those
+filling draws `map_deposit_outer_percent` (80) go past the starting towns: farther from the centre than the ring of holds
+plus `map_town_distance_hexes` (designer, 2026-12-28). Where the hills on the wanted side run out, a draw takes the other
+side, which happens more with 8 players. What the rules need is placed whatever the amounts, and a kind can end below its
+amount when the hills run out, so an amount is a target. The map stores them as `deposits` (space id to kind), and they
+are part of `map.version`: the view sends them with `spaces` and `terrain`, to every seat, and leaves all three out
+together.
+
+**Measured** (generator version 11, default settings, 2026-12-28, 5,000 candidates and 1,000 simulated games for each
+size): 66.1% of candidates meet every rule with 4 players and 39.5% with 8, and no game was left without a map. The market
+limit rejects most (21% and 42%), then the edge limit (13%). About 19 and 12 of 30 candidates pass, and a game's map
+takes about 0.35 s and 0.75 s to make.
+
+**Not chosen:**
+
+* **More settings on a generator without rules:** settings move averages and guarantee nothing about one map.
+* **Towns and resources first, terrain shaped around them:** the most control, but the tuned look would have to be redone.
+  It is the fallback if choosing among candidates is not enough.
+* **The same slice for every player:** very even, but it removes the asymmetry the designer wants.
+* **Wave function collapse:** good at which hexes may touch, weak at rules about the whole map.
+* **Evolving maps over many generations:** more complex than these rules need.
 
 **As built (#350, two sizes of game).** A game has exactly 4 or 8 players (`PLAYER_COUNTS` in `ruleset.ts`). Each size has
 its own hold spacing, capital radius, outer ring width and river width (`MAP_LAYOUTS`; the terrain settings are shared, #358), resolved by `defaultRuleset(players)` and stored
@@ -332,7 +390,7 @@ hold, and every domain's units are created with the game. An edge is crossed alo
 Mountains, River and Lake with a road are entered and scouted as rough ground, and without one are never scouted. Routes use a
 binary-heap search that settles ties by the map's space order. An order to a space with no way to it is refused (400
 `unreachable_space`), as is spawning a unit on roadless Mountains, River or Lake (400 `impassable_space`). The view sends every
-space with its terrain (`open`, `forest`, `hills`, `mountains`, `river`, `lake`) and only the edges with a road; neighbours follow
+space with its terrain (`open`, `forest`, `hills`, `mountains`, `river`, `lake`), the deposits (#395) and only the edges with a road; neighbours follow
 from the `q,r` ids. Tests may pass `createGame` a small hand-made map (`server/test/fixtures/map.ts`); no route can.
 
 ### A3. GameClock (one-way)
@@ -726,7 +784,7 @@ The server builds it from the world and the seat's knowledge (intel levels and v
 snapshot, since it is tiny at this scale. `GET /games/:id/view?since=<n>` answers `{ unchanged: true, revision,
 serverTime }` and nothing else when `<n>` is the game's current revision, and the full view for any other `<n>`;
 the revision is global (decided 2026-11-07), so this reveals only what every view already does. The client sends
-`since` once it holds a view. Every view's `map.version` tags its `spaces` and `terrain`, which never change after creation; `?map=<version>` (sent with `since` once a view is held) makes the server leave both out when the tag matches, and the client takes them from the view it holds (#341). `places` and `edges` stay in every view, since towns and roads change. Deltas are added only if needed. The view also carries `refreshIntervalMs`, the QA override of the client's refresh interval for a
+`since` once it holds a view. Every view's `map.version` tags its `spaces`, `terrain` and `deposits` (#395), which never change after creation; `?map=<version>` (sent with `since` once a view is held) makes the server leave all three out when the tag matches, and the client takes them from the view it holds (#341). `places` and `edges` stay in every view, since towns and roads change. Deltas are added only if needed. The view also carries `refreshIntervalMs`, the QA override of the client's refresh interval for a
 sandbox game (null when unset; the QA route bumps the revision, so a polling client sees it).
 It also carries `clockSpeed` (the game clock's multiplier, above 0) and `clockPaused`, the same for every seat and not hidden
 information. The client advances game time at that speed between views and holds it while paused. A speed or pause change moves the

@@ -185,6 +185,17 @@ const IRON: Dictionary[String, Color] = {
 	"l": Color("958c86"),
 	"k": Color("17131a"),
 }
+## The rock and rust of an ore deposit, and a gold deposit's nuggets; a stone deposit is `STEEL`.
+const ORE: Dictionary[String, Color] = {
+	"d": Color("2c2a3a"),
+	"m": Color("514d68"),
+	"r": Color("c4512c"),
+}
+const GOLD: Dictionary[String, Color] = {
+	"o": Color("a86c00"),
+	"y": Color("f2bc18"),
+	"w": Color("fff2a8"),
+}
 const HOOD: Array[Color] = [Color("3e3234"), Color("706462")]
 const GOBLIN: Array[Color] = [Color("3e6022"), Color("628e32"), Color("86b246")]
 const GOBLIN_BOOTS := Color("2c1e1a")

@@ -126,11 +126,23 @@ export interface Ruleset {
   map_fair_town_percent: number;
   map_fair_outer_percent: number;
   map_fair_edge_percent: number;
-  /** A source is near a town when a unit takes at most these game minutes from it to the town. */
-  map_near_minutes: number;
-  /** Open ground for this many farms is needed near each seat's starting towns. */
+  /**
+   * How far from their hold or an owned town a player may build, in spaces. The map's resource rules count a source
+   * within this of a town as near (#395).
+   */
+  build_range_hexes: number;
+  /**
+   * How many deposits of each kind a map is filled up to; the ones the map rules need are placed whatever the number.
+   * `map_deposit_outer_percent` of the filling draws are beyond the starting towns: farther from the centre than the
+   * ring of holds plus `map_town_distance_hexes`.
+   */
+  map_stone_deposits: number;
+  map_ore_deposits: number;
+  map_gold_deposits: number;
+  map_deposit_outer_percent: number;
+  /** Room for this many farms is needed next to each seat's starting towns. */
   map_farm_room: number;
-  /** How many seats need forest near their towns, and how many hills beside mountains. */
+  /** How many seats need forest near their towns, and a deposit of each kind. */
   map_access_seats: number;
   /** How many maps are made for a game; the most even one that meets every rule is kept. */
   map_candidates: number;
@@ -178,7 +190,16 @@ export interface Ruleset {
 /** The map settings that differ between the game sizes, tuned by the designer (2026-12-18 and 2026-12-19, `docs/map-tuning.md`). */
 const MAP_LAYOUTS = {
   4: { map_hold_spacing_hexes: 9, map_capital_radius_hexes: 2, map_outer_width_hexes: 7, map_river_width: 2, map_access_seats: 2 },
-  8: { map_hold_spacing_hexes: 6, map_capital_radius_hexes: 3, map_outer_width_hexes: 10, map_river_width: 3, map_access_seats: 3 },
+  8: {
+    map_hold_spacing_hexes: 6,
+    map_capital_radius_hexes: 3,
+    map_outer_width_hexes: 10,
+    map_river_width: 3,
+    map_access_seats: 3,
+    map_stone_deposits: 18,
+    map_ore_deposits: 14,
+    map_gold_deposits: 5,
+  },
 } as const satisfies Record<PlayerCount, Partial<Ruleset>>;
 
 /**
@@ -188,7 +209,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 24,
+  version: 25,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   // Placeholder (#503). Remove when: the designer sets the Wagons' speed at playtest.
@@ -268,7 +289,11 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   map_fair_edge_percent: 80,
   map_farm_room: 4,
   // Placeholders. Remove when: the designer sets them in a tuning round.
-  map_near_minutes: 30,
+  build_range_hexes: 3,
+  map_stone_deposits: 10,
+  map_ore_deposits: 8,
+  map_gold_deposits: 3,
+  map_deposit_outer_percent: 80,
   map_candidates: 30,
   // Not a placeholder: the designer chose 300 (2026-12-23).
   map_candidates_max: 300,
@@ -334,7 +359,11 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
   map_fair_town_percent: [0, 1000],
   map_fair_outer_percent: [0, 1000],
   map_fair_edge_percent: [0, 1000],
-  map_near_minutes: [1, 1000],
+  build_range_hexes: [1, 10],
+  map_stone_deposits: [0, 100],
+  map_ore_deposits: [0, 100],
+  map_gold_deposits: [0, 100],
+  map_deposit_outer_percent: [0, 100],
   map_farm_room: [0, 20],
   map_access_seats: [0, 8],
   map_candidates: [1, 1000],

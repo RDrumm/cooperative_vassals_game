@@ -52,7 +52,7 @@
  * shown while the space it is in is in vision, with its full destination; vision alone decides, intel never does. An
  * enemy is shown only while its space is in vision and either at the seat's full intel or with a fight running there
  * (#416; designer, 2026-12-25: a running fight is visible to everyone who can see the space). A seat gets its own intel
- * levels (`intel.ts`) and nobody else's. Every seat sees the terrain and each road's current condition.
+ * levels (`intel.ts`) and nobody else's. Every seat sees the terrain, the deposits and each road's current condition.
  *
  * A seat's own Builder carries `repair`: the space it is repairing and when that is done, counting every Builder on
  * it, those the seat cannot see included (#420; accepted by the designer, 2026-12-25). No other seat gets it.
@@ -69,6 +69,7 @@
 import type pg from "pg";
 import { GameClock } from "./clock.ts";
 import { queryVisibleMessages } from "./bearers.ts";
+import type { DepositKind } from "./deposits.ts";
 import type { MessageView } from "./bearers.ts";
 import { walkedMs } from "./noncombatants.ts";
 import { loadGame } from "./game.ts";
@@ -371,12 +372,14 @@ export interface SeatView {
   seat: number;
   map: {
     /**
-     * A tag for `spaces` and `terrain`, which never change after creation (#341). The view route leaves both out
-     * when the client names this tag in `?map=`, so a client sends them once.
+     * A tag for `spaces`, `terrain` and `deposits`, which never change after creation (#341). The view route leaves all
+     * three out when the client names this tag in `?map=`, so a client is sent them once.
      */
     version: string;
     spaces: readonly SpaceId[];
     terrain: Readonly<Record<SpaceId, Terrain>>;
+    /** The kind of deposit on each space that has one; like terrain, every seat sees all of them (#395). */
+    deposits: Readonly<Record<SpaceId, DepositKind>>;
     edges: readonly Edge[];
     /** The damaged spaces, in map order; the same for every seat. */
     damaged: SpaceId[];
@@ -567,6 +570,7 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
       version: snapshot.map.version,
       spaces: snapshot.map.spaces,
       terrain: snapshot.map.terrain,
+      deposits: snapshot.map.deposits,
       edges: currentEdges(snapshot.map, snapshot.roads),
       places: snapshot.map.places,
       damaged: snapshot.map.spaces.filter((space) => snapshot.damaged.has(space)),

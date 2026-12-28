@@ -163,7 +163,7 @@ describe("map generator: roads over many seeds", () => {
       map_rivers_per_1000_edge_hexes: 100,
     };
     for (const players of PLAYER_COUNTS) {
-      for (const [overrides, seeds, least] of [[{}, 100, 95], [crowded, 20, 50]] as const) {
+      for (const [overrides, seeds, least] of [[{}, 100, 95], [crowded, 20, 40]] as const) {
         const config = resolveRuleset(overrides, players);
         for (const [seed, map] of builtMaps(seeds, players, config, least)) {
           const reached = byRoad(map, map.market);

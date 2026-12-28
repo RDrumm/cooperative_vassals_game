@@ -18,6 +18,7 @@ func _edge_map(radius: int, roads: Array, exits: Array) -> MapView:
 	var sheet := {
 		"spaces": spaces,
 		"terrain": terrain,
+		"deposits": { },
 		"capital": [],
 		"market": "0,0",
 		"domains": [],

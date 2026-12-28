@@ -183,8 +183,8 @@ describe("game routes", () => {
     assert.equal(count.rows[0]?.n, "0");
   });
 
-  /** Guards #341: every view names the map version, and a client that sends it back gets no spaces or terrain. */
-  it("leaves spaces and terrain out of a view when the client holds the map version", async () => {
+  /** Guards #341: every view names the map version, and a client that sends it back gets no spaces, terrain or deposits (#395). */
+  it("leaves spaces, terrain and deposits out of a view when the client holds the map version", async () => {
     await db.pool.query("INSERT INTO space_damage (game_id, space, kind, damaged_at) VALUES ($1, $2, 'road', 0)", [
       gameId,
       FIXTURE_MAP.spaces[1],
@@ -198,7 +198,8 @@ describe("game routes", () => {
     );
     assert.equal(kept.status, 200);
     const map = kept.body["map"] as Record<string, unknown>;
-    assert.ok(!("spaces" in map) && !("terrain" in map));
+    assert.deepEqual(full.body.map.deposits, {});
+    assert.ok(!("spaces" in map) && !("terrain" in map) && !("deposits" in map));
     // Everything that can change stays in.
     assert.deepEqual(map["edges"], full.body.map.edges);
     assert.deepEqual(map["places"], full.body.map.places);
@@ -224,6 +225,16 @@ describe("game routes", () => {
   it("gives games with the same map the same version", async () => {
     const second = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 2 });
     assert.equal((await loadMap(db.pool, second)).version, (await loadMap(db.pool, gameId)).version);
+  });
+
+  /** Guards that the deposits are part of the map version (#395): a map that differs only in them gets another tag. */
+  it("changes the map version with the deposits", async () => {
+    const space = FIXTURE_MAP.spaces[1] as string;
+    const stored = { ...FIXTURE_MAP, deposits: { [space]: "stone" as const } };
+    const second = await createGame(db.pool, wall, { map: stored, seed: 2 });
+    const changed = await loadMap(db.pool, second);
+    assert.deepEqual(changed.deposits, { [space]: "stone" });
+    assert.notEqual(changed.version, (await loadMap(db.pool, gameId)).version);
   });
 
   /** Guards #341: a game's map is read from the database once, then served from the cache. */

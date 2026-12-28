@@ -56,6 +56,11 @@
             "from": "0,0"
           }
         ],
+        "deposits": {
+          "0,-1": "stone",
+          "1,0": "ore",
+          "0,0": "gold"
+        },
         "domains": [
           {
             "seat": 0,

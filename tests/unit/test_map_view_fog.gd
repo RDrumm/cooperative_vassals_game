@@ -60,3 +60,17 @@ func test_a_road_across_the_edge_of_vision_is_split_at_the_border() -> void:
 		assert_eq(seen_half.size(), 1, label)
 		var border := MapLayout.unit_center(Vector2i.RIGHT) / 2.0
 		assert_almost_eq(seen_half[0], border, Vector2(0.001, 0.001), label)
+
+
+## Every deposit is on the map also outside the vision, dimmed there, as terrain is (#395); one on a
+## space the view has no hex for is left out.
+func test_deposits_are_drawn_also_in_the_fog() -> void:
+	var view := _view(0)
+	view.deposits = { "-2,0": "stone", "1,-1": "gold", "9,9": "ore" }
+	view.vision.assign(["-2,0"])
+	var map: MapView = autofree(MapView.new())
+	map.size = SIZE
+	map.view = view
+	var drawn: Array[MapSprites.Picture] = [MapSprites.deposit("stone"), MapSprites.deposit("gold")]
+	assert_eq(map._deposit_pictures, drawn)
+	assert_eq(map._deposit_fogged, [false, true] as Array[bool])

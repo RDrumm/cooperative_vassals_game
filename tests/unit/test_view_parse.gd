@@ -104,7 +104,9 @@ func _strings() -> Array[Array]:
 
 
 func _dictionaries() -> Array[Array]:
-	return [["map"], ["map", "terrain"], ["map", "places"], ["units"], ["wagons"], OTHER_TRAVEL]
+	var map_parts: Array[Array] = [["map"], ["map", "terrain"], ["map", "deposits"], ["map", "places"]]
+	map_parts.append_array([["units"], ["wagons"], OTHER_TRAVEL])
+	return map_parts
 
 
 func _arrays() -> Array[Array]:
@@ -336,6 +338,7 @@ func test_copies_each_checked_field() -> void:
 	body["map"] = {
 		"spaces": ["s1", "s2"],
 		"terrain": { "s1": "rough", "s2": "open" },
+		"deposits": { },
 		"edges": [
 			{ "from": "s1", "to": "s2", "road": { "condition": 35 } },
 			{ "from": "s2", "to": "s1", "road": null },
@@ -470,6 +473,20 @@ func test_message_delivered_boundary() -> void:
 	assert_false(message.is_delivered(), "unset")
 	message.delivered_at = 0
 	assert_true(message.is_delivered(), "delivered at time 0")
+
+
+## A deposit's kind must be text. A space may have no deposit, so a missing entry is not an error.
+func test_rejects_a_deposit_whose_kind_is_not_text() -> void:
+	for bad: Variant in [null, 5, true, [], { }]:
+		var body := _golden()
+		var map: Dictionary = body["map"]
+		var deposits: Dictionary = map["deposits"]
+		deposits["0,0"] = bad
+		assert_null(GameView.parse(body), "kind %s" % str(bad))
+	var without := _golden()
+	var map_dict: Dictionary = without["map"]
+	map_dict["deposits"] = { }
+	assert_not_null(GameView.parse(without), "no deposits at all")
 
 
 ## Every space listed must have its terrain; a space without one rejects the body.

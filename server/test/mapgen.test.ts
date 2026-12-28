@@ -195,15 +195,15 @@ describe("map generator", () => {
   /**
    * Guards that a road never doubles back, which would leave a dead-end stub: a road ends only at a hold, a town or the
    * map edge. On these flooded maps a road steps onto an island and back, to start its bridge afresh, and the loop is cut
-   * out. The seeds are those of generator version 7; they keep the layout this was found on (round 1), whatever the
+   * out. The seeds are those of generator version 11; they keep the layout this was found on (round 1), whatever the
    * defaults are.
    */
   it("leaves no dead-end stubs of road", () => {
     const layout = { map_hold_spacing_hexes: 8, map_capital_radius_hexes: 1, map_outer_width_hexes: 8 };
     const flooded = { ...layout, map_lake_percent: 100, map_rivers_per_1000_edge_hexes: 100 };
     for (const [players, seeds] of [
-      [4, [2277]],
-      [8, [306, 376]],
+      [4, [10_653]],
+      [8, [261, 342]],
     ] as const) {
       for (const seed of seeds) {
         const map = generateMap(seed, players, resolveRuleset(flooded, players));
@@ -400,15 +400,21 @@ describe("map generator", () => {
       ["map_fair_town_percent", 0, 1000],
       ["map_fair_outer_percent", 0, 1000],
       ["map_fair_edge_percent", 0, 1000],
-      ["map_near_minutes", 1, 1000],
+      ["map_stone_deposits", 0, 100],
+      ["map_ore_deposits", 0, 100],
+      ["map_gold_deposits", 0, 100],
+      ["map_deposit_outer_percent", 0, 100],
       ["map_farm_room", 0, 20],
       ["map_access_seats", 0, 8],
       ["map_candidates", 1, 1000],
       ["map_candidates_max", 1, 3000],
+      ["build_range_hexes", 1, 10],
     ];
     assert.deepEqual(
       bounds.map(([key]) => key).sort(),
-      Object.keys(DEFAULT_RULESET).filter((key) => key.startsWith("map_")).sort(),
+      Object.keys(DEFAULT_RULESET)
+        .filter((key) => key.startsWith("map_") || key === "build_range_hexes")
+        .sort(),
     );
     const rangeProblem = (key: keyof Ruleset, value: number): string | undefined => {
       try {

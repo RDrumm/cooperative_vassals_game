@@ -30,6 +30,9 @@ static func view_of(map: Dictionary) -> GameView:
 	var terrain: Dictionary = map["terrain"]
 	for space in view.spaces:
 		view.terrain[space] = str(terrain[space])
+	var deposits: Dictionary = map["deposits"]
+	for space: String in deposits:
+		view.deposits[space] = str(deposits[space])
 	for road: Dictionary in map["roads"] as Array:
 		var edge := GameView.Edge.new()
 		edge.from_space = str(road["from"])

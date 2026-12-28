@@ -43,7 +43,7 @@ describe("map grid", () => {
 
   /**
    * Guards that the search takes exactly the time the game's movement does, from a hold to places all over generated
-   * maps and back, with their mountains and water. A place movement cannot reach, or past the limit, is Infinity.
+   * maps, with their mountains and water. A place movement cannot reach is Infinity.
    */
   it("takes as long as the game's movement does", () => {
     for (const players of PLAYER_COUNTS) {
@@ -65,8 +65,7 @@ describe("map grid", () => {
           times.addRoad(from, to);
         });
         const hold = map.domains[0]?.hold as string;
-        // Not the hold itself: the trip to it takes 0, so "past the limit" means nothing there.
-        const targets = map.spaces.filter((id, at) => at % 17 === 0 && id !== hold);
+        const targets = map.spaces.filter((_, at) => at % 17 === 0);
         const world = new WorldMap(map);
         const expected = travelTimesMs(pace, world, hold, targets, Number.MAX_SAFE_INTEGER);
         const found = [...times.from(map.spaces.indexOf(hold))];
@@ -77,9 +76,6 @@ describe("map grid", () => {
           const label = `${String(players)} players, seed ${String(seed)}: ${target}`;
           unreached += ms === undefined ? 1 : 0;
           assert.equal(found[at], ms ?? Infinity, label);
-          const back = travelTimesMs(pace, world, target, [hold], Number.MAX_SAFE_INTEGER).get(hold);
-          assert.equal(times.from(map.spaces.indexOf(hold), Infinity, true)[at], back ?? Infinity, `${label}, back`);
-          assert.equal(times.from(map.spaces.indexOf(hold), (ms ?? 1) - 1)[at], Infinity, `${label}, past the limit`);
         }
         assert.ok(unreached < targets.length / 2);
       }

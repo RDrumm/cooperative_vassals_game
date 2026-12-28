@@ -1,6 +1,6 @@
 # Resource outline
 
-**Status: settled by the designer on 2026-12-23, updated with their answers of 2026-12-27.** It says what the map generator needs to
+**Status: settled by the designer on 2026-12-23, updated with their answers of 2026-12-27 and 2026-12-28.** It says what the map generator needs to
 know to place resources (Milestone 7A). `docs/design.md` records the decisions (section 5, MH-25 and
 the 2026-12-23 and 2026-12-27 rows of its decision log); this file has the detail. All numbers are placeholders.
 
@@ -44,16 +44,17 @@ need a special building that only some players have [You].
    same access rule].
 7. Every player has at least one stone, ore or gold deposit near their outer towns, not the same kind for everyone
    [You].
-8. "Near" means a Wagon can get from the source to one of that player's starting or reserved outer towns within a set
-   time [S]. This only checks maps; it never limits where players build.
+8. "Near" means within the building range, 3 spaces (config), of one of that player's starting or reserved outer towns;
+   for farms, the 6 spaces next to a starting town [You]. A road on the space does not matter for farms and forest, and a
+   forest counts only for the player whose hold or town is closer to it than anyone else's [You]. No deposit is on a road,
+   and each is within exactly one player's building range [You].
 9. Every player starts with one farm [You], placed near a starting town [S].
 
 ## How resources move
 
 Intervals, rates, caps and the portion a raid takes are placeholders in the ruleset config.
 
-- Goods go by Wagon from the building to the nearest town its owner holds. There is no maximum range; a longer route
-  is more dangerous [You].
+- Goods go by Wagon from the building to the nearest town its owner holds. A longer route is more dangerous [You].
 - Towns refine. Each has its own store without a limit. Goods being refined stay in the town, and everything not being
   used goes to the hold by Wagon at regular intervals, the gold of the town's population included [You].
 - Only the raw surplus a town cannot keep up with goes to the hold unrefined. What does not fit in the hold's supply
@@ -67,7 +68,10 @@ Intervals, rates, caps and the portion a raid takes are placeholders in the rule
 - Raids take a portion of what a town, building or build site stores. The hold's supply is safe [You].
 - A building shows the route its Wagons will take. Wagons leave a path that is very slightly faster than the ground
   under it, so later routes tend to share it [You, as an idea].
-- Anyone may build on any source. Revisit this if racing for sources becomes a problem [You].
+- A player builds only within 3 spaces (config) of their hold or a town they own, never in the capital; farms only right
+  next to a town. Of other sources, a space two players can reach belongs to the closer one, and with a tie to nobody
+  [You].
+- Every player sees every deposit from the start. A deposit is one space, so it holds one building [You].
 - Sources never run out [You].
 
 ## Buildings
