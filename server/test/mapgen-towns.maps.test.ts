@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { WorldMap } from "../src/world/game-map.ts";
 import { generateMap as pickedMap } from "../src/world/map-pick.ts";
-import { hexDistance, parseSpaceId } from "../src/world/mapgen.ts";
+import { buildMap, hexDistance, parseSpaceId } from "../src/world/mapgen.ts";
 import type { GameMap, MapTerrain } from "../src/world/mapgen.ts";
 import { fastestRoute, hopTimeMs, unitPace } from "../src/world/movement.ts";
 import { DEFAULT_RULESET, PLAYER_COUNTS, defaultRuleset, resolveRuleset } from "../src/world/ruleset.ts";
 import type { Ruleset } from "../src/world/ruleset.ts";
-import { generateMap, CENTRE, fromCentre, byRoad, isWater, bridges } from "./fixtures/mapgen.ts";
+import { built, builtMaps, generateMap, CENTRE, fromCentre, byRoad, isWater, bridges } from "./fixtures/mapgen.ts";
 
 /** The game minutes of a unit's fastest way between two spaces of a finished map, hop by hop. */
 function travelMinutes(map: GameMap, config: Ruleset, from: string, to: string): number {
@@ -34,8 +34,7 @@ describe("map generator: towns over many seeds", () => {
     for (const players of PLAYER_COUNTS) {
       for (const count of [2, 3]) {
         const config = resolveRuleset({ map_outer_towns_per_domain: count }, players);
-        for (let seed = 0; seed < 100; seed += 1) {
-          const map = generateMap(seed, players, config);
+        for (const [seed, map] of builtMaps(100, players, config, count === 2 ? 95 : 85)) {
           const label = `${String(players)} players, seed ${String(seed)}`;
           const holds = map.domains.map((domain) => parseSpaceId(domain.hold));
           for (const domain of map.domains) {
@@ -58,6 +57,36 @@ describe("map generator: towns over many seeds", () => {
     }
     const none = generateMap(2, 4, resolveRuleset({ map_outer_towns_per_domain: 0 }));
     assert.ok(none.domains.every((domain) => domain.outerTowns.length === 0));
+  });
+
+  /**
+   * Guards that no town, starting or outer, is on a main road of any seat (#446): neither between the capital and a hold
+   * nor between a hold and the map edge, on every candidate. The roads checked against are real ones, each running by
+   * road from its hold to the market, so the check cannot pass on empty lists.
+   */
+  it("puts no town on a main road", () => {
+    for (const players of PLAYER_COUNTS) {
+      for (const count of [2, 3]) {
+        const config = resolveRuleset({ map_towns_per_domain: count, map_outer_towns_per_domain: count }, players);
+        for (const [seed, { map, mainRoads, marketRoads }] of built(100, count === 2 ? 95 : 80, (each) =>
+          buildMap(each, players, config),
+        )) {
+          const label = `${String(players)} players, ${String(count)} towns, seed ${String(seed)}`;
+          const paved = new Set(map.roads.flatMap(({ from, to }) => [`${from} ${to}`, `${to} ${from}`]));
+          map.domains.forEach(({ hold }, seat) => {
+            const toMarket = marketRoads[seat] as string[];
+            const toEdge = mainRoads[seat] as string[];
+            assert.deepEqual([toMarket[0], toMarket.at(-1), toEdge[0]], [hold, map.market, hold], label);
+            for (const road of [toMarket, toEdge]) {
+              assert.ok(road.slice(1).every((id, at) => paved.has(`${String(road[at])} ${id}`)), `${label}: gap`);
+            }
+          });
+          const onMainRoad = new Set([...mainRoads, ...marketRoads].flat());
+          const towns = map.domains.flatMap((domain) => [...domain.towns, ...domain.outerTowns]);
+          assert.deepEqual(towns.filter((town) => onMainRoad.has(town)), [], label);
+        }
+      }
+    }
   });
 
   /**

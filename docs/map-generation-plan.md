@@ -29,6 +29,7 @@ again then.
 | Map edge to hold along the main road, which is the warning a siege gives | 80%, a loose limit |
 | Hold to neighbouring hold | None: some players may be more entangled than others |
 | Steps between any two towns | At least 3, so 2 hexes between them (designer, 2026-12-26, #445) |
+| Towns on a main road (capital, hold, map edge) | None, of any player (designer, 2026-12-26, #446) |
 | Resources | The rules in `docs/resource-outline.md` |
 
 * A player's two starting towns count as one average trip, and so do their two outer towns. So one near and one far town can
