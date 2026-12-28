@@ -1,6 +1,6 @@
 # Roadmap – Co-op Siege Game (working title)
 
-Last updated: 2026-12-24 | Status: draft for approval (step 4). Milestone 0 (tooling and workflow) is done.
+Last updated: 2026-12-27 | Status: draft for approval (step 4). Milestone 0 (tooling and workflow) is done.
 Design: `docs/design.md`. Architecture: `docs/architecture.md`. Reuse: `docs/reuse-inventory.md`.
 
 ## How milestones work
@@ -142,7 +142,8 @@ milestone together.
 | 4 | Seats: removal and replacement | Lost devices and absent players: kicks, votes, frozen realms, replacement (doubles as recovery) |
 | 5 | The real map | Map generation for 4 and 8 players |
 | 6 | Raiders, combat and repair | Core enemy loop |
-| 7 | Economy and market | Interdependence and trade |
+| 7A | Your own realm | Production, Wagons, towns and upkeep that raids can hurt |
+| 7B | Trading | Interdependence and trade |
 | 8 | Sieges, holds and the final battle | The whole game can be won or lost |
 | 8B | Visuals and UI | A final look and a UI that works on phone and PC |
 | 9 | First deployment | A real host, HTTPS from Godot, backups and a restore, real cost |
@@ -320,8 +321,8 @@ outer ring's width are set for each game size, 4 or 8 players (config, tuned in 
 game, the sandbox and `dev.sh`; tests may keep small hand-made maps as fixtures that no game can use. `dev.sh`
 always creates a 4-seat game and opens windows for 1 to 3 players.
 
-**Still open.** Random starting buildings beyond the hold and the 2 towns (OQ-26): a question for later, with the
-Milestone 7 economy. One farm each was decided on 2026-12-23 but is not built yet; the generator (#333) builds none.
+**Still open.** Random starting buildings beyond the hold and the 2 towns (OQ-26): a question for later, not
+planned in 7A. One farm each was decided on 2026-12-23 but is not built yet (#506); the generator (#333) builds none.
 
 **Tasks.** Suggested order: DOC1, then T1, then T2 and T3 (both build on T1's map shape), then T4.
 1. *Must* – M5-DOC1: record the design answers (docs only; first) (#332).
@@ -337,14 +338,14 @@ Milestone 7 economy. One farm each was decided on 2026-12-23 but is not built ye
     test for the vote freeze reason (#328). Done already: #293, #247.
 11. *Must* – M5-T7-M1: forest clumps, rivers, lakes and mountain ranges (#346).
 12. *Later* (no issue) – map variety, not decided. Terrain limiting buildings was decided on 2026-12-23
-    (`docs/resource-outline.md`) and comes with Milestone 7.
+    (`docs/resource-outline.md`) and comes with Milestone 7A.
 
 **You click through.** Create sandbox games for 4 and 8 players. Confirm every domain has roads to the capital,
 the edge and its own towns, the outer ring is rougher, each seat starts with a Scout, a Soldier and a Builder, and the
 map pans and zooms smoothly on the phone.
 
-**Out of scope.** Raiders and NPC patrols (Milestone 6), the economy and what towns do (Milestone 7), lobbies and
-host-created games (Milestone 10), terrain limiting buildings (Milestone 7).
+**Out of scope.** Raiders and NPC patrols (Milestone 6), the economy and what towns do (Milestone 7A), lobbies and
+host-created games (Milestone 10), terrain limiting buildings (Milestone 7A).
 
 ---
 
@@ -368,37 +369,85 @@ Watch a raid take away nearly all of a road's speed-up so a bearer is slower, th
 
 ---
 
-## Milestone 7 – Economy and market
+## Milestone 7A – Your own realm
 
-**Slice.** Realms produce capped resources, towns send theirs to the hold by Wagon, units cost upkeep, training takes
-time, and players trade through the market using bearers and Wagons, including recurring trades.
+**Slice.** A player's own realm works: buildings and towns produce and refine goods, Wagons carry them to the hold,
+raids hurt that, and goods pay for training and upkeep. Trading comes in Milestone 7B.
 
-**Design questions first.** The resource list, refining and how towns get resources were mostly answered on 2026-12-23
-(OQ-07, OQ-27; `docs/resource-outline.md`). **OQ-27 how towns are claimed** must still be answered, and so must two
-effects of lost or late Wagons: whether they can cost a unit through unpaid upkeep (OQ-17) and when recurring trades run
-(OQ-20). Also the rest of OQ-09: how advanced buildings and any archetypes are given to players. The numbers in
-OQ-17 and OQ-21 can be placeholders. These are real design decisions, so the designer is asked before the issues are
-written.
+**Design questions (answered 2026-12-27; see #501, `docs/design.md` MH-25 and `docs/resource-outline.md`).** Outer
+towns are claimed with a supply Wagon; towns refine, have stores without a limit and supply the hold; raids hit towns,
+buildings and build sites and take a portion of what they store; an unpaid upkeep disbands one unit at once. All costs,
+amounts, rates, caps, intervals and the stolen portion are placeholders in the ruleset config.
 
-**Tasks (outline).** *Must*, first and before any new screen – choose the visual style and build one shared theme
-(#391); *Must* – resource production, caps, upkeep with random disbanding on shortfall; *Must* – training queue at the
-hold; *Must* – one Wagon system for trades and town supply (MH-22, MH-25); *Must* – market offers, accept by bearer,
-cancellation, recurring trades; *Must* – starting asymmetry; *Should* – market page polish.
-Added 2026-12-24 (tags are set when the issues are cut):
-- Building and running resource buildings, with each player's starting farm (`docs/resource-outline.md`).
-- Raids damaging towns and buildings (MH-15).
+*Assumed, not decided by the designer:* a town requests goods only when it has refining capacity to spare, and sending a
+supply Wagon from the hold needs no bearer.
 
-Still open until this milestone is planned: costs, where refining happens, how special buildings are assigned and
-random starting buildings (`docs/resource-outline.md`, OQ-07, OQ-09, OQ-26).
-Not in this list yet: refining and advanced goods, from `docs/resource-outline.md`.
+**Still open.** Each task issue lists what to ask the designer before building it. Random starting buildings (OQ-26) are
+undecided, and no task here adds any.
 
-**Map tasks.** Both follow `docs/map-generation-plan.md` and need none of the questions above answered.
-1. *Must* – M7-T1-M1: fair town placement and the best of many maps (#394). It needs nothing from the economy, so it can start before the economy tasks.
-2. *Must* – M7-T2-M1: deposits of stone, ore and gold on the map (#395), after T1.
+**Tasks.** #501 comes first. Then the visual style (#391, before any new screen) and the map tasks can run side by side,
+and the economy tasks follow in the order below; #508 needs only #502. Never run two map generator issues together;
+#506 changes the generator too.
 
-**You click through.** Two realms with different starts trade a resource, watch the Wagons travel, break a road
-and see the trade slow. Watch a town's Wagon reach its hold, then lose one to a raider on the road. Let upkeep fail and
+1. *Must* – M7-DOC1: record the design answers and split Milestone 7 (docs only; first) (#501).
+2. *Must* – M7: choose the visual style and build one shared theme, with the designer in rounds (#391).
+
+Map, one at a time:
+
+3. Done – M7-T1-M1: fair town placement and the best of many maps (#394).
+4. *Must* – M7-T1-M2: keep at least 2 spaces between towns (#445).
+5. *Must* – M7-T1-M3: towns never sit on the main road (#446).
+6. *Must* – M7-T1-M4: outer towns lie closer to the hold and the main road (#474).
+7. *Must* – M7-T2-M1: deposits of stone, ore and gold on the map (#395). Follows `docs/map-generation-plan.md`.
+
+Economy:
+
+8. *Must* – M7-T3-M1: supplies at the hold, with caps and a starting stock (#502).
+9. *Must* – M7-T4-M1: Wagons carry goods and can be lost (#503).
+10. *Must* – M7-T5-M1: towns store and refine goods and supply the hold (#504).
+11. *Must* – M7-T6-M1: claim an outer town with a supply Wagon (#505).
+12. *Must* – M7-T7-M1: build sites and resource buildings, with a starting farm (#506).
+13. *Must* – M7-T8-M1: raids damage and rob towns, buildings and build sites (#507).
+14. *Must* – M7-T9-M1: train Scouts and Soldiers at the hold (#508).
+15. *Must* – M7-T10-M1: upkeep, disbanding and healing (#509).
+
+Shoulds, only on the designer's word: the invite key in `dev.sh up` (#494), a QA command that wounds or destroys a unit
+(#489), queued orders and messages (#496), a road between every pair of neighbouring capital spaces (#486), town names
+(#457) and the nearest town or hold for each fight (#458).
+
+**You click through.** Claim an outer town with a supply Wagon. Build a farm and watch its grain become food in a town
+and reach the hold. Lose a Wagon to a raider, and have a building raided. Train a Soldier, then let upkeep fail and
 watch a unit disband.
+
+**Out of scope.** The market, recurring trades, special buildings and advanced goods (Milestone 7B); the hold's food
+store, sieges and warriors (Milestone 8); final numbers.
+
+---
+
+## Milestone 7B – Trading
+
+**Slice.** Players trade through the market with bearers and Wagons, including recurring trades, and one player in four
+makes each advanced good.
+
+**Design questions first.**
+- Whether weapons are a one-time or a lasting cost (OQ-17).
+- Where special buildings stand and how they get their goods (OQ-09).
+- Whether gold buys off-map goods at the market (OQ-07).
+- How the market shows distance (OQ-20).
+
+Also still open: what a bearer does when the offer is gone (OQ-20). Already decided (2026-12-27): each player is dealt
+one special building at random at the start, with no other bonus for now, and each round of a recurring trade runs once
+a day from when it was accepted and is skipped if a side is short.
+
+**Tasks (outline; issues are cut once the questions are answered).** The visual style (#391) comes before any new
+screen. *Must* – market offers, accept by bearer and cancellation, with trade Wagons (MH-20, MH-22); *Must* – recurring
+trades; *Must* – special buildings and advanced goods; *Should* – market page polish.
+
+**You click through.** Two realms with different starts trade a resource, watch the Wagons travel, break a road and see
+the trade slow. Set up a recurring trade and see a round skipped when one side is short. Make an advanced good in a
+special building.
+
+**Out of scope.** Sieges, the hold's food store and the final battle (Milestone 8); final numbers.
 
 ---
 
@@ -503,7 +552,7 @@ cost justifies it.
 Yearly council (WL-01), diplomats (WL-02), random events (WL-03), difficulty scaling (WL-07), layered asymmetry (WL-08), cavalry
 (SG-01), magic (SG-02), scheduled starts (SG-04), 12-player games (SG-05), QA debug panel in the client, bots (stretch goal, very low
 priority), iOS. (WL-04 to WL-06 were partly
-replaced or taken up by the resource outline and belong to Milestone 7.)
+replaced or taken up by the resource outline and belong to Milestones 7A and 7B.)
 
 ## Rules for implementation sessions
 

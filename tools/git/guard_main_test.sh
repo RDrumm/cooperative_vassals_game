@@ -477,6 +477,11 @@ for option in --mirr --mir --m --al --a --branc --b; do
 done
 check_real 0 "$WT" 'git push --atomic origin feature/x'
 check_real 0 "$WT" 'git push --dry-run --follow-tags origin feature/x'
+# The "matching" refspec pushes every branch both sides have, main included.
+check_real 2 "$WT" 'git push origin :'
+check_real 2 "$WT" 'git push origin +:'
+check_real 2 "$WT" "git push -f origin ':'"
+check_real 0 "$WT" 'git push origin :feature/x'
 # Brace expansion in git arguments; `{` followed by a space still opens a group.
 check_real 2 "$WT" 'git push origin {HEAD:main,v1}'
 check_real 2 "$WT" 'git push origin HEAD:{main,x}'
