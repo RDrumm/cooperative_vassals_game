@@ -3,7 +3,7 @@
  * judge a finished candidate and know nothing of how it was built, so a new rule is one more entry in `MAP_RULES`.
  * Only integer arithmetic is used, so the same candidate is judged the same everywhere.
  */
-import { DEPOSIT_KINDS, inReach, plots } from "./deposits.ts";
+import { DEPOSIT_KINDS, DEPOSIT_WORTH, ENOUGH_PERCENT, EVEN_PERCENT, inReach, plots, terrainWorth } from "./deposits.ts";
 import { HexGrid, TravelTimes } from "./map-grid.ts";
 import { DIRECTIONS, TOWN_STEPS, canCross, groundUnder, hexDistance, parseSpaceId } from "./mapgen.ts";
 import type { BuiltMap, MapTerrain } from "./mapgen.ts";
@@ -33,6 +33,10 @@ export interface MapMeasures {
   outerDeposit: boolean[];
   /** How many kinds of deposit are near any seat's outer towns. */
   outerKinds: number;
+  /** What each seat can collect in all: its deposits and its farm, fishery and forest spaces, weighted. */
+  worth: number[];
+  /** How many deposits the map has. */
+  deposits: number;
 }
 
 export function measureMap({ map, mainRoads, marketRoads }: BuiltMap, config: Ruleset): MapMeasures {
@@ -75,6 +79,10 @@ export function measureMap({ map, mainRoads, marketRoads }: BuiltMap, config: Ru
     kindSeats,
     outerDeposit: [],
     outerKinds: 0,
+    deposits: found.length,
+    worth: terrainWorth(map, free).map(
+      (worth, seat) => worth + DEPOSIT_WORTH * found.filter((each) => each.inRangeOf.includes(seat)).length,
+    ),
   };
   const allTowns = map.domains.flatMap((domain, seat) =>
     [...domain.towns, ...domain.outerTowns].map((id) => ({ seat, hex: parseSpaceId(id) })),
@@ -151,6 +159,13 @@ export const MAP_RULES: readonly MapRule[] = [
     name: `even trips: ${measure}`,
     met: (measures, config) => within(measures[measure], config[setting]),
   })),
+  {
+    name: "enough deposits",
+    met: (measures, config) =>
+      measures.deposits * 100 >=
+      ENOUGH_PERCENT * (config.map_stone_deposits + config.map_ore_deposits + config.map_gold_deposits),
+  },
+  { name: "even resources", met: (measures) => within(measures.worth, EVEN_PERCENT) },
   {
     name: "outer town travel times",
     met: (measures, config) =>

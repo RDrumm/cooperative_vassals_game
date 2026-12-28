@@ -91,83 +91,98 @@ const DEPOSIT_COUNTS = {
   gold: "map_gold_deposits",
 } as const;
 
+/** What a deposit and a farm, fishery or forest space count for in a seat's total, and how far totals may differ. */
+export const DEPOSIT_WORTH = 100;
+export const SPACE_WORTH = 5;
+export const EVEN_PERCENT = 25;
+/** The least share of its deposit amounts a map must have. */
+export const ENOUGH_PERCENT = 85;
+
+/** For each seat, the farm, fishery and forest spaces it could build on near its hold and towns; a space counts once. */
+export function terrainWorth(map: Omit<GameMap, "deposits">, all: readonly Plot[]): number[] {
+  return map.domains.map((domain, seat) => {
+    const towns = [...domain.towns, ...domain.outerTowns].map(parseSpaceId);
+    const usable = all.filter((plot) => {
+      if (plot.owner !== seat || !plot.inRangeOf.includes(seat) || plot.terrain === "hills") {
+        return false;
+      }
+      const bank = plot.beside.some((ground) => ground === "river" || ground === "lake");
+      const land = plot.terrain === "open" || plot.terrain === "forest";
+      return plot.terrain === "forest" || (land && bank) || (plot.terrain === "open" && inReach(plot, towns, 1));
+    });
+    return usable.length * SPACE_WORTH;
+  });
+}
+
 /**
- * The deposits of a finished candidate, by space id. First come those the rules ask for, as far as the ground allows, then
- * each kind is filled up to its amount at random, `map_deposit_outer_percent` of the draws beyond the starting towns. So a
- * kind can end above a small amount, or below a large one when the hills run out. Each is in the building range of exactly
- * one player, and none is on a road.
+ * The deposits of a finished candidate, by space id. Every one is near an outer town and out of reach of every hold and
+ * starting town. Each goes to the seat with the least in reach so far, so that the totals stay even; where a seat has no
+ * hills left, the others stop once they would be too far ahead of it. So a map can end below its amounts.
  */
 export function placeDeposits(
   rng: Rng,
   map: Omit<GameMap, "deposits">,
-  holdRadius: number,
   config: Ruleset,
 ): Record<string, DepositKind> {
   const range = config.build_range_hexes;
-  const hills = plots({ ...map, deposits: {} }, range).filter(
-    (plot) => plot.terrain === "hills" && !plot.onRoad && plot.inRangeOf.length === 1,
+  const all = plots({ ...map, deposits: {} }, range);
+  const homes = map.domains.flatMap((domain) => [domain.hold, ...domain.towns]).map(parseSpaceId);
+  const hills = all.filter(
+    (plot) =>
+      plot.terrain === "hills" && !plot.onRoad && plot.inRangeOf.length === 1 && !inReach(plot, homes, range),
   );
-  const towns = map.domains.map((domain) => [...domain.towns, ...domain.outerTowns].map(parseSpaceId));
-  const outer = map.domains.map((domain) => domain.outerTowns.map(parseSpaceId));
-  const deposits = new Map<string, DepositKind>();
-  const served = new Set<number>();
-  const fits = (plot: Plot, kind: DepositKind): boolean =>
-    !deposits.has(plot.id) && (kind !== "ore" || suppliesOf(plot.terrain, plot.beside).oreHills);
-  const nearOuter = (plot: Plot, seat: number): boolean => inReach(plot, outer[seat] as Hex[], range);
-  const put = (plot: Plot, kind: DepositKind): void => {
-    deposits.set(plot.id, kind);
-    plot.inRangeOf.filter((seat) => nearOuter(plot, seat)).forEach((seat) => served.add(seat));
+  const own = map.domains.map((_, seat) => hills.filter((plot) => plot.inRangeOf[0] === seat));
+  const worth = terrainWorth(map, all);
+  const left: Record<DepositKind, number> = {
+    stone: config.map_stone_deposits,
+    ore: config.map_ore_deposits,
+    gold: config.map_gold_deposits,
   };
+  const deposits = new Map<string, DepositKind>();
+  const open = (seat: number, kind: DepositKind): Plot[] =>
+    (own[seat] as Plot[]).filter(
+      (plot) => !deposits.has(plot.id) && (kind !== "ore" || suppliesOf(plot.terrain, plot.beside).oreHills),
+    );
   const draw = <T>(items: readonly T[]): T => items[rng.nextInt(items.length)] as T;
+  const put = (seat: number, kind: DepositKind): void => {
+    deposits.set(draw(open(seat, kind)).id, kind);
+    worth[seat] = (worth[seat] as number) + DEPOSIT_WORTH;
+    left[kind] -= 1;
+  };
+  const poorest = (seats: readonly number[]): number => {
+    const least = Math.min(...seats.map((seat) => worth[seat] as number));
+    return draw(seats.filter((seat) => worth[seat] === least));
+  };
+  const seats = map.domains.map((_, seat) => seat);
 
-  // Each kind near enough seats, those that still lack a deposit near an outer town first. Ore has the fewest places.
+  // Each kind near enough seats. Ore has the fewest places.
   for (const kind of ["ore", "gold", "stone"] as const) {
     const having = new Set<number>();
     while (having.size < Math.min(config.map_access_seats, map.players)) {
-      const open = hills.filter(
-        (plot) =>
-          fits(plot, kind) &&
-          plot.inRangeOf.some((seat) => !having.has(seat) && inReach(plot, towns[seat] as Hex[], range)),
-      );
-      if (open.length === 0) {
+      const able = seats.filter((seat) => !having.has(seat) && open(seat, kind).length > 0);
+      if (able.length === 0) {
         break;
       }
-      const lacking = open.filter((plot) => plot.inRangeOf.some((seat) => !served.has(seat) && nearOuter(plot, seat)));
-      const atOuter = open.filter((plot) => plot.inRangeOf.some((seat) => nearOuter(plot, seat)));
-      const plot = draw(lacking.length > 0 ? lacking : atOuter.length > 0 ? atOuter : open);
-      put(plot, kind);
-      plot.inRangeOf.forEach((seat) => having.add(seat));
+      const seat = poorest(able);
+      put(seat, kind);
+      having.add(seat);
     }
   }
-  // One near an outer town of every seat, stone or ore, whichever there is less of so far.
-  const count = (kind: DepositKind): number => [...deposits.values()].filter((each) => each === kind).length;
-  map.domains.forEach((_, seat) => {
-    if (served.has(seat)) {
-      return;
+  for (;;) {
+    const kindsFor = (seat: number): DepositKind[] =>
+      DEPOSIT_KINDS.filter((kind) => left[kind] > 0 && open(seat, kind).length > 0);
+    const able = seats.filter((seat) => kindsFor(seat).length > 0);
+    if (able.length === 0) {
+      break;
     }
-    const open = hills.filter(
-      (plot) => !deposits.has(plot.id) && plot.inRangeOf.includes(seat) && nearOuter(plot, seat),
-    );
-    if (open.length === 0) {
-      return;
+    const seat = poorest(able);
+    const least = Math.min(...worth);
+    const after = (worth[seat] as number) + DEPOSIT_WORTH;
+    if (worth[seat] !== least && (after - least) * 100 > least * EVEN_PERCENT) {
+      break;
     }
-    const plot = draw(open);
-    put(plot, fits(plot, "ore") && count("ore") < count("stone") ? "ore" : "stone");
-  });
-  // The outer ring, for these draws, starts past the starting towns (designer, 2026-12-28).
-  const townRing = holdRadius + config.map_town_distance_hexes;
-  const beyond = (plot: Plot): boolean => hexDistance({ q: 0, r: 0 }, plot.hex) > townRing;
-  for (const kind of ["gold", "ore", "stone"] as const) {
-    while (count(kind) < config[DEPOSIT_COUNTS[kind]]) {
-      const open = hills.filter((plot) => fits(plot, kind));
-      if (open.length === 0) {
-        break;
-      }
-      const out = open.filter(beyond);
-      const inner = open.filter((plot) => !beyond(plot));
-      const wantOut = rng.nextInt(100) < config.map_deposit_outer_percent;
-      put(draw((wantOut && out.length > 0) || inner.length === 0 ? out : inner), kind);
-    }
+    // A kind is as likely as there are still deposits of it to place.
+    put(seat, draw(kindsFor(seat).flatMap((kind) => Array<DepositKind>(left[kind]).fill(kind))));
   }
   return Object.fromEntries(map.spaces.flatMap((id) => (deposits.has(id) ? [[id, deposits.get(id) as DepositKind]] : [])));
 }

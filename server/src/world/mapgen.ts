@@ -803,7 +803,7 @@ function chooseTowns(
   taken: Hex[],
   needs: { forest: Set<number>; oreHills: Set<number>; seats: number },
   refusal: string,
-  better: (set: TownSet, chosen: readonly Site[][]) => boolean = () => true,
+  score: (set: TownSet, chosen: readonly Site[][]) => number = () => 0,
 ): Site[][] {
   if (sets.some((own) => own.length === 0)) {
     throw new RangeError(refusal);
@@ -821,8 +821,9 @@ function chooseTowns(
     const off = (set: TownSet): number => Math.max(0, low - set.time, set.time - top);
     const nearest = Math.min(...free.map(off));
     let best = free.filter((set) => off(set) === nearest);
-    const liked = best.filter((set) => better(set, done));
-    best = liked.length > 0 ? liked : best;
+    const scores = best.map((set) => score(set, done));
+    const highest = Math.max(...scores);
+    best = best.filter((_, at) => scores[at] === highest);
     for (const kind of ["forest", "oreHills"] as const) {
       const bringing = best.filter((set) => set[kind]);
       if (needs[kind].size < needs.seats && !needs[kind].has(seat) && bringing.length > 0) {
@@ -1110,17 +1111,48 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
           (place) => hexDistance(place, hexes[index] as Hex) > range,
         ),
     );
-  /** Whether, with this set, every seat so far keeps hills of its own near its outer towns. */
-  const keepsHills = (set: TownSet, chosen: readonly Site[][]): boolean => {
-    const outerOf = [...chosen, set.sites];
-    const clear = (spot: number, mine: number): boolean =>
-      outerOf.every(
-        (others, other) =>
-          other === mine || others.every((town) => hexDistance(town.hex, hexes[spot] as Hex) > range),
-      );
-    return outerOf.every((own, mine) =>
-      own.some((site) => site.hillSpots.some((spot) => aloneBeforeOuter(spot, mine) && clear(spot, mine))),
+  /** Whether a hex is out of building range of the seat's own hold and starting towns. */
+  const pastStart = (index: number, seat: number): boolean =>
+    [holdHexes[seat] as Hex, ...(towns[seat] as Site[]).map((town) => town.hex)].every(
+      (place) => hexDistance(place, hexes[index] as Hex) > range,
     );
+  /** A site's hills that no hold or starting town reaches, worked out once for each site. */
+  const hillsOf = new Map<Site, number[]>();
+  const ownHills = (site: Site, seat: number): number[] => {
+    let spots = hillsOf.get(site);
+    if (spots === undefined) {
+      spots = site.hillSpots.filter((spot) => pastStart(spot, seat) && aloneBeforeOuter(spot, seat));
+      hillsOf.set(site, spots);
+    }
+    return spots;
+  };
+  /** How many deposits each seat should have hills for near its outer towns. */
+  const wantedHills = Math.ceil(
+    (config.map_stone_deposits + config.map_ore_deposits + config.map_gold_deposits) / players,
+  );
+  /** With this set, how many hills the seats so far have to themselves near outer towns, up to what each needs. */
+  const hillScore = (set: TownSet, chosen: readonly Site[][]): number => {
+    const outerOf = [...chosen, set.sites];
+    let sum = 0;
+    outerOf.forEach((own, mine) => {
+      const seen = new Set<number>();
+      for (const site of own) {
+        for (const spot of ownHills(site, mine)) {
+          if (seen.size === wantedHills) {
+            break;
+          }
+          const hex = hexes[spot] as Hex;
+          const shared = outerOf.some(
+            (others, other) => other !== mine && others.some((town) => hexDistance(town.hex, hex) <= range),
+          );
+          if (!shared) {
+            seen.add(spot);
+          }
+        }
+      }
+      sum += seen.size;
+    });
+    return sum;
   };
   const outerSets = holdHexes.map((hold, seat) => {
     const main = (fromHolds[seat] as (typeof fromHolds)[number]).toEdge;
@@ -1165,7 +1197,7 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
     taken,
     needs,
     "there is no room for every outer town: widen the outer ring, lower their count or widen their travel time limits",
-    keepsHills,
+    hillScore,
   ).forEach((own, seat) => {
     own.forEach((town) => {
       terrain[spaceId(town.hex)] = "open";
@@ -1191,7 +1223,7 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
     domains,
   };
   return {
-    map: { ...map, deposits: placeDeposits(rng, map, holds.radius, config) },
+    map: { ...map, deposits: placeDeposits(rng, map, config) },
     mainRoads: fromHolds.map(({ toEdge }) => toEdge.map(spaceId)),
     marketRoads: fromHolds.map(({ toCapital }) => toCapital.map(spaceId)),
   };
