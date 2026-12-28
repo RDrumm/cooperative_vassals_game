@@ -57,7 +57,7 @@
  * A seat's own Builder carries `repair`: the space it is repairing and when that is done, counting every Builder on
  * it, those the seat cannot see included (#420; accepted by the designer, 2026-12-25). No other seat gets it.
  *
- * A bearer or Builder that a fight has stopped carries `waiting` in its travel, with the times of its step as if it
+ * A bearer, Builder or Wagon that a fight has stopped carries `waiting` in its travel, with the times of its step as if it
  * went on now with the progress it has by now (`walkedMs`; one waiting outside the fight gains some, #443).
  *
  * A Soldier's entry, own or another seat's, also carries its health, whether it is fighting and where a fight has held

@@ -36,7 +36,7 @@ export const WAITING_CAP_PERCENT = 99;
 const HOUR_MS = 3_600_000;
 
 /**
- * Game milliseconds of its step that a stopped bearer or Builder has walked at `now`. A step already past the cap when
+ * Game milliseconds of its step that a stopped bearer, Builder or Wagon has walked at `now`. A step already past the cap when
  * it stopped keeps what it had. `rebaseStopped` has the same sum in SQL.
  */
 export function walkedMs(

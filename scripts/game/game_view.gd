@@ -15,7 +15,7 @@ class Travel:
 	var departed_at: int = 0
 	var arrives_at: int = 0
 	var destination: String = ""
-	## True while a fight has stopped a bearer or Builder; the times are then as if it went on now.
+	## True while a fight has stopped a bearer, Builder or Wagon; times are then as if it went on now.
 	var waiting: bool = false
 
 	## 0.0 at departure to 1.0 at arrival, from the given server time.
