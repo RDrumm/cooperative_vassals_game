@@ -51,4 +51,4 @@ worked; descriptions in art terms and figures drawn by hand in code did not.
 | Try | What it was | Result |
 | --- | --- | --- |
 | M1 | Three styles on the game's real buttons and texts, nothing moved: blue command boxes, parchment and wood, stone and steel | No style picked. The designer's idea: menus in the player's own colour. |
-| M2 | Menus in the player's colour, all eight colours: A everything coloured, B stone menus with coloured edges and main button. The connection warning is black and yellow stripes, so it can't be mistaken for a player's menu | Waiting for the designer. |
+| M2 | Menus in the player's colour, all eight colours: A everything coloured, B stone menus with coloured edges and main button. The connection warning is black and yellow stripes, so it can't be mistaken for a player's menu | **"A: fully coloured" (2026-12-27).** B dropped. Yellow changed afterwards to real yellow with dark text, because darkened it looked brown. |
