@@ -56,7 +56,7 @@ func test_view_of_a_map() -> void:
 	assert_eq(view.terrain["0,1"], "mountains")
 	assert_eq(view.terrain["2,-1"], "lake")
 	for space in view.spaces:
-		assert_true(MapView.TERRAIN_COLORS.has(view.terrain[space]), view.terrain[space])
+		assert_true(MapGround.KINDS.has(view.terrain[space]), view.terrain[space])
 	assert_eq(view.market, "0,0")
 	assert_eq(view.capital, ["0,0"] as Array[String])
 	assert_eq(view.hold_of(0), "-1,0")

@@ -18,6 +18,8 @@ var _running: bool = false
 
 
 func _ready() -> void:
+	theme = GameTheme.build(GamePalette.stone_menu())
+	theme_type_variation = GameTheme.BAR
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE)
 	var row := HBoxContainer.new()
 	add_child(row)

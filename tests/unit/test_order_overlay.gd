@@ -111,8 +111,9 @@ func test_row_lies_over_the_bottom_of_the_map() -> void:
 	assert_almost_eq(row.size.x, map.size.x, 0.5)
 	assert_gte(row.position.y, map.position.y)
 	assert_true(map.encloses(_bar().send_button().get_parent_control().get_global_rect()))
-	var background := _overlay().get_theme_stylebox("panel") as StyleBoxFlat
-	assert_gte(background.bg_color.a, 0.9)
+	var background := _overlay().get_theme_stylebox("panel") as StyleBoxTexture
+	var picture := background.texture.get_image()
+	assert_gte(picture.get_pixelv(picture.get_size() / 2).a, 0.9)
 
 
 ## A tap, a drag, the wheel and a touchpad pinch on the row leave the map alone, and no tap is

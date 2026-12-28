@@ -28,6 +28,7 @@ func _init() -> void:
 	add_child(buttons)
 	_send = Button.new()
 	_send.text = "Send"
+	_send.theme_type_variation = GameTheme.MAIN_BUTTON
 	_send.pressed.connect(send_pressed.emit)
 	buttons.add_child(TouchLayout.touch_sized(_send))
 	_cancel = Button.new()

@@ -1,20 +1,18 @@
 class_name MapView
 extends Control
-## Draws the map as hexes and lets the player pan, zoom and tap it. Ground is one mesh (a colour
-## per hex vertex, rebuilt only when the view changes), so a 12-player map of about two thousand
-## hexes is a few draw calls; details (terrain pictures, names, intel) are drawn only for the
-## hexes on screen and only when they are big enough to read. Terrain: Forest, Hills, Mountains,
-## River and Lake each have their own colour and picture. The capital is tinted gold; the market,
-## every hold and every town are marked, and the viewer's own hold is outlined. Roads are dashed
-## when damaged, a dark overlay (baked into the mesh) covers every space outside the view's vision,
-## the seat's intel is on each space, one disc is drawn per unit the view contains (a raider is a
-## horned diamond; fights, wounds, damaged spaces and stopped walkers are marked as `MapWarArt`
-## draws them, #421), a badge marks each space the seat's own Builders are repairing (#451), the
-## selected moving unit has a line along every hex it will cross, inside and outside vision
-## (`RouteFinder`), an order not yet sent has a dashed line along the route it would give, idle
-## bearers are dots in the own hold, lost ones grey dots in the same row, and travelling bearers are
-## in the space they are in, labelled with where they are going. A lighter progress marker moves
-## along the edge from the server clock; it is a testing aid switched off with `show_progress`.
+## Draws the map in the pixel style (#391) and lets the player pan, zoom and tap it. The ground
+## (terrain, roads, hex edges and the dark over what is outside the vision) is `MapGround`'s
+## picture, which lies under this control; the holds, towns, units and raiders are `MapSprites`.
+## Names and intel are drawn only for the hexes on screen and only when they are big enough to read.
+## Everything of a player is in that player's colour (`GamePalette`), and what is another seat's
+## also carries its seat number. The viewer's own hold is outlined; fights, wounds, damaged spaces
+## and stopped walkers are marked as `MapWarArt` draws them (#421), a badge marks each space the
+## seat's own Builders are repairing (#451), the selected moving unit has a line along every hex it
+## will cross, inside and outside vision (`RouteFinder`), an order not yet sent has a dashed line
+## along the route it would give, idle bearers are dots in the own hold, lost ones rings in the same
+## row, and travelling bearers are letters in the space they are in, labelled with where they are
+## going. A lighter progress marker moves along the edge from the server clock; it is a testing aid
+## switched off with `show_progress`.
 ##
 ## Input: a drag pans, the mouse wheel and a two-finger pinch zoom (a touchpad pinch too), and a tap
 ## (a press and release that did not drag) on a hex emits `space_tapped`, at any zoom. A mouse
@@ -33,11 +31,16 @@ const OPEN_HEXES_ACROSS := 9.0
 ## A press that moves farther than this many pixels is a drag, not a tap.
 const DRAG_THRESHOLD := 10.0
 const WHEEL_FACTOR := 1.15
-## The hex size from which terrain pictures, markers' letters and names are drawn.
+## The hex size from which markers' letters and the intel are drawn.
 const DETAIL_MIN_SIZE := 14.0
 const NAME_MIN_SIZE := 30.0
-const BORDER_MIN_SIZE := 5.0
+## The smallest writing on the map, in UI units (a phone's dp).
+const TEXT_MIN_SIZE := 10
+## How far from the middle of a unit's picture a click still picks it.
 const DISC_RADIUS := 0.22
+const SELECTED_RADIUS := 0.46
+## Where a unit's label goes, in hex sizes from the middle of its picture: beside its feet.
+const UNIT_LABEL_OFFSET := Vector2(-0.24, 0.36)
 const PROGRESS_ALPHA := 0.4
 ## Where a travelling bearer and an idle one are drawn, in hex sizes from the hex's centre.
 const BEARER_OFFSET := Vector2(0.55, -0.42)
@@ -61,29 +64,6 @@ const INTEL_BASELINE_Y := 0.74
 const INTEL_FONT_SCALE := 0.25
 const INTEL_ARROW_GAP := 0.04
 const INTEL_ARROW_HALF := 0.08
-const TERRAIN_COLORS: Dictionary[String, Color] = {
-	"open": Color(0.56, 0.66, 0.42),
-	"forest": Color(0.27, 0.46, 0.27),
-	"hills": Color(0.68, 0.56, 0.34),
-	"mountains": Color(0.5, 0.5, 0.54),
-	"river": Color(0.3, 0.56, 0.82),
-	"lake": Color(0.17, 0.34, 0.62),
-}
-const CAPITAL_TINT := Color(0.97, 0.85, 0.4)
-const CAPITAL_TINT_AMOUNT := 0.4
-const FOG_COLOR := Color(0.0, 0.0, 0.05)
-const FOG_AMOUNT := 0.55
-const BORDER_COLOR := Color(0.1, 0.1, 0.12, 0.8)
-const ROAD_COLOR := Color(0.9, 0.85, 0.7)
-const OWN_HOLD_COLOR := Color(1.0, 0.8, 0.2)
-const DESTINATION_COLOR := Color(1.0, 1.0, 1.0)
-const OWN_COLOR := Color(0.15, 0.45, 0.85)
-const ALLY_COLOR := Color(0.15, 0.6, 0.25)
-const OWN_BEARER_COLOR := Color(0.3, 0.8, 1.0)
-const ALLY_BEARER_COLOR := Color(0.5, 1.0, 0.5)
-const LOST_BEARER_COLOR := Color(0.62, 0.62, 0.64)
-const INTEL_COLOR := Color(0.85, 0.85, 0.9)
-const FULL_INTEL_COLOR := Color(1.0, 0.9, 0.2)
 
 ## Draws the progress marker along the road. On by default so the click-through shows speed.
 var show_progress: bool = true
@@ -98,6 +78,7 @@ var order: OrderDraft = null
 ## A space outlined because the player asked to see it (a loss notice); the next tap clears it.
 var highlight_space: String = ""
 var camera := MapCamera.new()
+var ground := MapGround.new()
 ## The pixels at the bottom of the map that the order row covers (see `MapCamera.covered_bottom`).
 var covered_bottom: float = 0.0:
 	set(value):
@@ -112,26 +93,14 @@ var _route_key: Array = []
 var _preview: Array[String] = []
 var _preview_key: Array = []
 
-var _ground: ArrayMesh = null
-## What the meshes were built from, so a refresh that changed none of it builds nothing.
-var _mesh_key: Array = []
-var _borders: ArrayMesh = null
 ## The hex id of every space in the view that has one, with its unit centre, for culling.
 var _hex_spaces: Array[String] = []
 var _hex_centers := PackedVector2Array()
-## The road parts to draw, each two unit points and whether it is undamaged, worked out once per
-## view. A road across the edge of the vision is two parts, one in each hex.
-var _road_starts := PackedVector2Array()
-var _road_ends := PackedVector2Array()
-var _road_solid: Array[bool] = []
-## Whether each road part leads into or out of a damaged space (drawn broken and orange).
-var _road_damaged: Array[bool] = []
-## Whether each road part lies in a hex outside the vision (drawn dimmed, like the ground).
-var _road_fogged: Array[bool] = []
 ## The market (kind 0), holds (1), owned towns (2) and unclaimed towns (3) as unit points, worked
 ## out once per view.
 var _place_points := PackedVector2Array()
 var _place_kinds := PackedInt32Array()
+var _place_pictures: Array[MapSprites.Picture] = []
 ## Whether each place is outside the vision (drawn dimmed).
 var _place_fogged: Array[bool] = []
 var _place_names: Dictionary[String, String] = { }
@@ -150,6 +119,12 @@ var _touches: Dictionary[int, Vector2] = { }
 ## A second finger came down since the last press: the lift of the fingers is not a tap, whichever
 ## of the touch and the emulated mouse release arrives first.
 var _pinched := false
+
+
+func _init() -> void:
+	texture_filter = TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	clip_contents = true
+	add_child(ground)
 
 
 func _process(_delta: float) -> void:
@@ -322,169 +297,48 @@ func _on_touch_drag(drag: InputEventScreenDrag) -> void:
 	accept_event()
 
 
-## Works out the road and place points in unit coordinates (they change with every view: roads
-## are damaged and repaired), so drawing them each frame needs no parsing of ids.
-func _rebuild_overlays() -> void:
-	_road_starts = PackedVector2Array()
-	_road_ends = PackedVector2Array()
-	_road_solid = []
-	_road_damaged = []
-	_road_fogged = []
+## Works out the places in unit coordinates, so drawing them each frame needs no parsing of ids.
+func _rebuild_places() -> void:
 	_place_fogged = []
 	_place_points = PackedVector2Array()
 	_place_kinds = PackedInt32Array()
+	_place_pictures = []
 	_place_names = { }
 	_place_name_fogged = { }
-	_visible_key = []
 	if view == null:
 		return
-	var seen: Dictionary[String, bool] = { }
-	for space in view.vision:
-		seen[space] = true
-	for edge in view.edges:
-		if edge.road_condition < 0.0:
-			continue
-		if not (MapLayout.has_space(edge.from_space) and MapLayout.has_space(edge.to_space)):
-			continue
-		var start := MapLayout.unit_center(MapLayout.hex_of(edge.from_space))
-		var end := MapLayout.unit_center(MapLayout.hex_of(edge.to_space))
-		var from_fogged := not seen.has(edge.from_space)
-		var to_fogged := not seen.has(edge.to_space)
-		var solid := edge.road_condition >= 100.0
-		var broken := view.damaged.has(edge.from_space) or view.damaged.has(edge.to_space)
-		if from_fogged == to_fogged:
-			_add_road_part(start, end, solid, from_fogged, broken)
-		else:
-			# Two neighbouring hexes' border crosses the middle of the line between their centres.
-			var border := (start + end) / 2.0
-			_add_road_part(start, border, solid, from_fogged, broken)
-			_add_road_part(border, end, solid, to_fogged, broken)
-	_add_road_exits(seen)
-	var spots: Array[Array] = [[view.market, 0]]
+	var spots: Array[Array] = [[view.market, 0, MapSprites.market()]]
 	for seat: int in view.holds:
-		spots.append([view.holds[seat], 1])
+		spots.append([view.holds[seat], 1, MapSprites.hold(seat)])
 	for space: String in view.towns:
-		spots.append([space, 3 if view.towns[space] == GameView.UNCLAIMED else 2])
+		var kind := 3 if view.towns[space] == GameView.UNCLAIMED else 2
+		spots.append([space, kind, MapSprites.town(view.towns[space])])
 	for spot in spots:
 		var space: String = spot[0]
 		if view.spaces.has(space) and MapLayout.has_space(space):
+			var fogged := not view.vision.has(space)
 			_place_points.append(MapLayout.unit_center(MapLayout.hex_of(space)))
 			_place_kinds.append(spot[1])
-			_place_fogged.append(not seen.has(space))
+			_place_pictures.append(spot[2] as MapSprites.Picture)
+			_place_fogged.append(fogged)
 			var place_name := MapMarkers.place_name(view, space)
 			if not place_name.is_empty():
 				_place_names[space] = place_name
-				_place_name_fogged[space] = not seen.has(space)
+				_place_name_fogged[space] = fogged
 
 
-## Carries each road built to the edge of the map on to the edge itself, through the outer side
-## most nearly straight ahead. A road that ends at a hold or town there stops at it.
-func _add_road_exits(seen: Dictionary[String, bool]) -> void:
-	var conditions: Dictionary[String, float] = { }
-	for edge in view.edges:
-		if edge.road_condition >= 0.0:
-			conditions[edge.from_space + " " + edge.to_space] = edge.road_condition
-			conditions[edge.to_space + " " + edge.from_space] = edge.road_condition
-	for space in view.road_exits:
-		var from := view.road_exits[space]
-		if not conditions.has(from + " " + space):
-			continue
-		if not (MapLayout.has_space(space) and MapLayout.has_space(from)):
-			continue
-		if view.holds.values().has(space) or view.towns.has(space):
-			continue
-		var hex := MapLayout.hex_of(space)
-		var center := MapLayout.unit_center(hex)
-		var ahead := center - MapLayout.unit_center(MapLayout.hex_of(from))
-		var exit := Vector2.ZERO
-		for step in RouteFinder.DIRECTIONS:
-			var outward := MapLayout.unit_center(step)
-			if outward.dot(ahead) <= exit.dot(ahead):
-				continue
-			if not view.spaces.has(MapLayout.space_of_hex(hex + step)):
-				exit = outward
-		if exit != Vector2.ZERO:
-			var solid := conditions[from + " " + space] >= 100.0
-			var broken := view.damaged.has(from) or view.damaged.has(space)
-			_add_road_part(center, center + exit / 2.0, solid, not seen.has(space), broken)
-
-
-func _add_road_part(start: Vector2, end: Vector2, solid: bool, fogged: bool, broken: bool) -> void:
-	_road_starts.append(start)
-	_road_ends.append(end)
-	_road_solid.append(solid)
-	_road_damaged.append(broken)
-	_road_fogged.append(fogged)
-
-
-## Rebuilds the ground and border meshes from the view, unless the spaces, terrain, capital and
-## vision are the ones they were built from (every refresh sends a new view, mostly unchanged).
 func _rebuild() -> void:
-	_rebuild_overlays()
-	var key: Array = []
-	if view != null:
-		key = [view.spaces.hash(), hash(view.terrain), view.capital.hash(), view.vision.hash()]
-	if not key.is_empty() and key == _mesh_key and _ground != null:
-		return
-	_mesh_key = key
+	_rebuild_places()
+	ground.show_view(view)
+	_visible_key = []
 	_hex_spaces = []
 	_hex_centers = PackedVector2Array()
-	_ground = null
-	_borders = null
 	if view == null:
 		return
-	var ground_points := PackedVector2Array()
-	var ground_colors := PackedColorArray()
-	var ground_indices := PackedInt32Array()
-	var border_points := PackedVector2Array()
-	var corners := MapLayout.unit_corners()
-	var capital: Dictionary[String, bool] = { }
-	for space in view.capital:
-		capital[space] = true
-	var fogged: Dictionary[String, bool] = { }
 	for space in view.spaces:
-		fogged[space] = true
-	for space in view.vision:
-		fogged.erase(space)
-	for space in view.spaces:
-		if not MapLayout.has_space(space):
-			continue
-		var center := MapLayout.unit_center(MapLayout.hex_of(space))
-		_hex_spaces.append(space)
-		_hex_centers.append(center)
-		var color := ground_color(view.terrain.get(space, "open"), capital.has(space), fogged.has(space))
-		var first := ground_points.size()
-		for corner in corners:
-			ground_points.append(center + corner)
-			ground_colors.append(color)
-		for step in 4:
-			ground_indices.append_array([first, first + step + 1, first + step + 2])
-		for index in 6:
-			border_points.append(center + corners[index])
-			border_points.append(center + corners[(index + 1) % 6])
-	if ground_points.is_empty():
-		return
-	_ground = ArrayMesh.new()
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = ground_points
-	arrays[Mesh.ARRAY_COLOR] = ground_colors
-	arrays[Mesh.ARRAY_INDEX] = ground_indices
-	_ground.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	_borders = ArrayMesh.new()
-	var line_arrays: Array = []
-	line_arrays.resize(Mesh.ARRAY_MAX)
-	line_arrays[Mesh.ARRAY_VERTEX] = border_points
-	_borders.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, line_arrays)
-
-
-## The colour a space's hex is filled with: its terrain (open for one the client does not know),
-## tinted gold in the capital (except rivers) and darkened outside the viewer's vision.
-static func ground_color(terrain: String, in_capital: bool, fogged: bool) -> Color:
-	var color: Color = TERRAIN_COLORS.get(terrain, TERRAIN_COLORS["open"])
-	if in_capital and terrain != "river":
-		color = color.lerp(CAPITAL_TINT, CAPITAL_TINT_AMOUNT)
-	return shade(color, fogged)
+		if MapLayout.has_space(space):
+			_hex_spaces.append(space)
+			_hex_centers.append(MapLayout.unit_center(MapLayout.hex_of(space)))
 
 
 func _draw() -> void:
@@ -493,8 +347,7 @@ func _draw() -> void:
 	var radius := camera.hex_size
 	var server_ms := clock.now_ms(ServerClock.device_now_ms())
 	var visible := _visible_indices()
-	_draw_ground()
-	_draw_roads(radius)
+	ground.follow(camera)
 	_draw_damage(radius)
 	_draw_places(radius)
 	if radius >= DETAIL_MIN_SIZE:
@@ -513,8 +366,8 @@ func _draw() -> void:
 	_draw_unit_pauses(radius)
 	_draw_fight_badges(radius)
 	if view.spaces.has(highlight_space):
-		_draw_outline(highlight_space, BORDER_COLOR, maxf(7.0, radius * 0.2))
-		_draw_outline(highlight_space, DESTINATION_COLOR, maxf(4.0, radius * 0.1))
+		_draw_outline(highlight_space, GamePalette.LINE, maxf(7.0, radius * 0.2))
+		_draw_outline(highlight_space, GamePalette.DESTINATION, maxf(4.0, radius * 0.1))
 
 
 ## The indices (into `_hex_spaces`) of the hexes whose centre is on screen, with two hexes of slack.
@@ -532,39 +385,6 @@ func _visible_indices() -> PackedInt32Array:
 	return _visible_cache
 
 
-func _draw_ground() -> void:
-	if _ground == null:
-		return
-	var radius := camera.hex_size
-	draw_set_transform(camera.to_screen(Vector2.ZERO), 0.0, Vector2(radius, radius))
-	draw_mesh(_ground, null)
-	if radius >= BORDER_MIN_SIZE and _borders != null:
-		draw_mesh(_borders, null, Transform2D.IDENTITY, BORDER_COLOR)
-	draw_set_transform_matrix(Transform2D.IDENTITY)
-
-
-func _draw_roads(radius: float) -> void:
-	var width := maxf(1.5, radius * 0.1)
-	var rect := Rect2(Vector2.ZERO, size).grow(radius * 2.0)
-	for index in _road_starts.size():
-		var start := camera.to_screen(_road_starts[index])
-		var end := camera.to_screen(_road_ends[index])
-		if not rect.has_point(start) and not rect.has_point(end):
-			continue
-		var color := shade(ROAD_COLOR, _road_fogged[index])
-		if _road_damaged[index]:
-			var broad := maxf(3.0, radius * 0.18)
-			var dash := broad * 1.1
-			var dark := shade(MapWarArt.DAMAGE_DARK, _road_fogged[index])
-			var orange := shade(MapWarArt.DAMAGE_COLOR, _road_fogged[index])
-			draw_dashed_line(start, end, dark, broad + 2.0, dash)
-			draw_dashed_line(start, end, orange, broad - 1.0, dash)
-		elif _road_solid[index]:
-			draw_line(start, end, color, width)
-		else:
-			draw_dashed_line(start, end, color, width, width * 1.5)
-
-
 ## The outline of every damaged space on screen.
 func _draw_damage(radius: float) -> void:
 	var rect := Rect2(Vector2.ZERO, size).grow(radius * 2.0)
@@ -577,7 +397,7 @@ func _draw_damage(radius: float) -> void:
 
 
 func _draw_damaged_space(space: String, center: Vector2, radius: float) -> void:
-	var color := shade(MapWarArt.DAMAGE_COLOR, not view.vision.has(space))
+	var color := GamePalette.shade(GamePalette.DAMAGE, not view.vision.has(space))
 	MapWarArt.damaged_space(self, MapLayout.corners(space, camera), center, radius, color)
 
 
@@ -625,32 +445,14 @@ func _draw_lost_times(radius: float, server_ms: int) -> void:
 
 
 ## The market, every hold and every town that is on screen. Always drawn, since a 12-player map is
-## mostly seen from far away and these are what to find on it. They are not darkened by fog:
-## where a place is is public.
+## mostly seen from far away and these are what to find on it: where a place is is public.
 func _draw_places(radius: float) -> void:
 	var rect := Rect2(Vector2.ZERO, size).grow(radius * 2.0)
+	var pixel := MapGround.art_pixel(radius)
 	for index in _place_points.size():
 		var at := camera.to_screen(_place_points[index])
-		if not rect.has_point(at):
-			continue
-		var fogged := _place_fogged[index]
-		match _place_kinds[index]:
-			0:
-				MapPlaceArt.market(self, at, radius, fogged)
-				if radius >= DETAIL_MIN_SIZE:
-					var ink := shade(MapPlaceArt.HOLD_COLOR, fogged)
-					_draw_text(at + Vector2(0, 0.14) * radius, "M", radius, ink)
-			1:
-				MapPlaceArt.hold(self, at, radius, fogged)
-			2:
-				MapPlaceArt.town(self, at, radius, MapPlaceArt.TOWN_COLOR, fogged)
-			_:
-				MapPlaceArt.town(self, at, radius, MapPlaceArt.UNCLAIMED_TOWN_COLOR, fogged)
-
-
-## A colour as it looks outside the viewer's vision: darkened the way the ground under it is.
-static func shade(color: Color, fogged: bool) -> Color:
-	return color.lerp(FOG_COLOR, FOG_AMOUNT) if fogged else color
+		if rect.has_point(at):
+			_place_pictures[index].paint(self, at, pixel, _place_fogged[index])
 
 
 ## The text over a hex at this hex size: the place's name for a hold, town, market or capital, else
@@ -661,20 +463,22 @@ func name_label(space: String, radius: float) -> String:
 	return _place_names.get(space, space)
 
 
-## White, dimmed like the place itself when the place is outside the vision.
+## White for a place in the vision; a little darker, but still easy to read, for one outside it and
+## for the number of a hex.
 func name_color(space: String) -> Color:
-	return shade(Color.WHITE, _place_name_fogged.get(space, false))
+	var plain := not _place_names.has(space) or _place_name_fogged[space]
+	return GamePalette.QUIET_TEXT if plain else GamePalette.TEXT
 
 
-## Pictures for the terrain, names and intel of the hexes on screen.
+## Names and intel of the hexes on screen.
 func _draw_details(visible: PackedInt32Array, radius: float, server_ms: int) -> void:
 	for index in visible:
 		var space := _hex_spaces[index]
 		var center := MapLayout.center_of(space, camera)
-		MapTerrainArt.picture(self, view.terrain.get(space, "open"), center, radius)
 		var label := name_label(space, radius)
 		if not label.is_empty():
-			_draw_text(center + Vector2(0, -0.6) * radius, label, radius, name_color(space))
+			var at := center + Vector2(0, -0.6) * radius
+			_draw_text_sized(at, label, name_size(radius, _place_names.has(space)), 4, name_color(space))
 	for entry in view.intel:
 		if not MapLayout.has_space(entry.space):
 			continue
@@ -682,7 +486,7 @@ func _draw_details(visible: PackedInt32Array, radius: float, server_ms: int) -> 
 		if text.is_empty():
 			continue
 		var full := MapMarkers.intel_is_full(entry, server_ms, view.server_time)
-		var color := FULL_INTEL_COLOR if full else INTEL_COLOR
+		var color := GamePalette.FULL_INTEL if full else GamePalette.INTEL
 		_draw_intel(MapLayout.center_of(entry.space, camera), radius, text, entry.rising, color)
 
 
@@ -690,9 +494,9 @@ func _draw_details(visible: PackedInt32Array, radius: float, server_ms: int) -> 
 func _draw_own_hold(radius: float) -> void:
 	var own_hold := outlined_own_hold()
 	if not own_hold.is_empty():
-		_draw_outline(own_hold, OWN_HOLD_COLOR, maxf(2.0, radius * 0.08))
+		_draw_outline(own_hold, GamePalette.OWN_HOLD, maxf(2.0, radius * 0.08))
 	if order != null and MapLayout.has_space(order.destination):
-		_draw_outline(order.destination, DESTINATION_COLOR, maxf(2.5, radius * 0.1))
+		_draw_outline(order.destination, GamePalette.DESTINATION, maxf(2.5, radius * 0.1))
 
 
 ## The space that gets the own-hold outline: the seat's hold, or "" when the view does not contain
@@ -730,12 +534,16 @@ func _draw_idle_bearers(on: MapCamera, radius: float) -> void:
 	var positions := idle_bearer_positions(on, radius)
 	var waiting := BearerSummary.at_hold_count(view)
 	for index in positions.size():
-		var color := OWN_BEARER_COLOR if index < waiting else LOST_BEARER_COLOR
-		_draw_idle_bearer(positions[index], radius * IDLE_BEARER_RADIUS, color)
+		_draw_idle_bearer(positions[index], radius * IDLE_BEARER_RADIUS, index >= waiting)
 
 
-func _draw_idle_bearer(at: Vector2, dot: float, color: Color) -> void:
-	draw_circle(at, dot, color)
+## A dot in the player's colour, or an empty grey ring for a lost bearer.
+func _draw_idle_bearer(at: Vector2, dot: float, lost: bool) -> void:
+	draw_circle(at, dot + 1.0, GamePalette.INK)
+	if lost:
+		draw_arc(at, dot * 0.8, 0.0, TAU, 12, GamePalette.LOST_BEARER, maxf(1.0, dot * 0.4))
+	else:
+		draw_circle(at, dot, GamePalette.player_color(view.seat))
 
 
 ## The pixel points of the selected unit's route: from its disc through the centre of each hex it
@@ -796,13 +604,13 @@ func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 	var route := selected_route_points(on, radius)
 	if route.size() >= 2:
 		# Outlined, so it reads on water as well as on land.
-		_paint_line(route, BORDER_COLOR, ROUTE_WIDTH + 2.0)
-		_paint_line(route, OWN_COLOR, ROUTE_WIDTH)
+		_paint_line(route, GamePalette.LINE, ROUTE_WIDTH + 2.0)
+		_paint_line(route, GamePalette.player_color(view.seat), ROUTE_WIDTH)
 	var preview := preview_route_points(on, radius)
 	if preview.size() >= 2:
 		var dash := clampf(radius * PREVIEW_DASH, PREVIEW_DASH_MIN, PREVIEW_DASH_MAX)
-		_paint_dashed_line(preview, BORDER_COLOR, ROUTE_WIDTH + 2.0, dash)
-		_paint_dashed_line(preview, DESTINATION_COLOR, ROUTE_WIDTH, dash)
+		_paint_dashed_line(preview, GamePalette.LINE, ROUTE_WIDTH + 2.0, dash)
+		_paint_dashed_line(preview, GamePalette.DESTINATION, ROUTE_WIDTH, dash)
 	for marker in markers:
 		if marker.unit == null or marker.unit.travel == null or not show_progress:
 			continue
@@ -815,24 +623,43 @@ func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 		_draw_progress_dot(
 			along + marker.offset * radius,
 			radius * DISC_RADIUS * 0.7,
-			_faction_color(marker.faction),
+			GamePalette.player_color(marker.unit.seat),
 		)
 	for marker in markers:
-		if not MapLayout.has_space(marker.space):
-			continue
-		var at := disc_center(marker, on)
-		if marker.enemy != null:
-			_draw_raider(at, radius)
-		else:
-			draw_circle(at, radius * DISC_RADIUS, _faction_color(marker.faction))
-		if order != null and marker.unit != null and marker.unit.id == order.unit_id:
-			draw_arc(at, radius * DISC_RADIUS + 2.0, 0.0, TAU, 32, DESTINATION_COLOR, 3.0)
-		if radius >= DETAIL_MIN_SIZE:
-			_draw_text(at + Vector2(0, 0.08) * radius, marker.label, radius * 0.75, Color.WHITE)
-		if marker.unit == null:
-			continue
-		if MapMarkers.is_wounded(marker.unit):
-			_draw_health(at, radius, marker.unit)
+		if MapLayout.has_space(marker.space):
+			_draw_marker(marker, disc_center(marker, on), radius)
+
+
+## A unit in its player's colour, another seat's with its seat number, a raider, or how many more
+## there are.
+func _draw_marker(marker: MapMarkers.Marker, at: Vector2, radius: float) -> void:
+	if marker.unit == null and marker.enemy == null:
+		_draw_text(at + Vector2(0, 0.1) * radius, marker.label, radius * 1.2, GamePalette.TEXT)
+		return
+	var chosen := order != null and marker.unit != null and marker.unit.id == order.unit_id
+	if chosen:
+		var ring := radius * SELECTED_RADIUS
+		draw_arc(at, ring, 0.0, TAU, 32, GamePalette.LINE, 6.0)
+		draw_arc(at, ring, 0.0, TAU, 32, GamePalette.DESTINATION, 3.0)
+	if marker.enemy != null:
+		_draw_raider(at, radius)
+		return
+	var unit := marker.unit
+	MapSprites.unit(unit.kind, unit.seat).paint(self, at, MapGround.art_pixel(radius))
+	if radius >= DETAIL_MIN_SIZE:
+		var label := unit_label(marker)
+		if not label.is_empty():
+			_draw_text(at + UNIT_LABEL_OFFSET * radius, label, radius * 1.4, GamePalette.TEXT)
+	if MapMarkers.is_wounded(unit):
+		_draw_health(at, radius, unit)
+
+
+## What is written beside a unit's picture: the seat of another player's unit, and the kind of one
+## that has no picture of its own.
+static func unit_label(marker: MapMarkers.Marker) -> String:
+	if not MapSprites.UNIT_KINDS.has(marker.unit.kind):
+		return marker.label
+	return str(marker.unit.seat) if marker.faction == MapMarkers.Faction.ALLY else ""
 
 
 ## The pause badge on the disc of every unit that a fight has stopped.
@@ -851,7 +678,7 @@ func _draw_progress_dot(at: Vector2, dot: float, color: Color) -> void:
 
 
 func _draw_raider(at: Vector2, radius: float) -> void:
-	MapWarArt.raider(self, at, radius * DISC_RADIUS * 1.35)
+	MapSprites.raider().paint(self, at, MapGround.art_pixel(radius))
 
 
 func _draw_health(at: Vector2, radius: float, unit: GameView.Unit) -> void:
@@ -895,10 +722,10 @@ static func bearer_radius(hex_size: float) -> float:
 func _draw_bearers(on: MapCamera, radius: float, server_ms: int) -> void:
 	for bearer in view.own_bearers:
 		if bearer.travel != null and draws_bearer(bearer.travel):
-			_draw_bearer(bearer.travel, server_ms, on, radius, OWN_BEARER_COLOR)
+			_draw_bearer(bearer.travel, server_ms, on, radius, view.seat)
 	for other in view.others:
 		if draws_bearer(other.travel):
-			_draw_bearer(other.travel, server_ms, on, radius, ALLY_BEARER_COLOR)
+			_draw_bearer(other.travel, server_ms, on, radius, other.seat)
 
 
 func _draw_bearer(
@@ -906,27 +733,23 @@ func _draw_bearer(
 		server_ms: int,
 		on: MapCamera,
 		radius: float,
-		color: Color,
+		seat: int,
 ) -> void:
+	var color := GamePalette.player_color(seat)
 	var offset := BEARER_OFFSET * radius
 	var point := MapLayout.bearer_space_position(travel, server_ms, on) + offset
 	var dot := bearer_radius(radius)
 	if show_progress and not travel.waiting:
 		var along := MapLayout.progress_position(travel, server_ms, on) + offset
 		_draw_progress_dot(along, dot, color)
-	draw_circle(point, dot + 1.5, BORDER_COLOR)
-	draw_circle(point, dot, color)
+	MapWarArt.letter(self, point, dot, color)
 	var above := point + Vector2(0, -dot - 3.0)
-	_draw_text(above, bearer_label(travel), radius * 0.8, color)
+	var label := bearer_label(travel)
+	if seat != view.seat:
+		label = "%d %s" % [seat, label]
+	_draw_text(above, label, radius * 0.8, GamePalette.TEXT)
 	if travel.waiting:
 		_draw_pause(point + Vector2(dot, dot) * 0.8, radius)
-
-
-func _faction_color(faction: MapMarkers.Faction) -> Color:
-	match faction:
-		MapMarkers.Faction.OWN:
-			return OWN_COLOR
-	return ALLY_COLOR
 
 
 ## Where the intel text and its arrow go in a hex of size `radius`, relative to its centre:
@@ -970,7 +793,14 @@ func _draw_arrow(center: Vector2, half: float, up: bool, color: Color) -> void:
 
 ## Text centred on `at.x` with its baseline at `at.y`, sized for a hex of size `radius`.
 func _draw_text(at: Vector2, text: String, radius: float, color: Color) -> void:
-	_draw_text_sized(at, text, clampi(roundi(radius * 0.26), 8, 18), 3, color)
+	_draw_text_sized(at, text, clampi(roundi(radius * 0.28), TEXT_MIN_SIZE, 18), 4, color)
+
+
+## The font size of the name over a hex: a place's is larger than a hex's number.
+static func name_size(radius: float, is_place: bool) -> int:
+	if is_place:
+		return clampi(roundi(radius * 0.32), 12, 26)
+	return clampi(roundi(radius * 0.24), TEXT_MIN_SIZE, 18)
 
 
 ## The time under the lost dots, moved sideways as far as needed to stay on the map.
@@ -979,7 +809,7 @@ func _draw_lost_text(at: Vector2, text: String, radius: float) -> void:
 	var font := ThemeDB.fallback_font
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var x := MapWarArt.text_center_inside(at.x, width, size.x)
-	_draw_text_sized(Vector2(x, at.y), text, font_size, 3, Color(0.85, 0.85, 0.87))
+	_draw_text_sized(Vector2(x, at.y), text, font_size, 3, GamePalette.QUIET_TEXT)
 
 
 ## Text outlined so it reads on any ground.
@@ -993,7 +823,7 @@ func _draw_text_sized(
 	var font := ThemeDB.fallback_font
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var start := at - Vector2(width / 2.0, 0.0)
-	var outline := Color(0, 0, 0, 0.85)
+	var outline := GamePalette.TEXT_OUTLINE
 	if outline_size > 0:
 		var left := HORIZONTAL_ALIGNMENT_LEFT
 		draw_string_outline(font, start, text, left, -1, font_size, outline_size, outline)

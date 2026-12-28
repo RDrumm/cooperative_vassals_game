@@ -22,7 +22,7 @@ The pages land in `build/map-workbench/<date>_<time>/`, for example `8-players.p
 | Draw a saved set again, at the size it was saved for | `--variant wide` |
 | A saved set with one more change | `--variant wide,map_towns_per_domain=3` |
 | See the saved sets | `--list` |
-| Bigger maps, with terrain pictures | `--map-size 1800` |
+| Bigger maps, with names | `--map-size 1800` |
 
 * The maps come from the real generator and are drawn by the game's own map code, zoomed all the way out, without fog.
 * The green dots are the starting units. No hold is outlined, because the page belongs to no player.

@@ -12,7 +12,7 @@ class RecordingMap:
 	extends MapView
 
 	var line_points: Array[PackedVector2Array] = []
-	var bearer_colors: Array[Color] = []
+	var bearer_seats: Array[int] = []
 
 	func _paint_line(points: PackedVector2Array, color: Color, width: float) -> void:
 		line_points.append(points)
@@ -23,10 +23,10 @@ class RecordingMap:
 			server_ms: int,
 			on: MapCamera,
 			radius: float,
-			color: Color,
+			seat: int,
 	) -> void:
-		bearer_colors.append(color)
-		super(travel, server_ms, on, radius, color)
+		bearer_seats.append(seat)
+		super(travel, server_ms, on, radius, seat)
 
 
 ## A map with a soldier of seat 0 moving from "-3,0" to "0,0", with the given spaces in vision.
@@ -118,7 +118,7 @@ func test_route_line_and_own_bearer_are_drawn() -> void:
 	add_child_autofree(map)
 	await wait_process_frames(2)
 	assert_has(map.line_points, _route(map))
-	assert_has(map.bearer_colors, MapView.OWN_BEARER_COLOR)
+	assert_has(map.bearer_seats, map.view.seat, "in the own player's colour")
 
 
 ## No line without a selection, and none for a selected unit that stands still.

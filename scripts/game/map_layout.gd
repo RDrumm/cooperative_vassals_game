@@ -76,10 +76,12 @@ static func corners(space: String, camera: MapCamera) -> PackedVector2Array:
 static func space_at(point: Vector2, camera: MapCamera) -> String:
 	if not camera.is_valid():
 		return ""
-	var unit := camera.to_unit(point)
-	var q := (SQRT3 / 3.0 * unit.x - unit.y / 3.0)
-	var r := 2.0 / 3.0 * unit.y
-	return space_of_hex(_round_hex(q, r))
+	return space_of_hex(hex_at(camera.to_unit(point)))
+
+
+## The hex that holds a unit point.
+static func hex_at(unit: Vector2) -> Vector2i:
+	return _round_hex(SQRT3 / 3.0 * unit.x - unit.y / 3.0, 2.0 / 3.0 * unit.y)
 
 
 ## The hex a fractional axial position falls in (cube rounding).

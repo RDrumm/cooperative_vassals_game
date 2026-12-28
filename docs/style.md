@@ -54,3 +54,12 @@ worked; descriptions in art terms and figures drawn by hand in code did not.
 | M2 | Menus in the player's colour, all eight colours: A everything coloured, B stone menus with coloured edges and main button. The connection warning is black and yellow stripes, so it can't be mistaken for a player's menu | **"A: fully coloured" (2026-12-27).** B dropped. Yellow changed afterwards to real yellow with dark text, because darkened it looked brown. |
 | M3 | **Red belongs to the enemies, so no player is red** (the designer, 2026-12-27). Goblins in red; the connection warning is red again; black or lime green as the eighth player colour | **"Black" (2026-12-27).** Lime green dropped. Player colours: blue, black, yellow, purple, teal, orange, white, pink. |
 | M4 | Fonts (all SIL Open Font License): today's Open Sans, Pixelify Sans, Jersey 20, Alegreya Sans, and two mixes with pixel letters on buttons and titles only. Seen: Pixelify's 2 looks like an 8; Alegreya Sans needs its lining digits, or 0 looks like o | Dropped: everything with Pixelify Sans, and Jersey 20 for all text. Left: Open Sans, Alegreya Sans, and Jersey 20 on buttons and titles with Alegreya Sans for reading. **Chosen: Open Sans, the font the engine already has ("my favorite", 2026-12-27).** The main button is shaded like a pressed button (one dark edge in its own colour), without white and grey bars. |
+
+### In the game
+
+| Try | What it was | Result |
+| --- | --- | --- |
+| G1 | The kept look built into the game. New here, not seen in a mock-up: broken roads have gaps, with scorched spots at a damaged space; bearers are letters with a seal in the player's colour; another seat's units show its seat number; place names are larger than hex numbers and stay bright in the fog; a lake's glints lie flat and a river's run slantwise; around the map is dark grey-blue, because a blue page looked like water | Waiting for the designer. |
+
+Known limit: a black player's roofs are close to the grey ones of an unclaimed town. The flag tells them apart, since only
+a claimed town has one.
