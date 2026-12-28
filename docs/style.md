@@ -1,6 +1,6 @@
 # Visual style (#391)
 
-Draft: nothing here is decided until the designer says "keep this".
+The map look is decided (try 10, "keep this", 2026-12-27). Menus and text are still open.
 
 ## Aim
 
@@ -44,4 +44,4 @@ worked; descriptions in art terms and figures drawn by hand in code did not.
 | 7 | Try 6 with dark hex edges over rough terrain (three strengths to compare) and helmets or a low hat over the eyes | **Units: "good, keep them".** Dropped: the dark edges, too harsh; the soft ones of the plains and lakes are "perfect". |
 | 8 | Soft, thin hex edges in rough terrain too, with the pattern beside them calmed so the line shows (three strengths) | "The outlines are good now." Dropped: one dirt road everywhere, almost impossible to see in the hills. |
 | 9 | Grey cobblestone roads on open ground, pale dirt roads with dark sides in rough terrain | Dropped: the dark sides, too harsh, above all in the hills. Asked: a hold closer to the cobblestone's colour. |
-| 10 | Dirt roads whose sides are only a little darker than the ground; the hold's walls in the grey of the cobblestone | Waiting for the designer. |
+| 10 | Dirt roads whose sides are only a little darker than the ground; the hold's walls in the grey of the cobblestone | **Map look: "keep this" (2026-12-27).** |
