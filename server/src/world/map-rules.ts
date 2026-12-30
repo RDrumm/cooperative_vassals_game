@@ -3,10 +3,10 @@
  * judge a finished candidate and know nothing of how it was built, so a new rule is one more entry in `MAP_RULES`.
  * Only integer arithmetic is used, so the same candidate is judged the same everywhere.
  */
-import { DEPOSIT_KINDS, inReach, plots } from "./deposits.ts";
+import { ROCK_KINDS, farmWorth, plots, rockAmount, stepsOn, worthOf } from "./deposits.ts";
 import { HexGrid, TravelTimes } from "./map-grid.ts";
-import { DIRECTIONS, TOWN_STEPS, canCross, groundUnder, hexDistance, parseSpaceId } from "./mapgen.ts";
-import type { BuiltMap, MapTerrain } from "./mapgen.ts";
+import { DIRECTIONS, TOWN_STEPS, canCross, groundUnder, hexDistance, parseSpaceId, roadStepMs } from "./mapgen.ts";
+import type { BuiltMap, Hex, MapTerrain } from "./mapgen.ts";
 import { hopTimeMs, unitPace } from "./movement.ts";
 import type { Ruleset } from "./ruleset.ts";
 
@@ -25,14 +25,12 @@ export interface MapMeasures {
   townsOnMainRoad: number[];
   /** Open spaces next to the starting towns that a farm could go on. */
   farmRoom: number[];
-  /** Whether a forest the seat could build on is near one of its towns. */
-  forest: boolean[];
-  /** For each deposit kind, in `DEPOSIT_KINDS` order, how many seats have one near their towns. */
-  kindSeats: number[];
-  /** Whether a deposit is near one of the seat's outer towns. */
-  outerDeposit: boolean[];
-  /** How many kinds of deposit are near any seat's outer towns. */
-  outerKinds: number;
+  /** What each seat can collect in all: its marked spaces and the farm spaces next to its towns, by their settings. */
+  worth: number[];
+  /** Timber spots in reach of each seat's hold and starting towns. */
+  startTimber: number[];
+  /** How many deposits of stone, ore and gold the map has. */
+  deposits: number;
 }
 
 export function measureMap({ map, mainRoads, marketRoads }: BuiltMap, config: Ruleset): MapMeasures {
@@ -56,12 +54,15 @@ export function measureMap({ map, mainRoads, marketRoads }: BuiltMap, config: Ru
   }
   const range = config.build_range_hexes;
   const free = plots(map, range);
-  const found = free.flatMap((plot) => {
-    const kind = map.deposits[plot.id];
-    return kind === undefined ? [] : [{ ...plot, kind }];
+  const stepsFrom = stepsOn(map);
+  const places = map.domains.map((domain) => [domain.hold, ...domain.towns, ...domain.outerTowns].map(parseSpaceId));
+  const starts = map.domains.map((domain) => [domain.hold, ...domain.towns].map(parseSpaceId));
+  const inRange = (own: readonly (readonly Hex[])[], hex: Hex): number[] =>
+    own.flatMap((each, seat) => (each.some((place) => hexDistance(place, hex) <= range) ? [seat] : []));
+  const found = Object.entries(map.deposits).map(([id, kind]) => {
+    const hex = parseSpaceId(id);
+    return { id, kind, inRangeOf: inRange(places, hex), fromStart: inRange(starts, hex) };
   });
-  const kindSeats = DEPOSIT_KINDS.map(() => 0);
-  const outerKinds = new Set<string>();
   const measures: MapMeasures = {
     market: [],
     towns: [],
@@ -71,10 +72,15 @@ export function measureMap({ map, mainRoads, marketRoads }: BuiltMap, config: Ru
     townGap: [],
     townsOnMainRoad: [],
     farmRoom: [],
-    forest: [],
-    kindSeats,
-    outerDeposit: [],
-    outerKinds: 0,
+    startTimber: map.domains.map(
+      (_, seat) => found.filter((each) => each.kind === "timber" && each.fromStart.includes(seat)).length,
+    ),
+    deposits: found.filter((each) => (ROCK_KINDS as readonly string[]).includes(each.kind)).length,
+    worth: farmWorth(map, free, config).map((farms, seat) =>
+      found
+        .filter((each) => each.inRangeOf.includes(seat))
+        .reduce((sum, each) => sum + worthOf(each.kind, config), farms),
+    ),
   };
   const allTowns = map.domains.flatMap((domain, seat) =>
     [...domain.towns, ...domain.outerTowns].map((id) => ({ seat, hex: parseSpaceId(id) })),
@@ -105,26 +111,13 @@ export function measureMap({ map, mainRoads, marketRoads }: BuiltMap, config: Ru
           .map((id) => hopTimeMs(pace, groundUnder(map.terrain[id] as MapTerrain), { condition: 100 })),
       ),
     );
-    const starting = domain.towns.map(parseSpaceId);
-    const outer = domain.outerTowns.map(parseSpaceId);
-    const all = [...starting, ...outer];
-    measures.farmRoom.push(free.filter((plot) => plot.terrain === "open" && inReach(plot, starting, 1)).length);
-    measures.forest.push(
-      free.some((plot) => plot.terrain === "forest" && plot.owner === seat && inReach(plot, all, range)),
-    );
-    DEPOSIT_KINDS.forEach((kind, at) => {
-      const has = found.some((each) => each.kind === kind && inReach(each, all, range));
-      kindSeats[at] = (kindSeats[at] as number) + (has ? 1 : 0);
-    });
-    const atOuter = found.filter((each) => inReach(each, outer, range));
-    atOuter.forEach((each) => outerKinds.add(each.kind));
-    measures.outerDeposit.push(atOuter.length > 0);
+    const besideStarting = stepsFrom(domain.towns, 1);
+    measures.farmRoom.push(free.filter((plot) => plot.terrain === "open" && besideStarting.has(plot.id)).length);
   });
-  measures.outerKinds = outerKinds.size;
   return measures;
 }
 
-/** The travel times that are compared between seats, each with the setting that limits it. */
+/** The travel times that are compared between seats, each with the setting that limits it (the market's only weighs it). */
 const TRAVEL_LIMITS = [
   ["market", "map_fair_market_percent"],
   ["towns", "map_fair_town_percent"],
@@ -137,28 +130,41 @@ export interface MapRule {
   met: (measures: MapMeasures, config: Ruleset) => boolean;
 }
 
-/** Whether the slowest seat's trip is at most `percent` longer than the fastest's. */
-function within(times: readonly number[], percent: number): boolean {
-  const least = Math.min(...times);
-  return (Math.max(...times) - least) * 100 <= least * percent;
+/** Whether the largest is at most `percent` more than the smallest. */
+function within(values: readonly number[], percent: number): boolean {
+  const least = Math.min(...values);
+  return (Math.max(...values) - least) * 100 <= least * percent;
 }
 
-const enough = (seats: readonly boolean[], wanted: number): boolean =>
-  seats.filter(Boolean).length >= Math.min(wanted, seats.length);
-
 export const MAP_RULES: readonly MapRule[] = [
-  ...TRAVEL_LIMITS.map(([measure, setting]): MapRule => ({
+  // Trips to the market are not limited, only preferred even by the score (designer, 2026-12-28).
+  ...TRAVEL_LIMITS.filter(([measure]) => measure !== "market").map(([measure, setting]): MapRule => ({
     name: `even trips: ${measure}`,
     met: (measures, config) => within(measures[measure], config[setting]),
   })),
   {
-    name: "outer town travel times",
+    name: "timber at the start",
+    met: (measures, config) => measures.startTimber.every((spots) => spots >= config.map_start_timber_spots),
+  },
+  {
+    name: "enough deposits",
+    // Deposits lie only near outer towns, and without them there is nothing to even out the rest with.
     met: (measures, config) =>
-      measures.outerTrips
-        .flat()
-        .every(
-          (ms) => ms >= config.map_outer_town_min_minutes * 60_000 && ms <= config.map_outer_town_max_minutes * 60_000,
-        ),
+      config.map_outer_towns_per_domain === 0 ||
+      measures.deposits * 100 >= config.map_deposit_min_percent * rockAmount(config),
+  },
+  {
+    name: "even resources",
+    met: (measures, config) =>
+      config.map_outer_towns_per_domain === 0 || within(measures.worth, config.map_fair_worth_percent),
+  },
+  {
+    name: "outer town travel times",
+    met: (measures, config): boolean => {
+      const [shortest, longest] = [config.map_outer_town_min_steps, config.map_outer_town_max_steps];
+      const step = roadStepMs(config);
+      return measures.outerTrips.flat().every((ms) => ms >= shortest * step && ms <= longest * step);
+    },
   },
   {
     name: "towns apart",
@@ -172,20 +178,6 @@ export const MAP_RULES: readonly MapRule[] = [
     name: "farm room",
     met: (measures, config) =>
       config.map_towns_per_domain === 0 || measures.farmRoom.every((room) => room >= config.map_farm_room),
-  },
-  { name: "seats near forest", met: (measures, config) => enough(measures.forest, config.map_access_seats) },
-  ...DEPOSIT_KINDS.map((kind, at): MapRule => ({
-    name: `deposits: ${kind}`,
-    met: (measures, config) =>
-      (measures.kindSeats[at] as number) >= Math.min(config.map_access_seats, measures.farmRoom.length),
-  })),
-  {
-    name: "deposit near outer towns",
-    met: (measures, config) => config.map_outer_towns_per_domain === 0 || measures.outerDeposit.every(Boolean),
-  },
-  {
-    name: "outer deposits of two kinds",
-    met: (measures, config) => config.map_outer_towns_per_domain === 0 || measures.outerKinds > 1,
   },
 ];
 

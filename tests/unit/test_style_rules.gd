@@ -228,11 +228,11 @@ func test_places_differ_by_more_than_colour() -> void:
 		shapes.append(shape)
 
 
-## The deposit kinds differ from one another and from the places by outline, not by colour alone,
-## and a kind the client does not know is drawn as stone.
+## The deposit kinds, timber and fish too, differ from one another and from the places by outline,
+## not by colour alone, and a kind the client does not know is drawn as stone.
 func test_deposits_differ_by_more_than_colour() -> void:
 	var shapes: Array[Array] = [_shape(MapSprites.market()), _shape(MapSprites.town(0))]
-	for kind: String in ["stone", "ore", "gold"]:
+	for kind: String in ["stone", "ore", "gold", "timber", "fish"]:
 		var shape := _shape(MapSprites.deposit(kind))
 		assert_false(shapes.has(shape), kind)
 		shapes.append(shape)

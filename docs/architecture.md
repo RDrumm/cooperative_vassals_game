@@ -265,8 +265,9 @@ version 2, placeholders; the rough percentage is at least 100 and the road one a
 #300, 7 adds the map settings (#333), 8 sets them per game size (#350), 9 replaces the terrain odds with the terrain features (#346), 10 sets the river width per
 game size (#356) and 11 sets terrain in percent with a smallest and largest size, scales rivers with the map and adds the
 bridge settings (#358), 12 adds the outer towns (#345), 13 makes the outer ring fuller and resizes the capital (#364), 22 shortens the
-longest trip to an outer town (#474), 24 adds the Wagons (#503) and 25 adds the building range and the deposit amounts
-(#395) and 26 the towns' numbers (#504); only the current version can be loaded.
+longest trip to an outer town (#474), 24 adds the Wagons (#503), 25 adds the building range and the deposit amounts
+(#395), 26 adds the timber and fish spots and what each resource is worth, and counts outer town trips in steps (#525),
+and 27 adds the towns' numbers (#504); only the current version can be loaded.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
 drops it and starts again. Unit ids are random, so they reveal no counts. Before #334 one fixed map (decided 2026-12-14
@@ -314,59 +315,70 @@ and the score are in `map-rules.ts`, apart from the building, so a new rule is o
 many seeds that shows whether it breaks an older one. The rules are listed below. The score adds, for each travel limit,
 how far the slowest seat is behind the fastest as a share of the limit. The builder aims for the rules: for each kind of
 town it finds every possible site with its road and travel time, prefers sets of sites with farm room beside the starting
-towns and, for outer towns, hills no other player could build on, draws random sets of sites for each seat (no town
+towns and, for outer towns, the most hills no other player could build on, draws random sets of sites for each seat (no town
 within 2 steps of another, and none on a main road), and takes each seat's set from one band of times that all seats can
 meet. `createGame` runs all this on a worker thread
 (`map-thread.ts`, `map-worker.ts`), so the server goes on answering; 30 candidates take about 0.35 s with 4 players and
 0.75 s with 8. One thread is started for each game being created.
 
-**Fair maps: what every map must meet (#394, #395).** Without rules the generator accepts any map it can build, nothing
+**Fair maps: what every map must meet (#394, #395, tuned in #525).** Without rules the generator accepts any map it can build, nothing
 compares the players' positions and nothing knows about resources, while every mechanic that depends on the map adds to
 that. Uneven terrain and resources are wanted; only these rules limit them. The travel limits are how much longer the
-slowest player's trip may be than the fastest's on the same map. They are percentages, not minutes, so making all travel
-faster or slower does not change them; changing how much roads or rough ground matter does, and so do limits set in
-minutes, so measure again then.
+slowest player's trip may be than the fastest's on the same map. They are percentages and road steps, not minutes, so making
+all travel faster or slower does not change them; changing how much roads or rough ground matter does, so measure again
+then.
 
 | Rule | Limit |
 | --- | --- |
-| Hold to market | 35% (`map_fair_market_percent`) |
+| Hold to market | None since 2026-12-28 (#525); `map_fair_market_percent` (35) only weighs it in the score |
 | Hold to starting towns (average of a player's towns) | 35% (`map_fair_town_percent`) |
 | Hold to outer towns (average of a player's towns) | 50% (`map_fair_outer_percent`) |
 | Map edge to hold along the main road, which is the warning a siege gives | 80%, a loose limit (`map_fair_edge_percent`) |
 | Hold to neighbouring hold | None: some players may be more entangled than others |
-| Trip from a hold to each of its outer towns | 30 to 60 minutes (`map_outer_town_*_minutes`, #474) |
+| Trip from a hold to each of its outer towns | 6 to 12 steps (`map_outer_town_*_steps`), one being a hop along an undamaged road over open ground: 5 minutes today (#474, #525) |
 | Steps between any two towns | At least 3 (`TOWN_STEPS`, #445) |
 | Towns on a main road (capital, hold, map edge) | None, of any player (#446) |
-| Farms | Room for `map_farm_room` (4) next to a player's two starting towns |
-| Forest | Near a town of at least `map_access_seats` players (2 with 4, 3 with 8) |
-| Stone, ore and gold | A deposit of each near the towns of at least `map_access_seats` players |
-| Outer deposits | Every player has a stone, ore or gold deposit near their outer towns, not all of one kind |
+| Farms | Room for `map_farm_room` (1) next to a player's two starting towns |
+| Timber | At least `map_start_timber_spots` (2) spots in reach of a player's hold and starting towns |
+| Deposits | At least `map_deposit_min_percent` (85%) of the set stone, ore and gold deposits |
+| Resources | The richest player's worth is at most 25% above the poorest's (`map_fair_worth_percent`) |
 
 * A player's two starting towns count as one average trip, and so do their two outer towns. So one near and one far town
   can equal two middling ones (designer, 2026-12-23).
-* **Near** is within the building range, `build_range_hexes` (3), of a starting or reserved outer town, which counts as if
-  claimed. The hold does not count for these rules (designer, 2026-12-28). A source must be on a space a building could
-  go on: not in the capital, no hold or town, and within reach of a unit. A road may share the space, so it counts for
-  farms and forest (designer, 2026-12-28). Farms count only the 6 spaces next to a town.
-* A forest counts for a player only if they could build on it: their hold or town is closer to it than anyone else's, and
-  with a tie it is nobody's (designer, 2026-12-28).
+* A player's **worth** is what they can collect in all, from their hold, starting towns and reserved outer towns (which
+  count as if claimed): 100 for each deposit of stone, ore or gold, 25 for each timber or fish spot and 5 for each open
+  space next to a town (`map_worth_*`; the designer chose that deposits count alike and the rest less, the 25 and 5 are
+  placeholders). A farm space counts for the player whose hold or town is closest, and with a tie for nobody. A road may
+  share it. Worth only balances the map; the game does not use it.
+* No rule says who gets which kind, so one player may hold the only gold or ore of a map (about 4% of 4-player games each;
+  designer, 2026-12-28: trade makes it available).
 
-**Deposits (#395, `deposits.ts`).** Stone, ore and gold lie on top of the terrain, one space each, on hills; ore only on
-hills beside mountains. None is on a road, a hold or a town, or in the capital. Each is within the building range of
-exactly one player's hold, towns or reserved outer towns, so every deposit can be mined by someone and never by two. They
-are placed after the towns and roads: first what the rules ask for, then each kind up to `map_stone_deposits`,
-`map_ore_deposits` and `map_gold_deposits` (placeholders: 10, 8 and 3 with 4 players, 18, 14 and 5 with 8). Of those
-filling draws `map_deposit_outer_percent` (80) go past the starting towns: farther from the centre than the ring of holds
-plus `map_town_distance_hexes` (designer, 2026-12-28). Where the hills on the wanted side run out, a draw takes the other
-side, which happens more with 8 players. What the rules need is placed whatever the amounts, and a kind can end below its
-amount when the hills run out, so an amount is a target. The map stores them as `deposits` (space id to kind), and they
-are part of `map.version`: the view sends them with `spaces` and `terrain`, to every seat, and leaves all three out
-together.
+**Marked spaces (#395, #525, `deposits.ts`).** Every resource building but the farm goes on a marked space: a deposit of
+stone, ore or gold on hills (ore only on hills beside mountains), timber in forest, or fish in a river or lake. None is on a
+road, a hold or a town, or in the capital.
 
-**Measured** (generator version 11, default settings, 2026-12-28, 5,000 candidates and 1,000 simulated games for each
-size): 66.1% of candidates meet every rule with 4 players and 39.5% with 8, and no game was left without a map. The market
-limit rejects most (21% and 42%), then the edge limit (13%). About 19 and 12 of 30 candidates pass, and a game's map
-takes about 0.35 s and 0.75 s to make.
+* **Whose it is.** Each is within the building range, `build_range_hexes` (3), of exactly one player's hold, towns or
+  reserved outer towns, in a straight line, as the game's building rule counts it (#506). That player must also be able to
+  walk there in as many steps, around water and mountains without a road (designer, 2026-12-28; a rule for the map only).
+  Fish are worked from a space beside the water, so that space must be a step nearer.
+* **Timber and fish** come first: `map_timber_spots` and `map_fish_spots` (4 each) for each player, `map_start_*_spots` (2
+  each) of them in reach from the start and the rest near the outer towns, apart from each other where there is room. Only
+  the timber at the start is promised.
+* **Deposits** go out one at a time, each to the player with the least worth so far, near their outer towns and out of
+  reach of every hold and starting town. `map_stone_deposits`, `map_ore_deposits` and `map_gold_deposits` (placeholders: 10,
+  8 and 3 with 4 players, 18, 14 and 5 with 8) are targets. Stone takes the place of ore that has no hills, and a map ends
+  below its targets where giving the others more would leave a player too far behind.
+* **Added ground.** Outer towns are chosen for the hills a player would have alone. Where a player still has too few, or too
+  little forest for the timber at the start, `mendGround` adds some, beside what is there: on average 1.6 forest and 1.9
+  hills with 4 players, 7.5 and 3.7 with 8.
+
+The map stores them as `deposits` (space id to kind), and they are part of `map.version`: the view sends them with
+`spaces` and `terrain`, to every seat, and leaves all three out together.
+
+**Measured** (generator version 12, default settings, 2026-12-28, 360 games with 4 players and 180 with 8): 83% of
+candidates meet every rule with 4 players and 58% with 8, and no game was left without a map. The edge limit rejects most
+(13%, given up before the towns are placed); with 8 players timber at the start (13%) and the trips to starting towns (11%)
+follow. A game's map takes about 0.35 s and 0.75 s to make.
 
 **Not chosen:**
 
@@ -503,7 +515,7 @@ events: `town_gold` (every `town_gold_interval_hours`, into every pool) and `tow
 `town_wagon_interval_hours`, 3): each town sends pool and ejected goods to its hold in one Wagon, then each due line
 (`now` a multiple of its `request_hours`) takes up to `town_request_amount` from the hold, less what it stores and
 what is in Wagons heading to the town, a short good shared evenly with leftovers in map order, one Wagon per town.
-Numbers are ruleset version 26. Frozen and empty seats go on like any other. A player's two commands are
+Numbers are ruleset version 27. Frozen and empty seats go on like any other. A player's two commands are
 `POST /games/:id/towns/:space/request` (`good`, `hours`: 0 for never, 3, 6, 12 or 24; `idempotencyKey`) and
 `.../eject` (`good`, `idempotencyKey`): the seat comes from the account, a frozen seat is 409, and any town not the
 seat's own is 400 `not_your_town`. A seat view carries `towns` (its own only: `space`, `nextWagonAt`, `leaving`,
