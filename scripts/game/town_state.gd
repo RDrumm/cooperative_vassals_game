@@ -74,6 +74,3 @@ static func parse_town(value: Variant) -> Town:
 		line.disabled = bool(entry["disabled"])
 		town.lines.append(line)
 	return town
-
-
-## The viewing seat's town on `space`, or null.

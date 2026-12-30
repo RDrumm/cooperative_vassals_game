@@ -754,6 +754,7 @@ static func _parse_own_towns(view: GameView, value: Variant, choices: Variant) -
 	return true
 
 
+## The viewing seat's town on `space`, or null.
 func own_town(space: String) -> TownState.Town:
 	for town in own_towns:
 		if town.space == space:
