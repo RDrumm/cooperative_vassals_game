@@ -50,6 +50,19 @@ func _flat(text: String) -> String:
 	return " ".join(text.replace("\n", " ").split(" ", false))
 
 
+func _category(screen: Control, category: String) -> CategoryButton:
+	return _button(screen, category) as CategoryButton
+
+
+func _android_list() -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string(CreditsScreen.ANDROID_PATH))
+
+
+## `text` without spaces, line breaks and the `*` of frames: what joining lines must keep.
+func _letters(text: String) -> String:
+	return text.replace("\r", "").replace("\n", "").replace(" ", "").replace("*", "")
+
+
 func _links(screen: Control) -> Array[LinkButton]:
 	var found: Array[LinkButton] = []
 	for node in screen.find_children("*", "LinkButton", true, false):
@@ -138,33 +151,51 @@ func test_one_category_is_open_at_a_time() -> void:
 	var titles: Array[String] = []
 	for node in screen.find_children("*", "Button", true, false):
 		titles.append((node as Button).text)
-	var closed: Array[String] = []
+	assert_eq(titles, CreditsScreen.CATEGORIES + (["Back"] as Array[String]))
 	for category in CreditsScreen.CATEGORIES:
-		closed.append(CreditsScreen.CLOSED_MARK + category)
-	assert_eq(titles, closed + (["Back"] as Array[String]))
+		assert_false(_category(screen, category).open, category)
 	assert_eq(_shown(screen), "Credits")
 
-	var art := _button(screen, "Art")
-	var engine := _button(screen, "Engine")
+	var art := _category(screen, "Art")
+	var engine := _category(screen, "Engine")
 	art.pressed.emit()
-	assert_eq(art.text, CreditsScreen.OPEN_MARK + "Art")
+	assert_true(art.open)
 	assert_true(_shown(screen).contains("Andre Mari Coppola"))
 	var under := art.get_parent().get_child(art.get_index() + 1) as PanelContainer
 	assert_not_null(under, "the content is right under its button")
 	var children := art.get_parent().get_child_count()
 
 	engine.pressed.emit()
-	assert_eq(art.text, CreditsScreen.CLOSED_MARK + "Art")
-	assert_eq(engine.text, CreditsScreen.OPEN_MARK + "Engine")
+	assert_false(art.open)
+	assert_true(engine.open)
 	assert_false(under.visible)
 	assert_false(_shown(screen).contains("Andre Mari Coppola"))
 
 	engine.pressed.emit()
-	assert_eq(engine.text, CreditsScreen.CLOSED_MARK + "Engine")
+	assert_false(engine.open)
 	assert_eq(_shown(screen), "Credits")
 	art.pressed.emit()
 	assert_true(under.visible)
 	assert_eq(art.get_parent().get_child_count(), children + 1, "only Engine's was added")
+
+
+## The triangle before a category's name is drawn, not typed: it points right while closed and down
+## while open, and every sign on the buttons is one the game's font has.
+func test_marks_are_drawn_and_no_sign_is_missing_from_the_font() -> void:
+	var screen := _screen()
+	var art := _category(screen, "Art")
+	var closed := art.mark()
+	assert_gt(closed[1].x, closed[0].x, "points right")
+	assert_eq(closed[1].y, (closed[0].y + closed[2].y) / 2.0)
+	art.pressed.emit()
+	var open := art.mark()
+	assert_gt(open[2].y, open[0].y, "points down")
+	assert_eq(open[2].x, (open[0].x + open[1].x) / 2.0)
+	var font := art.get_theme_font("font")
+	for node in screen.find_children("*", "Button", true, false):
+		var text := (node as Button).text
+		for index in text.length():
+			assert_true(font.has_char(text.unicode_at(index)), text)
 
 
 ## Engine, Font and AI disclosure show the engine's licence, the font's copyright and licence, and
@@ -208,8 +239,101 @@ func test_other_components_are_all_listed() -> void:
 			lines.append("Licence: " + str(part["license"]))
 			for licence in CreditsScreen.licence_names(str(part["license"])):
 				assert_true(texts.has(licence), "no text for " + licence)
-				assert_true(shown.contains(_flat(str(texts.get(licence, "-")))), licence)
+				var text := str(texts.get(licence, "-"))
+				assert_true(_letters(shown).contains(_letters(text)), licence)
 		assert_true(shown.contains(_flat("\n".join(lines))), lines[0])
+
+
+## The boxed sections of a licence lose their frames of `*`, and a reference cut before its number
+## stays one; neither loses a word.
+func test_frames_and_cut_references() -> void:
+	var boxed := (
+		"*******\n*     *\n*  6. No Warranty  *\n*  -----  *\n"
+		+ "*     *\n*  as it  *\n*  is  *\n*******\n"
+	)
+	assert_eq(
+		CreditsScreen.paragraphs(boxed),
+		["6. No Warranty\n-----", "as it is"] as Array[String]
+	)
+	assert_eq(
+		CreditsScreen.paragraphs("by this Section 2(a)\n(4) never\n(5) next"),
+		["by this Section 2(a)(4) never\n(5) next"] as Array[String]
+	)
+	for licence: String in ["MPL-2.0", "CC-BY-4.0"]:
+		var text := str(Engine.get_license_info()[licence])
+		var joined := "\n".join(CreditsScreen.paragraphs(text))
+		assert_eq(_letters(joined), _letters(text), licence)
+		assert_false(joined.contains("*  "), licence)
+	var cc := "\n".join(CreditsScreen.paragraphs(str(Engine.get_license_info()["CC-BY-4.0"])))
+	assert_true(cc.contains("Section 2(a)(4) never"))
+
+
+## The Android app's push plugin is shown with its notice, and each library with its version and
+## licence; the open licences' texts follow and the Android SDK's is linked.
+func test_android_additions_are_all_listed() -> void:
+	var screen := _screen()
+	screen.toggle("Other components")
+	var shown := _shown(screen)
+	var listed := _android_list()
+	var plugin: Dictionary = listed["plugin"]
+	assert_true(shown.contains("%s %s" % [plugin["name"], plugin["version"]]))
+	var notice := FileAccess.get_file_as_string(CreditsScreen.PLUGIN_NOTICE_PATH)
+	assert_true(_letters(shown).contains(_letters(notice)), "the plugin's notice")
+	var libraries: Array = listed["libraries"]
+	assert_gt(libraries.size(), 2)
+	for library: Dictionary in libraries:
+		var head := "%s %s" % [library["name"], library["version"]]
+		assert_true(shown.contains(head), head)
+		var licence := str(library["licence"])
+		assert_true(shown.contains("Licence: " + licence), licence)
+		if library.has("copyright"):
+			assert_true(shown.contains(str(library["copyright"])), head)
+		if licence != CreditsScreen.ANDROID_SDK_LICENCE:
+			var text := str(Engine.get_license_info()[licence])
+			assert_true(_letters(shown).contains(_letters(text)), licence)
+	assert_eq(_links(screen).size(), 1)
+	assert_eq(_links(screen)[0].text, CreditsScreen.ANDROID_SDK_URL)
+
+
+## The plugin's version and notice on the screen are those of the copy in the repository.
+func test_plugin_notice_matches_the_vendored_plugin() -> void:
+	var versions := DirAccess.get_directories_at("res://third_party/godotx-firebase")
+	var plugin: Dictionary = _android_list()["plugin"]
+	assert_eq(versions, PackedStringArray([str(plugin["version"])]))
+	var vendored := "res://third_party/godotx-firebase/%s/LICENSE" % plugin["version"]
+	assert_eq(
+		FileAccess.get_file_as_string(CreditsScreen.PLUGIN_NOTICE_PATH).replace("\r", ""),
+		FileAccess.get_file_as_string(vendored).replace("\r", "")
+	)
+
+
+## Each library the export script adds to a build, for the modules the presets turn on, is listed in
+## the version it adds.
+func test_listed_libraries_match_the_export_script() -> void:
+	var script := FileAccess.get_file_as_string("res://addons/godotx_firebase/export_plugin.gd")
+	var versions: Dictionary = { }
+	for library: Dictionary in _android_list()["libraries"]:
+		versions[library["name"]] = library["version"]
+	var presets := ConfigFile.new()
+	assert_eq(presets.load("res://export_presets.cfg"), OK)
+	var added := 0
+	for preset: String in ["preset.0.options", "preset.1.options"]:
+		for module: String in ["core", "analytics", "crashlytics", "messaging"]:
+			if not presets.get_value(preset, "firebase/enable_" + module, false):
+				continue
+			var artifact := RegEx.create_from_string(
+				'"(com\\.google\\.firebase:firebase-%s):"' % ("common" if module == "core" else module)
+			).search(script)
+			var usual := RegEx.create_from_string(
+				'"firebase/%s_version",[^}]*\\},\\s*"default_value": "([^"]+)"' % module
+			).search(script)
+			assert_not_null(artifact, module)
+			assert_not_null(usual, module)
+			var key := "firebase/%s_version" % module
+			var version: String = presets.get_value(preset, key, usual.get_string(1))
+			assert_eq(str(versions.get(artifact.get_string(1))), version, artifact.get_string(1))
+			added += 1
+	assert_eq(added, 4, "Core and Messaging in both presets")
 
 
 ## A licence's lines are joined within a paragraph; paragraphs, list items, copyright lines,

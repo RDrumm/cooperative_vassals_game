@@ -21,6 +21,10 @@ const WARNING_LABEL := &"WarningLabel"
 
 ## The side of a "pixel" of the boxes, in UI units.
 const PIXEL := 3
+## The corners of the triangles that mark a category closed and open, in UI units. Drawn, because
+## the font has no such signs.
+const CLOSED_MARK: Array[Vector2] = [Vector2(0, 0), Vector2(11, 6), Vector2(0, 12)]
+const OPEN_MARK: Array[Vector2] = [Vector2(0, 0), Vector2(12, 0), Vector2(6, 11)]
 const CHECK_PICTURE: Array[String] = [
 	"iiiiiiii",
 	"iffffffi",

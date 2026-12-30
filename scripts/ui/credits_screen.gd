@@ -4,16 +4,22 @@ extends Control
 ## tapped, at most one open, and a Back button fixed at the bottom. A screen of its own that only
 ## says `back_requested`, so that the settings screen (#527) can open the same one.
 ## The art credits are read from `assets/CREDITS.md`, the only place they are written; the licences
-## of the engine, the font and the engine's built-in libraries come from the engine itself. A
-## category's content is built when it is first opened.
+## of the engine, the font and the engine's built-in libraries come from the engine itself. What the
+## Android build adds (the push plugin and the libraries it brings in) is listed in `credits/`,
+## because the engine knows nothing of it. A category's content is built when it is first opened.
 ## Everything in the scrolling area passes the mouse on, so a finger can scroll from anywhere.
 
 signal back_requested
 
 const CATEGORIES: Array[String] = ["Art", "Engine", "Font", "Other components", "AI disclosure"]
 const CREDITS_PATH := "res://assets/CREDITS.md"
-const CLOSED_MARK := "\u25b6  "
-const OPEN_MARK := "\u25bc  "
+## The libraries in the Android app; how to renew the list is in `docs/push.md`.
+const ANDROID_PATH := "res://credits/android_libraries.json"
+## A copy of the push plugin's licence: its own folder is not exported.
+const PLUGIN_NOTICE_PATH := "res://credits/godotx_firebase_LICENSE.txt"
+## The one licence of the Android libraries that is not open source, and where it can be read.
+const ANDROID_SDK_LICENCE := "Android Software Development Kit License"
+const ANDROID_SDK_URL := "https://developer.android.com/studio/terms.html"
 const AI_DISCLOSURE: Array[String] = [
 	(
 		"This game is made with AI. Most of its code, tests and documents were written by Claude, "
@@ -33,7 +39,7 @@ var open_url: Callable = OS.shell_open
 var credits_path: String = CREDITS_PATH
 
 var _scroll: ScrollContainer
-var _buttons: Dictionary[String, Button] = { }
+var _buttons: Dictionary[String, CategoryButton] = { }
 ## The panels of the categories that have been opened once.
 var _panels: Dictionary[String, PanelContainer] = { }
 var _list: VBoxContainer
@@ -45,6 +51,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	GameTheme.apply(self, GamePalette.stone_menu())
 	# The theme's boxes are a few pixels stretched: smoothed, a tall panel fades instead.
+	# Remove when: the theme's boxes are drawn crisp on every screen (#533)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	# The same column as the list of games.
 	var row := HBoxContainer.new()
@@ -67,8 +74,8 @@ func _ready() -> void:
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_list)
 	for category in CATEGORIES:
-		var button := Button.new()
-		button.text = CLOSED_MARK + category
+		var button := CategoryButton.new()
+		button.text = category
 		button.pressed.connect(toggle.bind(category))
 		button.mouse_filter = Control.MOUSE_FILTER_PASS
 		_list.add_child(TouchLayout.touch_sized(button))
@@ -85,7 +92,7 @@ func toggle(category: String) -> void:
 	var was := _open
 	if not was.is_empty():
 		_panels[was].visible = false
-		_buttons[was].text = CLOSED_MARK + was
+		_buttons[was].open = false
 		_open = ""
 	if category == was:
 		return
@@ -93,7 +100,7 @@ func toggle(category: String) -> void:
 		_build(category)
 	_open = category
 	_panels[category].visible = true
-	_buttons[category].text = OPEN_MARK + category
+	_buttons[category].open = true
 	# Closing a long category above moves this one up, maybe out of sight.
 	_scroll.ensure_control_visible.call_deferred(_buttons[category])
 
@@ -194,10 +201,34 @@ func _build_components(content: VBoxContainer) -> void:
 				if not named.has(licence):
 					named.append(licence)
 		_label(content, "\n".join(lines))
+	_build_android(content, named)
 	var texts := Engine.get_license_info()
 	for licence in named:
 		_heading(content, licence)
 		_text(content, str(texts[licence]))
+	_heading(content, ANDROID_SDK_LICENCE)
+	_link(content, ANDROID_SDK_URL)
+
+
+## The push plugin with its notice and each library of the Android app. Adds the licences they name
+## to `named`, whose texts the engine holds; the Android SDK's is only linked.
+func _build_android(content: VBoxContainer, named: Array[String]) -> void:
+	var listed: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ANDROID_PATH))
+	var plugin: Dictionary = listed["plugin"]
+	_heading(content, "Added to the Android app")
+	_label(content, "%s %s" % [plugin["name"], plugin["version"]])
+	_text(content, FileAccess.get_file_as_string(PLUGIN_NOTICE_PATH))
+	for library: Dictionary in listed["libraries"]:
+		var lines: Array[String] = ["%s %s" % [library["name"], library["version"]]]
+		if library.has("copyright"):
+			lines.append(str(library["copyright"]))
+		if library.has("by"):
+			lines.append("From " + str(library["by"]))
+		var licence := str(library["licence"])
+		lines.append("Licence: " + licence)
+		if licence != ANDROID_SDK_LICENCE and not named.has(licence):
+			named.append(licence)
+		_label(content, "\n".join(lines))
 
 
 ## The licences a component names, for example both of "Expat and Zlib" or "Apache-2.0 or Expat".
@@ -211,24 +242,29 @@ static func licence_names(expression: String) -> Array[String]:
 
 ## The paragraphs of a licence text without the hard line breaks of its source. A line that starts a
 ## list item, a copyright line, a heading in capitals or a ruled line under a title stays a line
-## of its own.
+## of its own. A frame of `*` around a section is taken away.
 static func paragraphs(text: String) -> Array[String]:
 	var own_line := RegEx.create_from_string(
 		"^((\\d{1,2}(\\.\\d{1,2})*[.)]|\\(?([a-z]|[ivx]{1,4}|\\d{1,2})\\)|[ivx]{1,4}\\.|[*•o-])\\s"
 		+ "|Copyright (\\([cC]\\)|©|\\d{4})|[-=]{3,}$)"
 	)
 	var ends_line := RegEx.create_from_string("^(Copyright (\\([cC]\\)|©|\\d{4})|[-=]{3,}$)")
+	var reference := RegEx.create_from_string("\\d\\([a-z]\\)$")
+	var number := RegEx.create_from_string("^\\(\\d")
 	var found: Array[String] = []
 	var current := ""
 	var last := ""
 	for line: String in text.replace("\r", "").split("\n"):
-		var stripped := line.strip_edges()
+		var stripped := _unframed(line.strip_edges())
 		if stripped.is_empty():
 			if not current.is_empty():
 				found.append(current)
 			current = ""
 		elif current.is_empty():
 			current = stripped
+		elif reference.search(last) != null and number.search(stripped) != null:
+			# A reference such as "Section 2(a)(4)" cut in two, not a list item.
+			current += stripped
 		elif (
 			own_line.search(stripped) != null
 			or ends_line.search(last) != null
@@ -241,6 +277,13 @@ static func paragraphs(text: String) -> Array[String]:
 	if not current.is_empty():
 		found.append(current)
 	return found
+
+
+## `line` without the `*` at both of its ends; a line of nothing else becomes empty.
+static func _unframed(line: String) -> String:
+	if line.length() > 1 and line.begins_with("*") and line.ends_with("*"):
+		return line.lstrip("*").rstrip("*").strip_edges()
+	return line
 
 
 ## A short first line in capitals, such as "PREAMBLE".

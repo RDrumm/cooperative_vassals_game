@@ -59,6 +59,9 @@ func test_presets_include_the_art_credits() -> void:
 		for name in include_filter.split(","):
 			names.append(name.strip_edges())
 		assert_has(names, CreditsScreen.CREDITS_PATH.trim_prefix("res://"))
+		assert_has(names, "credits/*")
+		for path: String in [CreditsScreen.ANDROID_PATH, CreditsScreen.PLUGIN_NOTICE_PATH]:
+			assert_eq(path.get_base_dir(), "res://credits", path)
 
 
 ## No keystore path, user or password is stored in the presets: the release key comes from
