@@ -165,9 +165,9 @@ draw from it (designer, 2026-12-25).
   (`WAITING_CAP_PERCENT`, a constant like the ten-sided die). Each sync first moves a stopped step to now under the old
   value (`rebaseStopped`), then sets the value afresh; resuming just queues the arrival. A held Soldier keeps its step
   the same way in the `held_*` columns.
-- A destroyed bearer stays as a row in state `lost` with `lost_until`, carrying nothing. A destroyed Builder is deleted,
-  noted in `losses` with `returns_at`, and replaced by a unit with a new id, so orders to the old one are dropped. A
-  `noncombatant_respawn` event after `respawn_hours` (ruleset version 18) brings them back.
+- A destroyed bearer stays as a row in state `lost` with `lost_until`, carrying nothing; so does a destroyed Builder
+  (#530), which is also noted in `losses`. A `noncombatant_respawn` event after `respawn_hours` (ruleset version 18)
+  brings them back.
 - View: only the owner gets a `lost` bearer, as `slot`, `state` and `returnsAt` (null while a raider is on the hold,
   which tells the owner that a hidden one still is there, and, when the bearer is back or gets a time again, that it
   has left; accepted, designer, 2026-12-25). A stopped bearer or Builder has `travel.waiting`,
@@ -178,16 +178,38 @@ draw from it (designer, 2026-12-25).
 
 **As built (#420, road repair).** `server/src/world/repairs.ts`; rules in `docs/design.md` MH-15.
 
-- `syncFights` also runs `syncRepairs`, and so does a raid that damages a space. It gives every standing Builder with
-  no fight in its space one damaged space in reach (`units.repairing`): its own, else the neighbour damaged longest
-  ago, else (equal times) the first in the map's order. The choice is made again on every change, so damage on its own
-  space takes a Builder over at once.
+- `syncFights` also runs `syncRepairs`, and so does a raid that damages a space. It gives every Builder at work with
+  no fight in its space one damaged space in reach (`builders.repairing`): its job's own, else the neighbour damaged
+  longest ago, else (equal times) the first in the map's order. The choice is made again on every change, so damage on
+  its own space takes a Builder over at once. It also drops finished jobs and sends Builders off (#530, below).
 - The progress is on the `space_damage` row: `work_left_ms` (one Builder's time), `workers` and `counted_at`. It is
   rewritten only when the number of Builders on the space changes, and one `repair_done` event per space is queued for
   when the work runs out. That event deletes the row. No draws.
 - `repair_hours` is ruleset config (version 19).
 - View: a seat's own Builder has `repair` (`space` and `doneAt`, or null). `doneAt` counts every Builder on the space,
   seen or not (accepted, designer, 2026-12-25). No other seat is sent it.
+
+**As built (#530, Builders and the build queue).** `server/src/world/builders.ts` (walking and the four commands) and
+`repairs.ts` (who takes which job); rules in `docs/design.md` MH-10 and MH-15.
+
+- Migration 0032: `builders(game_id, seat, slot, state at_hold|travelling|working|lost, job_id, space, ...)`,
+  `build_jobs(id, game_id, seat, kind, space, position, started, paused)` and `build_job_keys`. Builder units, the
+  Builder's columns on `units` and `losses.returns_at` are removed. Games of an older ruleset version are not read, so
+  old Builder units are deleted, not converted.
+- One Builder per town the seat owns at game creation (`addBuilder`; #505 calls it for a claimed town).
+  `builder_seconds_per_hop` is ruleset config (version 27).
+- A free Builder takes the first job that is neither paused nor taken, one job each. A job is `started` from then on;
+  a lost Builder leaves it started and `paused`. An unstarted job is dropped once its space is repaired, a started one
+  once nothing in its reach is damaged. Which kinds take the neighbouring spaces is one table (`TAKES_NEIGHBOURS`).
+- Builders walk as units do, a `builder_arrive` event per step, and are destroyed and stopped as bearers are.
+- Routes: `POST /games/:id/builds` (`space`, `idempotencyKey`), `.../:jobId/move` (`before`, a job id or null),
+  `.../:jobId/remove` and `.../:jobId/resume`. Each runs under the game lock and refuses an account that no longer
+  holds the seat (404), a frozen seat and a finished game; a job is looked up by game, seat and id, so another seat's
+  answers like a missing one. A move of or before a started job is a 409 and changes nothing.
+- View: `units.builders` (own, live), `units.otherBuilders` (`seat`, `space`, `travel`; only in vision, not waiting at
+  its own hold) and `builds` (own queue, in order). Builders add nothing to vision. QA reveal-all shows all of both.
+- Client: `BuildPanel` (the header's "Build"), `RepairStrip` (a tap on a damaged space), and Builder discs that are no
+  units (`MapMarkers`).
 
 **As built (#444, telling the owner of a killed bearer).** `loseBearer` marks the message the bearer carried
 (`messages.bearer_killed`) and adds a `losses` row of kind `bearer` with a random id. Its `space` is stored only if the
@@ -255,7 +277,7 @@ game give up while it runs.
 **Rejected:** fixed ticks (decided against), because events are sparse and a tick loop does nothing for hours.
 Per-request-only simulation with no timer (cannot send pushes or run events at all while nobody is online).
 
-**As built (M3-T1).** Units (`server/src/world/units.ts`) are rows in `units`: seat, kind (`soldier|scout|builder`),
+**As built (M3-T1).** Units (`server/src/world/units.ts`) are rows in `units`: seat, kind (`soldier|scout`),
 the one space the unit is in, and either nothing else (idle) or a destination, the next space, and departure and
 arrival times. No route is stored, unlike a bearer's: the next hop is chosen when each hop starts, as the first step of
 the path with the least total travel time (`movement.ts`), and each `unit_arrive` event starts the following one. Hop
@@ -495,7 +517,7 @@ carries a supply except QA view-as of that seat. QA reveal shows none. The clien
 
 **As built (#503, Wagons).** Migration 0031 adds `wagons(id, game_id, seat, space, destination, next_space,
 departed_at, arrives_at, paused_at, waiting_outside)`. A Wagon is the third non-combatant and shares the walking,
-waiting, destroying and loss code of bearers and Builders (`noncombatants.ts`, `wagons.ts`); it is not a unit, so it
+waiting, destroying and loss code of bearers and Builders (`noncombatants.ts`, `wagons.ts`, `builders.ts`); it is not a unit, so it
 takes no order and gives no vision. Its cargo is rows of `stores` with `place_kind` `wagon` and the Wagon's id; on
 arrival at a hold it joins the supply up to the cap, at a town it becomes `town` rows without a cap (up to a technical
 limit of 1,000,000,000) that nothing reads until #504. A loss is a `losses` row of kind `wagon` with the cargo as
@@ -978,7 +1000,7 @@ settle loop processes. Deliver-now cancels the bearer's pending arrival and deli
 Migration 0005 makes `games.sandbox` immutable. The CLI is `npm run qa -- --help` (`QA_URL`, `QA_TOKEN`).
 
 **As built (M3-T5).** Units, orders and fog (#200). Routes, behind the same token, rate limit and sandbox check:
-`POST /qa/games/:id/units` (`kind` `soldier|scout|builder` with `seat`, or `enemy`, a raider, with none, and `space`),
+`POST /qa/games/:id/units` (`kind` `soldier|scout` with `seat`, or `enemy`, a raider, with none, and `space`),
 `POST /qa/games/:id/units/:unit/remove` (a unit or a raider), `POST /qa/games/:id/units/:unit/order` (`destination`),
 `POST /qa/games/:id/intel` (`seat`, `space`, `percent` 0 to 100) and `GET /qa/games/:id/reveal`. Each change is a `qa`
 event (`qa_spawn_unit`, `qa_remove_unit`, `qa_order`, `qa_set_intel`) whose payload holds the new ids. A refused one
