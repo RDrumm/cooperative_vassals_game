@@ -113,22 +113,28 @@ async function sendRequests(
   const { gameId, config, map, now } = moment;
   const hold = map.holdForSeat(seat);
   const cargoes = towns.map((): GoodAmount[] => []);
+  // One read each for what the hold has and how the lines are set: most moments have little or nothing to bring.
+  const held = await client.query<{ good: RawGood; amount: number }>(
+    `SELECT good, amount FROM stores
+     WHERE game_id = $1 AND place_kind = 'hold' AND place_id = $2 AND good = ANY($3::text[]) AND amount > 0`,
+    [gameId, hold, RAW_GOODS],
+  );
+  const set = await client.query<{ space: SpaceId; good: RawGood; request_hours: number }>(
+    "SELECT space, good, request_hours FROM town_lines WHERE game_id = $1 AND space = ANY($2::text[])",
+    [gameId, towns.map((town) => town.space)],
+  );
   for (const good of RAW_GOODS) {
+    const available = held.rows.find((row) => row.good === good)?.amount ?? 0;
+    if (available === 0) {
+      continue;
+    }
     const wanted: number[] = [];
     for (const { space } of towns) {
-      const line = await client.query<{ request_hours: number }>(
-        "SELECT request_hours FROM town_lines WHERE game_id = $1 AND space = $2 AND good = $3",
-        [gameId, space, good],
-      );
-      const hours = line.rows[0]?.request_hours ?? 0;
+      const hours = set.rows.find((row) => row.space === space && row.good === good)?.request_hours ?? 0;
       const due = hours > 0 && now % (hours * HOUR_MS) === 0;
       wanted.push(due ? Math.min(config.town_request_amount, await roomFor(client, moment, space, good)) : 0);
     }
-    const held = await client.query<{ amount: number }>(
-      "SELECT amount FROM stores WHERE game_id = $1 AND place_kind = 'hold' AND place_id = $2 AND good = $3",
-      [gameId, hold, good],
-    );
-    const shares = shareEvenly(held.rows[0]?.amount ?? 0, wanted);
+    const shares = shareEvenly(available, wanted);
     const total = shares.reduce((sum, share) => sum + share, 0);
     if (total === 0) {
       continue;
