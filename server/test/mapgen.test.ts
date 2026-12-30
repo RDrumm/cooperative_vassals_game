@@ -76,7 +76,7 @@ describe("map generator", () => {
     let goneOn = 0;
     for (const players of PLAYER_COUNTS) {
       for (const seed of [8, 3]) {
-        const { map, mainRoads } = buildMap(seed, players, defaultRuleset(players));
+        const { map, mainRoads } = buildMap(seed, players, resolveRuleset({ map_fair_edge_percent: 1000 }, players));
         const expected = mainRoads.map((road) => ({ space: road.at(-1), from: road.at(-2) }));
         assert.deepEqual(map.roadExits, expected);
         assert.equal(map.roadExits.length, players);

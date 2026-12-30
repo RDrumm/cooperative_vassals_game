@@ -119,8 +119,8 @@ const CASES: readonly {
     overrides: {},
     seeds: [...upTo(60), 1234, 99_999, 4_294_967_295],
     expected: {
-      4: "0cea50d4fc01077b20545e59eef0a49c08583b10531ddee18fd417d368b85de4",
-      8: "63c23bf5acf45b927d17d2aa3f1c5f04b012befeabca1b9f47580190ef805fc3",
+      4: "dfefd77d197fc902980cc46d50babe1c23edbe82fffef016f1b29d155e1ef455",
+      8: "0ec0f6cb78bc399251374ece34cf49c00e3e0e3173b22925c444187166b89c4f",
     },
   },
   {
@@ -129,8 +129,8 @@ const CASES: readonly {
     overrides: { map_outer_towns_per_domain: 3, map_outer_town_min_steps: 11, map_outer_town_max_steps: 15 },
     seeds: upTo(30),
     expected: {
-      4: "8cfe000f680bfd0c341e4fb6a4345c2f2206e9f435f9ce17b6d1a08156f67d8b",
-      8: "fb90d11e580aca2a20b533e8f37d3b3575d1a3ca8e2b4d4646eae5ee0a0aa45c",
+      4: "f93555391484ec8c260cc4e376e86223e24bb25a664416099237e12b4d85d651",
+      8: "ea1756e63393cbee8a8e0a2453cffb1b7637a73750e43741e4edd5780f86b9cf",
     },
   },
   {
@@ -139,8 +139,8 @@ const CASES: readonly {
     overrides: { map_lake_percent: 100, map_rivers_per_1000_edge_hexes: 100, map_bridge_max_hexes: 1 },
     seeds: [...upTo(20), 519, 618],
     expected: {
-      4: "b66e1a689df63f614d7c428d9843ef3dd202bb943af7be644f31764d4256e40d",
-      8: "3f2528cc753f4d7448db14273801cbbc9437b89283ce249f75ebce9c23433fa1",
+      4: "d23fa8d6b493b7776b296e5eb4570533821920a0ee7fb44cb7ea754467472d4d",
+      8: "1966d30d39c023d3c977306585bfdff25e5a0ceb6ccddf1ba2b8c53d17724630",
     },
   },
   {
@@ -156,7 +156,7 @@ const CASES: readonly {
     seeds: [261, 342, 10_653],
     expected: {
       4: "18e59529e54892eb6c60032824545509b8f9a5a81e26fd5b48a259205dd92fb3",
-      8: "e4017c0845c95a75493c06f49429a77e8f6b9601303a403bb4bed5a7dfdfc33e",
+      8: "438f9bfca49f363c6b108c28ddc5798caf096e05151389529da1d5d5cf3ba338",
     },
   },
   {
@@ -173,8 +173,8 @@ const CASES: readonly {
     },
     seeds: upTo(20),
     expected: {
-      4: "14842c90e207819f2bd159888bbb4460c60abffd9a3e068200068792ea451313",
-      8: "16fc64a3a648739e7eb0b7630de489c5b8b7177e31220c13be72e10b4273d271",
+      4: "0fe625d9554f80fe16d208e748e46ede94cf4f81d10d8c60d9f93d6a9c027ceb",
+      8: "b5350ada5db2f1c2990a75c887c22d504625570803aab369e0c1b8532f956d85",
     },
   },
 ];

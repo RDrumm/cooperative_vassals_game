@@ -148,9 +148,16 @@ export const MAP_RULES: readonly MapRule[] = [
   },
   {
     name: "enough deposits",
-    met: (measures, config) => measures.deposits * 100 >= config.map_deposit_min_percent * rockAmount(config),
+    // Deposits lie only near outer towns, and without them there is nothing to even out the rest with.
+    met: (measures, config) =>
+      config.map_outer_towns_per_domain === 0 ||
+      measures.deposits * 100 >= config.map_deposit_min_percent * rockAmount(config),
   },
-  { name: "even resources", met: (measures, config) => within(measures.worth, config.map_fair_worth_percent) },
+  {
+    name: "even resources",
+    met: (measures, config) =>
+      config.map_outer_towns_per_domain === 0 || within(measures.worth, config.map_fair_worth_percent),
+  },
   {
     name: "outer town travel times",
     met: (measures, config): boolean => {

@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import { generateMap, pickMap } from "../src/world/map-pick.ts";
 import { brokenRules, measureMap, unevenness } from "../src/world/map-rules.ts";
 import { generateMapOffThread } from "../src/world/map-thread.ts";
-import { buildMap } from "../src/world/mapgen.ts";
+import { UnevenTerrain, buildMap } from "../src/world/mapgen.ts";
 import { Rng } from "../src/world/rng.ts";
 import { PLAYER_COUNTS, resolveRuleset } from "../src/world/ruleset.ts";
 
@@ -18,8 +18,10 @@ describe("map picking", () => {
   it("keeps the most even candidate that meets every rule", () => {
     for (const players of PLAYER_COUNTS) {
       const config = resolveRuleset({ map_candidates: CANDIDATES }, players);
+      // Without the limit that stops a candidate early; `pickMap` drops those just the same.
+      const unjudged = { ...config, map_fair_edge_percent: 1000 };
       const seeds = new Rng(5);
-      const passing = Array.from({ length: CANDIDATES }, () => buildMap(seeds.nextInt(2 ** 32), players, config))
+      const passing = Array.from({ length: CANDIDATES }, () => buildMap(seeds.nextInt(2 ** 32), players, unjudged))
         .map((built) => ({ built, measures: measureMap(built, config) }))
         .filter(({ measures }) => brokenRules(measures, config).length === 0)
         .map(({ built, measures }) => ({ built, score: unevenness(measures, config) }));
@@ -64,6 +66,26 @@ describe("map picking", () => {
       assert.equal(picked.passed, 1);
       assert.deepEqual(picked.best, buildMap(next, 8, config));
       assert.deepEqual(generateMap(seed, 8, config), buildMap(next, 8, config).map);
+    }
+  });
+
+  /**
+   * Guards the early stop: a candidate with too uneven roads to the map edge is given up while it is built, and counts
+   * as breaking that rule, not as settings that do not fit.
+   */
+  it("stops a candidate whose roads to the map edge are too uneven", () => {
+    const config = resolveRuleset({ map_candidates: 2, map_candidates_max: 3, map_fair_edge_percent: 0 }, 8);
+    assert.throws(() => buildMap(1, 8, config), UnevenTerrain);
+    const picked = pickMap(1, 8, config);
+    assert.deepEqual([[...picked.broken], picked.refused], [[["even trips: edge", 3]], null]);
+  });
+
+  /** Guards that a game can be made with no outer towns, near which all deposits lie: it then has none. */
+  it("gives a map without outer towns", () => {
+    for (const players of PLAYER_COUNTS) {
+      const config = resolveRuleset({ map_candidates: CANDIDATES, map_outer_towns_per_domain: 0 }, players);
+      const kinds = new Set(Object.values(generateMap(1, players, config).deposits));
+      assert.ok(kinds.has("timber") && !kinds.has("stone") && !kinds.has("ore") && !kinds.has("gold"));
     }
   });
 

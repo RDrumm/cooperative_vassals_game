@@ -5,7 +5,7 @@
  * seed, player count and settings always give the same map.
  */
 import { brokenRules, measureMap, unevenness } from "./map-rules.ts";
-import { buildMap } from "./mapgen.ts";
+import { UnevenTerrain, buildMap } from "./mapgen.ts";
 import type { BuiltMap, GameMap } from "./mapgen.ts";
 import { Rng } from "./rng.ts";
 import type { Ruleset } from "./ruleset.ts";
@@ -15,6 +15,8 @@ export interface Picked {
   best: BuiltMap | null;
   /** How many candidates were made. */
   tried: number;
+  /** How many candidates were built to the end. */
+  built: number;
   /** How many candidates met every rule. */
   passed: number;
   /** For each rule broken, by name, how many candidates broke it. */
@@ -25,7 +27,10 @@ export interface Picked {
 
 export function pickMap(seed: number, players: number, config: Ruleset): Picked {
   const seeds = new Rng(seed);
-  const picked: Picked = { best: null, tried: 0, passed: 0, broken: new Map(), refused: null };
+  const picked: Picked = { best: null, tried: 0, built: 0, passed: 0, broken: new Map(), refused: null };
+  const count = (name: string): void => {
+    picked.broken.set(name, (picked.broken.get(name) ?? 0) + 1);
+  };
   let bestScore = Infinity;
   // Past the first `map_candidates`, the first to pass ends the search.
   while (picked.tried < config.map_candidates || (picked.best === null && picked.tried < config.map_candidates_max)) {
@@ -37,13 +42,18 @@ export function pickMap(seed: number, players: number, config: Ruleset): Picked 
       if (!(error instanceof RangeError)) {
         throw error;
       }
-      picked.refused ??= error;
+      if (error instanceof UnevenTerrain) {
+        count("even trips: edge");
+      } else {
+        picked.refused ??= error;
+      }
       continue;
     }
+    picked.built += 1;
     const measures = measureMap(candidate, config);
     const broken = brokenRules(measures, config);
     if (broken.length > 0) {
-      broken.forEach((name) => picked.broken.set(name, (picked.broken.get(name) ?? 0) + 1));
+      broken.forEach(count);
       continue;
     }
     picked.passed += 1;
@@ -61,10 +71,10 @@ export function pickMap(seed: number, players: number, config: Ruleset): Picked 
  * settings under which the holds or towns do not fit, and when no candidate of `map_candidates_max` meets every rule.
  */
 export function generateMap(seed: number, players: number, config: Ruleset): GameMap {
-  const { best, broken, refused, tried } = pickMap(seed, players, config);
+  const { best, built, refused, tried } = pickMap(seed, players, config);
   if (best === null) {
-    // When no candidate could even be built, say why; otherwise they were built and broke rules.
-    if (broken.size === 0 && refused !== null) {
+    // When no candidate had room for its places, say why; otherwise they were built and broke rules.
+    if (built === 0 && refused !== null) {
       throw refused;
     }
     throw new RangeError(`no fair map was found in ${String(tried)} tries`);

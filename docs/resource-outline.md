@@ -2,7 +2,7 @@
 
 **Status: settled by the designer on 2026-12-23, updated with their answers of 2026-12-27 and 2026-12-28 and with map tuning round 5 (#525).** It says what the map generator needs to
 know to place resources (Milestone 7A). `docs/design.md` records the decisions (section 5, MH-25 and
-the 2026-12-23 and 2026-12-27 rows of its decision log); this file has the detail. All numbers are placeholders.
+the 2026-12-23, 2026-12-27 and 2026-12-28 rows of its decision log); this file has the detail. All numbers are placeholders.
 
 Marks: **[D]** in `docs/design.md` before this outline, **[You]** said or agreed to by the designer, **[S]** a suggestion the
 designer accepted as a starting point when settling the outline, without confirming it item by item.

@@ -69,7 +69,7 @@ describe("map generator: towns over many seeds", () => {
       for (const count of [2, 3]) {
         const config = resolveRuleset({ map_towns_per_domain: count, map_outer_towns_per_domain: count }, players);
         for (const [seed, { map, mainRoads, marketRoads }] of built(100, count === 2 || players === 4 ? 95 : 55, (each) =>
-          buildMap(each, players, config),
+          buildMap(each, players, { ...config, map_fair_edge_percent: 1000 }),
         )) {
           const label = `${String(players)} players, ${String(count)} towns, seed ${String(seed)}`;
           const paved = new Set(map.roads.flatMap(({ from, to }) => [`${from} ${to}`, `${to} ${from}`]));
