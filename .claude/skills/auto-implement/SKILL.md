@@ -382,8 +382,9 @@ one waiting for the designer's merge): if starting would make a third, wait as u
 Only for a run with "implementers: server, then client". The same branch and the same PR hold both parts, and the two
 implementers never run at the same time.
 - Add to the first one's brief, in place of the lines that have it open a PR and end with `DONE:`: "Do the server part
-  only (database, server rules and messages, with their tests). Commit and push it, open no PR, and end with a message
-  that begins `HANDOVER:`." The handover holds: what is built; the message formats the client reads; what is left; every
+  only (database, server rules and messages, with their tests). Run lint and the targeted tests. Commit and push it,
+  open no PR, and end with a message that begins `HANDOVER:`." The handover holds: what is built; the results of lint
+  and the targeted tests; the message formats the client reads; what is left; every
   designer answer that still matters, in the designer's words, with any approved approach note; and the `Design:`,
   `Removed:` and `Not verified` bullets for the PR body.
 - On `HANDOVER:`, check that the branch is pushed, post the handover as a comment on the issue (nothing private), then
@@ -473,8 +474,8 @@ The waiting list is one line per waiting session:
 ## The Archive button
 Your chat always ends with the app's Archive button once its work is really over, and never shows it earlier. Over means
 one of:
-- finished: the PR is merged, the issue is closed, your worktrees are removed or reported, and every session that waited
-  for you has been sent `GO`. A session whose `GO` send failed counts once you have told the designer and asked them to
+- finished: the PR is merged, the issue is closed, your worktrees are removed or reported, the queue move of "The queue
+  file" has run or its refusal is reported, and every session that waited for you has been sent `GO`. A session whose `GO` send failed counts once you have told the designer and asked them to
   type `GO` in that chat;
 - stopped for good without finishing: after you have reported what you leave. A stop the designer can still resolve is
   not for good.
@@ -505,7 +506,8 @@ orchestrator, once its PR is merged, its issue closed and its `GO` messages sent
 It moves the lines of every closed issue, so a missed run is caught up by the next one. A finished issue is a closed one:
 no line of an unfinished issue and no `WAITING` line, the line of a waiting session, is ever moved. It keeps lines
 that other sessions append during the move. Never move, trim or rewrite the file by hand. If the script refuses, run it
-once more; if it still does, tell the designer what it said.
+once more; if it still does, tell the designer what it said. The one exception: when it says a `.before-move` file is
+left from an earlier move, do not run it again and do not delete that file; tell the designer what it said.
 
 Resume (master chat, after a stop, compaction or a fresh chat): the short file still holds everything about unfinished
 issues and waiting sessions; the archive is not needed. Rebuild the queue from this file, the PRs, the issue
