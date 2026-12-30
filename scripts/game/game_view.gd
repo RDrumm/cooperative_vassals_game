@@ -258,6 +258,10 @@ var damaged: Array[String] = []
 var losses: Array[Loss] = []
 ## The seat's own supply, in the server's order.
 var supply: Array[Supply] = []
+## The seat's own towns, in the server's order.
+var own_towns: Array[TownState.Town] = []
+## The most a day first.
+var request_choices: Array[TownState.Choice] = []
 var intel: Array[Intel] = []
 ## The seat's own Wagons first, then other seats'.
 var wagons: Array[Wagon] = []
@@ -538,6 +542,8 @@ static func parse(body: Dictionary, known: GameView = null) -> GameView:
 		return null
 	if not _parse_supply(view, body.get("supply")):
 		return null
+	if not _parse_own_towns(view, body.get("towns"), body.get("requestChoices")):
+		return null
 	return view
 
 
@@ -722,6 +728,38 @@ static func _parse_wagon(raw: Variant, own: bool, own_seat: int) -> Wagon:
 	if wagon.travel == null or not _parse_cargo(data.get("cargo"), wagon.cargo):
 		return null
 	return wagon
+
+
+## The seat's own `towns` and the `requestChoices` their lines can have, into `view`.
+static func _parse_own_towns(view: GameView, value: Variant, choices: Variant) -> bool:
+	if not value is Array or not choices is Array:
+		return false
+	var choice_list: Array = choices
+	for raw: Variant in choice_list:
+		if not raw is Dictionary:
+			return false
+		var data: Dictionary = raw
+		if not (is_num(data.get("hours")) and is_num(data.get("perDay"))):
+			return false
+		var choice := TownState.Choice.new()
+		choice.hours = int(data["hours"])
+		choice.per_day = int(data["perDay"])
+		view.request_choices.append(choice)
+	var list: Array = value
+	for raw: Variant in list:
+		var town := TownState.parse_town(raw)
+		if town == null:
+			return false
+		view.own_towns.append(town)
+	return true
+
+
+## The viewing seat's town on `space`, or null.
+func own_town(space: String) -> TownState.Town:
+	for town in own_towns:
+		if town.space == space:
+			return town
+	return null
 
 
 ## The seat's own `supply`, every entry with its good, amount and cap, into `view`.

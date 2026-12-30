@@ -48,6 +48,8 @@ func _view(revision: int, extra: Dictionary = { }) -> ApiResult:
 		},
 		"losses": [],
 		"supply": [],
+		"towns": [],
+		"requestChoices": [],
 		"wagons": { "own": [], "others": [] },
 		"builds": [],
 		"vision": [],

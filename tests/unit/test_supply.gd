@@ -59,7 +59,8 @@ func _panel(screen: GameScreen) -> SupplyPanel:
 func _lines(panel: SupplyPanel) -> Array[String]:
 	var lines: Array[String] = []
 	for child in panel.get_children():
-		lines.append((child as Label).text)
+		# Each good is its picture and then its words.
+		lines.append((child.get_child(1) as Label).text)
 	return lines
 
 

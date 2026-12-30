@@ -168,15 +168,17 @@ describe("Wagons", () => {
     assert.deepEqual(await stored(id, "town"), []);
   });
 
-  /** Guards the designer's decision of 2026-12-28: a town keeps what arrives, adds up later cargo, has no cap, and no view shows it. */
-  it("leaves a town's cargo in the town, unshown", async () => {
+  /** Guards that a town keeps what arrives, adds up later cargo and has no cap, and that only its owner is shown it. */
+  it("leaves a town's cargo in the town, shown to its owner alone", async () => {
     const id = await game({ supply_cap_wood: 50 });
-    const before = await view(id);
+    const before = await view(id, 1);
     await send(id, "A_hold", "a2", [{ good: "wood", amount: 500 }]);
     await send(id, "A_hold", "a2", [{ good: "wood", amount: 2 }]);
     await pass(id, 2 * HOP);
     assert.deepEqual(await stored(id, "town"), [["a2", "wood", 502]]);
-    const after = await view(id);
+    const own = (await view(id)).towns.find((town) => town.space === "a2");
+    assert.deepEqual(own?.leaving, [{ good: "wood", amount: 502 }]);
+    const after = await view(id, 1);
     assert.deepEqual({ ...after, serverTime: 0, revision: 0 }, { ...before, serverTime: 0, revision: 0 });
   });
 
@@ -424,7 +426,8 @@ describe("Wagons", () => {
       const cut = await game({}, {
         ...MAP,
         terrain: { ...MAP.terrain, c1: "lake" },
-        domains: MAP.domains.map((domain) => (domain.seat === 2 ? { ...domain, towns: ["b1"] } : domain)),
+        // The town b1 is seat 2's here: a town has one owner.
+        domains: MAP.domains.map((domain) => ({ ...domain, towns: domain.seat === 2 ? ["b1"] : domain.seat === 1 ? [] : domain.towns })),
       });
       const response = await post(cut, { from: "C_hold", to: "b1", cargo: FOOD }, 2);
       assert.equal(response.json<{ error: { code: string } }>().error.code, "unreachable_space");

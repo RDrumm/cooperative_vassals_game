@@ -30,7 +30,9 @@
  * - its own Wagons (`wagons.own`, #503, MH-22), wherever they are, with their cargo and when they should arrive: the
  *   fastest way under the roads as they are now, which takes no raider or fight ahead into account. Another seat's
  *   Wagon (`wagons.others`) only while the space it is in is in vision, then with its destination and cargo but no
- *   arrival time; intel never matters. Wagons give no vision. What a town holds is in no view;
+ *   arrival time; intel never matters. Wagons give no vision;
+ * - its own towns (`towns`, #504): each one's pool and refining lines, its request settings and when its next Wagon
+ *   leaves, wherever the seat's vision is. What a town holds is in no other seat's view;
  * - whether it is the host (`isHost`, #302) and, if so, the invite code (`inviteCode`). The code is in no other seat's
  *   view. No view names the host, but who it is is not secret: it follows from the frozen seats and the public handover
  *   rule;
@@ -78,6 +80,10 @@ import type { MessageView } from "./bearers.ts";
 import { walkedMs } from "./noncombatants.ts";
 import { loadGame } from "./game.ts";
 import { GOODS, inGoodsOrder, supplyCap } from "./goods.ts";
+import { RAW_GOODS, REFINES } from "./town-store.ts";
+import type { RawGood } from "./town-store.ts";
+import { TOWN_CLOCK, requestChoices } from "./towns.ts";
+import type { RequestChoice } from "./towns.ts";
 import type { Good, GoodAmount } from "./goods.ts";
 import { gameTransaction } from "./game-gate.ts";
 import { recordOpened } from "./inactivity.ts";
@@ -219,6 +225,49 @@ export interface SupplyState {
   amount: number;
 }
 
+/** One refining line of a town as stored. */
+export interface TownLineState {
+  seat: number;
+  space: SpaceId;
+  good: RawGood;
+  stored: number;
+  requestHours: number;
+  disabled: boolean;
+  /** When the piece being refined is done; null while the line is idle. */
+  doneAt: number | null;
+}
+
+/** What waits at a town for the next Wagon. */
+export interface TownGoodState extends GoodAmount {
+  seat: number;
+  space: SpaceId;
+}
+
+/** One refining line of the viewing seat's town. */
+export interface TownLineView {
+  good: RawGood;
+  output: Good;
+  stored: number;
+  capacity: number;
+  working: boolean;
+  doneAt: number | null;
+  /** Game hours between two deliveries of this good from the hold; 0 for never. */
+  requestHours: number;
+  /** A disabled line takes nothing from the pool and asks for nothing. */
+  disabled: boolean;
+}
+
+/** A town of the viewing seat (#504). */
+export interface TownView {
+  space: SpaceId;
+  /** When the towns' next Wagons leave; null in a game without the towns' clock. */
+  nextWagonAt: number | null;
+  /** What leaves with that Wagon if nothing changes: the pool, in `GOODS` order. */
+  leaving: GoodAmount[];
+  /** One line per raw good, in `RAW_GOODS` order. */
+  lines: TownLineView[];
+}
+
 export type ViewConfig = Pick<
   Ruleset,
   | "vision_radius_hops"
@@ -232,6 +281,8 @@ export type ViewConfig = Pick<
   | "wagon_seconds_per_hop"
   | "rough_terrain_time_percent"
   | "road_time_percent"
+  | "town_line_storage"
+  | "town_request_amount"
 >;
 
 /** Everything `buildView` needs; it may hold other seats' secrets, which is why the function filters. */
@@ -262,6 +313,11 @@ export interface WorldSnapshot {
   losses: readonly LossState[];
   /** What the viewing seat's hold holds. */
   supply: readonly SupplyState[];
+  /** The refining lines of the viewing seat's towns, and what waits there for a Wagon. */
+  townLines: readonly TownLineState[];
+  townGoods: readonly TownGoodState[];
+  /** When the towns' next Wagons leave, or null. */
+  nextTownWagonAt: number | null;
   /** The damaged spaces (`space_damage`). */
   damaged: ReadonlySet<SpaceId>;
   /** The road conditions that differ from the map's, raid damage included. */
@@ -472,6 +528,10 @@ export interface SeatView {
   losses: LossView[];
   /** Every good of the viewing seat's own supply, in `GOODS` order (#502). */
   supply: SupplyView[];
+  /** The viewing seat's own towns, in map order (#504). */
+  towns: TownView[];
+  /** The request settings a line can have besides never, the most a day first. */
+  requestChoices: RequestChoice[];
   /** The other seats that are frozen, in seat order (#301). */
   frozenSeats: FrozenSeat[];
   /** The open kick votes, in target seat order (#300); the one with `target` equal to `seat` is against this seat. */
@@ -480,6 +540,34 @@ export interface SeatView {
   isHost: boolean;
   /** The game's invite code as `XXXX-XXXX`; null for every seat but the host, and when the server has no key for it. */
   inviteCode: string | null;
+}
+
+/** The viewing seat's towns. Filtered again, though only the seat's own rows are read, and field by field. */
+function townViews(snapshot: WorldSnapshot, seat: number): TownView[] {
+  const lines = snapshot.townLines.filter((line) => line.seat === seat);
+  return snapshot.map.spaces
+    .filter((space) => lines.some((line) => line.space === space))
+    .map((space) => ({
+      space,
+      nextWagonAt: snapshot.nextTownWagonAt,
+      leaving: inGoodsOrder(
+        snapshot.townGoods.filter((held) => held.seat === seat && held.space === space && held.amount > 0),
+      ),
+      lines: RAW_GOODS.flatMap((good) =>
+        lines
+          .filter((line) => line.space === space && line.good === good)
+          .map((line) => ({
+            good,
+            output: REFINES[good],
+            stored: line.stored,
+            capacity: snapshot.config.town_line_storage,
+            working: line.doneAt !== null,
+            doneAt: line.doneAt,
+            requestHours: line.requestHours,
+            disabled: line.disabled,
+          })),
+      ),
+    }));
 }
 
 export function travelOf(bearer: BearerState, serverTime: number): Travel | null {
@@ -708,6 +796,8 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
       amount: snapshot.supply.find((entry) => entry.seat === seat && entry.good === good)?.amount ?? 0,
       cap: supplyCap(snapshot.config, good),
     })),
+    towns: townViews(snapshot, seat),
+    requestChoices: requestChoices(snapshot.config),
     // Field by field, as for enemies.
     frozenSeats: snapshot.frozenSeats
       .filter((frozen) => frozen.seat !== seat)
@@ -1011,6 +1101,33 @@ export async function loadView(
        WHERE s.game_id = $1 AND t.index = $2 AND s.place_kind = 'hold'`,
       [gameId, seat],
     );
+    // Only the viewing seat's towns are read at all; `buildView` filters by seat again.
+    const townLineRows = await client.query<{
+      seat: number;
+      space: SpaceId;
+      good: RawGood;
+      stored: number;
+      request_hours: number;
+      disabled: boolean;
+      done_at: string | null;
+    }>(
+      `SELECT t.seat, l.space, l.good, COALESCE(s.amount, 0) AS stored, l.request_hours, l.disabled, l.done_at FROM towns t
+         JOIN town_lines l ON l.game_id = t.game_id AND l.space = t.space
+         LEFT JOIN stores s ON s.game_id = l.game_id AND s.place_kind = 'refinery' AND s.place_id = l.space
+           AND s.good = l.good
+       WHERE t.game_id = $1 AND t.seat = $2`,
+      [gameId, seat],
+    );
+    const townGoodRows = await client.query<TownGoodState>(
+      `SELECT t.seat, t.space, s.good, sum(s.amount)::integer AS amount FROM towns t
+         JOIN stores s ON s.game_id = t.game_id AND s.place_id = t.space AND s.place_kind = 'town'
+       WHERE t.game_id = $1 AND t.seat = $2 GROUP BY t.seat, t.space, s.good`,
+      [gameId, seat],
+    );
+    const townClock = await client.query<{ due_at: string }>(
+      "SELECT due_at FROM events WHERE game_id = $1 AND kind = $2 ORDER BY due_at LIMIT 1",
+      [gameId, TOWN_CLOCK],
+    );
     // Only the viewing seat's rows are read at all; `buildView` filters by seat again.
     const intelRows = await client.query<IntelDbRow>(
       "SELECT seat, space, level, since, rising FROM intel WHERE game_id = $1 AND seat = $2 ORDER BY space",
@@ -1051,6 +1168,17 @@ export async function loadView(
           ...(row.cargo === null ? {} : { cargo: row.cargo }),
         })),
         supply: supplyRows.rows,
+        townLines: townLineRows.rows.map((row) => ({
+          seat: row.seat,
+          space: row.space,
+          good: row.good,
+          stored: row.stored,
+          requestHours: row.request_hours,
+          disabled: row.disabled,
+          doneAt: row.done_at === null ? null : Number(row.done_at),
+        })),
+        townGoods: townGoodRows.rows,
+        nextTownWagonAt: townClock.rows[0] === undefined ? null : Number(townClock.rows[0].due_at),
         damaged,
         roads,
         messages,

@@ -145,12 +145,12 @@ hold or in the King's land, and the game also adds its own every 6 game hours.
 
 1. In window 1 press "Supply": all ten goods with their caps, with a starting stock of wood, food and gold.
 2. `dev.sh qa advance 6h`: gold in both windows goes up, each in its own supply.
-3. `dev.sh qa advance 30d`: gold stops at its cap.
+3. `dev.sh qa advance 7d`: gold stops at its cap. (A long jump is slow, and the windows get "busy" meanwhile.)
 4. `dev.sh qa supply 0 stone 40`: window 1 shows the stone at its next refresh, window 2 does not.
 
 ## Wagons (#503)
 
-`bash tools/local/dev.sh up`, then open the game in both windows. Nothing in play sends a Wagon yet, so QA does.
+`bash tools/local/dev.sh up`, then open the game in both windows. Towns send them (see Towns below); QA can send any.
 `dev.sh qa view 0` and `dev.sh qa reveal` show the space ids of seat 0's hold and towns.
 
 1. `dev.sh qa wagon 0 <hold> <town> wood=5 food=3`: window 1 shows a cart in seat 0's colour. Tap it to see
@@ -159,6 +159,20 @@ hold or in the King's land, and the game also adds its own every 6 game hours.
 3. Send another, then `dev.sh qa spawn enemy <a space on its way>` and advance: window 1 shows "Wagon lost" with the
    cargo and a gravestone.
 4. Window 2 sees seat 0's Wagon only while it is inside window 2's vision, with seat number, destination and cargo.
+
+## Towns (#504)
+
+`bash tools/local/dev.sh up`, then open the game in both windows. `dev.sh qa view 0` shows the space ids of seat 0's
+towns.
+
+1. In window 1 tap one of your towns: its panel opens below the map, with every line at 12 a day. Window 2 gets no panel
+   for it.
+2. `dev.sh qa town 0 <town> ore=15 logs=4`: ore stores 10 (one is being refined, the rest waits under "Leaving for your
+   hold"), logs 3.
+3. `dev.sh qa advance 3h`: metal and wood are made, gold and surplus leave for the hold by Wagon.
+4. `dev.sh qa supply 0 stone 40`, then `dev.sh qa advance 6h`: a Wagon brings stone to each town.
+5. Set a line to Never, and tick "Disable" on another: its storage leaves with the next Wagon, and nothing enters it
+   until the tick is taken away.
 
 ## The Milestone 1 click-through
 

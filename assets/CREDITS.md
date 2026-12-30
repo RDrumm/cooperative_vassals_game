@@ -18,3 +18,11 @@ Godot engine (SIL Open Font License 1.1), so no font file is kept here.
 
 - Files: `toen/tiles.png`, `toen/LICENSE.txt` (the licence text that came with the pack)
 - `tiles.png` is the pack's own file, unchanged. `scripts/ui/map_sprites.gd` makes the changes when the game starts.
+
+## Icons of the goods
+
+- Original work, drawn for this game.
+
+### For developers (not shown in the game)
+
+- `scripts/ui/good_icons.gd` (#504) draws them; no file of this folder holds them.

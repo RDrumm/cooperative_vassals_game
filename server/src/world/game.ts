@@ -3,6 +3,8 @@ import type pg from "pg";
 import { addBuilder } from "./builders.ts";
 import { startHealing } from "./combat.ts";
 import { startHoldGold, stockHold } from "./goods.ts";
+import { createTown } from "./town-store.ts";
+import { startTowns } from "./towns.ts";
 import { startRaiders } from "./enemies.ts";
 import { startInactivityTimer } from "./inactivity.ts";
 import { createInvite } from "./invites.ts";
@@ -83,6 +85,8 @@ export interface CreateGameOptions {
   dailyHealing?: boolean;
   /** For tests only, as `dailyHealing`: whether a hand-made map queues the gold of the holds' population (#502). */
   holdGold?: boolean;
+  /** For tests only, as `dailyHealing`: whether a hand-made map queues the towns' moments and gold (#504). */
+  townClock?: boolean;
   /** Overrides applied on top of the default ruleset for the game's size; the result is validated. */
   ruleset?: Partial<Ruleset>;
 }
@@ -217,6 +221,12 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
         }
       }
     }
+    // Every seat's starting towns, empty seats too.
+    for (const { seat, space } of map.places.towns) {
+      if (seat !== null && seat < seatCount) {
+        await createTown(client, config, id, seat, space);
+      }
+    }
     // Every seat starts with its domain's units, empty seats too (designer, 2026-12-15).
     for (const domain of stored.domains.slice(0, seatCount)) {
       for (const unit of domain.units) {
@@ -239,6 +249,9 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
     }
     if (options.holdGold ?? fixture === undefined) {
       await startHoldGold(client, config, id);
+    }
+    if (options.townClock ?? fixture === undefined) {
+      await startTowns(client, config, id);
     }
     // The host is seat 0 (designer, 2026-12-13); with no player there, the game has no host.
     if (options.accountIds?.[0] !== undefined) {

@@ -1,7 +1,8 @@
 class_name SupplyPanel
 extends GridContainer
-## The game screen's "Supply" view (#502): every good of the seat's own supply with its amount and
-## cap, two to a row so that it fits a phone. It only shows what it is given.
+## The game screen's "Supply" view (#502): every good of the seat's own supply with its picture,
+## name, amount and cap, two to a row so that it fits a phone. The names make it the key to the
+## pictures used elsewhere (#504). It only shows what it is given.
 
 
 func _init() -> void:
@@ -34,7 +35,10 @@ func show_view(view: GameView) -> void:
 		remove_child(child)
 		child.queue_free()
 	for entry in view.supply:
+		var row := HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(GoodIcons.picture(entry.good))
 		var label := Label.new()
 		label.text = line_text(entry)
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		add_child(label)
+		row.add_child(label)
+		add_child(row)

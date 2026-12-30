@@ -14,6 +14,8 @@ import type { GameStatus, Json } from "./game.ts";
 import { kickSeat, recordAllOpened, setLastOpened } from "./inactivity.ts";
 import { NO_PLAYER } from "./seat-access.ts";
 import { setGoods, supplyCap } from "./goods.ts";
+import { receiveAtTown } from "./town-store.ts";
+import type { GoodAmount } from "./goods.ts";
 import type { Good } from "./goods.ts";
 import { FULL_INTEL, setIntel } from "./intel.ts";
 import type { StoredMap } from "./game-map.ts";
@@ -54,6 +56,7 @@ export const QA_EVENT_SET_LAST_OPENED = "qa_set_last_opened";
 export const QA_EVENT_RAID = "qa_raid";
 export const QA_EVENT_SET_SUPPLY = "qa_set_supply";
 export const QA_EVENT_SEND_WAGON = "qa_send_wagon";
+export const QA_EVENT_STOCK_TOWN = "qa_stock_town";
 
 /** The kind a QA spawn takes besides the unit kinds: a raider (#415). */
 export const ENEMY_KIND = "enemy";
@@ -150,6 +153,21 @@ async function onSetSupply(context: EventContext): Promise<Json> {
   return { seat, good, amount };
 }
 
+/** Puts goods into one of a seat's towns as a delivery would (#504); they come from no store. */
+async function onStockTown(context: EventContext): Promise<Json> {
+  const { seat, space, goods } = context.event.payload as unknown as { seat: number; space: string; goods: GoodAmount[] };
+  const { client, gameId, map } = context;
+  await requireSeat(client, gameId, seat);
+  const own = map.spaces.includes(space)
+    ? await client.query("SELECT 1 FROM towns WHERE game_id = $1 AND space = $2 AND seat = $3", [gameId, space, seat])
+    : null;
+  if (own === null || own.rows.length === 0) {
+    throw new AppError(400, "not_your_town", "That is not one of the seat's towns.");
+  }
+  await receiveAtTown(client, momentOf(context), space, goods);
+  return { seat, space };
+}
+
 /** Sends a Wagon whose cargo comes from no store (#503). Its places are checked by `sendWagon`. */
 async function onSendWagon(context: EventContext): Promise<Json> {
   const wagon = context.event.payload as unknown as NewWagon;
@@ -197,6 +215,7 @@ export const qaHandlers: EventHandlers = {
   [QA_EVENT_SPAWN_UNIT]: onSpawnUnit,
   [QA_EVENT_REMOVE_UNIT]: onRemoveUnit,
   [QA_EVENT_SEND_WAGON]: onSendWagon,
+  [QA_EVENT_STOCK_TOWN]: onStockTown,
   [QA_EVENT_ORDER]: onOrder,
   [QA_EVENT_SET_INTEL]: onSetIntel,
   [QA_EVENT_KICK_SEAT]: onKickSeat,
@@ -457,6 +476,23 @@ export async function qaRaid(
   );
   const { target, damaged, movedTo, fighting } = (logged.rows[0] as { outcome: QaRaidOutcome }).outcome;
   return { ...result, unitId: id, raid: { target, damaged, movedTo, fighting } };
+}
+
+/** Puts goods into one of a seat's towns, as a Wagon would deliver them. */
+export async function qaStockTown(
+  deps: WorldDeps,
+  gameId: string,
+  seat: number,
+  space: string,
+  goods: readonly GoodAmount[],
+): Promise<QaClockResult & { seat: number; space: string }> {
+  // A NUL cannot be stored in the event's payload.
+  if (space.includes("\0")) {
+    throw new AppError(400, "not_your_town", "That is not one of the seat's towns.");
+  }
+  const payload = { seat, space, goods: goods.map(({ good, amount }) => ({ good, amount })) };
+  const result = await runQaEvent(deps, gameId, QA_EVENT_STOCK_TOWN, payload);
+  return { ...result, seat, space };
 }
 
 /** Sends a Wagon at once from one of a seat's places to another; it happens in this call. */

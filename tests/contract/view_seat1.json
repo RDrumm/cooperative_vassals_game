@@ -337,6 +337,25 @@
       "cap": 100
     }
   ],
+  "towns": [],
+  "requestChoices": [
+    {
+      "hours": 3,
+      "perDay": 24
+    },
+    {
+      "hours": 6,
+      "perDay": 12
+    },
+    {
+      "hours": 12,
+      "perDay": 6
+    },
+    {
+      "hours": 24,
+      "perDay": 3
+    }
+  ],
   "frozenSeats": [
     {
       "seat": 0,

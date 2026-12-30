@@ -4,6 +4,8 @@ extends RefCounted
 ## idempotency key; a retry of a command that timed out (same game, recipient and text) reuses the
 ## key, so the server can never act twice.
 
+## The commands of the seat's own towns.
+var towns: TownCommands
 var _session: Session
 ## Keys of commands whose outcome is unknown, by command signature.
 var _pending_keys: Dictionary = { }
@@ -18,6 +20,7 @@ var _claiming: bool = false
 
 func _init(p_session: Session) -> void:
 	_session = p_session
+	towns = TownCommands.new(_send_keyed, _pending_keys)
 
 
 ## The games this account has a seat in and the ids of the games it was removed from:

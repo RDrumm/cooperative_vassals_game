@@ -54,6 +54,8 @@ func _view(revision: int, messages: Array) -> ApiResult:
 			},
 			"losses": [],
 			"supply": [],
+			"towns": [],
+			"requestChoices": [],
 			"wagons": { "own": [], "others": [] },
 			"builds": [],
 			"vision": [],

@@ -2,16 +2,18 @@
  * Wagons (#503, design MH-22): each carries a cargo from one place to another by itself, one hop at a time, by the
  * fastest way under the current terrain and roads, chosen again when each hop starts. It takes no orders. A raider
  * destroys it and a fight stops it as they do bearers and Builders (`noncombatants.ts`). At a hold its cargo joins the
- * supply, where what goes over a cap is lost; at a town it joins the town's goods. So far only the QA command sends one.
+ * supply, where what goes over a cap is lost; at a town it goes into the town's refining lines and pool (`town-store.ts`).
+ * Towns send them (`towns.ts`), and so does a QA command.
  */
 import type pg from "pg";
 import { AppError } from "../errors.ts";
-import { TOWN_LIMIT, addGoods, setGoods, supplyCap, takeCargo } from "./goods.ts";
-import type { GoodAmount, Place } from "./goods.ts";
+import { addGoods, setGoods, supplyCap, takeCargo } from "./goods.ts";
+import type { GoodAmount } from "./goods.ts";
 import type { SpaceId } from "./game-map.ts";
 import { nextHop, wagonPace } from "./movement.ts";
 import { WAGON_ARRIVE, isDeadly, loseWagon, syncNonCombatants } from "./noncombatants.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
+import { receiveAtTown } from "./town-store.ts";
 import { loadRoadConditions } from "./units.ts";
 import type { Moment } from "./units.ts";
 
@@ -87,11 +89,16 @@ async function deliver(
 ): Promise<void> {
   const { gameId, config, map } = moment;
   const atHold = map.holdForSeat(wagon.seat) === wagon.space;
-  const place: Place = { kind: atHold ? "hold" : "town", id: wagon.space };
-  for (const { good, amount } of await takeCargo(client, gameId, wagon.id)) {
-    await addGoods(client, gameId, place, good, amount, atHold ? supplyCap(config, good) : TOWN_LIMIT);
-  }
+  const cargo = await takeCargo(client, gameId, wagon.id);
+  // Gone before a town takes the goods, so nothing counts them as still on the way.
   await client.query("DELETE FROM wagons WHERE game_id = $1 AND id = $2", [gameId, wagon.id]);
+  if (!atHold) {
+    await receiveAtTown(client, moment, wagon.space, cargo);
+    return;
+  }
+  for (const { good, amount } of cargo) {
+    await addGoods(client, gameId, { kind: "hold", id: wagon.space }, good, amount, supplyCap(config, good));
+  }
 }
 
 /** A Wagon enters the next space: it is destroyed, delivers or starts its next hop. */

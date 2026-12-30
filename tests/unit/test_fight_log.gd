@@ -72,6 +72,8 @@ func _view_result() -> ApiResult:
 			},
 			"losses": [],
 			"supply": [],
+			"towns": [],
+			"requestChoices": [],
 			"wagons": { "own": [], "others": [] },
 			"builds": [],
 			"vision": [],

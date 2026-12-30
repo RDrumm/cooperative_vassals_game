@@ -38,6 +38,7 @@ import { sendMessage } from "../src/world/bearers.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
 import { GOODS } from "../src/world/goods.ts";
+import { RAW_GOODS } from "../src/world/town-store.ts";
 import { FULL_INTEL } from "../src/world/intel.ts";
 import { EDGES, SEAT_HOLDS, SPACES, cheapestPath, hopDistances, FIXTURE_WORLD, FIXTURE_MAP } from "./fixtures/map.ts";
 import type { SpaceId } from "./fixtures/map.ts";
@@ -58,7 +59,7 @@ import type { TestDatabase } from "./helpers.ts";
 const BEARER_HOP_MS = 600_000;
 const SECRET = "the-hidden-body";
 /** Every field a view may carry. A new field fails the tests until the designer's table says who may see it. */
-const VIEW_KEYS = ["builds", "clockPaused", "clockSpeed", "frozenSeats", "intel", "inviteCode", "isHost", "kickVotes", "losses", "map", "messages", "refreshIntervalMs", "revision", "seat", "serverTime", "supply", "units", "vision", "wagons"];
+const VIEW_KEYS = ["builds", "clockPaused", "clockSpeed", "frozenSeats", "intel", "inviteCode", "isHost", "kickVotes", "losses", "map", "messages", "refreshIntervalMs", "requestChoices", "revision", "seat", "serverTime", "supply", "towns", "units", "vision", "wagons"];
 const UNITS_KEYS = ["allies", "bearers", "builders", "enemies", "otherBuilders", "others", "own"];
 const MAP_KEYS = ["damaged", "deposits", "edges", "places", "spaces", "terrain", "version"];
 const UNIT_KEYS = ["id", "kind", "space", "travel"];
@@ -460,7 +461,7 @@ describe("information-model table", () => {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD, bearers: [bearer],
       units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null },
         { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null }],
-      builders: [], builds: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+      builders: [], builds: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], nextTownWagonAt: null, damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
     };
     assert.equal(buildView(snapshot, 0).units.others[0]?.travel.destination, "hub");
     assert.equal(buildView(snapshot, 1).units.bearers[0]?.travel?.destination, "c1");
@@ -472,7 +473,7 @@ describe("information-model table", () => {
       ({ id, fromSeat: 0, toSeat: 1, body: "b", sentAt: 1, deliveredAt, bearerKilled: true });
     const snapshot: WorldSnapshot = {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD, bearers: [],
-      units: [], builders: [], builds: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], damaged: new Set(), roads: [], messages: [killed("m1", null), killed("m2", 3)], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+      units: [], builders: [], builds: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], nextTownWagonAt: null, damaged: new Set(), roads: [], messages: [killed("m1", null), killed("m2", 3)], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
     };
     assert.deepEqual(buildView(snapshot, 0).messages.map((one) => [one.id, one.bearerKilled]), [["m1", true], ["m2", undefined]]);
     assert.deepEqual(buildView(snapshot, 1).messages.map((one) => [one.id, "bearerKilled" in one]), [["m2", false]]);
@@ -626,6 +627,17 @@ describe("property: no view holds what the table hides", () => {
       .filter((seat) => seat === seed % 3 || rng.nextInt(3) === 0)
       .map((seat) => ({ seat, reason: pick(["inactivity", "vote", "qa"] as const) }));
     const damaged = new Set(SPACES.filter(() => rng.nextInt(5) === 0));
+    // A town of each of two seats, or none, with every amount telling whose it is.
+    const townSpaces = ["a2", "b1", "c1"] as const;
+    const townLines = [0, 1, 2].filter(() => rng.nextInt(3) > 0).flatMap((seat) => RAW_GOODS.map((good) => ({
+      seat, space: townSpaces[seat] as SpaceId, good, stored: 7000 + seat, requestHours: 6, disabled: false, doneAt: null,
+    })));
+    // And a row of another seat at each town's space, which no real town has: the view goes by the seat too.
+    const townGoods = [0, 1, 2].filter(() => rng.nextInt(3) > 0).flatMap((seat) =>
+      [seat, (seat + 1) % 3].map((holder) => ({
+        seat: holder, space: townSpaces[seat] as SpaceId, good: pick(GOODS), amount: 8000 + holder,
+      })),
+    );
     const builds: JobState[] = [0, 1, 2].flatMap((seat) => Array.from({ length: rng.nextInt(3) }, (_, index) => ({
       seat, id: token(`job${String(seat)}`, index), kind: "repair" as const, space: pick(UNIT_SPACES), started: rng.nextInt(2) === 0,
       paused: false,
@@ -647,7 +659,7 @@ describe("property: no view holds what the table hides", () => {
     }));
     const snapshot: WorldSnapshot = {
       serverTime: 60, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD,
-      bearers, units, builders, builds, wagons, enemies, intel, fights, losses, supply, damaged, roads: [], messages, frozenSeats, kickVotes: [],
+      bearers, units, builders, builds, wagons, enemies, intel, fights, losses, supply, townLines, townGoods, nextTownWagonAt: 90, damaged, roads: [], messages, frozenSeats, kickVotes: [],
       // Any seat as host, or none; with a host, a code or (no server key) none.
       invite: pick([null, 0, 1, 2].map((hostSeat) => ({
         hostSeat,
@@ -685,6 +697,7 @@ describe("property: no view holds what the table hides", () => {
     const tally = emptyTally();
     let shownCodes = 0;
     let hiddenCodes = 0;
+    let shownTowns = 0;
     for (let seed = 1; seed <= 300; seed += 1) {
       const { snapshot, truth } = generate(seed);
       for (let seat = 0; seat < 3; seat += 1) {
@@ -703,12 +716,26 @@ describe("property: no view holds what the table hides", () => {
           snapshot.supply.filter((entry) => entry.seat === seat).map((entry) => [entry.good, entry.amount]),
           `world ${String(seed)}, seat ${String(seat)}: the supply is the seat's own`,
         );
+        const label = `world ${String(seed)}, seat ${String(seat)}`;
+        const ownsTown = snapshot.townLines.some((line) => line.seat === seat);
+        assert.equal(seen.towns.length, ownsTown ? 1 : 0, `${label}: only the seat's own town`);
+        for (const town of seen.towns) {
+          assert.ok(town.lines.every((line) => line.stored === 7000 + seat), `${label}: the lines are the seat's own`);
+          assert.ok(town.leaving.every((held) => held.amount === 8000 + seat), `${label}: what leaves is the seat's own`);
+        }
+        for (const other of [0, 1, 2].filter((one) => one !== seat)) {
+          for (const secret of [`"stored":${String(7000 + other)}`, `"amount":${String(8000 + other)}`]) {
+            assert.equal(JSON.stringify(seen).includes(secret), false, `${label}: seat ${String(other)}'s town`);
+          }
+        }
+        shownTowns += seen.towns.length;
         // Another seat's intel rows, levels included, change nothing in this seat's intel.
         const alone = buildView({ ...snapshot, intel: snapshot.intel.filter((row) => row.seat === seat) }, seat);
         assert.deepEqual(seen.intel, alone.intel, `world ${String(seed)}, seat ${String(seat)}: intel levels are the seat's own`);
       }
     }
     assert.ok(shownCodes > 0 && hiddenCodes > 0, "control: codes were both shown and hidden");
+    assert.ok(shownTowns > 20, "control: towns were shown");
     for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers", "lostBearers", "shownFrozen", "fightShown", "fightHidden", "hiddenLosses", "hiddenWagons", "shownWagons", "hiddenBuilders", "shownBuilders", "hiddenJobs"] as const) {
       assert.ok(tally[key] > 20, `control: the worlds hide and show every kind of thing (${key} is ${String(tally[key])})`);
     }

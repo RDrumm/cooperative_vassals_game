@@ -64,3 +64,11 @@ worked; descriptions in art terms and figures drawn by hand in code did not.
 
 Known limit: a black player's roofs are close to the grey ones of an unclaimed town. The flag tells them apart, since only
 a claimed town has one.
+
+## Icons of the goods (#504)
+
+The designer, 2026-12-30, on the town panel: "a lot of our language could be simplified if we used icons for certain
+concepts (Like resources) instead of full sentences". The ten goods (and the mark of a working line) are original
+pictures of 12 by 12 "pixels", drawn for this game as rows of characters in `scripts/ui/good_icons.gd`, with their
+colours in `GamePalette.ICON_COLOURS`. No art file and no third-party art. The Supply view shows each with its name, so
+it is the key. Final artwork is Milestone 8B.
