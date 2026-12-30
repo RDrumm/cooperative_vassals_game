@@ -1,0 +1,191 @@
+class_name TownPanel
+extends VBoxContainer
+## What a tap on an own town opens below the map (#504): when its next Wagon leaves, one row per
+## refining line (what it makes of what, how much a day it asks the hold for, what it has in
+## storage and a button that sends that home) and what leaves for the hold. It only shows what it
+## is given and reports what the player pressed; the game screen sends it.
+
+signal request_chosen(space: String, good: String, hours: int)
+signal send_home_pressed(space: String, good: String)
+signal close_pressed
+
+const NEVER_TEXT := "Never"
+const SEND_HOME_TEXT := "Send\nto hold"
+const COLUMNS := 4
+
+
+## One refining line's controls, kept while the panel shows the town, so that an open dropdown is
+## not closed by a fresh view.
+class Row:
+	extends RefCounted
+	var working: TextureRect
+	var request: OptionButton
+	var stored: Label
+	var send_home: Button
+
+
+## The town shown, or "" while closed.
+var space: String = ""
+
+var _title: Label
+var _next: Label
+var _grid: GridContainer
+var _leaving: HFlowContainer
+var _rows: Dictionary[String, Row] = { }
+var _close: Button
+var _next_wagon_at := -1
+var _busy := false
+
+
+func _init() -> void:
+	visible = false
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var header := HBoxContainer.new()
+	add_child(header)
+	_title = Label.new()
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(_title)
+	_close = Button.new()
+	_close.text = "Close"
+	_close.pressed.connect(func() -> void: close_pressed.emit())
+	header.add_child(TouchLayout.touch_sized(_close))
+	_next = Label.new()
+	add_child(_next)
+	_grid = GridContainer.new()
+	_grid.columns = COLUMNS
+	add_child(_grid)
+	var heading := Label.new()
+	heading.text = "Leaving for your hold:"
+	add_child(heading)
+	_leaving = HFlowContainer.new()
+	add_child(_leaving)
+
+
+## Opens for the own town on `at`, or closes when there is none there.
+func open(view: GameView, at: String) -> void:
+	if space != at:
+		_clear_rows()
+	space = at
+	show_view(view)
+
+
+func close() -> void:
+	space = ""
+	visible = false
+	_clear_rows()
+
+
+## Shows the town it was opened for as `view` has it now; closes when the view has none there.
+func show_view(view: GameView) -> void:
+	var town := view.own_town(space) if view != null and not space.is_empty() else null
+	if town == null:
+		close()
+		return
+	var title := MapMarkers.space_label(view, space)
+	_title.text = title.left(1).to_upper() + title.substr(1)
+	_next_wagon_at = town.next_wagon_at
+	for line in town.lines:
+		if not _rows.has(line.good):
+			_add_row(view, line)
+		_show_line(_rows[line.good], line)
+	for child in _leaving.get_children():
+		_leaving.remove_child(child)
+		child.queue_free()
+	for entry in town.leaving:
+		_leaving.add_child(GoodIcons.amount_of(entry.good, entry.amount))
+	if town.leaving.is_empty():
+		var nothing := Label.new()
+		nothing.text = "nothing yet"
+		_leaving.add_child(nothing)
+	visible = true
+
+
+## Counts down to the next Wagon at `now_ms` of game time.
+func update_time(now_ms: int) -> void:
+	_next.visible = _next_wagon_at >= 0
+	if _next.visible:
+		_next.text = "Next Wagon in %s" % ServerClock.format_game_time(_next_wagon_at - now_ms)
+
+
+## While a change is being sent, no other can be made.
+func set_busy(busy: bool) -> void:
+	_busy = busy
+	for row: Row in _rows.values():
+		row.request.disabled = busy
+		row.send_home.disabled = busy or row.stored.text.begins_with("0 ")
+
+
+func row(good: String) -> Row:
+	return _rows.get(good)
+
+
+func next_text() -> String:
+	return _next.text
+
+
+func close_button() -> Button:
+	return _close
+
+
+func leaving_box() -> HFlowContainer:
+	return _leaving
+
+
+func _clear_rows() -> void:
+	_rows.clear()
+	for child in _grid.get_children():
+		_grid.remove_child(child)
+		child.queue_free()
+
+
+## The dropdown shows pieces a day; its items carry the hours the server knows them by.
+func _add_row(view: GameView, line: GameView.TownLine) -> void:
+	if _rows.is_empty():
+		for heading: String in ["", "Deliver\na day", "In\nstorage", ""]:
+			var label := Label.new()
+			label.text = heading
+			_grid.add_child(label)
+	var made := Row.new()
+	var goods := HBoxContainer.new()
+	goods.add_child(GoodIcons.picture(line.good))
+	var arrow := Label.new()
+	arrow.text = "->"
+	goods.add_child(arrow)
+	goods.add_child(GoodIcons.picture(line.output))
+	made.working = GoodIcons.picture(GoodIcons.WORKING)
+	goods.add_child(made.working)
+	_grid.add_child(goods)
+	made.request = OptionButton.new()
+	for choice in view.request_choices:
+		made.request.add_item(str(choice.per_day))
+		made.request.set_item_metadata(made.request.item_count - 1, choice.hours)
+	made.request.add_item(NEVER_TEXT)
+	made.request.set_item_metadata(made.request.item_count - 1, 0)
+	made.request.item_selected.connect(_on_request_selected.bind(line.good))
+	TouchLayout.touch_sized_popup(made.request.get_popup())
+	_grid.add_child(TouchLayout.touch_sized(made.request))
+	made.stored = Label.new()
+	_grid.add_child(made.stored)
+	made.send_home = Button.new()
+	made.send_home.text = SEND_HOME_TEXT
+	made.send_home.pressed.connect(
+		func() -> void: send_home_pressed.emit(space, line.good)
+	)
+	_grid.add_child(TouchLayout.touch_sized(made.send_home))
+	_rows[line.good] = made
+
+
+func _show_line(shown: Row, line: GameView.TownLine) -> void:
+	# Kept in its place while idle, so the row does not move.
+	shown.working.modulate.a = 1.0 if line.working else 0.0
+	for index in shown.request.item_count:
+		if int(shown.request.get_item_metadata(index)) == line.request_hours:
+			shown.request.select(index)
+	shown.request.disabled = _busy
+	shown.stored.text = "%d of %d" % [line.stored, line.capacity]
+	shown.send_home.disabled = _busy or line.stored == 0
+
+
+func _on_request_selected(index: int, good: String) -> void:
+	var hours := int(_rows[good].request.get_item_metadata(index))
+	request_chosen.emit(space, good, hours)

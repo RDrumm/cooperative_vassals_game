@@ -160,6 +160,37 @@ class Supply:
 	var cap: int = 0
 
 
+## One refining line of an own town (#504).
+class TownLine:
+	extends RefCounted
+	var good: String = ""
+	## What the good is refined into.
+	var output: String = ""
+	var stored: int = 0
+	var capacity: int = 0
+	var working: bool = false
+	## Game hours between two deliveries of the good from the hold; 0 for never.
+	var request_hours: int = 0
+
+
+## A town of the viewing seat.
+class Town:
+	extends RefCounted
+	var space: String = ""
+	## When the towns' next Wagons leave, or -1 in a game without them.
+	var next_wagon_at: int = -1
+	## What leaves for the hold with that Wagon if nothing changes.
+	var leaving: Array[Cargo] = []
+	var lines: Array[TownLine] = []
+
+
+## A request setting a line can have besides never.
+class RequestChoice:
+	extends RefCounted
+	var hours: int = 0
+	var per_day: int = 0
+
+
 ## Another seat that is frozen (kicked), and why.
 class FrozenSeat:
 	extends RefCounted
@@ -220,6 +251,10 @@ var damaged: Array[String] = []
 var losses: Array[Loss] = []
 ## The seat's own supply, in the server's order.
 var supply: Array[Supply] = []
+## The seat's own towns, in the server's order.
+var own_towns: Array[Town] = []
+## The most a day first.
+var request_choices: Array[RequestChoice] = []
 var intel: Array[Intel] = []
 ## The seat's own Wagons first, then other seats'.
 var wagons: Array[Wagon] = []
@@ -495,6 +530,8 @@ static func parse(body: Dictionary, known: GameView = null) -> GameView:
 		return null
 	if not _parse_supply(view, body.get("supply")):
 		return null
+	if not _parse_own_towns(view, body.get("towns"), body.get("requestChoices")):
+		return null
 	return view
 
 
@@ -587,6 +624,75 @@ static func _parse_wagon(raw: Variant, own: bool, own_seat: int) -> Wagon:
 	if wagon.travel == null or not _parse_cargo(data.get("cargo"), wagon.cargo):
 		return null
 	return wagon
+
+
+## The seat's own `towns` and the `requestChoices` their lines can have, into `view`.
+static func _parse_own_towns(view: GameView, value: Variant, choices: Variant) -> bool:
+	if not value is Array or not choices is Array:
+		return false
+	var choice_list: Array = choices
+	for raw: Variant in choice_list:
+		if not raw is Dictionary:
+			return false
+		var data: Dictionary = raw
+		if not (is_num(data.get("hours")) and is_num(data.get("perDay"))):
+			return false
+		var choice := RequestChoice.new()
+		choice.hours = int(data["hours"])
+		choice.per_day = int(data["perDay"])
+		view.request_choices.append(choice)
+	var list: Array = value
+	for raw: Variant in list:
+		var town := _parse_own_town(raw)
+		if town == null:
+			return false
+		view.own_towns.append(town)
+	return true
+
+
+static func _parse_own_town(value: Variant) -> Town:
+	if not value is Dictionary:
+		return null
+	var data: Dictionary = value
+	var next: Variant = data.get("nextWagonAt")
+	if not data.get("space") is String or not data.get("lines") is Array:
+		return null
+	if next != null and not is_num(next):
+		return null
+	var town := Town.new()
+	town.space = str(data["space"])
+	town.next_wagon_at = -1 if next == null else int(next)
+	if not _parse_cargo(data.get("leaving"), town.leaving):
+		return null
+	var lines: Array = data["lines"]
+	for raw: Variant in lines:
+		if not raw is Dictionary:
+			return null
+		var entry: Dictionary = raw
+		if not (entry.get("good") is String and entry.get("output") is String):
+			return null
+		for key: String in ["stored", "capacity", "requestHours"]:
+			if not is_num(entry.get(key)):
+				return null
+		if not entry.get("working") is bool:
+			return null
+		var line := TownLine.new()
+		line.good = str(entry["good"])
+		line.output = str(entry["output"])
+		line.stored = int(entry["stored"])
+		line.capacity = int(entry["capacity"])
+		line.working = bool(entry["working"])
+		line.request_hours = int(entry["requestHours"])
+		town.lines.append(line)
+	return town
+
+
+## The viewing seat's town on `space`, or null.
+func own_town(space: String) -> Town:
+	for town in own_towns:
+		if town.space == space:
+			return town
+	return null
 
 
 ## The seat's own `supply`, every entry with its good, amount and cap, into `view`.

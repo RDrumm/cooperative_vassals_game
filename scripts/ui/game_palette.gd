@@ -30,6 +30,24 @@ class Menu:
 		main_text = Color(str(parts[7]))
 
 
+## The colours of the goods' pictures (`GoodIcons`), by the character that stands for each.
+const ICON_COLOURS: Dictionary[String, Color] = {
+	"k": Color("2a1f1a"),
+	"i": Color("0f0b09"),
+	"y": Color("d9a522"),
+	"Y": Color("f7d65a"),
+	"g": Color("4f8a3c"),
+	"b": Color("4f86c6"),
+	"w": Color("e8e6dc"),
+	"t": Color("8a5a33"),
+	"T": Color("c08a4a"),
+	"o": Color("e0b274"),
+	"s": Color("a9a9a4"),
+	"S": Color("75756f"),
+	"d": Color("5b5560"),
+	"m": Color("7f99ad"),
+}
+
 const PLAYER_NAMES: Array[String] = [
 	"blue",
 	"black",

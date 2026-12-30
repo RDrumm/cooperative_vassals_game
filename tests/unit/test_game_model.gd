@@ -38,6 +38,8 @@ func _view_body() -> Dictionary:
 		},
 		"losses": [],
 		"supply": [],
+		"towns": [],
+		"requestChoices": [],
 		"wagons": { "own": [], "others": [] },
 		"vision": ["-3,0", "-2,0"],
 		"intel": [],

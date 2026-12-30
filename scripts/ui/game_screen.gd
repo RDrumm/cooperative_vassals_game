@@ -7,6 +7,7 @@ extends Control
 ## is open.
 ## The "Fights" button shows the `FightsPanel` (#417); the list is asked for each time it is opened.
 ## The "Supply" button shows the `SupplyPanel`: the seat's own goods and their caps (#502).
+## A tap on an own town shows its `TownPanel` in the same part of the screen (#504).
 ## The inbox, Seats, Fights and Supply share one space and at most one of them is open (#473):
 ## opening one closes the others, and a closed one does not come back by itself.
 ## When a poll finds the game gone and the game list says this account was removed, polling stops
@@ -48,6 +49,7 @@ const ORDER_LOST_TEXT := "Order not sent: %s Press Send again."
 const ORDER_SENT_TEXT := "Order sent."
 const REMOVED_TEXT := "You were removed from this game."
 const VOTE_LOST_TEXT := "Vote not sent: %s Press the button again."
+const TOWN_LOST_TEXT := "%s The change may not have been made."
 const VOTE_SENT_TEXT := "Vote sent."
 const YES_TAKEN_BACK_TEXT := "Yes taken back."
 const CODE_COPIED_TEXT := "Invite code copied."
@@ -102,6 +104,7 @@ var _fights_button: Button
 var _fights_panel: FightsPanel
 var _supply_button: Button
 var _supply_panel: SupplyPanel
+var _town_panel: TownPanel
 ## Counts the openings of the Fights view, so an answer to an earlier one is dropped.
 var _fights_request: int = 0
 var _inbox_box: VBoxContainer
@@ -110,6 +113,7 @@ var _lists_scroll: ScrollContainer
 var _inbox_badge: Button
 var _inbox_collapsed: bool = false
 var _voting: bool = false
+var _towning: bool = false
 var _removed: bool = false
 var _checking_removed: bool = false
 ## Set once the list was read and did not name this game removed; the next accepted poll clears it.
@@ -164,6 +168,8 @@ func _process(delta: float) -> void:
 		_order_bar.update_prompt(_orders, _poller.view, now)
 		if _loss_info.visible:
 			_show_loss_info(_loss_info.space)
+		if _town_panel.visible:
+			_town_panel.update_time(now)
 
 
 func _build() -> void:
@@ -301,6 +307,11 @@ func _build() -> void:
 	_supply_panel = SupplyPanel.new()
 	_supply_panel.visible = false
 	lists.add_child(_supply_panel)
+	_town_panel = TownPanel.new()
+	_town_panel.request_chosen.connect(set_town_request)
+	_town_panel.send_home_pressed.connect(send_town_goods_home)
+	_town_panel.close_pressed.connect(close_town_panel)
+	lists.add_child(_town_panel)
 
 	_order_bar = OrderBar.new()
 	_order_bar.unit_chosen.connect(_on_unit_chosen)
@@ -431,6 +442,7 @@ func _update_send_button() -> void:
 
 func _on_seats_toggled(pressed: bool) -> void:
 	if pressed:
+		_town_panel.close()
 		_fights_button.button_pressed = false
 		_supply_button.button_pressed = false
 		set_inbox_collapsed(true)
@@ -439,6 +451,7 @@ func _on_seats_toggled(pressed: bool) -> void:
 
 func _on_fights_toggled(pressed: bool) -> void:
 	if pressed:
+		_town_panel.close()
 		_seats_button.button_pressed = false
 		_supply_button.button_pressed = false
 		set_inbox_collapsed(true)
@@ -448,6 +461,7 @@ func _on_fights_toggled(pressed: bool) -> void:
 
 func _on_supply_toggled(pressed: bool) -> void:
 	if pressed:
+		_town_panel.close()
 		_seats_button.button_pressed = false
 		_fights_button.button_pressed = false
 		set_inbox_collapsed(true)
@@ -462,7 +476,7 @@ func _show_panels() -> void:
 	_supply_panel.visible = _supply_button.button_pressed
 	_inbox_box.visible = not _inbox_collapsed
 	var shown := _inbox_box.visible or _seats_panel.visible or _fights_panel.visible
-	shown = shown or _supply_panel.visible
+	shown = shown or _supply_panel.visible or _town_panel.visible
 	_lists_scroll.visible = shown
 	_below.size_flags_vertical = Control.SIZE_EXPAND_FILL if shown else Control.SIZE_SHRINK_BEGIN
 	_place_order_bar()
@@ -499,6 +513,7 @@ func set_inbox_collapsed(collapsed: bool) -> void:
 		_seats_button.button_pressed = false
 		_fights_button.button_pressed = false
 		_supply_button.button_pressed = false
+		_town_panel.close()
 	_show_panels()
 	_update_inbox_badge()
 
@@ -559,6 +574,11 @@ func _on_view_changed(view: GameView) -> void:
 	service.settle_vote_starts(entry.game_id, view)
 	_update_seats(view)
 	_supply_panel.show_view(view)
+	service.settle_town_commands(entry.game_id, view)
+	if _town_panel.visible:
+		_town_panel.show_view(view)
+		if not _town_panel.visible:
+			_show_panels()
 	if _wagon_info.visible:
 		_wagon_info.refresh(view)
 	_rebuild_list(_received_box, "Received", Inbox.received(view), false)
@@ -616,9 +636,71 @@ func _on_space_tapped(space: String, unit_id: String = "") -> void:
 		var now := _poller.clock.now_ms(ServerClock.device_now_ms())
 		_wagon_info.open(_poller.view, space, now)
 		_place_wagon_info()
+		_open_town_panel(space, now)
 	if not was_selecting and _orders.is_selecting() and _status_label.text == ORDER_SENT_TEXT:
 		_status_label.text = ""
 	_update_order_bar()
+
+
+## Opens the panel of the own town on `space`, closing the other lists, or closes an open one when
+## the tap was elsewhere.
+func _open_town_panel(space: String, now_ms: int) -> void:
+	var view := _poller.view
+	if view == null or view.own_town(space) == null:
+		if _town_panel.visible:
+			close_town_panel()
+		return
+	# Closes Seats, Fights, Supply and the inbox first: they share this part of the screen.
+	_seats_button.button_pressed = false
+	_fights_button.button_pressed = false
+	_supply_button.button_pressed = false
+	set_inbox_collapsed(true)
+	_town_panel.open(view, space)
+	_town_panel.set_busy(_towning)
+	_town_panel.update_time(now_ms)
+	_show_panels()
+
+
+func close_town_panel() -> void:
+	_town_panel.close()
+	_show_panels()
+
+
+## Sets how often a town's line asks the hold for its good.
+func set_town_request(space: String, good: String, hours: int) -> void:
+	await _town_command(service.set_town_request.bind(entry.game_id, space, good, hours))
+
+
+## Sends what a town's line stores back to the hold.
+func send_town_goods_home(space: String, good: String) -> void:
+	await _town_command(service.send_town_goods_home.bind(entry.game_id, space, good))
+
+
+## Runs one town command; the next view shows what it did.
+func _town_command(command: Callable) -> void:
+	if _towning or _removed or _poller.view == null:
+		return
+	_towning = true
+	_town_panel.set_busy(true)
+	_status_label.text = "Sending..."
+	var result: ApiResult = await command.call()
+	if not is_inside_tree():
+		return
+	_towning = false
+	if _removed:
+		return
+	_poll_error_shown = false
+	var lost := ConnectionBanner.is_connection_failure(result)
+	if not lost:
+		_banner.observe(result)
+	if result.ok:
+		_status_label.text = ""
+		refresh_now()
+	else:
+		_status_label.text = TOWN_LOST_TEXT % result.error_message if lost else result.error_message
+	_town_panel.set_busy(false)
+	# The dropdown goes back to what the server has until a view says otherwise.
+	_town_panel.show_view(_poller.view)
 
 
 func _on_unit_chosen(unit_id: String) -> void:
@@ -712,6 +794,7 @@ func _show_removed() -> void:
 	_fights_button.disabled = true
 	_supply_button.button_pressed = false
 	_supply_button.disabled = true
+	close_town_panel()
 	_update_send_button()
 
 

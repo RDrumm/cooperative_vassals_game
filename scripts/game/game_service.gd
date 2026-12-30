@@ -12,6 +12,7 @@ var _sending: bool = false
 var _pending_orders: Dictionary = { }
 var _sending_order: bool = false
 var _voting: bool = false
+var _towning: bool = false
 var _claiming: bool = false
 
 
@@ -193,6 +194,55 @@ func forget_vote_starts(game_id: String) -> void:
 	for signature: String in _pending_keys.keys():
 		if signature.begins_with("start|%s|" % game_id):
 			_pending_keys.erase(signature)
+
+
+## Sets how often a town's line asks the hold for its good, in game hours; 0 is never. An
+## unanswered request for another setting of the line is dropped first: kept, its key would make
+## the server answer a later one as a repeat and change nothing.
+func set_town_request(game_id: String, space: String, good: String, hours: int) -> ApiResult:
+	var line := "town-request|%s|%s|%s|" % [game_id, space, good]
+	var signature := "%s%d" % [line, hours]
+	if not _towning:
+		for pending: String in _pending_keys.keys():
+			if pending.begins_with(line) and pending != signature:
+				_pending_keys.erase(pending)
+	return await _send_town(
+		signature,
+		"/games/%s/towns/%s/request" % [game_id, space.uri_encode()],
+		{ "good": good, "hours": hours },
+	)
+
+
+## Has a town's line give up what it stores: it leaves for the hold with the next Wagon.
+func send_town_goods_home(game_id: String, space: String, good: String) -> ApiResult:
+	return await _send_town(
+		_eject_signature(game_id, space, good),
+		"/games/%s/towns/%s/eject" % [game_id, space.uri_encode()],
+		{ "good": good },
+	)
+
+
+## Drops the unanswered sends home that `view` settles: a line that stores nothing. Kept, such a
+## key would make the server answer a later one as a repeat and leave the goods where they are.
+func settle_town_commands(game_id: String, view: GameView) -> void:
+	for town in view.own_towns:
+		for line in town.lines:
+			if line.stored == 0:
+				_pending_keys.erase(_eject_signature(game_id, town.space, line.good))
+
+
+func _eject_signature(game_id: String, space: String, good: String) -> String:
+	return "town-eject|%s|%s|%s" % [game_id, space, good]
+
+
+## Only one town command runs at a time.
+func _send_town(signature: String, path: String, body: Dictionary) -> ApiResult:
+	if _towning:
+		return ApiResult.failure(0, "busy", "A change is already being sent.", ApiResult.KIND_LOCAL)
+	_towning = true
+	var result := await _send_keyed(signature, path, body)
+	_towning = false
+	return result
 
 
 ## Takes over a frozen seat with an invite code as typed (the server reads any case, with or without

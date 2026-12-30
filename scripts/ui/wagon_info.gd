@@ -1,10 +1,11 @@
 class_name WagonInfo
 extends PanelContainer
-## What a tap on a hex with Wagons shows (#503): whose each Wagon is, where it goes and what it
-## carries, and for an own one when it arrives. It keeps following the Wagons it was opened for, and
-## closes by its cross or when none of them is in the view any more.
+## What a tap on a hex with Wagons shows (#503): whose each Wagon is, where it goes, what it
+## carries (pictures with amounts, #504) and, for your own, when it arrives. It keeps following the
+## Wagons it was opened for, and closes by its cross or when none of them is in the view any more.
 
-var _label: Label
+var _box: VBoxContainer
+var _text := ""
 var _close: Button
 var _ids: Array[String] = []
 
@@ -14,10 +15,9 @@ func _init() -> void:
 	mouse_force_pass_scroll_events = false
 	var row := HBoxContainer.new()
 	add_child(row)
-	_label = Label.new()
-	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(_label)
+	_box = VBoxContainer.new()
+	_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_box)
 	_close = Button.new()
 	_close.text = "✕"
 	_close.pressed.connect(close)
@@ -30,7 +30,7 @@ func _init() -> void:
 	)
 
 
-## The text for one Wagon.
+## What is said about one Wagon, goods in words: the popup shows the second line as pictures.
 static func wagon_text(view: GameView, wagon: GameView.Wagon) -> String:
 	var own := wagon.seat == view.seat
 	var whose := "Your Wagon" if own else "%s's Wagon" % GameEntry.seat_label(wagon.seat)
@@ -62,26 +62,53 @@ func open(view: GameView, space: String, now_ms: int) -> void:
 
 ## Shows the Wagons it was opened for as `view` has them now.
 func refresh(view: GameView) -> void:
+	var shown: Array[GameView.Wagon] = []
 	var texts: PackedStringArray = []
 	for wagon in view.wagons:
 		if _ids.has(wagon.id):
+			shown.append(wagon)
 			texts.append(wagon_text(view, wagon))
 	if texts.is_empty():
 		close()
 		return
 	var text_now := "\n".join(texts)
-	if _label.text != text_now:
-		_label.text = text_now
+	if _text != text_now:
+		_text = text_now
+		_show_wagons(view, shown)
 	visible = true
+
+
+func _show_wagons(view: GameView, wagons: Array[GameView.Wagon]) -> void:
+	for child in _box.get_children():
+		_box.remove_child(child)
+		child.queue_free()
+	for wagon in wagons:
+		var lines := wagon_text(view, wagon).split("\n")
+		_box.add_child(_line(lines[0]))
+		var cargo := HFlowContainer.new()
+		for entry in wagon.cargo:
+			cargo.add_child(GoodIcons.amount_of(entry.good, entry.amount))
+		_box.add_child(cargo)
+		if lines.size() > 2:
+			_box.add_child(_line("\n".join(lines.slice(2))))
+
+
+static func _line(line_text: String) -> Label:
+	var label := Label.new()
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.text = line_text
+	return label
 
 
 func close() -> void:
 	_ids = []
+	_text = ""
 	visible = false
 
 
+## What the popup says, goods in words.
 func text() -> String:
-	return _label.text
+	return _text
 
 
 func close_button() -> Button:

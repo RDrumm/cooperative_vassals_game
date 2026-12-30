@@ -70,6 +70,8 @@ func _game_screen(frame: Control, supply: Array[Dictionary] = []) -> GameScreen:
 		},
 		"losses": [],
 		"supply": supply,
+		"towns": [],
+		"requestChoices": [],
 		"wagons": { "own": [], "others": [] },
 		"vision": [],
 		"intel": [],
@@ -360,12 +362,34 @@ func test_open_supply_fits_phone() -> void:
 		if button.text == GameScreen.SUPPLY_TEXT:
 			button.button_pressed = true
 	await wait_process_frames(3)
-	var panels := screen.find_children("*", "GridContainer", true, false)
+	var panels := screen.find_children("*", "GridContainer", true, false).filter(
+		func(node: Node) -> bool: return node is SupplyPanel
+	)
 	assert_eq(panels.size(), 1, "the supply panel")
 	var panel := panels[0] as SupplyPanel
 	assert_true(panel.is_visible_in_tree(), "Supply is open")
 	assert_eq(panel.get_child_count(), 10, "every good listed")
 	_assert_fits_phone(frame, "game screen with Supply open")
+
+
+## The town's panel (#504), five full lines with their dropdowns and buttons and goods leaving, is
+## no wider than the narrowest phone the game is laid out for.
+func test_town_panel_fits_a_340_wide_phone() -> void:
+	var view := GameView.parse(
+		JSON.parse_string(FileAccess.get_file_as_string("res://tests/contract/view_seat0.json")),
+	)
+	var panel := TownPanel.new()
+	var frame := _frame()
+	GameTheme.apply(frame, GamePalette.menu_of(0))
+	frame.add_child(panel)
+	panel.open(view, view.own_towns[0].space)
+	panel.update_time(0)
+	await wait_process_frames(3)
+	assert_lt(panel.get_combined_minimum_size().x, 340.0)
+	for node in panel.find_children("*", "Button", true, false):
+		var button := node as Button
+		assert_gte(button.size.y, TouchLayout.MIN_TOUCH_SIZE, button.text)
+		assert_gte(button.size.x, TouchLayout.MIN_TOUCH_SIZE, button.text)
 
 
 ## The debug overlay is a top strip with a touch-sized button, and does not reach the composer.
