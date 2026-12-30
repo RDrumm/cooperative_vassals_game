@@ -209,7 +209,7 @@ Water may pile up where rivers meet. Shares are not evened out: seats are not ow
 
 * Engine: Godot.
 * Target platform: mobile. Push notifications are available for urgent events (WL-10).
-* Visual style (*decided 2026-12-27*, #391): pixel art in the manner of Advance Wars, cut from Toen's Medieval Strategy Sprite Pack; menus in the player's own colour; the engine's font, Open Sans. What was tried, dropped and why is in `docs/style.md`; the licences are in `assets/CREDITS.md`. Final artwork is Milestone 8B.
+* Visual style (*decided 2026-12-27*, #391): pixel art in the manner of Advance Wars, cut from Toen's Medieval Strategy Sprite Pack; menus in the player's own colour; the engine's font, Open Sans. What was tried, dropped and why is in `docs/style.md`; the licences are in `assets/CREDITS.md`. The app shows them on a Credits screen opened from the list of games, with the licences of the engine, the font and the engine's built-in libraries, and an AI disclosure (#517). Final artwork is Milestone 8B.
 * Everything else (resolution, input, performance budget, audio pipeline): TBD.
 
 ### Information model and server authority (drafted 2026-10-31)
