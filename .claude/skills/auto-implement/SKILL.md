@@ -271,13 +271,18 @@ STEP 1B - CONFIRM WITH THE DESIGNER
 A mistyped issue number would start a whole implementation of the wrong task, so never start from the number alone.
 If step 1 refused the issue, say why and stop: do not ask. Otherwise, before starting any session or posting any
 comment, show the designer: the issue number and title, its labels, its GitHub milestone, a one-line summary of the
-Musts, and what you are about to start. For a `security-sensitive` issue also give a one-line judgment of
+Musts, how many implementers it gets (see "One implementer or two" below), and what you are about to start. For a `security-sensitive` issue also give a one-line judgment of
 whether it is security-control work (see "SECURITY-CONTROL WORK"), so the designer can see it and correct it.
 For a queue, ask once for all: each issue as above, in order, plus your judgment of which issues share files or build on
 each other (so each waits for the previous one to be "ready" or "merged"). The card says that a yes approves starting
 any marked item, and that the designer can stop the queue, or remove or add an issue, at any time.
 Ask for confirmation with `AskUserQuestion`, with the options "Yes, start" and "No, cancel". Only a clear yes continues.
 Anything else (no, a different number, no answer) cancels: say that nothing was started and stop.
+
+One implementer or two (designer's rule, 2026-12-30). An issue gets a server implementer and then a fresh client
+implementer when its Musts need both a server change to the database or messages and a new or reworked screen or client
+command. Every other issue gets one implementer. Decide it here, before the run starts, from the issue; do not guess
+about size. The card says "implementers: one" or "implementers: server, then client".
 
 # ORCHESTRATOR SESSION (every issue)
 
@@ -291,7 +296,8 @@ On the yes, in that same turn (the app only allows `start_session` on a turn the
 
 The brief says: the issue number; "the designer confirmed this issue on <date> and asked for this setup: you run the
 implementer and the reviewers as your subagents (Agent and Skill tools)"; for a `security-sensitive` issue,
-"security-control work: yes/no" as the designer confirmed it; "before you read any project file, run
+"security-control work: yes/no" as the designer confirmed it; "implementers: one" or "implementers: server, then
+client" as the card said; "before you read any project file, run
 `bash tools/git/main_folder_check.sh`: on `behind`, run the `git -C <folder> merge --ff-only origin/main` it gives; on
 anything else but `up-to-date`, stop and ask the designer"; "then read AGENTS.md and
 `.claude/skills/auto-implement/SKILL.md` as a file (do not invoke it) and follow SHARED RULES and ORCHESTRATOR
@@ -319,8 +325,9 @@ one waiting for the designer's merge): if starting would make a third, wait as u
    those at once, while they are still at the screen. If a question needs figures, the implementer gets those first and
    asks before building the rest. Other questions are asked when you reach them. While a question is open, work that
    does not depend on the answer goes on.
-2. Run the FRESHNESS CHECK. Start the implementer: Agent, `general-purpose`, `isolation: worktree`,
-   `model` per the implementer row of SESSION MODELS. If it runs in the background, end your turn and wait for its
+2. Run the FRESHNESS CHECK. Start the implementer: Agent, `implementer` (`.claude/agents/implementer.md`, which has
+   only the tools the job needs), `isolation: worktree`, `model` per the implementer row of SESSION MODELS. If the Agent
+   tool does not offer `implementer`, stop and tell the designer; never use another agent instead. If it runs in the background, end your turn and wait for its
    notification; never poll. Never call `start_session`. Its brief is the IMPLEMENTER BRIEF plus:
    - As your first action in your worktree, create an untracked file `KEEP-WORKTREE` in its root, keep it until the run
      ends and never commit it. Stage files by name, never with `git add -A` or `git add .`. If your worktree folder is
@@ -329,6 +336,8 @@ one waiting for the designer's merge): if starting would make a third, wait as u
    - For security-control work, points 1 and 2 of "SECURITY-CONTROL WORK".
    - Do not wait for CI: as soon as the PR is open and your targeted tests and lint pass, end with `DONE:`, the PR link,
      the CI run you did not wait for, and anything left undone or unverified.
+
+   With "implementers: server, then client", this first one does the server part only: see "Server, then client" below.
 
    WHERE IT WORKS. The implementer works in its own worktree, which `isolation: worktree` makes under
    `.claude/worktrees/` in the main folder. Nobody removes that worktree while the run needs it, which is until the PR
@@ -358,7 +367,7 @@ one waiting for the designer's merge): if starting would make a third, wait as u
    finding you would defer or drop, every doubted one, and about anything you disagree with, one at a time.
    A fix round is pushed once, because every push waits for CI. Collect every finding to fix, the designer's answers and
    any CI failure you already know of first. Then send them all to the same implementer with `SendMessage`, in one
-   message; if it is gone, start a new one on the same branch (see "Replacing a lost implementer" under "Limits, progress
+   message (in a split run the client implementer gets the whole round, server findings too); if it is gone, start a new one on the same branch (see "Replacing a lost implementer" under "Limits, progress
    and resuming") and say so. Tell it to make every fix first and then push once. A failed CI run may still need another
    push: a red CI goes to it too. After its fixes it runs `gh pr checks <pr> --watch` once (one blocking call, with the
    longest tool timeout or in the background; if it reports no checks,
@@ -368,6 +377,23 @@ one waiting for the designer's merge): if starting would make a third, wait as u
    marked "(designer)" when they decided. For each deferred one, create the review-item issue as AGENTS.md describes,
    give it the source issue's GitHub milestone, and link it in the PR body. Exception (AGENTS.md, "Use GitHub
    Milestones"): a bug or missing feature found in a Balance and tuning issue goes to a roadmap milestone instead.
+
+## Server, then client
+Only for a run with "implementers: server, then client". The same branch and the same PR hold both parts, and the two
+implementers never run at the same time.
+- Add to the first one's brief, in place of the lines that have it open a PR and end with `DONE:`: "Do the server part
+  only (database, server rules and messages, with their tests). Run lint and the targeted tests. Commit and push it,
+  open no PR, and end with a message that begins `HANDOVER:`." The handover holds: what is built; the results of lint
+  and the targeted tests; the message formats the client reads; what is left; every
+  designer answer that still matters, in the designer's words, with any approved approach note; and the `Design:`,
+  `Removed:` and `Not verified` bullets for the PR body.
+- On `HANDOVER:`, check that the branch is pushed, post the handover as a comment on the issue (nothing private), then
+  run the FRESHNESS CHECK and start a fresh implementer as in step 2 of "The run". Its brief is the one under "Replacing
+  a lost implementer", with: "Do the client part", the handover word for word, and "the PR you open covers both parts,
+  and its body contains `Closes #<N>`". It may change the server where the client part needs it.
+- Review fixes and red CI go to the client implementer. The server implementer is not resumed after its handover.
+- A lost implementer is replaced for the same part: before the handover, the replacement does the server part and ends
+  with `HANDOVER:`; after it, the replacement's brief carries the handover.
 
 ## Security review
 Run the FRESHNESS CHECK. Start the security reviewer: Agent, `general-purpose`, `isolation: worktree` (so it is separate
@@ -421,9 +447,10 @@ unverified; ask them to say when it is merged.
 Never merge and never enable auto-merge. The merge is the designer's decision.
 When the designer says it is merged: run the FRESHNESS CHECK, confirm the issue is closed, send `GO` as below, tell the
 orchestrators of the queue's other open PRs to update their branch from `main` and read CI again, and remove your own
-implementer's worktree: delete its `KEEP-WORKTREE` file, then `git worktree remove` (without `--force`; if it refuses,
+implementers' worktrees (a split run has two): delete its `KEEP-WORKTREE` file, then `git worktree remove` (without `--force`; if it refuses,
 leave it and say so). Also remove the security reviewer's and the finding check's worktrees if `git worktree list`
-still shows them, without `--force`. Then see "The Archive button".
+still shows them, without `--force`. Then see "The Archive button", and before you show it, move the finished issues'
+lines out of the queue file as under "The queue file".
 
 ## Passing the baton
 WHO SENDS GO: the orchestrator of the issue being waited FOR. Always, and nobody else: not the master chat, not the
@@ -447,8 +474,8 @@ The waiting list is one line per waiting session:
 ## The Archive button
 Your chat always ends with the app's Archive button once its work is really over, and never shows it earlier. Over means
 one of:
-- finished: the PR is merged, the issue is closed, your worktrees are removed or reported, and every session that waited
-  for you has been sent `GO`. A session whose `GO` send failed counts once you have told the designer and asked them to
+- finished: the PR is merged, the issue is closed, your worktrees are removed or reported, the queue move of "The queue
+  file" has run or its refusal is reported, and every session that waited for you has been sent `GO`. A session whose `GO` send failed counts once you have told the designer and asked them to
   type `GO` in that chat;
 - stopped for good without finishing: after you have reported what you leave. A stop the designer can still resolve is
   not for good.
@@ -465,8 +492,25 @@ folder, not inside it. Never put it in the repository or on the issues. It has, 
 - `## WAITING LIST`: the lines above;
 - `## NOTES`: one line per stage, starting `#<issue>`, appended at the end of the file by that issue's orchestrator
   (stage and PR link).
-The file is shared: re-read it before writing, append, and change no line but the waiting lines as described.
-Resume (master chat, after a stop, compaction or a fresh chat): rebuild the queue from this file, the PRs, the issue
+It also holds older headings and free text. The file is shared: re-read it before writing, append, and change no line
+but the waiting lines as described.
+
+An orchestrator never reads the whole file, only the parts it needs (`<q>` is its path):
+- the waiting list: `grep -nE '^(WAITING|SENT) ' <q>`;
+- the orchestrator lines for the ids it must message: `grep -E '^#(<a>|<b>) local_' <q>`;
+- after a restart, its own issue's notes: `grep -E '^#<N> ' <q>`.
+
+FINISHED ISSUES MOVE OUT. `auto-implement-queue-archive.md`, next to the queue file, gets their lines. Who and when: each
+orchestrator, once its PR is merged, its issue closed and its `GO` messages sent, runs this from the main folder:
+`bash tools/queue/archive_queue.sh <q> $(gh issue list --state closed --limit 5000 --json number -q '.[].number')`.
+It moves the lines of every closed issue, so a missed run is caught up by the next one. A finished issue is a closed one:
+no line of an unfinished issue and no `WAITING` line, the line of a waiting session, is ever moved. It keeps lines
+that other sessions append during the move. Never move, trim or rewrite the file by hand. If the script refuses, run it
+once more; if it still does, tell the designer what it said. The one exception: when it says a `.before-move` file is
+left from an earlier move, do not run it again and do not delete that file; tell the designer what it said.
+
+Resume (master chat, after a stop, compaction or a fresh chat): the short file still holds everything about unfinished
+issues and waiting sessions; the archive is not needed. Rebuild the queue from this file, the PRs, the issue
 comments and the session states. Show the designer a status table (issue, PR, stage) and ask before restarting or
 messaging any session.
 
@@ -480,7 +524,7 @@ messaging any session.
 - Rename your chat with the PR number once it exists (`mcp__ccd_session_mgmt__set_session_title`); if that fails, say so
   and carry on.
 - After a restart or compaction, rebuild from the issue comments, the queue file, the PR and `git worktree list` before
-  starting anything.
+  starting anything. From the queue file read only the parts under "The queue file".
 - Replacing a lost implementer, or one whose worktree is gone (at any step, review fixes included): start a new one as in
   step 2 of "The run", but in its brief replace the first line of the IMPLEMENTER BRIEF with:
   "You take over branch `<branch>`; create no new branch. If `git worktree list` shows a folder that has it, work in
