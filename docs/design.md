@@ -1,6 +1,6 @@
 # Co-op Siege Game (working title) – Design Document
 
-Last updated: 2026-12-28 | Status: draft, nothing final
+Last updated: 2026-12-30 | Status: draft, nothing final
 
 > **How to read this doc (for Claude):** Items are grouped as Must haves (MH-), Would likes (WL-) and Stretch goals (SG-). Tiers are a first-pass proposal sorted from the 2026-10-24 brainstorm and are open to change. Section 7 lists undecided questions: do not treat those as settled, and ask the designer instead of guessing. Refer to features by ID (e.g. MH-03). Terminology: a space is "scouted" when it is at full intel (see MH-03).
 
@@ -540,3 +540,4 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
 |2026-12-27|Players may build only within 3 spaces (config) of their hold or a town they own, never in the capital; farms only right next to a town, other sources on a space two players can reach belong to the closer one. Replaces "no maximum range" and "anyone may build on any source" (2026-12-23).|Designer's answers on #506. Section 5, MH-25.|
 |2026-12-27|Deposits of stone, ore and gold are one space each, visible to everyone from the start, and each within exactly one player's building range. "Near" in the map's rules is the building range, not a travel time.|Designer's answers on #395: what the map promises is always usable.|
 |2026-12-28|In the map's resource rules a road space counts for farms and forest, the hold does not count as a place to be near (towns only), and forest counts only where the player could build on it. Deposits are stored and sent with the terrain.|Designer's answers on #395, after measuring how many maps pass.|
+|2026-12-30|Adds Milestone 8C – Sound after 8B, a settings screen in 8B (#527) and the GitHub milestone "Balance and tuning (always open)" for number changes and map tuning. Sound moves out of 8B. Milestone 11 keeps its first balance pass.|Designer's decisions (#528). Outside players should not get placeholder numbers.|
