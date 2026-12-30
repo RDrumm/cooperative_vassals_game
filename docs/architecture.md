@@ -910,6 +910,9 @@ screen.
   roads or vision change, so panning and zooming cost nothing. `MapRoads` says which sides of a hex have a road.
 - `MapSprites` cuts the pictures out of `assets/toen/tiles.png` when they are first needed, gives them a player's
   colours and keeps them. Licences: `assets/CREDITS.md`.
+- `CreditsScreen` (#517), opened from the list of games, shows `assets/CREDITS.md` (exported by name in both
+  presets) and takes the other licences from the engine at run time. The push plugin and the libraries it adds to the
+  Android app are listed in `credits/` (exported by name), which tests hold to the vendored plugin and its export script.
 
 **As built (#353, clicking a unit).** `MapView.space_tapped` carries the hex and, for a mouse click on an own unit's
 disc, that unit's id (`MapView.own_unit_at`). A touch is told apart by the emulated mouse event's device,

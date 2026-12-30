@@ -49,6 +49,21 @@ func test_presets_include_baked_config() -> void:
 		assert_true(include_filter.contains(ServerConfig.BAKED_PATH.trim_prefix("res://")))
 
 
+## The presets pack the art credits, which the Credits screen reads (#517): a `.md` file is not
+## exported unless named.
+func test_presets_include_the_art_credits() -> void:
+	var config := _presets()
+	for index: int in [0, 1]:
+		var include_filter: String = config.get_value("preset.%d" % index, "include_filter")
+		var names: Array[String] = []
+		for name in include_filter.split(","):
+			names.append(name.strip_edges())
+		assert_has(names, CreditsScreen.CREDITS_PATH.trim_prefix("res://"))
+		assert_has(names, "credits/*")
+		for path: String in [CreditsScreen.ANDROID_PATH, CreditsScreen.PLUGIN_NOTICE_PATH]:
+			assert_eq(path.get_base_dir(), "res://credits", path)
+
+
 ## No keystore path, user or password is stored in the presets: the release key comes from
 ## environment variables.
 func test_presets_hold_no_signing_secrets() -> void:
