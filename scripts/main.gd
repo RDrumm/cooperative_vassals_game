@@ -183,6 +183,13 @@ func _show_picker() -> void:
 	screen.games_listed.connect(_prune_seen)
 	screen.show_sign_out = OS.is_debug_build()
 	screen.sign_out_requested.connect(_sign_out)
+	screen.credits_requested.connect(_show_credits)
+	_swap_to(screen)
+
+
+func _show_credits() -> void:
+	var screen := CreditsScreen.new()
+	screen.back_requested.connect(_show_picker)
 	_swap_to(screen)
 
 

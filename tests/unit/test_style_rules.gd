@@ -73,9 +73,13 @@ func _screens() -> Array[Control]:
 	game.entry = entry
 	var check := ServerCheckOverlay.new()
 	check.check = ServerCheck.new(FakeApiClient.new(), "http://localhost:3000", "debug 0.1.0")
-	var screens: Array[Control] = [first, picker, game, check]
+	var credits := CreditsScreen.new()
+	var screens: Array[Control] = [first, picker, game, check, credits]
 	for screen in screens:
 		add_child_autofree(screen)
+	# Each category is built when first opened.
+	for category in CreditsScreen.CATEGORIES:
+		credits.toggle(category)
 	await wait_process_frames(3)
 	return screens
 

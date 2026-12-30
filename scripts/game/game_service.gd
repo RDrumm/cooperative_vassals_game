@@ -196,51 +196,63 @@ func forget_vote_starts(game_id: String) -> void:
 			_pending_keys.erase(signature)
 
 
-## Sets how often a town's line asks the hold for its good, in game hours; 0 is never. An
-## unanswered request for another setting of the line is dropped first: kept, its key would make
-## the server answer a later one as a repeat and change nothing.
+## Sets how often a town's line asks the hold for its good, in game hours; 0 is never.
 func set_town_request(game_id: String, space: String, good: String, hours: int) -> ApiResult:
-	var line := "town-request|%s|%s|%s|" % [game_id, space, good]
-	var signature := "%s%d" % [line, hours]
-	if not _towning:
-		for pending: String in _pending_keys.keys():
-			if pending.begins_with(line) and pending != signature:
-				_pending_keys.erase(pending)
 	return await _send_town(
-		signature,
+		_town_signature(game_id, "request", space, good),
+		str(hours),
 		"/games/%s/towns/%s/request" % [game_id, space.uri_encode()],
 		{ "good": good, "hours": hours },
 	)
 
 
-## Has a town's line give up what it stores: it leaves for the hold with the next Wagon.
-func send_town_goods_home(game_id: String, space: String, good: String) -> ApiResult:
+## Disables a town's line, or lets it work again.
+func set_town_line_disabled(
+		game_id: String,
+		space: String,
+		good: String,
+		disabled: bool,
+) -> ApiResult:
 	return await _send_town(
-		_eject_signature(game_id, space, good),
-		"/games/%s/towns/%s/eject" % [game_id, space.uri_encode()],
-		{ "good": good },
+		_town_signature(game_id, "disable", space, good),
+		str(disabled),
+		"/games/%s/towns/%s/disable" % [game_id, space.uri_encode()],
+		{ "good": good, "disabled": disabled },
 	)
 
 
-## Drops the unanswered sends home that `view` settles: a line that stores nothing. Kept, such a
-## key would make the server answer a later one as a repeat and leave the goods where they are.
+## Drops the unanswered town commands that `view` settles: a line already as they would set it.
 func settle_town_commands(game_id: String, view: GameView) -> void:
 	for town in view.own_towns:
 		for line in town.lines:
-			if line.stored == 0:
-				_pending_keys.erase(_eject_signature(game_id, town.space, line.good))
+			var request := _town_signature(game_id, "request", town.space, line.good)
+			_pending_keys.erase(request + str(line.request_hours))
+			var disable := _town_signature(game_id, "disable", town.space, line.good)
+			_pending_keys.erase(disable + str(line.disabled))
 
 
-func _eject_signature(game_id: String, space: String, good: String) -> String:
-	return "town-eject|%s|%s|%s" % [game_id, space, good]
+## Forgets the game's unanswered town commands, as the player leaves it.
+func forget_town_commands(game_id: String) -> void:
+	for signature: String in _pending_keys.keys():
+		if signature.begins_with("town|%s|" % game_id):
+			_pending_keys.erase(signature)
 
 
-## Only one town command runs at a time.
-func _send_town(signature: String, path: String, body: Dictionary) -> ApiResult:
+func _town_signature(game_id: String, kind: String, space: String, good: String) -> String:
+	return "town|%s|%s|%s|%s|" % [game_id, kind, space, good]
+
+
+## Only one town command runs at a time. An unanswered command for another value of the same
+## control is dropped first: kept, its key would make the server answer a later one as a repeat
+## and change nothing.
+func _send_town(control: String, value: String, path: String, body: Dictionary) -> ApiResult:
 	if _towning:
 		return ApiResult.failure(0, "busy", "A change is already being sent.", ApiResult.KIND_LOCAL)
+	for pending: String in _pending_keys.keys():
+		if pending.begins_with(control) and pending != control + value:
+			_pending_keys.erase(pending)
 	_towning = true
-	var result := await _send_keyed(signature, path, body)
+	var result := await _send_keyed(control + value, path, body)
 	_towning = false
 	return result
 

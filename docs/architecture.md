@@ -506,22 +506,24 @@ cargo and estimated arrival; another seat's only while its space is in the viewe
 step, destination and cargo, and never its arrival time. Towns send them (#504), and so does a QA command.
 
 **As built (#504, towns).** Migration 0032 adds `towns(game_id, space, seat)`, a row for every owned town (the
-starting towns at creation; claiming, #505, adds more), `town_lines(game_id, space, good, request_hours, done_at)`, one
-per raw good, and `town_command_keys`. A town's goods are `stores` rows at its space: `town` (the general pool),
-`refinery` (the lines' storage) and `ejected` (what a line gave up, kept apart so that no line takes it back).
+starting towns at creation; claiming, #505, adds more), `town_lines(game_id, space, good, request_hours, disabled, done_at)`, one
+per raw good, and `town_command_keys`. A town's goods are `stores` rows at its space: `town` (the general pool) and
+`refinery` (the lines' storage).
 `town-store.ts` takes goods in and refines: a line takes one piece out of its storage, works `town_refine_hours` on it
 (event `town_refined`), puts the refined good in the pool and refills from the pool. `towns.ts` has two repeating
 events: `town_gold` (every `town_gold_interval_hours`, into every pool) and `town_clock` (every
-`town_wagon_interval_hours`, 3): each town sends pool and ejected goods to its hold in one Wagon, then each due line
+`town_wagon_interval_hours`, 3): each town sends its pool to its hold in one Wagon, then each due line that is not disabled
 (`now` a multiple of its `request_hours`) takes up to `town_request_amount` from the hold, less what it stores and
 what is in Wagons heading to the town, a short good shared evenly with leftovers in map order, one Wagon per town.
 Numbers are ruleset version 27. Frozen and empty seats go on like any other. A player's two commands are
 `POST /games/:id/towns/:space/request` (`good`, `hours`: 0 for never, 3, 6, 12 or 24; `idempotencyKey`) and
-`.../eject` (`good`, `idempotencyKey`): the seat comes from the account, a frozen seat is 409, and any town not the
+`.../disable` (`good`, `disabled`: true or false; `idempotencyKey`): a disabled line gives its storage to the pool,
+takes nothing from it and asks for nothing. The seat comes from the account, a frozen seat is 409, and any town not the
 seat's own is 400 `not_your_town`. A seat view carries `towns` (its own only: `space`, `nextWagonAt`, `leaving`,
 `lines`) and `requestChoices` (`hours`, `perDay`); no other view holds any town's goods, and QA reveal shows none.
 The event order at one time is gold first, so it leaves with that moment's Wagon. The game-wide `revision` moves with
-every town event, so a seat can tell that something happened somewhere, not what or whose.
+every town event and every command that changes a line (not one that leaves it as it was), so a seat can tell that
+something happened somewhere, not what or whose.
 
 ## 5. Timed messages
 
@@ -907,6 +909,9 @@ screen.
   roads or vision change, so panning and zooming cost nothing. `MapRoads` says which sides of a hex have a road.
 - `MapSprites` cuts the pictures out of `assets/toen/tiles.png` when they are first needed, gives them a player's
   colours and keeps them. Licences: `assets/CREDITS.md`.
+- `CreditsScreen` (#517), opened from the list of games, shows `assets/CREDITS.md` (exported by name in both
+  presets) and takes the other licences from the engine at run time. The push plugin and the libraries it adds to the
+  Android app are listed in `credits/` (exported by name), which tests hold to the vendored plugin and its export script.
 
 **As built (#353, clicking a unit).** `MapView.space_tapped` carries the hex and, for a mouse click on an own unit's
 disc, that unit's id (`MapView.own_unit_at`). A touch is told apart by the emulated mouse event's device,

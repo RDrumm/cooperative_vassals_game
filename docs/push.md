@@ -54,6 +54,15 @@ only `type: message_received` and the `game_id`, so the app can open that game's
 - **Delivery stays hidden from the sender** until they see it or the bearer is home (OQ-24, #123). This push goes to
   the recipient only and adds no sender-visible signal.
 
+## Credits for what the build adds (#517)
+
+The Credits screen lists the plugin and every library in the app's Gradle runtime classpath from
+`credits/android_libraries.json`, with a copy of the plugin's licence in `credits/`. After a change of the plugin, its
+Firebase versions or Godot's Android template, renew both: in the generated `android/build` folder run
+`./gradlew :dependencies --configuration standardReleaseRuntimeClasspath -Pplugins_remote_binaries="<the Maven coordinates, joined by |>"`,
+and take each library's licence from its published POM. Tests check the plugin's version and notice and the two Firebase
+libraries, not what those pull in.
+
 ## Designer steps (needs you; neither file is ever committed)
 
 1. Create a Firebase project (console.firebase.google.com). Add an **Android app** with package name

@@ -156,14 +156,12 @@ async function onSetSupply(context: EventContext): Promise<Json> {
 /** Puts goods into one of a seat's towns as a delivery would (#504); they come from no store. */
 async function onStockTown(context: EventContext): Promise<Json> {
   const { seat, space, goods } = context.event.payload as unknown as { seat: number; space: string; goods: GoodAmount[] };
-  const { client, gameId } = context;
+  const { client, gameId, map } = context;
   await requireSeat(client, gameId, seat);
-  const own = await client.query("SELECT 1 FROM towns WHERE game_id = $1 AND space = $2 AND seat = $3", [
-    gameId,
-    space,
-    seat,
-  ]);
-  if (own.rows.length === 0) {
+  const own = map.spaces.includes(space)
+    ? await client.query("SELECT 1 FROM towns WHERE game_id = $1 AND space = $2 AND seat = $3", [gameId, space, seat])
+    : null;
+  if (own === null || own.rows.length === 0) {
     throw new AppError(400, "not_your_town", "That is not one of the seat's towns.");
   }
   await receiveAtTown(client, momentOf(context), space, goods);
@@ -488,6 +486,10 @@ export async function qaStockTown(
   space: string,
   goods: readonly GoodAmount[],
 ): Promise<QaClockResult & { seat: number; space: string }> {
+  // A NUL cannot be stored in the event's payload.
+  if (space.includes("\0")) {
+    throw new AppError(400, "not_your_town", "That is not one of the seat's towns.");
+  }
   const payload = { seat, space, goods: goods.map(({ good, amount }) => ({ good, amount })) };
   const result = await runQaEvent(deps, gameId, QA_EVENT_STOCK_TOWN, payload);
   return { ...result, seat, space };

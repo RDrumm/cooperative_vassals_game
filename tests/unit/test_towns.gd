@@ -47,8 +47,8 @@ func _panel() -> TownPanel:
 
 
 ## A game screen whose first polls have answered with the golden view.
-func _screen() -> GameScreen:
-	for poll in 6:
+func _screen(polls: int = 6) -> GameScreen:
+	for poll in polls:
 		_api.queue(ApiResult.success(200, _golden()))
 	var entry := GameEntry.new()
 	entry.game_id = "g1"
@@ -90,7 +90,9 @@ func test_bad_towns_are_refused() -> void:
 		var body := _golden()
 		(body["towns"][0] as Dictionary).erase(key)
 		assert_null(GameView.parse(body), key)
-	for key: String in ["good", "output", "stored", "capacity", "working", "requestHours"]:
+	for key: String in [
+		"good", "output", "stored", "capacity", "working", "requestHours", "disabled",
+	]:
 		var body := _golden()
 		(body["towns"][0]["lines"][0] as Dictionary).erase(key)
 		assert_null(GameView.parse(body), key)
@@ -104,6 +106,8 @@ func test_a_row_shows_its_line() -> void:
 	assert_eq(grain.request.get_item_text(grain.request.selected), "12")
 	assert_eq(grain.working.modulate.a, 1.0)
 	assert_eq(panel.row("fish").working.modulate.a, 0.0)
+	assert_false(grain.disable.button_pressed)
+	assert_true(panel.row("fish").disable.button_pressed)
 	var stone := panel.row("stone")
 	assert_eq(stone.request.get_item_text(stone.request.selected), "Never")
 	var ore := panel.row("ore")
@@ -114,27 +118,33 @@ func test_a_row_shows_its_line() -> void:
 	assert_eq(items, ["24", "12", "6", "3", "Never"] as Array[String])
 
 
-## "Send to hold" is off for a line that stores nothing, and everything is off while sending.
-func test_controls_that_cannot_be_used_are_off() -> void:
+## Everything is off while a change is being sent, and on again afterwards.
+func test_controls_are_off_while_sending() -> void:
 	var panel := _panel()
-	assert_false(panel.row("grain").send_home.disabled)
-	assert_true(panel.row("fish").send_home.disabled)
 	panel.set_busy(true)
-	assert_true(panel.row("grain").send_home.disabled)
+	assert_true(panel.row("grain").disable.disabled)
 	assert_true(panel.row("grain").request.disabled)
 	panel.set_busy(false)
-	assert_false(panel.row("grain").send_home.disabled)
-	assert_true(panel.row("fish").send_home.disabled)
+	assert_false(panel.row("grain").disable.disabled)
+	assert_false(panel.row("grain").request.disabled)
 
 
-## A choice in the dropdown and a press of the button report the town, the line and the hours.
+## A choice in the dropdown and a switch of "Disable" report the town, the line and the value,
+## and a view that switches it reports nothing.
 func test_the_panel_reports_what_was_pressed() -> void:
 	var panel := _panel()
 	watch_signals(panel)
 	panel.row("grain").request.item_selected.emit(4)
 	assert_signal_emitted_with_parameters(panel, "request_chosen", [TOWN, "grain", 0])
-	panel.row("logs").send_home.pressed.emit()
-	assert_signal_emitted_with_parameters(panel, "send_home_pressed", [TOWN, "logs"])
+	var body := _golden()
+	body["towns"][0]["lines"][0]["disabled"] = true
+	panel.show_view(GameView.parse(body))
+	assert_true(panel.row("grain").disable.button_pressed)
+	assert_signal_not_emitted(panel, "disable_toggled")
+	panel.row("logs").disable.button_pressed = true
+	assert_signal_emitted_with_parameters(panel, "disable_toggled", [TOWN, "logs", true])
+	panel.row("logs").disable.button_pressed = false
+	assert_signal_emitted_with_parameters(panel, "disable_toggled", [TOWN, "logs", false])
 
 
 ## A fresh view keeps the same controls, so an open dropdown stays, and a lost town closes it.
@@ -224,18 +234,66 @@ func test_a_lost_request_does_not_outlive_another_choice() -> void:
 	assert_ne(str(_api.calls.back()["body"]["idempotencyKey"]), first)
 
 
-## An unanswered "send to hold" keeps its key for a retry, until the view shows the line empty.
-func test_a_lost_send_home_is_settled_by_an_empty_line() -> void:
+## The disable command posts the good and the value with a key, to the town's own address, and
+## keeps the key for a retry.
+func test_the_disable_command() -> void:
+	var service := _service()
+	_api.queue(ApiResult.timeout_failure())
+	await service.set_town_line_disabled("g1", TOWN, "fish", true)
+	var call: Dictionary = _api.calls.back()
+	assert_eq(call["path"], "/games/g1/towns/%s/disable" % TOWN.uri_encode())
+	assert_eq([call["body"]["good"], call["body"]["disabled"]], ["fish", true])
+	var first: String = call["body"]["idempotencyKey"]
+	_api.queue(ApiResult.timeout_failure())
+	await service.set_town_line_disabled("g1", TOWN, "fish", true)
+	assert_eq(str(_api.calls.back()["body"]["idempotencyKey"]), first)
+
+
+## An unanswered command is forgotten when the line is switched the other way, when a view shows
+## the line already set that way and when the player leaves the game.
+func test_a_lost_command_does_not_swallow_a_later_one() -> void:
 	var service := _service()
 	var lost := ApiResult.timeout_failure()
-	_api.queue(lost)
-	await service.send_town_goods_home("g1", TOWN, "fish")
+	var forgetters: Array[Callable] = [
+		func() -> void:
+			_api.queue(ApiResult.success(200, { }))
+			await service.set_town_line_disabled("g1", TOWN, "fish", false),
+		func() -> void: service.settle_town_commands("g1", _view()),
+		func() -> void: service.forget_town_commands("g1"),
+	]
+	for index in forgetters.size():
+		_api.queue(lost)
+		await service.set_town_line_disabled("g1", TOWN, "fish", true)
+		var first: String = _api.calls.back()["body"]["idempotencyKey"]
+		await forgetters[index].call()
+		_api.queue(ApiResult.success(200, { }))
+		await service.set_town_line_disabled("g1", TOWN, "fish", true)
+		assert_ne(str(_api.calls.back()["body"]["idempotencyKey"]), first, "way %d" % index)
+
+
+## Leaving the game screen forgets its unanswered town commands.
+func test_leaving_the_game_forgets_town_commands() -> void:
+	var screen := await _screen(1)
+	_api.queue(ApiResult.timeout_failure())
+	await screen.service.set_town_line_disabled("g1", TOWN, "grain", true)
 	var first: String = _api.calls.back()["body"]["idempotencyKey"]
-	assert_eq(_api.calls.back()["path"], "/games/g1/towns/%s/eject" % TOWN.uri_encode())
-	_api.queue(lost)
-	await service.send_town_goods_home("g1", TOWN, "fish")
-	assert_eq(str(_api.calls.back()["body"]["idempotencyKey"]), first)
-	service.settle_town_commands("g1", _view())
+	var service := screen.service
+	screen.free()
 	_api.queue(ApiResult.success(200, { }))
-	await service.send_town_goods_home("g1", TOWN, "fish")
+	await service.set_town_line_disabled("g1", TOWN, "grain", true)
 	assert_ne(str(_api.calls.back()["body"]["idempotencyKey"]), first)
+
+
+## After a successful change the dropdown keeps what was chosen; after a refused one it goes back.
+func test_the_dropdown_keeps_a_choice_that_was_taken() -> void:
+	var screen := await _screen(1)
+	screen._on_space_tapped(TOWN)
+	var dropdown := screen._town_panel.row("grain").request
+	_api.queue(ApiResult.success(200, { "space": TOWN }))
+	dropdown.select(3)
+	await screen.set_town_request(TOWN, "grain", 24)
+	assert_eq(dropdown.selected, 3)
+	_api.queue(ApiResult.failure(409, "seat_frozen", "Frozen.", ApiResult.KIND_CLIENT_ERROR))
+	dropdown.select(0)
+	await screen.set_town_request(TOWN, "grain", 3)
+	assert_eq(dropdown.get_item_text(dropdown.selected), "12")

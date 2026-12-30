@@ -6,7 +6,7 @@ import { sendMessage } from "./world/bearers.ts";
 import type { SentMessage } from "./world/bearers.ts";
 import { sendOrder } from "./world/orders.ts";
 import type { SentOrder } from "./world/orders.ts";
-import { ejectTownLine, setTownRequest } from "./world/towns.ts";
+import { setTownLineDisabled, setTownRequest } from "./world/towns.ts";
 import type { TownReply } from "./world/towns.ts";
 import { loadFightLog } from "./world/fight-log.ts";
 import type { FightLog } from "./world/fight-log.ts";
@@ -203,7 +203,7 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
   }
 
   // The two town commands (#504). The town is a part of the path; the seat comes from the account, as for votes.
-  for (const action of ["request", "eject"] as const) {
+  for (const action of ["request", "disable"] as const) {
     scope.post<{ Params: { id: string; space: string } }>(
       `/games/:id/towns/:space/${action}`,
       async (request, reply): Promise<TownReply> => {
@@ -211,13 +211,13 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
         const { accountId, fromSeat } = await voter(request.account?.id, gameId);
         const input: unknown = request.body;
         const fields = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
-        const { good, hours, idempotencyKey } = fields;
+        const { good, hours, disabled, idempotencyKey } = fields;
         if (typeof idempotencyKey !== "string") {
           throw new AppError(400, "bad_request", "idempotencyKey (text) is required.");
         }
         void reply.header("cache-control", "no-store");
         const command = { gameId, seat: fromSeat, accountId, space: request.params.space, good, idempotencyKey };
-        return action === "request" ? setTownRequest(world, { ...command, hours }) : ejectTownLine(world, command);
+        return action === "request" ? setTownRequest(world, { ...command, hours }) : setTownLineDisabled(world, { ...command, disabled });
       },
     );
   }

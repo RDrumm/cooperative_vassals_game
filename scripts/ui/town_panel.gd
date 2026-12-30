@@ -2,15 +2,16 @@ class_name TownPanel
 extends VBoxContainer
 ## What a tap on an own town opens below the map (#504): when its next Wagon leaves, one row per
 ## refining line (what it makes of what, how much a day it asks the hold for, what it has in
-## storage and a button that sends that home) and what leaves for the hold. It only shows what it
-## is given and reports what the player pressed; the game screen sends it.
+## storage and a switch under "Disable") and what leaves for the hold. It only shows what
+## it is given and reports what the player pressed; the game screen sends it.
 
 signal request_chosen(space: String, good: String, hours: int)
-signal send_home_pressed(space: String, good: String)
+signal disable_toggled(space: String, good: String, disabled: bool)
 signal close_pressed
 
 const NEVER_TEXT := "Never"
-const SEND_HOME_TEXT := "Send\nto hold"
+## The heading of the column of switches: a label on each would not fit a narrow phone.
+const DISABLE_TEXT := "Disable"
 const COLUMNS := 4
 
 
@@ -21,7 +22,7 @@ class Row:
 	var working: TextureRect
 	var request: OptionButton
 	var stored: Label
-	var send_home: Button
+	var disable: CheckBox
 
 
 ## The town shown, or "" while closed.
@@ -42,17 +43,23 @@ func _init() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var header := HBoxContainer.new()
 	add_child(header)
+	# The countdown sits under the title, beside Close, so that the five lines fit a phone.
+	var heading_box := VBoxContainer.new()
+	heading_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading_box.add_theme_constant_override("separation", 0)
+	header.add_child(heading_box)
 	_title = Label.new()
-	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(_title)
+	heading_box.add_child(_title)
 	_close = Button.new()
 	_close.text = "Close"
 	_close.pressed.connect(func() -> void: close_pressed.emit())
 	header.add_child(TouchLayout.touch_sized(_close))
 	_next = Label.new()
-	add_child(_next)
+	heading_box.add_child(_next)
 	_grid = GridContainer.new()
 	_grid.columns = COLUMNS
+	# The rows are touch-sized already; space between them would push the last off a phone.
+	_grid.add_theme_constant_override("v_separation", 0)
 	add_child(_grid)
 	var heading := Label.new()
 	heading.text = "Leaving for your hold:"
@@ -112,7 +119,7 @@ func set_busy(busy: bool) -> void:
 	_busy = busy
 	for row: Row in _rows.values():
 		row.request.disabled = busy
-		row.send_home.disabled = busy or row.stored.text.begins_with("0 ")
+		row.disable.disabled = busy
 
 
 func row(good: String) -> Row:
@@ -141,7 +148,7 @@ func _clear_rows() -> void:
 ## The dropdown shows pieces a day; its items carry the hours the server knows them by.
 func _add_row(view: GameView, line: GameView.TownLine) -> void:
 	if _rows.is_empty():
-		for heading: String in ["", "Deliver\na day", "In\nstorage", ""]:
+		for heading: String in ["", "Deliver\na day", "In\nstorage", DISABLE_TEXT]:
 			var label := Label.new()
 			label.text = heading
 			_grid.add_child(label)
@@ -166,12 +173,11 @@ func _add_row(view: GameView, line: GameView.TownLine) -> void:
 	_grid.add_child(TouchLayout.touch_sized(made.request))
 	made.stored = Label.new()
 	_grid.add_child(made.stored)
-	made.send_home = Button.new()
-	made.send_home.text = SEND_HOME_TEXT
-	made.send_home.pressed.connect(
-		func() -> void: send_home_pressed.emit(space, line.good)
+	made.disable = CheckBox.new()
+	made.disable.toggled.connect(
+		func(on: bool) -> void: disable_toggled.emit(space, line.good, on)
 	)
-	_grid.add_child(TouchLayout.touch_sized(made.send_home))
+	_grid.add_child(TouchLayout.touch_sized(made.disable))
 	_rows[line.good] = made
 
 
@@ -183,7 +189,8 @@ func _show_line(shown: Row, line: GameView.TownLine) -> void:
 			shown.request.select(index)
 	shown.request.disabled = _busy
 	shown.stored.text = "%d of %d" % [line.stored, line.capacity]
-	shown.send_home.disabled = _busy or line.stored == 0
+	shown.disable.set_pressed_no_signal(line.disabled)
+	shown.disable.disabled = _busy
 
 
 func _on_request_selected(index: int, good: String) -> void:

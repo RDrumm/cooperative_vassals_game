@@ -1,6 +1,6 @@
 # Roadmap – Co-op Siege Game (working title)
 
-Last updated: 2026-12-27 | Status: draft for approval (step 4). Milestone 0 (tooling and workflow) is done.
+Last updated: 2026-12-30 | Status: draft for approval (step 4). Milestone 0 (tooling and workflow) is done.
 Design: `docs/design.md`. Architecture: `docs/architecture.md`. Reuse: `docs/reuse-inventory.md`.
 
 ## How milestones work
@@ -39,7 +39,7 @@ visible.
    validation, settle, parser and poller points) on the files changed this milestone:
    `bash tools/mutation/run.sh --since <ref>`, where `<ref>` is the commit that last wrote the previous milestone's
    `docs/stats/milestone-<N-1>.md` (`git log -1 --format=%h -- docs/stats/milestone-<N-1>.md`; here and in step 9,
-   `<N-1>` is the previous milestone in the order table: 8, then 8B, then 9). Server
+   `<N-1>` is the previous milestone in the order table: 8, then 8B, then 8C, then 9). Server
    mutants need `TEST_DATABASE_URL` as in step 2. Add a test for every survivor that is not equivalent, through issues
    cut one per file or area (at most about five mutants each, one checklist item per mutant: its test and its `CAUGHT`
    result; a survivor in security code, or one that needs a design decision first, gets its own issue), or mark it
@@ -146,16 +146,17 @@ milestone together.
 | 7B | Trading | Interdependence and trade |
 | 8 | Sieges, holds and the final battle | The whole game can be won or lost |
 | 8B | Visuals and UI | A final look and a UI that works on phone and PC |
+| 8C | Sound | Music and sound effects, with sources we may use |
 | 9 | First deployment | A real host, HTTPS from Godot, backups and a restore, real cost |
 | 10 | Game lifecycle and community | Lobbies, countdown, admin pause, required email, public exposure |
 | 10B | Tutorial | New players can learn the whole game by playing it |
 | 11 | Playtest readiness | Onboarding, balance pass, operations |
 
-After milestone 8 the whole game is playable in a sandbox with QA time control ("a month in minutes"), and milestone
-8B gives it its final look and UI layout. Milestone 10 lets real groups start games on their own, and milestone 10B
-teaches new players. Milestone 11 makes outside playtests safe. **Nothing is hosted until Milestone 9**, and that
-milestone can be pulled earlier if you want someone else to play sooner (decided 2026-10-31: no paid hosting before it
-is needed).
+After milestone 8 the whole game is playable in a sandbox with QA time control ("a month in minutes"). Milestone 8B
+gives it its final look and UI layout, and milestone 8C its sound. Milestone 10 lets real groups start games on their
+own, and milestone 10B teaches new players. Milestone 11 makes outside playtests safe. **Nothing is hosted until
+Milestone 9**, and that milestone can be pulled earlier if you want someone else to play sooner (decided 2026-10-31: no
+paid hosting before it is needed).
 
 ---
 
@@ -379,7 +380,7 @@ towns are claimed with a supply Wagon; towns refine, have stores without a limit
 buildings and build sites and take a portion of what they store; an unpaid upkeep disbands one unit at once. All costs,
 amounts, rates, caps, intervals and the stolen portion are placeholders in the ruleset config.
 
-*Assumed, not decided by the designer:* a town requests goods only when it has refining capacity to spare, and sending a
+*Assumed, not decided by the designer:* sending a
 supply Wagon from the hold needs no bearer.
 
 **Still open.** Each task issue lists what to ask the designer before building it. Random starting buildings (OQ-26) are
@@ -474,10 +475,25 @@ Added 2026-12-24: raider camps (MH-06; rules not settled, tag set when the issue
 **Slice.** The whole game, by then playable in a sandbox, gets its final look and a UI laid out for phone and PC.
 
 **Tasks (outline).** *Must* – review every screen with the designer and decide where UI items belong; *Must* – phone and
-PC layout; *Must* – final map, unit and icon art in the style chosen in #391; *Later* – sound and animation. The designer's wishes for
-the look, in their own words, with what was tried and dropped, are in `docs/style.md`: start there.
+PC layout; *Must* – final map, unit and icon art in the style chosen in #391; *Must* – settings screen (#527); *Later* –
+animation. The designer's wishes for the look, in their own words, with what was tried and dropped, are in
+`docs/style.md`: start there.
 
 **You click through.** Every screen on the phone and the PC.
+
+---
+
+## Milestone 8C – Sound
+
+**Slice.** The game has music and sound effects, with volume controls.
+
+**Design questions first.** What should the game sound like?
+
+**Tasks.** Music, sound effects, volume controls, and where the sounds come from, including their licences. The task
+issues are written when the milestone starts, after the designer has answered the question above. It does not hold up
+Milestone 9 if hosting is wanted earlier.
+
+**You click through.** Hear the music and the sound effects on the phone and the PC, and change the volume.
 
 ---
 
@@ -541,10 +557,18 @@ a written rulebook wanted as well?
 
 **Slice.** An outside group can play a real game safely.
 
-**Tasks (outline).** *Must* – onboarding; first balance pass on config; client version check
-and forced update; automated nightly backups with a monitored restore drill; uptime check; a playtest runbook and
-tester instructions; *Should* – notification preferences; log search; *Later* – managed database if the measured
-cost justifies it.
+**Tasks (outline).** *Must* – onboarding; first balance pass on config, so that outside players do not get placeholder
+numbers; client version check and forced update; automated nightly backups with a monitored restore drill; uptime check;
+a playtest runbook and tester instructions; *Should* – notification preferences; log search; *Later* – managed database
+if the measured cost justifies it.
+
+---
+
+## Balance and tuning (always open)
+
+A GitHub milestone outside the order above, for number changes (travel times, costs, upkeep, raid strength) and map
+tuning rounds. It takes no bugs and no missing features. It has no number, never blocks another milestone and is never
+closed, and the milestone close-out does not apply to it. The designer picks from it when they like.
 
 ---
 

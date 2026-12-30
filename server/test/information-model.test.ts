@@ -594,7 +594,7 @@ describe("property: no view holds what the table hides", () => {
     // A town of each of two seats, or none, with every amount telling whose it is.
     const townSpaces = ["a2", "b1", "c1"] as const;
     const townLines = [0, 1, 2].filter(() => rng.nextInt(3) > 0).flatMap((seat) => RAW_GOODS.map((good) => ({
-      seat, space: townSpaces[seat] as SpaceId, good, stored: 7000 + seat, requestHours: 6, doneAt: null,
+      seat, space: townSpaces[seat] as SpaceId, good, stored: 7000 + seat, requestHours: 6, disabled: false, doneAt: null,
     })));
     // And a row of another seat at each town's space, which no real town has: the view goes by the seat too.
     const townGoods = [0, 1, 2].filter(() => rng.nextInt(3) > 0).flatMap((seat) =>

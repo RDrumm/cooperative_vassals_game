@@ -1,6 +1,6 @@
 /**
  * Covers towns (#504, design MH-25): what a town stores and refines, its population's gold, the Wagons that take its
- * surplus to the hold and bring what its lines ask for, the two commands of its owner, what each seat is sent, and the
+ * surplus to the hold and bring what its lines ask for, the two commands of its owner (a line's request setting and its disable switch), what each seat is sent, and the
  * QA command that stocks one. The map is a road `A_hold`-`a1`-`a2`-`hub`-`b2`-`b1`-`B_hold`; seat 0 has the towns
  * `a2` and `b2` and an unclaimed outer town `c1`, seat 1 the town `b1`. A Wagon's hop takes 10 minutes and a line
  * refines a piece an hour.
@@ -134,7 +134,7 @@ describe("towns", () => {
 
   async function command(
     id: string,
-    action: "request" | "eject",
+    action: "request" | "disable",
     payload: Record<string, unknown>,
     account = 0,
     space = "a2",
@@ -377,7 +377,7 @@ describe("towns", () => {
       for (const good of ["gold", "metal", "nothing", 3, undefined]) {
         const response = await command(id, "request", { good, hours: 3 });
         assert.deepEqual([response.statusCode, code(response)], [400, "bad_request"], String(good));
-        assert.equal((await command(id, "eject", { good })).statusCode, 400, String(good));
+        assert.equal((await command(id, "disable", { good, disabled: true })).statusCode, 400, String(good));
       }
       const unkeyed = await command(id, "request", { good: "ore", hours: 3, idempotencyKey: "x" });
       assert.equal(unkeyed.statusCode, 400);
@@ -388,9 +388,9 @@ describe("towns", () => {
     it("refuses a town that is not the caller's, both commands", async () => {
       const id = await game();
       await stock(id, [{ good: "ore", amount: 3 }], "b1", 1);
-      for (const space of ["b1", "c1", "hub", "A_hold", "nowhere"]) {
-        for (const action of ["request", "eject"] as const) {
-          const response = await command(id, action, { good: "ore", hours: 3 }, 0, space);
+      for (const space of ["b1", "c1", "hub", "A_hold", "nowhere", "%00"]) {
+        for (const action of ["request", "disable"] as const) {
+          const response = await command(id, action, { good: "ore", hours: 3, disabled: true }, 0, space);
           assert.deepEqual([response.statusCode, code(response)], [400, "not_your_town"], `${action} ${space}`);
         }
       }
@@ -402,8 +402,8 @@ describe("towns", () => {
     it("refuses an account that does not hold a seat, and one that was kicked", async () => {
       const id = await game();
       await qaKickSeat(world, id, 0);
-      for (const action of ["request", "eject"] as const) {
-        const response = await command(id, action, { good: "ore", hours: 3 });
+      for (const action of ["request", "disable"] as const) {
+        const response = await command(id, action, { good: "ore", hours: 3, disabled: true });
         assert.deepEqual([response.statusCode, code(response)], [404, "game_not_found"], action);
       }
       assert.equal((await line(id, "ore")).requestHours, 0);
@@ -413,8 +413,8 @@ describe("towns", () => {
     it("refuses a frozen seat", async () => {
       const id = await game();
       await db.pool.query("UPDATE seats SET frozen_reason = 'qa' WHERE game_id = $1 AND index = 0", [id]);
-      for (const action of ["request", "eject"] as const) {
-        const response = await command(id, action, { good: "ore", hours: 3 });
+      for (const action of ["request", "disable"] as const) {
+        const response = await command(id, action, { good: "ore", hours: 3, disabled: true });
         assert.deepEqual([response.statusCode, code(response)], [409, "seat_frozen"], action);
       }
       assert.equal((await line(id, "ore")).requestHours, 0);
@@ -432,17 +432,23 @@ describe("towns", () => {
     });
   });
 
-  describe("ejecting a line", () => {
-    /** Guards the designer's addition: the stored goods leave on the next Wagon, the piece in work is finished and the setting stays. */
-    it("sends what the line stores to the hold with the next Wagon", async () => {
+  describe("disabling a line", () => {
+    const disable = async (id: string, good: RawGood, disabled = true): Promise<void> => {
+      const response = await command(id, "disable", { good, disabled });
+      assert.equal(response.statusCode, 200, response.body);
+    };
+
+    /** Guards the designer's change: the storage goes to the pool and leaves with the next Wagon, the piece in work is finished and the setting stays. */
+    it("gives what the line stores to the pool, to leave with the next Wagon", async () => {
       const id = await game({ town_refine_hours: 2 });
       await stock(id, [{ good: "ore", amount: 14 }, { good: "logs", amount: 2 }]);
       await ask(id, "ore", 24);
-      assert.equal((await command(id, "eject", { good: "ore" })).statusCode, 200);
+      await disable(id, "ore");
       const ore = await line(id, "ore");
-      assert.deepEqual([ore.stored, ore.working, ore.requestHours], [0, true, 24]);
+      assert.deepEqual([ore.disabled, ore.stored, ore.working, ore.requestHours], [true, 0, true, 24]);
       assert.deepEqual((await town(id)).leaving, [{ good: "ore", amount: 13 }]);
       assert.equal((await line(id, "logs")).stored, 1, "another line keeps its storage");
+      assert.equal((await line(id, "logs")).disabled, false);
       await pass(id, 2 * HOUR);
       assert.deepEqual([(await line(id, "ore")).stored, (await line(id, "ore")).working], [0, false]);
       await pass(id, HOUR);
@@ -451,23 +457,95 @@ describe("towns", () => {
       ]);
     });
 
-    /** Guards that ejected goods are not pulled back into the line by a later delivery of the same good. */
-    it("keeps ejected goods out of the line when more arrives", async () => {
+    /** Guards that nothing new enters a disabled line's storage: what arrives joins the pool. */
+    it("adds nothing to the line's storage while it is disabled", async () => {
       const id = await game({ town_refine_hours: 100 });
-      await stock(id, [{ good: "ore", amount: 5 }]);
-      await command(id, "eject", { good: "ore" });
-      await stock(id, [{ good: "ore", amount: 2 }]);
-      assert.equal((await line(id, "ore")).stored, 2);
-      assert.deepEqual((await town(id)).leaving, [{ good: "ore", amount: 4 }]);
+      await disable(id, "ore");
+      await stock(id, [{ good: "ore", amount: 7 }]);
+      const ore = await line(id, "ore");
+      assert.deepEqual([ore.stored, ore.working], [0, false]);
+      assert.deepEqual((await town(id)).leaving, [{ good: "ore", amount: 7 }]);
     });
 
-    /** Guards that emptying an empty line makes no goods and sends no Wagon. */
-    it("does nothing to an empty line", async () => {
-      const id = await game();
-      assert.equal((await command(id, "eject", { good: "stone" })).statusCode, 200);
-      assert.deepEqual((await town(id)).leaving, []);
-      await pass(id, 3 * HOUR);
+    /** Guards that a disabled line asks the hold for nothing, and asks again once it is enabled. */
+    it("asks the hold for nothing while it is disabled", async () => {
+      const id = await game({ town_refine_hours: 100 });
+      await qaSetSupply(world, id, 0, "logs", 20);
+      await ask(id, "logs", 3);
+      await disable(id, "logs");
+      await pass(id, 6 * HOUR);
       assert.deepEqual(await coming(id), []);
+      assert.equal(await held(id, "logs"), 20);
+      await disable(id, "logs", false);
+      await pass(id, 3 * HOUR);
+      assert.deepEqual(await coming(id), [["a2", [{ good: "logs", amount: 3 }]]]);
+    });
+
+    /** Guards that enabling a line lets it work again at once, on what still waits in the pool. */
+    it("takes from the pool and starts again when it is enabled", async () => {
+      const id = await game({ town_refine_hours: 2 });
+      await disable(id, "ore");
+      await stock(id, [{ good: "ore", amount: 4 }]);
+      await disable(id, "ore", false);
+      const ore = await line(id, "ore");
+      assert.deepEqual([ore.disabled, ore.stored, ore.working, ore.doneAt], [false, 3, true, 2 * HOUR]);
+      await pass(id, 2 * HOUR);
+      assert.deepEqual((await town(id)).leaving, [{ good: "metal", amount: 1 }]);
+    });
+
+    /** Guards the value: true or false, and nothing else, a missing one included. */
+    it("refuses a value that is not true or false", async () => {
+      const id = await game();
+      for (const disabled of [0, 1, "true", null, undefined]) {
+        const response = await command(id, "disable", { good: "ore", disabled });
+        assert.deepEqual([response.statusCode, code(response)], [400, "bad_request"], String(disabled));
+      }
+      assert.equal((await line(id, "ore")).disabled, false);
+    });
+
+    /** Guards the replay: a repeated key does not switch a line back. */
+    it("changes nothing when a key is repeated", async () => {
+      const id = await game();
+      const idempotencyKey = randomUUID();
+      await command(id, "disable", { good: "ore", disabled: true, idempotencyKey });
+      await disable(id, "ore", false);
+      assert.equal((await command(id, "disable", { good: "ore", disabled: true, idempotencyKey })).statusCode, 200);
+      assert.equal((await line(id, "ore")).disabled, false);
+    });
+  });
+
+  describe("commands that change nothing", () => {
+    /** Guards hidden information: a command that leaves a line as it was does not move the revision others see, and stores its key. */
+    it("leaves the revision where it was", async () => {
+      const id = await game();
+      await ask(id, "fish", 3);
+      const before = (await view(id, 1)).revision;
+      await ask(id, "fish", 3);
+      await ask(id, "stone", 0);
+      assert.equal((await command(id, "disable", { good: "stone", disabled: false })).statusCode, 200);
+      assert.equal((await view(id, 1)).revision, before);
+      const keys = await db.pool.query("SELECT 1 FROM town_command_keys WHERE game_id = $1", [id]);
+      assert.equal(keys.rowCount, 4);
+      assert.equal((await command(id, "disable", { good: "stone", disabled: true })).statusCode, 200);
+      const disabled = (await view(id, 1)).revision;
+      assert.ok(disabled > before);
+      await command(id, "disable", { good: "stone", disabled: true });
+      assert.equal((await view(id, 1)).revision, disabled);
+    });
+  });
+
+  describe("a finished game", () => {
+    /** Guards that neither command changes anything once the game is over. */
+    it("refuses both commands", async () => {
+      const id = await game();
+      await stock(id, [{ good: "ore", amount: 3 }]);
+      await db.pool.query("UPDATE games SET status = 'finished' WHERE id = $1", [id]);
+      for (const action of ["request", "disable"] as const) {
+        const response = await command(id, action, { good: "ore", hours: 3, disabled: true });
+        assert.deepEqual([response.statusCode, code(response)], [409, "game_finished"], action);
+      }
+      const ore = await line(id, "ore");
+      assert.deepEqual([ore.requestHours, ore.disabled, ore.stored], [0, false, 2]);
     });
   });
 
@@ -506,7 +584,7 @@ describe("towns", () => {
       assert.equal(code(await post(await game({}, false), GOODS_BODY)), "not_sandbox");
       assert.equal((await post(randomUUID(), GOODS_BODY)).statusCode, 404);
       assert.equal((await post(id, GOODS_BODY, 9)).statusCode, 404);
-      for (const space of ["b1", "c1", "A_hold", "nowhere"]) {
+      for (const space of ["b1", "c1", "A_hold", "nowhere", "a\u00002"]) {
         assert.equal(code(await post(id, { ...GOODS_BODY, space })), "not_your_town", space);
       }
       for (const goods of [[], undefined, [{ good: "iron", amount: 1 }], [{ good: "ore", amount: 0 }],

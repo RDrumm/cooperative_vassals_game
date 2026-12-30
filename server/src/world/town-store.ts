@@ -2,7 +2,7 @@
  * What a town holds and refines (#504, design MH-25). Each town has a storage of a set size for each raw good, one
  * refining line each, and a general pool without a limit. Raw goods that come in fill their line's storage first and the
  * rest goes into the pool; a line takes from the pool whenever it has room, and works on one piece at a time. The piece
- * being refined is taken out of the storage. All amounts are rows of `stores` at the town's space. Sending and asking
+ * being refined is taken out of the storage. A disabled line takes nothing from the pool. All amounts are rows of `stores` at the town's space. Sending and asking
  * for goods is in `towns.ts`.
  */
 import type pg from "pg";
@@ -95,9 +95,25 @@ async function refill({ gameId, config }: Moment, client: pg.PoolClient, space: 
   }
 }
 
-/** Refills a line and, when it is idle and has a piece in storage, starts it on that piece. */
+/** Gives everything a line stores back to the pool. */
+export async function emptyLine(client: pg.PoolClient, gameId: string, space: SpaceId, good: RawGood): Promise<void> {
+  const stored = await townAmount(client, gameId, "refinery", space, good);
+  if (stored > 0) {
+    await move(client, gameId, "refinery", space, good, -stored);
+    await move(client, gameId, "town", space, good, stored);
+  }
+}
+
+/** Refills a line and, when it is idle and has a piece in storage, starts it on that piece. A disabled line does neither. */
 export async function feedLine(client: pg.PoolClient, moment: Moment, space: SpaceId, good: RawGood): Promise<void> {
   const { gameId, config, now, schedule } = moment;
+  const off = await client.query(
+    "SELECT 1 FROM town_lines WHERE game_id = $1 AND space = $2 AND good = $3 AND disabled",
+    [gameId, space, good],
+  );
+  if (off.rows.length > 0) {
+    return;
+  }
   await refill(moment, client, space, good);
   if ((await townAmount(client, gameId, "refinery", space, good)) === 0) {
     return;

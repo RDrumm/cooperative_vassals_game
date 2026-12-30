@@ -286,7 +286,7 @@ describe("the inactivity kick", () => {
     assert.deepEqual(list.json(), { games: [], removed: [{ gameId }] });
   });
 
-  for (const route of ["view", "fights", "messages", "orders"] as const) {
+  for (const route of ["view", "fights", "messages", "orders", "towns/a1/request", "towns/a1/disable"] as const) {
     /**
      * Guards the race between the access check and the settle: when the request itself is what settles the kick, it
      * is refused, nothing of it is kept, and the kick is.
@@ -294,7 +294,10 @@ describe("the inactivity kick", () => {
     it(`refuses the ${route} request that settles the kick, and keeps the kick`, async () => {
       const unitId = await spawnUnit(world, { gameId, seat: 0, kind: "soldier", space: "hub" });
       wall.advance(N);
+      const town = { good: "ore", idempotencyKey: randomUUID() };
       const payload = {
+        "towns/a1/request": { ...town, hours: 3 },
+        "towns/a1/disable": { ...town, disabled: true },
         view: undefined,
         fights: undefined,
         messages: message(),

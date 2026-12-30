@@ -392,6 +392,40 @@ func test_town_panel_fits_a_340_wide_phone() -> void:
 		assert_gte(button.size.x, TouchLayout.MIN_TOUCH_SIZE, button.text)
 
 
+## In the game screen of a 360x740 phone the whole panel of a town shows without scrolling, and the
+## composer stays on the screen under it.
+func test_the_whole_town_panel_shows_in_the_game_screen() -> void:
+	var frame := _frame()
+	GameTheme.apply(frame, GamePalette.menu_of(0))
+	var api := FakeApiClient.new()
+	var golden := FileAccess.get_file_as_string("res://tests/contract/view_seat0.json")
+	api.queue(ApiResult.success(200, JSON.parse_string(golden)))
+	var entry := GameEntry.new()
+	entry.game_id = "g1"
+	entry.seat = 0
+	entry.seat_count = 3
+	var screen := GameScreen.new()
+	screen.service = _service(api)
+	screen.entry = entry
+	frame.add_child(screen)
+	await wait_process_frames(3)
+	screen._on_space_tapped("-2,0")
+	await wait_process_frames(4)
+	var panel := screen._town_panel.get_global_rect()
+	var shown := screen._lists_scroll.get_global_rect()
+	assert_true(screen._town_panel.is_visible_in_tree())
+	assert_gte(panel.position.y, shown.position.y - SLACK, "the top of the panel")
+	assert_lte(panel.end.y, shown.end.y + SLACK, "the bottom of the panel")
+	_assert_fits_phone(frame, "game screen with a town open")
+	assert_gte(screen._map.size.y, GameScreen.TOWN_MAP_STRIP - SLACK, "a strip of map stays")
+	var open_height := screen._map.size.y
+	screen.close_town_panel()
+	screen.set_inbox_collapsed(false)
+	await wait_process_frames(3)
+	assert_gt(screen._map.size.y, open_height, "the map has its share back")
+	assert_almost_eq(screen._map.size.y, 2.0 * screen._below.size.y, 2.0)
+
+
 ## The debug overlay is a top strip with a touch-sized button, and does not reach the composer.
 func test_overlay_is_touch_sized_top_strip() -> void:
 	var frame := _frame()

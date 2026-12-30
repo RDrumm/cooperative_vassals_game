@@ -1,10 +1,11 @@
 /**
  * The towns' clock and the two town commands (#504, design MH-25). Every `town_wagon_interval_hours`, the same moments
- * for every town, each town sends what is in its pool and what its lines gave up to its owner's hold in one Wagon, and
+ * for every town, each town sends what is in its pool to its owner's hold in one Wagon, and
  * each line whose request is due brings `town_request_amount` of its good from the hold, never more than it has room
  * for, counting what is already on the way. A hold with too little shares it evenly among the towns asking. A town's
  * population makes gold into its pool. All of it goes on for empty and frozen seats too. The owner sets how often each
- * line asks and can have it give up what it stores; neither needs a bearer.
+ * line asks and can disable it; neither needs a bearer. A disabled line gives its storage to the pool, takes nothing from
+ * it and asks for nothing.
  */
 import { randomUUID } from "node:crypto";
 import type pg from "pg";
@@ -16,8 +17,8 @@ import type { GoodAmount } from "./goods.ts";
 import type { Ruleset } from "./ruleset.ts";
 import { holdsSeat, requireNotFrozen } from "./seat-access.ts";
 import { runCommand } from "./settle.ts";
-import type { EventContext, EventHandlers, WorldDeps } from "./settle.ts";
-import { RAW_GOODS, REQUEST_HOURS, TOWN_REFINED, REFINES, feedLine, isRawGood, townAmount } from "./town-store.ts";
+import type { CommandContext, EventContext, EventHandlers, WorldDeps } from "./settle.ts";
+import { RAW_GOODS, REQUEST_HOURS, TOWN_REFINED, REFINES, emptyLine, feedLine, isRawGood, townAmount } from "./town-store.ts";
 import type { RawGood } from "./town-store.ts";
 import type { Moment } from "./units.ts";
 import { sendWagon } from "./wagons.ts";
@@ -72,15 +73,14 @@ async function loadTowns(client: pg.PoolClient, gameId: string, map: WorldMap): 
   return found.rows.sort((a, b) => (order.get(a.space) ?? 0) - (order.get(b.space) ?? 0));
 }
 
-/** Sends everything in a town's pool, and what its lines gave up, to the hold. Nothing there sends no Wagon. */
+/** Sends everything in a town's pool to the hold. Nothing there sends no Wagon. */
 async function sendSurplus(client: pg.PoolClient, moment: Moment, { seat, space }: Town): Promise<boolean> {
   const taken = await client.query<GoodAmount>(
     `WITH taken AS (
-       DELETE FROM stores WHERE game_id = $1 AND place_id = $2 AND place_kind IN ('town', 'ejected')
-       RETURNING good, amount
+       DELETE FROM stores WHERE game_id = $1 AND place_kind = 'town' AND place_id = $2 RETURNING good, amount
      )
-     SELECT good, LEAST(sum(amount), $3)::integer AS amount FROM taken GROUP BY good HAVING sum(amount) > 0`,
-    [moment.gameId, space, TOWN_LIMIT],
+     SELECT good, amount FROM taken WHERE amount > 0`,
+    [moment.gameId, space],
   );
   if (taken.rows.length === 0) {
     return false;
@@ -120,7 +120,7 @@ async function sendRequests(
     [gameId, hold, RAW_GOODS],
   );
   const set = await client.query<{ space: SpaceId; good: RawGood; request_hours: number }>(
-    "SELECT space, good, request_hours FROM town_lines WHERE game_id = $1 AND space = ANY($2::text[])",
+    "SELECT space, good, request_hours FROM town_lines WHERE game_id = $1 AND space = ANY($2::text[]) AND NOT disabled",
     [gameId, towns.map((town) => town.space)],
   );
   for (const good of RAW_GOODS) {
@@ -234,15 +234,17 @@ export interface TownReply {
 
 /**
  * The shared body: the seat check, the input, the frozen check, the replay, the town, then the command itself. A
- * refused command stores no key and changes nothing.
+ * refused command stores no key and changes nothing. `apply` says whether it changed anything: a command that did not
+ * stores its key and leaves the revision every seat sees where it was.
  */
 async function townCommand(
   deps: WorldDeps,
   input: TownCommandInput,
-  apply: (client: pg.PoolClient, good: RawGood) => Promise<void>,
+  apply: (context: CommandContext, good: RawGood) => Promise<boolean>,
 ): Promise<TownReply> {
   const { gameId, seat, accountId, space, good } = input;
-  const reply = await runCommand<TownReply | null>(deps, gameId, async ({ client, game }) => {
+  const reply = await runCommand<TownReply | null>(deps, gameId, async (context) => {
+    const { client, game, map } = context;
     // First, and answered instead of thrown, so a kick the settle just made is kept.
     if (!(await holdsSeat(client, game.id, seat, accountId))) {
       return { value: null, changed: false };
@@ -266,21 +268,24 @@ async function townCommand(
       throw new AppError(409, "game_finished", "The game is over.");
     }
     // One answer for another seat's town, an unclaimed one and a space without any.
-    const own = await client.query("SELECT 1 FROM towns WHERE game_id = $1 AND space = $2 AND seat = $3", [
-      game.id,
-      space,
-      seat,
-    ]);
-    if (own.rows.length === 0) {
+    // The map first: the path may hold text the database refuses to compare, such as a NUL.
+    const own = map.spaces.includes(space)
+      ? await client.query("SELECT 1 FROM towns WHERE game_id = $1 AND space = $2 AND seat = $3", [
+          game.id,
+          space,
+          seat,
+        ])
+      : null;
+    if (own === null || own.rows.length === 0) {
       throw new AppError(400, "not_your_town", "That is not one of your towns.");
     }
-    await apply(client, good);
+    const changed = await apply(context, good);
     await client.query("INSERT INTO town_command_keys (game_id, seat, idempotency_key) VALUES ($1, $2, $3)", [
       game.id,
       seat,
       key,
     ]);
-    return { value: { space }, changed: true };
+    return { value: { space }, changed };
   });
   if (reply === null) {
     throw gameNotFound();
@@ -298,32 +303,44 @@ export async function setTownRequest(
   if (typeof hours !== "number" || (hours !== 0 && !REQUEST_HOURS.includes(hours))) {
     throw new AppError(400, "bad_request", `hours must be 0 (never) or one of ${REQUEST_HOURS.join(", ")}.`);
   }
-  return townCommand(deps, input, async (client, good) => {
-    await client.query("UPDATE town_lines SET request_hours = $4 WHERE game_id = $1 AND space = $2 AND good = $3", [
-      input.gameId,
-      input.space,
-      good,
-      hours,
-    ]);
+  return townCommand(deps, input, async ({ client }, good) => {
+    const set = await client.query(
+      `UPDATE town_lines SET request_hours = $4
+       WHERE game_id = $1 AND space = $2 AND good = $3 AND request_hours <> $4`,
+      [input.gameId, input.space, good, hours],
+    );
+    return set.rowCount === 1;
   });
 }
 
 /**
- * Empties a line: what it stores, and the same good waiting in the pool, leaves with the next Wagon and no line takes
- * it back. The piece being refined is finished and the request setting stays.
+ * Disables a line or lets it work again. Disabled, it gives what it stores to the pool, from where it leaves with the
+ * next Wagon, takes nothing from the pool and asks the hold for nothing. The piece being refined is finished and the
+ * request setting stays.
  */
-export async function ejectTownLine(deps: WorldDeps, input: TownCommandInput): Promise<TownReply> {
-  return townCommand(deps, input, async (client, good) => {
-    await client.query(
-      `WITH taken AS (
-         DELETE FROM stores WHERE game_id = $1 AND place_id = $2 AND good = $3 AND place_kind IN ('town', 'refinery')
-         RETURNING amount
-       )
-       INSERT INTO stores AS s (game_id, place_kind, place_id, good, amount)
-       SELECT $1, 'ejected', $2, $3, LEAST(sum(amount), $4)::integer FROM taken HAVING sum(amount) > 0
-       ON CONFLICT (game_id, place_kind, place_id, good)
-       DO UPDATE SET amount = LEAST(s.amount + EXCLUDED.amount, $4)`,
-      [input.gameId, input.space, good, TOWN_LIMIT],
+export async function setTownLineDisabled(
+  deps: WorldDeps,
+  input: TownCommandInput & { disabled: unknown },
+): Promise<TownReply> {
+  const { disabled } = input;
+  if (typeof disabled !== "boolean") {
+    throw new AppError(400, "bad_request", "disabled must be true or false.");
+  }
+  return townCommand(deps, input, async ({ client, game, map, now }, good) => {
+    const set = await client.query(
+      "UPDATE town_lines SET disabled = $4 WHERE game_id = $1 AND space = $2 AND good = $3 AND disabled <> $4",
+      [input.gameId, input.space, good, disabled],
     );
+    if (set.rowCount === 0) {
+      return false;
+    }
+    if (disabled) {
+      await emptyLine(client, input.gameId, input.space, good);
+    } else {
+      const schedule: Moment["schedule"] = (kind, dueAt, payload) =>
+        scheduleEvent(client, game.id, kind, dueAt, payload);
+      await feedLine(client, { gameId: game.id, config: game.config, map, now, schedule }, input.space, good);
+    }
+    return true;
   });
 }

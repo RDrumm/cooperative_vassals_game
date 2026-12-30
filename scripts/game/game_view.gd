@@ -171,6 +171,8 @@ class TownLine:
 	var working: bool = false
 	## Game hours between two deliveries of the good from the hold; 0 for never.
 	var request_hours: int = 0
+	## A disabled line takes nothing from the town's pool and asks for nothing.
+	var disabled: bool = false
 
 
 ## A town of the viewing seat.
@@ -674,7 +676,7 @@ static func _parse_own_town(value: Variant) -> Town:
 		for key: String in ["stored", "capacity", "requestHours"]:
 			if not is_num(entry.get(key)):
 				return null
-		if not entry.get("working") is bool:
+		if not (entry.get("working") is bool and entry.get("disabled") is bool):
 			return null
 		var line := TownLine.new()
 		line.good = str(entry["good"])
@@ -683,6 +685,7 @@ static func _parse_own_town(value: Variant) -> Town:
 		line.capacity = int(entry["capacity"])
 		line.working = bool(entry["working"])
 		line.request_hours = int(entry["requestHours"])
+		line.disabled = bool(entry["disabled"])
 		town.lines.append(line)
 	return town
 

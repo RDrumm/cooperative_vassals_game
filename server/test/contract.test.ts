@@ -154,6 +154,7 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       good,
       stored: good === "grain" ? 7 : good === "logs" ? 2 : 0,
       requestHours: good === "stone" ? 0 : good === "ore" ? 3 : 6,
+      disabled: good === "fish",
       doneAt: good === "grain" ? 8000 : null,
     })),
     townGoods: [

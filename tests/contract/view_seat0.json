@@ -464,7 +464,8 @@
           "capacity": 10,
           "working": true,
           "doneAt": 8000,
-          "requestHours": 6
+          "requestHours": 6,
+          "disabled": false
         },
         {
           "good": "fish",
@@ -473,7 +474,8 @@
           "capacity": 10,
           "working": false,
           "doneAt": null,
-          "requestHours": 6
+          "requestHours": 6,
+          "disabled": true
         },
         {
           "good": "logs",
@@ -482,7 +484,8 @@
           "capacity": 10,
           "working": false,
           "doneAt": null,
-          "requestHours": 6
+          "requestHours": 6,
+          "disabled": false
         },
         {
           "good": "stone",
@@ -491,7 +494,8 @@
           "capacity": 10,
           "working": false,
           "doneAt": null,
-          "requestHours": 0
+          "requestHours": 0,
+          "disabled": false
         },
         {
           "good": "ore",
@@ -500,7 +504,8 @@
           "capacity": 10,
           "working": false,
           "doneAt": null,
-          "requestHours": 3
+          "requestHours": 3,
+          "disabled": false
         }
       ]
     }

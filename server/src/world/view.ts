@@ -206,6 +206,7 @@ export interface TownLineState {
   good: RawGood;
   stored: number;
   requestHours: number;
+  disabled: boolean;
   /** When the piece being refined is done; null while the line is idle. */
   doneAt: number | null;
 }
@@ -226,6 +227,8 @@ export interface TownLineView {
   doneAt: number | null;
   /** Game hours between two deliveries of this good from the hold; 0 for never. */
   requestHours: number;
+  /** A disabled line takes nothing from the pool and asks for nothing. */
+  disabled: boolean;
 }
 
 /** A town of the viewing seat (#504). */
@@ -496,6 +499,7 @@ function townViews(snapshot: WorldSnapshot, seat: number): TownView[] {
             working: line.doneAt !== null,
             doneAt: line.doneAt,
             requestHours: line.requestHours,
+            disabled: line.disabled,
           })),
       ),
     }));
@@ -964,9 +968,10 @@ export async function loadView(
       good: RawGood;
       stored: number;
       request_hours: number;
+      disabled: boolean;
       done_at: string | null;
     }>(
-      `SELECT t.seat, l.space, l.good, COALESCE(s.amount, 0) AS stored, l.request_hours, l.done_at FROM towns t
+      `SELECT t.seat, l.space, l.good, COALESCE(s.amount, 0) AS stored, l.request_hours, l.disabled, l.done_at FROM towns t
          JOIN town_lines l ON l.game_id = t.game_id AND l.space = t.space
          LEFT JOIN stores s ON s.game_id = l.game_id AND s.place_kind = 'refinery' AND s.place_id = l.space
            AND s.good = l.good
@@ -975,7 +980,7 @@ export async function loadView(
     );
     const townGoodRows = await client.query<TownGoodState>(
       `SELECT t.seat, t.space, s.good, sum(s.amount)::integer AS amount FROM towns t
-         JOIN stores s ON s.game_id = t.game_id AND s.place_id = t.space AND s.place_kind IN ('town', 'ejected')
+         JOIN stores s ON s.game_id = t.game_id AND s.place_id = t.space AND s.place_kind = 'town'
        WHERE t.game_id = $1 AND t.seat = $2 GROUP BY t.seat, t.space, s.good`,
       [gameId, seat],
     );
@@ -1026,6 +1031,7 @@ export async function loadView(
           good: row.good,
           stored: row.stored,
           requestHours: row.request_hours,
+          disabled: row.disabled,
           doneAt: row.done_at === null ? null : Number(row.done_at),
         })),
         townGoods: townGoodRows.rows,

@@ -60,6 +60,8 @@ const CODE_TEXT := "ID %s"
 const CODE_FONT_SIZE := 11
 ## The map's share of the height left over, against 1 for the message lists.
 const MAP_STRETCH := 2.0
+## The height of map that stays while a town's panel is open and needs the rest.
+const TOWN_MAP_STRIP := 64.0
 const INBOX_HIDE_TEXT := "Hide inbox"
 const INBOX_BADGE_MARGIN := 8.0
 ## The loss notice starts under the map's two buttons.
@@ -147,6 +149,7 @@ func _exit_tree() -> void:
 		_poller.stop()
 	_forget_selected_order()
 	service.forget_vote_starts(entry.game_id)
+	service.forget_town_commands(entry.game_id)
 
 
 ## The service outlives this screen, so an abandoned order's key must be dropped there: reused
@@ -309,8 +312,11 @@ func _build() -> void:
 	lists.add_child(_supply_panel)
 	_town_panel = TownPanel.new()
 	_town_panel.request_chosen.connect(set_town_request)
-	_town_panel.send_home_pressed.connect(send_town_goods_home)
+	_town_panel.disable_toggled.connect(set_town_line_disabled)
 	_town_panel.close_pressed.connect(close_town_panel)
+	# Its height is known only once it is laid out, and changes with what it shows.
+	_town_panel.minimum_size_changed.connect(_share_height, CONNECT_DEFERRED)
+	resized.connect(_share_height, CONNECT_DEFERRED)
 	lists.add_child(_town_panel)
 
 	_order_bar = OrderBar.new()
@@ -480,7 +486,24 @@ func _show_panels() -> void:
 	_lists_scroll.visible = shown
 	_below.size_flags_vertical = Control.SIZE_EXPAND_FILL if shown else Control.SIZE_SHRINK_BEGIN
 	_place_order_bar()
+	_share_height()
 	_mark_shown_seen()
+
+
+## Splits the height between the map and what is below it. The inbox and the lists take a third; a
+## town's panel takes what it needs to show whole, leaving a strip of map.
+func _share_height() -> void:
+	var map_share := MAP_STRETCH
+	var below_share := 1.0
+	var height := _map.size.y + _below.size.y
+	if _town_panel.visible and height > TOWN_MAP_STRIP:
+		var needed := _town_panel.get_combined_minimum_size().y
+		if _order_bar.get_parent() == _below and _order_bar.visible:
+			needed += _order_bar.get_combined_minimum_size().y
+		below_share = minf(needed, height - TOWN_MAP_STRIP)
+		map_share = height - below_share
+	_map.size_flags_stretch_ratio = map_share
+	_below.size_flags_stretch_ratio = below_share
 
 
 func _load_fights() -> void:
@@ -671,9 +694,11 @@ func set_town_request(space: String, good: String, hours: int) -> void:
 	await _town_command(service.set_town_request.bind(entry.game_id, space, good, hours))
 
 
-## Sends what a town's line stores back to the hold.
-func send_town_goods_home(space: String, good: String) -> void:
-	await _town_command(service.send_town_goods_home.bind(entry.game_id, space, good))
+## Disables a town's line, or lets it work again.
+func set_town_line_disabled(space: String, good: String, disabled: bool) -> void:
+	await _town_command(
+		service.set_town_line_disabled.bind(entry.game_id, space, good, disabled)
+	)
 
 
 ## Runs one town command; the next view shows what it did.
@@ -699,8 +724,10 @@ func _town_command(command: Callable) -> void:
 	else:
 		_status_label.text = TOWN_LOST_TEXT % result.error_message if lost else result.error_message
 	_town_panel.set_busy(false)
-	# The dropdown goes back to what the server has until a view says otherwise.
-	_town_panel.show_view(_poller.view)
+	if not result.ok:
+		# The control goes back to what the server last said. After a success it keeps the choice:
+		# the view at hand is older than it.
+		_town_panel.show_view(_poller.view)
 
 
 func _on_unit_chosen(unit_id: String) -> void:
