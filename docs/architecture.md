@@ -266,7 +266,7 @@ version 2, placeholders; the rough percentage is at least 100 and the road one a
 game size (#356) and 11 sets terrain in percent with a smallest and largest size, scales rivers with the map and adds the
 bridge settings (#358), 12 adds the outer towns (#345), 13 makes the outer ring fuller and resizes the capital (#364), 22 shortens the
 longest trip to an outer town (#474), 24 adds the Wagons (#503) and 25 adds the building range and the deposit amounts
-(#395); only the current version can be loaded.
+(#395) and 26 the towns' numbers (#504); only the current version can be loaded.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
 drops it and starts again. Unit ids are random, so they reveal no counts. Before #334 one fixed map (decided 2026-12-14
@@ -486,12 +486,30 @@ carries a supply except QA view-as of that seat. QA reveal shows none. The clien
 departed_at, arrives_at, paused_at, waiting_outside)`. A Wagon is the third non-combatant and shares the walking,
 waiting, destroying and loss code of bearers and Builders (`noncombatants.ts`, `wagons.ts`); it is not a unit, so it
 takes no order and gives no vision. Its cargo is rows of `stores` with `place_kind` `wagon` and the Wagon's id; on
-arrival at a hold it joins the supply up to the cap, at a town it becomes `town` rows without a cap (up to a technical
-limit of 1,000,000,000) that nothing reads until #504. A loss is a `losses` row of kind `wagon` with the cargo as
+arrival at a hold it joins the supply up to the cap, at a town it goes into the town's refining lines and pool (#504,
+below). A loss is a `losses` row of kind `wagon` with the cargo as
 JSON. The speed is `wagon_seconds_per_hop` (ruleset version 24, a placeholder), slowed by rough ground and damaged
 roads as for units. A seat view carries `wagons: {own, others}`: own ones anywhere with their step, destination,
 cargo and estimated arrival; another seat's only while its space is in the viewer's vision, with its seat,
-step, destination and cargo, and never its arrival time. Nothing in play sends a Wagon yet; QA does.
+step, destination and cargo, and never its arrival time. Towns send them (#504), and so does a QA command.
+
+**As built (#504, towns).** Migration 0032 adds `towns(game_id, space, seat)`, a row for every owned town (the
+starting towns at creation; claiming, #505, adds more), `town_lines(game_id, space, good, request_hours, done_at)`, one
+per raw good, and `town_command_keys`. A town's goods are `stores` rows at its space: `town` (the general pool),
+`refinery` (the lines' storage) and `ejected` (what a line gave up, kept apart so that no line takes it back).
+`town-store.ts` takes goods in and refines: a line takes one piece out of its storage, works `town_refine_hours` on it
+(event `town_refined`), puts the refined good in the pool and refills from the pool. `towns.ts` has two repeating
+events: `town_gold` (every `town_gold_interval_hours`, into every pool) and `town_clock` (every
+`town_wagon_interval_hours`, 3): each town sends pool and ejected goods to its hold in one Wagon, then each due line
+(`now` a multiple of its `request_hours`) takes up to `town_request_amount` from the hold, less what it stores and
+what is in Wagons heading to the town, a short good shared evenly with leftovers in map order, one Wagon per town.
+Numbers are ruleset version 26. Frozen and empty seats go on like any other. A player's two commands are
+`POST /games/:id/towns/:space/request` (`good`, `hours`: 0 for never, 3, 6, 12 or 24; `idempotencyKey`) and
+`.../eject` (`good`, `idempotencyKey`): the seat comes from the account, a frozen seat is 409, and any town not the
+seat's own is 400 `not_your_town`. A seat view carries `towns` (its own only: `space`, `nextWagonAt`, `leaving`,
+`lines`) and `requestChoices` (`hours`, `perDay`); no other view holds any town's goods, and QA reveal shows none.
+The event order at one time is gold first, so it leaves with that moment's Wagon. The game-wide `revision` moves with
+every town event, so a seat can tell that something happened somewhere, not what or whose.
 
 ## 5. Timed messages
 
@@ -1006,6 +1024,11 @@ and `amount`; CLI `wagon <game> <seat> <from> <to> <good>=<amount>...`), behind 
 check, is a `qa` event (`qa_send_wagon`). `from` and `to` are the seat's own hold or one of its own towns and differ;
 amounts are whole numbers from 1 to 1,000,000; the cargo comes from no store. The answer holds `wagonId`. A refused
 request changes and logs nothing.
+
+**As built (#504).** Stock a town. `POST /qa/games/:id/seats/:seat/town` (`space`, `goods`: a list of `good` and
+`amount`; CLI `town <game> <seat> <space> <good>=<amount>...`), behind the same token, rate limit and sandbox check, is
+a `qa` event (`qa_stock_town`). The town must be the seat's own; amounts are whole numbers from 1 to 1,000,000. The
+goods come from no store and go in as a delivery does: line storage first, the rest into the pool.
 
 **As built (M1-T8).** Local run: `docker-compose.yml` (Postgres 16, named volume `cv-pgdata`, port bound to 127.0.0.1) and `tools/local/dev.sh` (`up`, `down`, `qa`, `logs`); the server runs on the host. The steps are in `docs/local-run.md`.
 

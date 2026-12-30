@@ -596,9 +596,12 @@ describe("property: no view holds what the table hides", () => {
     const townLines = [0, 1, 2].filter(() => rng.nextInt(3) > 0).flatMap((seat) => RAW_GOODS.map((good) => ({
       seat, space: townSpaces[seat] as SpaceId, good, stored: 7000 + seat, requestHours: 6, doneAt: null,
     })));
-    const townGoods = [0, 1, 2].filter(() => rng.nextInt(3) > 0).map((seat) => ({
-      seat, space: townSpaces[seat] as SpaceId, good: pick(GOODS), amount: 8000 + seat,
-    }));
+    // And a row of another seat at each town's space, which no real town has: the view goes by the seat too.
+    const townGoods = [0, 1, 2].filter(() => rng.nextInt(3) > 0).flatMap((seat) =>
+      [seat, (seat + 1) % 3].map((holder) => ({
+        seat: holder, space: townSpaces[seat] as SpaceId, good: pick(GOODS), amount: 8000 + holder,
+      })),
+    );
     const snapshot: WorldSnapshot = {
       serverTime: 60, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD,
       bearers, units, wagons, enemies, intel, fights, losses, supply, townLines, townGoods, nextTownWagonAt: 90, damaged, roads: [], messages, frozenSeats, kickVotes: [],

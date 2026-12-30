@@ -59,9 +59,11 @@ Intervals, rates, caps and the portion a raid takes are placeholders in the rule
   used goes to the hold by Wagon at regular intervals, the gold of the town's population included [You].
 - Only the raw surplus a town cannot keep up with goes to the hold unrefined. What does not fit in the hold's supply
   is lost [You]. The gold of the hold's own population goes straight into the supply [You].
-- A town asks for goods from the hold itself, and they come by Wagon. The player changes how often on the town's
-  panel, at once and without a bearer [You]. A town asks only when it has refining capacity to spare (assumed, not
-  decided by the designer).
+- A town asks for goods from the hold itself, and they come by Wagon. The player sets how much a day on the town's
+  panel, for each refining line, at once and without a bearer [You]: 24, 12, 6, 3 or none, delivered in sets of 3, never
+  more than the line's storage has room for. A new raw line starts at 12 a day [You].
+- Towns send their Wagons, and requested goods leave the hold, every 3 game hours, the same times for all [You]. A
+  line's stored goods can be sent back to the hold [You].
 - Supply Wagons from the hold also claim outer towns and bring building materials [You]. The claim uses up its
   materials; they never enter the town's store [You]. Sending one needs no bearer
   (assumed, not decided by the designer).

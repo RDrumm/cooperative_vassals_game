@@ -409,6 +409,17 @@ describe("towns", () => {
       assert.equal((await line(id, "ore")).requestHours, 0);
     });
 
+    /** Guards the frozen check by itself: a frozen seat is refused even where an account still sits on it. */
+    it("refuses a frozen seat", async () => {
+      const id = await game();
+      await db.pool.query("UPDATE seats SET frozen_reason = 'qa' WHERE game_id = $1 AND index = 0", [id]);
+      for (const action of ["request", "eject"] as const) {
+        const response = await command(id, action, { good: "ore", hours: 3 });
+        assert.deepEqual([response.statusCode, code(response)], [409, "seat_frozen"], action);
+      }
+      assert.equal((await line(id, "ore")).requestHours, 0);
+    });
+
     /** Guards the replay: a repeated key changes nothing, so a late retry cannot undo a newer choice. */
     it("changes nothing when a key is repeated", async () => {
       const id = await game();

@@ -13,3 +13,8 @@ Godot engine (SIL Open Font License 1.1), so no font file is kept here.
 - Changes: `tiles.png` is the pack's own file, unchanged. When the game starts it cuts pictures out of it and changes
   them (`scripts/ui/map_sprites.gd`): player colours on clothes, roofs and flags, helmets drawn over the faces, grey
   walls on the hold, orange-brown hills, a dark outline around units, and red clothes, ears and an axe on the goblin.
+
+## Pictures drawn in code
+
+The icons of the goods (`scripts/ui/good_icons.gd`, #504) are original work made for this game; no file of this folder
+holds them.

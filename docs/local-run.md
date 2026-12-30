@@ -158,6 +158,19 @@ hold or in the King's land, and the game also adds its own every 6 game hours.
    cargo and a gravestone.
 4. Window 2 sees seat 0's Wagon only while it is inside window 2's vision, with seat number, destination and cargo.
 
+## Towns (#504)
+
+`bash tools/local/dev.sh up`, then open the game in both windows. `dev.sh qa view 0` shows the space ids of seat 0's
+towns.
+
+1. In window 1 tap one of your towns: its panel opens below the map, with every line at 12 a day. Window 2 gets no panel
+   for it.
+2. `dev.sh qa town 0 <town> ore=15 logs=4`: ore stores 10 (one is being refined, the rest waits under "Leaving for your
+   hold"), logs 3.
+3. `dev.sh qa advance 3h`: metal and wood are made, gold and surplus leave for the hold by Wagon.
+4. `dev.sh qa supply 0 stone 40`, then `dev.sh qa advance 6h`: a Wagon brings stone to each town.
+5. Set a line to Never, and press "Send to hold" on another: its storage leaves with the next Wagon.
+
 ## The Milestone 1 click-through
 
 1. `bash tools/local/dev.sh up --players 3`. Each window shows "Your games" with one game; open it. The game screen
