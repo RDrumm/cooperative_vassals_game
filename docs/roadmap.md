@@ -152,7 +152,7 @@ milestone together.
 | 10B | Tutorial | New players can learn the whole game by playing it |
 | 11 | Playtest readiness | Onboarding, balance pass, operations |
 
-After milestone 8 the whole game is playable in a sandbox with QA time control ("a month in minutes"), and milestone 8B
+After milestone 8 the whole game is playable in a sandbox with QA time control ("a month in minutes"). Milestone 8B
 gives it its final look and UI layout, and milestone 8C its sound. Milestone 10 lets real groups start games on their
 own, and milestone 10B teaches new players. Milestone 11 makes outside playtests safe. **Nothing is hosted until
 Milestone 9**, and that milestone can be pulled earlier if you want someone else to play sooner (decided 2026-10-31: no
