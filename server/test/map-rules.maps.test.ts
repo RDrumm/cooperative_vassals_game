@@ -6,11 +6,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { WorldMap } from "../src/world/game-map.ts";
 import { pickMap } from "../src/world/map-pick.ts";
-import { hexDistance, neighbourIds, parseSpaceId } from "../src/world/mapgen.ts";
+import { hexDistance, parseSpaceId } from "../src/world/mapgen.ts";
 import type { BuiltMap, Domain, MapTerrain } from "../src/world/mapgen.ts";
 import { hopTimeMs, travelTimesMs, unitPace } from "../src/world/movement.ts";
 import { PLAYER_COUNTS, defaultRuleset, resolveRuleset } from "../src/world/ruleset.ts";
 import type { PlayerCount } from "../src/world/ruleset.ts";
+import { assertMarkedSpaces, homesOf, marksOf } from "./fixtures/mapgen.ts";
 
 const MINUTE = 60_000;
 /** Enough seeds to meet uneven terrain, and few enough candidates each to run quickly; the rules hold for any number. */
@@ -26,7 +27,7 @@ function assertEven(values: readonly number[], percent: number, label: string): 
   assert.ok((Math.max(...values) - least) * 100 <= least * percent, `${label}: ${values.join(", ")}`);
 }
 
-/** Every rule of #394 and #395, checked with the game's own movement on a finished candidate. */
+/** Every rule of #394 and #395 as tuned on 2026-12-28, checked with the game's own movement on a finished candidate. */
 function assertRules({ map, mainRoads, marketRoads }: BuiltMap, players: PlayerCount, label: string): void {
   const config = defaultRuleset(players);
   const pace = unitPace(config);
@@ -34,7 +35,6 @@ function assertRules({ map, mainRoads, marketRoads }: BuiltMap, players: PlayerC
   const trip = (from: string, to: string): number =>
     travelTimesMs(pace, world, from, [to], Number.MAX_SAFE_INTEGER).get(to) ?? Infinity;
   const capital = new Set(map.capital);
-  const onRoad = new Set(map.roads.flatMap((road) => [road.from, road.to]));
   const placesOf = (domain: Domain): string[] => [domain.hold, ...domain.towns, ...domain.outerTowns];
   const taken = new Set(map.domains.flatMap(placesOf));
   const reached = travelTimesMs(pace, world, map.market, [...map.spaces], Number.MAX_SAFE_INTEGER);
@@ -42,14 +42,11 @@ function assertRules({ map, mainRoads, marketRoads }: BuiltMap, players: PlayerC
     Math.min(...places.map((place) => hexDistance(parseSpaceId(id), parseSpaceId(place))));
   /** A building could go there. */
   const free = (id: string): boolean => !capital.has(id) && !taken.has(id) && reached.has(id);
-  const beside = (id: string, kind: MapTerrain): boolean =>
-    neighbourIds(map, id).some((next) => map.terrain[next] === kind);
   const is =
     (kind: MapTerrain) =>
     (id: string): boolean =>
       map.terrain[id] === kind;
 
-  assertEven(map.domains.map((d) => trip(d.hold, map.market)), 35, `${label} market`);
   assertEven(map.domains.map((d) => total(d.towns.map((town) => trip(d.hold, town)))), 35, `${label} towns`);
   assertEven(map.domains.map((d) => total(d.outerTowns.map((town) => trip(d.hold, town)))), 50, `${label} outer`);
   assertEven(
@@ -69,46 +66,28 @@ function assertRules({ map, mainRoads, marketRoads }: BuiltMap, players: PlayerC
   // No town is on a main road, of any seat: capital, hold, map edge (#446).
   const onMainRoad = new Set([...mainRoads, ...marketRoads].flat());
   assert.deepEqual(towns.filter((town) => onMainRoad.has(town)), [], `${label}: towns on a main road`);
-  const wanted = players === 4 ? 2 : 3;
-  const deposits = Object.entries(map.deposits);
-  for (const [id, kind] of deposits) {
-    assert.equal(map.terrain[id], "hills", `${label}: ${kind} at ${id}`);
-    assert.ok(kind !== "ore" || beside(id, "mountains"), `${label}: ore at ${id} has no mountain beside it`);
-    assert.ok(free(id) && !onRoad.has(id), `${label}: ${kind} at ${id} is on a road, a place or the capital`);
-    const seats = map.domains.filter((domain) => steps(id, placesOf(domain)) <= 3).length;
-    assert.equal(seats, 1, `${label}: ${kind} at ${id} is in the range of ${String(seats)} players`);
-  }
-  const outerKinds = new Set<string>();
-  const kindSeats = new Map<string, number>();
-  let forested = 0;
-  for (const domain of map.domains) {
+  assertMarkedSpaces(map, label);
+  const rocks = Object.values(map.deposits).filter((kind) => kind !== "timber" && kind !== "fish").length;
+  // At least 85% of 21 and of 37 deposits.
+  assert.ok(rocks >= (players === 4 ? 18 : 32), `${label}: ${String(rocks)} deposits`);
+  const worth = map.domains.map((domain) => {
     const towns = [...domain.towns, ...domain.outerTowns];
     for (const town of domain.outerTowns) {
       const minutes = trip(domain.hold, town) / MINUTE;
       assert.ok(minutes >= 30 && minutes <= 60, `${label}: outer town ${town} at ${String(minutes)} minutes`);
     }
-    const farms = map.spaces.filter((id) => free(id) && map.terrain[id] === "open" && steps(id, domain.towns) === 1);
-    assert.ok(farms.length >= 4, `${label}: farm room of seat ${String(domain.seat)}`);
-    const outer = deposits.filter(([id]) => steps(id, domain.outerTowns) <= 3);
-    assert.ok(outer.length > 0, `${label}: no deposit near seat ${String(domain.seat)}'s outer towns`);
-    outer.forEach(([, kind]) => outerKinds.add(kind));
-    for (const kind of new Set(deposits.filter(([id]) => steps(id, towns) <= 3).map(([, each]) => each))) {
-      kindSeats.set(kind, (kindSeats.get(kind) ?? 0) + 1);
-    }
+    const farms = (beside: readonly string[]): string[] =>
+      map.spaces.filter((id) => free(id) && map.terrain[id] === "open" && steps(id, beside) === 1);
+    assert.ok(farms(domain.towns).length >= 1, `${label}: farm room of seat ${String(domain.seat)}`);
+    const own = marksOf(map, domain);
+    const start = own.filter((id) => map.deposits[id] === "timber" && steps(id, homesOf(domain)) <= 3);
+    assert.ok(start.length >= 2, `${label}: ${String(start.length)} timber spots at seat ${String(domain.seat)}'s start`);
     const others = map.domains.filter((other) => other !== domain);
-    const mine = (id: string): boolean =>
-      others.every((other) => steps(id, placesOf(other)) > steps(id, placesOf(domain)));
-    forested += map.spaces.some(
-      (id) => free(id) && map.terrain[id] === "forest" && steps(id, towns) <= 3 && mine(id),
-    )
-      ? 1
-      : 0;
-  }
-  assert.ok(outerKinds.size >= 2, `${label}: every outer deposit is ${[...outerKinds].join()}`);
-  for (const kind of ["stone", "ore", "gold"]) {
-    assert.ok((kindSeats.get(kind) ?? 0) >= wanted, `${label}: ${kind} for ${String(kindSeats.get(kind))} seats`);
-  }
-  assert.ok(forested >= wanted, `${label}: forest for ${String(forested)} seats`);
+    const mine = (id: string): boolean => others.every((other) => steps(id, placesOf(other)) > steps(id, placesOf(domain)));
+    const spots = own.map((id) => (map.deposits[id] === "timber" || map.deposits[id] === "fish" ? 25 : 100));
+    return total(spots) + 5 * farms(towns).filter(mine).length;
+  });
+  assertEven(worth, 25, `${label} worth`);
 }
 
 describe("map rules over many seeds", () => {

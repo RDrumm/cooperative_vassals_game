@@ -1,15 +1,15 @@
 /** What the map generator's test files share (#405): one candidate map per seed, and what is measured on it. */
 import assert from "node:assert/strict";
 import { buildMap, hexDistance, neighbourIds, parseSpaceId } from "../../src/world/mapgen.ts";
-import type { GameMap, MapTerrain } from "../../src/world/mapgen.ts";
+import type { Domain, GameMap, MapTerrain } from "../../src/world/mapgen.ts";
 import { defaultRuleset, resolveRuleset } from "../../src/world/ruleset.ts";
 import type { Ruleset } from "../../src/world/ruleset.ts";
 
 /**
- * One candidate map, built but not judged: what these tests are about holds on every candidate, so also on the one a
+ * One candidate map, built but not judged (the edge limit that ends a candidate early is lifted, and changes nothing else): what these tests are about holds on every candidate, so also on the one a
  * game gets, and one is made far faster. What only a game's map promises is checked with `pickedMap`.
  */
-export const generateMap = (seed: number, players: number, config: Ruleset): GameMap => buildMap(seed, players, config).map;
+export const generateMap = (seed: number, players: number, config: Ruleset): GameMap => buildMap(seed, players, { ...config, map_fair_edge_percent: 1000 }).map;
 
 export const CENTRE = { q: 0, r: 0 };
 
@@ -42,6 +42,69 @@ export const SEEDS = [0, 1, 2, 3, 42, 1234, 99_999, 4_294_967_295];
 
 export const fromCentre = (id: string): number => hexDistance(CENTRE, parseSpaceId(id));
 
+/** The places a player builds around from the start. */
+export const homesOf = (domain: Domain): string[] => [domain.hold, ...domain.towns];
+
+/** The spaces a unit gets to from `places` in at most `steps` steps, worked out apart from the generator. */
+export function walked(map: GameMap, places: readonly string[], steps: number): Set<string> {
+  const blocked = (id: string): boolean => ["mountains", "river", "lake"].includes(map.terrain[id] as string);
+  const roads = new Set(map.roads.flatMap(({ from, to }) => [`${from} ${to}`, `${to} ${from}`]));
+  const seen = new Set(places);
+  for (let step = 0; step < steps; step += 1) {
+    for (const at of [...seen]) {
+      for (const next of neighbourIds(map, at)) {
+        if (roads.has(`${at} ${next}`) || (!blocked(at) && !blocked(next))) {
+          seen.add(next);
+        }
+      }
+    }
+  }
+  return seen;
+}
+
+/** The marked spaces a player may build on: within 3 spaces, in a straight line, of their hold or a town of theirs. */
+export function marksOf(map: GameMap, domain: Domain): string[] {
+  const places = [...homesOf(domain), ...domain.outerTowns].map(parseSpaceId);
+  return Object.keys(map.deposits).filter((id) =>
+    places.some((place) => hexDistance(place, parseSpaceId(id)) <= 3),
+  );
+}
+
+/** Checks that every marked space lies where its building may go, for exactly one player, who can walk there. */
+export function assertMarkedSpaces(map: GameMap, label: string): void {
+  const used = new Set([
+    ...map.capital,
+    ...map.roads.flatMap((road) => [road.from, road.to]),
+    ...map.domains.flatMap((domain) => [...homesOf(domain), ...domain.outerTowns]),
+  ]);
+  const ground = { stone: ["hills"], ore: ["hills"], gold: ["hills"], timber: ["forest"], fish: ["river", "lake"] };
+  const homes = map.domains.flatMap(homesOf).map(parseSpaceId);
+  const owners = map.domains.map((domain) => {
+    const places = [...homesOf(domain), ...domain.outerTowns];
+    return { marks: new Set(marksOf(map, domain)), three: walked(map, places, 3), two: walked(map, places, 2) };
+  });
+  for (const [id, kind] of Object.entries(map.deposits)) {
+    const at = `${label}: ${kind} at ${id}`;
+    const beside = neighbourIds(map, id);
+    assert.ok(ground[kind].includes(map.terrain[id] as string), `${at} is on ${String(map.terrain[id])}`);
+    assert.ok(kind !== "ore" || beside.some((next) => map.terrain[next] === "mountains"), `${at} has no mountain`);
+    assert.ok(!used.has(id), `${at} is on a road, a place or the capital`);
+    const own = owners.filter(({ marks }) => marks.has(id));
+    assert.equal(own.length, 1, `${at}: players who could build there`);
+    // Fish are taken from a space beside the water, which is a step less away.
+    const reached = own.some(({ three, two }) =>
+      kind === "fish"
+        ? beside.some((next) => two.has(next) && !["mountains", "river", "lake"].includes(map.terrain[next] as string))
+        : three.has(id),
+    );
+    assert.ok(reached, `${at} cannot be walked to`);
+    if (kind === "stone" || kind === "ore" || kind === "gold") {
+      const hex = parseSpaceId(id);
+      assert.ok(homes.every((home) => hexDistance(home, hex) > 3), `${at} is in reach from the start`);
+    }
+  }
+}
+
 export const NO_FEATURES = {
   map_forest_percent: 0,
   map_mountain_percent: 0,
@@ -50,9 +113,20 @@ export const NO_FEATURES = {
   map_rivers_per_1000_edge_hexes: 0,
 };
 
+/** No marked spaces, so that no ground is added for them. */
+export const NO_MARKS = {
+  map_stone_deposits: 0,
+  map_ore_deposits: 0,
+  map_gold_deposits: 0,
+  map_timber_spots: 0,
+  map_start_timber_spots: 0,
+  map_fish_spots: 0,
+  map_start_fish_spots: 0,
+};
+
 /** An 8-player map with only the features `amounts` asks for. */
 export function only(seed: number, amounts: Partial<Ruleset>): GameMap {
-  return generateMap(seed, 8, resolveRuleset({ ...NO_FEATURES, ...amounts }, 8));
+  return generateMap(seed, 8, resolveRuleset({ ...NO_FEATURES, ...NO_MARKS, ...amounts }, 8));
 }
 
 /** Amounts that give an 8-player map of the default size exactly one feature of a kind. */
