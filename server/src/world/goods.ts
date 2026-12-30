@@ -19,7 +19,7 @@ export function isGood(value: unknown): value is Good {
 
 /** A place that holds goods. A hold or a town is named by its space, a Wagon by its id. */
 export interface Place {
-  /** A town's pool is `town`; its lines' storage and what they gave up are the other two (`town-store.ts`). */
+  /** A town's pool is `town`; `refinery` is its lines' storage (`town-store.ts`). */
   kind: "hold" | "town" | "refinery" | "wagon";
   id: string;
 }

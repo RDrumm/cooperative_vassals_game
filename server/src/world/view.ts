@@ -236,7 +236,7 @@ export interface TownView {
   space: SpaceId;
   /** When the towns' next Wagons leave; null in a game without the towns' clock. */
   nextWagonAt: number | null;
-  /** What leaves with that Wagon if nothing changes: the pool and what the lines gave up, in `GOODS` order. */
+  /** What leaves with that Wagon if nothing changes: the pool, in `GOODS` order. */
   leaving: GoodAmount[];
   /** One line per raw good, in `RAW_GOODS` order. */
   lines: TownLineView[];
