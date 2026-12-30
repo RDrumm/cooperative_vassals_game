@@ -568,6 +568,21 @@ describe("raiders against Builders", () => {
     }
   });
 
+  /** Guards who protects (MH-22): only a Soldier does, so a Scout beside a raider saves neither a Builder nor a bearer. */
+  it("are not protected by a Scout", async () => {
+    const id = await t.game();
+    await spawnUnit(t.world, { gameId: id, seat: 2, kind: "scout", space: "a2" });
+    await t.raider(id, "a2");
+    await t.damage(id, "a2");
+    await t.add(id, "a2");
+    await sendMessage(t.world, {
+      gameId: id, fromSeat: 0, toSeat: 1, body: "hello", accountId: NO_PLAYER, idempotencyKey: randomUUID(),
+    });
+    await t.pass(id, 4 * HOP_B);
+    assert.equal((await t.builder(id)).state, "lost");
+    assert.equal((await t.view(id)).units.bearers.filter((one) => one.state === "lost").length, 1);
+  });
+
   /** Guards protection: any seat's Soldier, wounded or not and with no fight, saves those walking in, until it leaves; then they die. */
   it("spare them while any Soldier is there, and no longer", async () => {
     const id = await t.game();

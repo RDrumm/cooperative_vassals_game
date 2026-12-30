@@ -125,7 +125,8 @@ func set_busy(busy: bool) -> void:
 ## waiting one whose middle is lower, or "" for the end.
 func drop_target(job_id: String, y: float) -> String:
 	for job in _view.builds:
-		if job.id == job_id or job.started:
+		# A job that arrived during the drag has no row yet.
+		if job.id == job_id or job.started or not _rows.has(job.id):
 			continue
 		var row: Control = _rows[job.id]
 		if y < row.get_global_rect().get_center().y:

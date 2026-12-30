@@ -15,7 +15,7 @@ import { createGame } from "../src/world/game.ts";
 import { qaKickSeat, qaRemoveUnit, qaSpawnUnit } from "../src/world/qa.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { BuilderWorld, DAY, HOP, HOUR, MIN, REPAIR, TWO_FIRST } from "./builder-helpers.ts";
-import { FIXTURE_MAP, withTowns } from "./fixtures/map.ts";
+import { FIXTURE_MAP, storedMapOf, withTowns } from "./fixtures/map.ts";
 import { testConfig } from "./helpers.ts";
 
 const refusal = (status: number, code: string) => (error: unknown): boolean => {
@@ -78,6 +78,15 @@ describe("the build queue", () => {
       refusal(400, "bad_request"),
     );
     assert.deepEqual(await t.queue(id), ["a1"]);
+  });
+
+  /** Guards the reach check: damage with no way there from the hold is refused and nothing is queued. */
+  it("refuses a damaged space the hold cannot reach", async () => {
+    const map = storedMapOf({ home: { q: 0, r: 0 }, cut: { q: 2, r: 0 } }, {}, [], ["home"]);
+    const id = await t.game({}, { map: withTowns(map, [["home"]]) });
+    await t.damage(id, "cut");
+    await assert.rejects(t.add(id, "cut"), refusal(400, "unreachable_space"));
+    assert.deepEqual(await t.queue(id), []);
   });
 
   /** Guards a repeated add: the same job id, and nothing new, even once that job is gone. */

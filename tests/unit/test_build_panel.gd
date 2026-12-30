@@ -253,6 +253,28 @@ func test_a_drag_holds_the_list() -> void:
 	assert_eq(panel.job_lines().size(), 3, "the newer view is shown after the drop")
 
 
+## A job that arrives during a drag has no row yet: the drop still asks for its move.
+func test_a_job_arriving_mid_drag_does_not_break_the_drop() -> void:
+	var panel := await _panel(_queue())
+	watch_signals(panel)
+	var handle := panel.job_button("b", "drag")
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	handle.gui_input.emit(press)
+	var longer := _queue()
+	var added := GameView.BuildJob.new()
+	added.id = "e"
+	added.kind = "repair"
+	added.space = "5,0"
+	longer.builds.append(added)
+	panel.show_view(longer, 0)
+	panel.drop("b", 10000.0)
+	assert_signal_emitted_with_parameters(panel, "move_requested", ["b", ""])
+	await wait_process_frames(2)
+	assert_eq(panel.job_lines().size(), 5)
+
+
 ## An empty queue says how to add to it.
 func test_empty_queue_says_what_to_do() -> void:
 	var panel := await _panel(GameView.new())
@@ -278,6 +300,11 @@ func test_build_button_opens_the_panel() -> void:
 	button.button_pressed = true
 	screen.set_inbox_collapsed(false)
 	assert_false(panel.visible)
+	for other: String in ["Seats", "Fights"]:
+		_button(screen, other).button_pressed = true
+		button.button_pressed = true
+		assert_false(_button(screen, other).button_pressed, other)
+		assert_true(panel.visible, other)
 
 
 ## A tap on a damaged space asks, and Repair sends it; an already queued space is only said to be.

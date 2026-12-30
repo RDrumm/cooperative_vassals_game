@@ -1,8 +1,9 @@
 class_name RepairStrip
 extends PanelContainer
 ## What a tap on a damaged road shows over the map (#530): where it is and a button that adds its
-## repair to the build queue. Every tap on a damaged space asks, whatever else is there. It closes
-## by its cross, by a tap elsewhere, or once the view no longer shows the space damaged.
+## repair to the build queue. Every tap on a damaged space asks, whatever else is there, except
+## while a selected unit's destination is being chosen: that tap only sets the destination. It
+## closes by its cross, by a tap elsewhere, or once the view no longer shows the space damaged.
 
 signal repair_pressed(space: String)
 
