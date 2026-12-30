@@ -12,7 +12,12 @@ In an action file, `runs.image` must be a digest-pinned docker:// image or a Doc
 A file that cannot be read as YAML fails, and so does a repository with no workflow.
 
 Not checked: whether the version comment matches the commit (that needs the network), what a pinned action or a
-Dockerfile downloads, `container:` and `services:` images, and programs fetched by scripts.
+Dockerfile downloads, `container:` and `services:` images, programs fetched by scripts, and a job overwriting a
+local `./` action while it runs (for example a checkout of another repository into that folder).
+
+To update a pin: take the SHA from the action's own repository with
+`gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`, write `<tag>` as the full version after it, and have the
+reviewer run the same command and compare.
 """
 
 import os
@@ -46,14 +51,11 @@ def pairs(node, seen):
             yield from pairs(item, seen)
 
 
-def child(node, name):
-    """The value of the last key `name` of a mapping node, or None."""
-    found = None
-    if isinstance(node, yaml.MappingNode):
-        for key, value in node.value:
-            if isinstance(key, yaml.ScalarNode) and key.value.lower() == name:
-                found = value
-    return found
+def children(node, name):
+    """The values of every key `name` of a mapping node; a repeated key gives several."""
+    if not isinstance(node, yaml.MappingNode):
+        return []
+    return [value for key, value in node.value if isinstance(key, yaml.ScalarNode) and key.value.lower() == name]
 
 
 def line_of(text, node):
@@ -112,24 +114,25 @@ def check_file(root, name, errors):
             elif not re.fullmatch(r" +# v\d+\.\d+\.\d+ *", plain.group(1) or ""):
                 errors.append(f"{where}: needs the version after it, as `# vX.Y.Z`: {line.strip()}")
         if posixpath.basename(name).lower() in ACTION_NAMES:
-            image = child(child(document, "runs"), "image")
-            if image is None:
-                continue
-            number, _ = line_of(text, image)
-            ref = image.value if isinstance(image, yaml.ScalarNode) else ""
-            beside = os.path.join(root, posixpath.dirname(name), ref)
-            if not (DOCKER.fullmatch(ref) or (ref and "://" not in ref and os.path.isfile(beside))):
-                errors.append(f"{name}:{number}: runs.image is neither pinned by digest nor a Dockerfile here: {ref}")
+            for image in (image for runs in children(document, "runs") for image in children(runs, "image")):
+                number, _ = line_of(text, image)
+                ref = image.value if isinstance(image, yaml.ScalarNode) else ""
+                beside = os.path.join(root, posixpath.dirname(name), ref)
+                if not (DOCKER.fullmatch(ref) or (ref and "://" not in ref and os.path.isfile(beside))):
+                    errors.append(f"{name}:{number}: runs.image is neither pinned by digest nor a Dockerfile here: {ref}")
     return targets
 
 
 def main():
     root = sys.argv[1]
-    listed = subprocess.run(
+    git = subprocess.run(
         ["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
         capture_output=True,
-        check=True,
-    ).stdout.decode("utf-8")
+    )
+    if git.returncode != 0:
+        reason = " ".join(git.stderr.decode("utf-8", "replace").split())
+        sys.exit(f"check_action_pins: git cannot list the files of {root}: {reason}")
+    listed = git.stdout.decode("utf-8")
     workflow_dir = os.path.join(root, ".github", "workflows")
     workflows = [
         f".github/workflows/{name}"

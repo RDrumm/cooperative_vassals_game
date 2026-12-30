@@ -118,7 +118,14 @@ expect "an unpinned step in a local reusable workflow" fail "shared/w.yml:4"
 
 fresh
 steps "      - uses: ./../outside"
+# A pinned action beside the repository, so only the `..` rule can refuse it (`put` writes inside the repository).
+mkdir -p "$tmp/outside"
+printf 'runs:\n  using: composite\n  steps:\n    - uses: %s\n' "$pinned" > "$tmp/outside/action.yml"
 expect "a local path that leaves the repository" fail "no action or workflow"
+
+fresh
+put "$wf" "jobs:\n  a:\n    steps:\n      - uses: $pinned\n---\njobs:\n  b:\n    steps:\n      - uses: o/r@v1"
+expect "an unpinned step in a second YAML document" fail "ci.yml:9"
 
 fresh
 steps "      - uses: ./act"
@@ -131,5 +138,19 @@ expect "a local action on a docker digest" pass
 put act/action.yml "runs:\n  using: docker\n  image: Dockerfile"
 put act/Dockerfile "FROM alpine"
 expect "a local action with its own Dockerfile" pass
+put act/action.yml "runs:\n  using: docker\n  image: docker://alpine:3\n  image: Dockerfile"
+expect "a repeated image key" fail "act/action.yml:3: runs.image"
+put act/action.yml "runs:\n  using: docker\n  image: docker://alpine:3\nruns:\n  using: docker\n  image: Dockerfile"
+expect "a repeated runs key" fail "act/action.yml:3: runs.image"
+
+# A root git cannot read: one line that carries git's own reason.
+out="$(bash "$check" "$tmp/missing" 2>&1)"
+got=$?
+if [[ "$got" != 0 && "$out" == "check_action_pins: git cannot list"*"fatal:"* && "$out" != *$'\n'* ]]; then
+	echo "ok: a root folder that does not exist"
+else
+	echo "FAIL: a root folder that does not exist (exit $got): $out"
+	fail=1
+fi
 
 exit $fail
