@@ -217,7 +217,8 @@ func test_other_components_are_all_listed() -> void:
 func test_hard_wraps_are_joined() -> void:
 	var text := (
 		"Title\n=====\n\nCopyright (c) 2001 A.\nCopyright 2002 B\nsome words\nthat wrap\n\n"
-		+ "1. first\nitem\n2. second\n* third\n(a) fourth\n\nPREAMBLE\nThe goals\n\nAS IS, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED\n"
+		+ "1. first\nitem\n2. second\n* third\n(a) fourth\n\nPREAMBLE\nThe goals\n\n"
+		+ "AS IS, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED\n"
 	)
 	assert_eq(
 		CreditsScreen.paragraphs(text),
