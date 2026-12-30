@@ -5,7 +5,7 @@ extends Control
 ## `GameService`. The column fits a 360-unit (dp) wide phone in portrait, with touch-sized buttons
 ## (#59). The column fills the screen height: the game list scrolls in the space between the title
 ## and the bottom buttons, so every game, Reload and the debug Sign out stay reachable however many
-## games there are (#165).
+## games there are (#165). "Credits" asks for the credits screen (#517).
 ## Network loss (#42): when the list cannot be loaded because the server cannot be reached, a
 ## `ConnectionBanner` shows and the picker asks again every `retry_interval` seconds until a load
 ## gets through, which hides the banner. Reload still works at any time. The list on screen is
@@ -18,6 +18,8 @@ signal game_selected(entry: GameEntry)
 signal games_listed(game_ids: Array[String])
 ## The debug-only "Sign out" button was pressed.
 signal sign_out_requested
+## The "Credits" button was pressed.
+signal credits_requested
 
 const SIGN_OUT_TEXT := "Sign out (debug)"
 const REMOVED_TEXT := "%s - You were removed"
@@ -98,6 +100,11 @@ func _ready() -> void:
 	reload.text = "Reload"
 	reload.pressed.connect(load_games)
 	column.add_child(TouchLayout.touch_sized(reload))
+
+	var credits := Button.new()
+	credits.text = "Credits"
+	credits.pressed.connect(credits_requested.emit)
+	column.add_child(TouchLayout.touch_sized(credits))
 
 	if show_sign_out:
 		var sign_out := Button.new()
