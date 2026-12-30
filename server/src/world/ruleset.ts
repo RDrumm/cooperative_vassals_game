@@ -21,6 +21,8 @@ export interface Ruleset {
   /** Game seconds a bearer needs to hop into an open space without a road; terrain and roads then scale it. */
   bearer_seconds_per_hop: number;
   bearers_per_seat: number;
+  /** As `bearer_seconds_per_hop`, for a Builder (#530). */
+  builder_seconds_per_hop: number;
   /** As `bearer_seconds_per_hop`, for a Wagon (MH-22). */
   wagon_seconds_per_hop: number;
   message_max_length: number;
@@ -218,7 +220,6 @@ export interface Ruleset {
   /** Units each seat starts with, next to its hold. */
   map_starting_scouts: number;
   map_starting_soldiers: number;
-  map_starting_builders: number;
 }
 
 /** The map settings that differ between the game sizes, tuned by the designer (2026-12-18 and 2026-12-19, `docs/map-tuning.md`). */
@@ -242,9 +243,11 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 27,
+  version: 28,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
+  // Placeholder (#530). Remove when: the designer sets the Builders' speed at playtest.
+  builder_seconds_per_hop: 600,
   // Placeholder (#503). Remove when: the designer sets the Wagons' speed at playtest.
   wagon_seconds_per_hop: 900,
   message_max_length: 280,
@@ -353,7 +356,6 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   map_candidates_max: 300,
   map_starting_scouts: 1,
   map_starting_soldiers: 1,
-  map_starting_builders: 1,
   map_town_distance_hexes: 3,
   map_outward_pull: 3,
   map_forest_percent: 35,
@@ -454,7 +456,6 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
   map_bridge_detour_hexes: [0, 10],
   map_starting_scouts: [0, 10],
   map_starting_soldiers: [0, 10],
-  map_starting_builders: [0, 10],
 };
 
 /** The smallest and largest of a size: the first may not be above the second. */

@@ -49,7 +49,7 @@ import type { WorldDeps } from "../src/world/settle.ts";
 import { setRoadCondition, setUnitDestination, spawnUnit, UNIT_KINDS } from "../src/world/units.ts";
 import type { UnitKind } from "../src/world/units.ts";
 import { buildView } from "../src/world/view.ts";
-import type { BearerState, FrozenSeat, SeatView, UnitState, WorldSnapshot } from "../src/world/view.ts";
+import type { BearerState, BuilderState, JobState, FrozenSeat, SeatView, UnitState, WorldSnapshot } from "../src/world/view.ts";
 import type { MessageView } from "../src/world/bearers.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { createTestDatabase, testConfig, visibleMessages } from "./helpers.ts";
@@ -59,8 +59,8 @@ import type { TestDatabase } from "./helpers.ts";
 const BEARER_HOP_MS = 600_000;
 const SECRET = "the-hidden-body";
 /** Every field a view may carry. A new field fails the tests until the designer's table says who may see it. */
-const VIEW_KEYS = ["clockPaused", "clockSpeed", "frozenSeats", "intel", "inviteCode", "isHost", "kickVotes", "losses", "map", "messages", "refreshIntervalMs", "requestChoices", "revision", "seat", "serverTime", "supply", "towns", "units", "vision", "wagons"];
-const UNITS_KEYS = ["allies", "bearers", "enemies", "others", "own"];
+const VIEW_KEYS = ["builds", "clockPaused", "clockSpeed", "frozenSeats", "intel", "inviteCode", "isHost", "kickVotes", "losses", "map", "messages", "refreshIntervalMs", "requestChoices", "revision", "seat", "serverTime", "supply", "towns", "units", "vision", "wagons"];
+const UNITS_KEYS = ["allies", "bearers", "builders", "enemies", "otherBuilders", "others", "own"];
 const MAP_KEYS = ["damaged", "deposits", "edges", "places", "spaces", "terrain", "version"];
 const UNIT_KEYS = ["id", "kind", "space", "travel"];
 /** A Soldier's entry also says how it is (#416): the table gives this to its owner and to everyone who sees it. */
@@ -77,6 +77,10 @@ interface Truth {
   /** Every Wagon under way, in the space it left. */
   wagons: { id: string; seat: number; space: SpaceId }[];
   enemies: { id: string; space: SpaceId }[];
+  /** Every Builder; `space` is null at its hold and while lost, `moving` while it is between spaces. */
+  builders: { seat: number; slot: number; space: SpaceId | null; moving: boolean }[];
+  /** Every queued job and the seat whose queue it is in. */
+  builds: { seat: number; id: string }[];
   /** The spaces with a running fight. */
   fights: Set<SpaceId>;
   /** Every damaged space. */
@@ -122,10 +126,13 @@ interface Tally {
   hiddenLosses: number;
   hiddenWagons: number;
   shownWagons: number;
+  hiddenBuilders: number;
+  shownBuilders: number;
+  hiddenJobs: number;
 }
 
 function emptyTally(): Tally {
-  return { hiddenMessages: 0, hiddenUnits: 0, unseenEnemies: 0, foreignIntel: 0, hiddenBearers: 0, lostBearers: 0, shownBearers: 0, hiddenDeliveries: 0, shownFrozen: 0, fightShown: 0, fightHidden: 0, hiddenLosses: 0, hiddenWagons: 0, shownWagons: 0 };
+  return { hiddenMessages: 0, hiddenUnits: 0, unseenEnemies: 0, foreignIntel: 0, hiddenBearers: 0, lostBearers: 0, shownBearers: 0, hiddenDeliveries: 0, shownFrozen: 0, fightShown: 0, fightHidden: 0, hiddenLosses: 0, hiddenWagons: 0, shownWagons: 0, hiddenBuilders: 0, shownBuilders: 0, hiddenJobs: 0 };
 }
 
 function addTally(into: Tally, more: Tally): void {
@@ -203,6 +210,36 @@ function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string)
   for (const other of view.wagons.others) {
     assert.deepEqual(Object.keys(other).sort(), ["cargo", "id", "seat", "travel"], `${label}: foreign wagon fields`);
   }
+  // Builders and their queue (#530): a seat's own in full, another's Builder only in vision as a bearer would be, with no
+  // job; another seat's queue in no form.
+  assert.deepEqual(
+    view.units.builders.map((own) => own.slot).sort(),
+    truth.builders.filter((builder) => builder.seat === seat).map((builder) => builder.slot).sort(),
+    `${label}: own Builders`,
+  );
+  const shownBuilders = truth.builders.filter((builder) => builder.seat !== seat && builder.space !== null && vision.has(builder.space)
+    && (builder.moving || builder.space !== SEAT_HOLDS[builder.seat]));
+  assert.deepEqual(
+    view.units.otherBuilders.map((other) => `${String(other.seat)} ${other.space}`).sort(),
+    shownBuilders.map((builder) => `${String(builder.seat)} ${String(builder.space)}`).sort(),
+    `${label}: foreign Builders`,
+  );
+  for (const other of view.units.otherBuilders) {
+    assert.deepEqual(Object.keys(other).sort(), ["seat", "space", "travel"], `${label}: foreign Builder fields`);
+  }
+  tally.shownBuilders += shownBuilders.length;
+  tally.hiddenBuilders += truth.builders.filter((builder) => builder.seat !== seat).length - shownBuilders.length;
+  assert.deepEqual(
+    view.builds.map((job) => job.id).sort(),
+    truth.builds.filter((job) => job.seat === seat).map((job) => job.id).sort(),
+    `${label}: own queue`,
+  );
+  for (const job of truth.builds) {
+    if (job.seat !== seat) {
+      tally.hiddenJobs += 1;
+      assert.equal(text.includes(job.id), false, `${label}: seat ${String(job.seat)}'s job`);
+    }
+  }
   for (const loss of truth.losses) {
     if (loss.seat !== seat) {
       tally.hiddenLosses += 1;
@@ -253,8 +290,7 @@ function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string)
     assert.notEqual(other.seat, seat);
   }
   for (const own of view.units.own) {
-    const ownKeys = own.kind === "builder" ? [...unitKeys(own), "repair"].sort() : unitKeys(own);
-    assert.deepEqual(Object.keys(own).sort(), ownKeys, `${label}: own unit fields`);
+    assert.deepEqual(Object.keys(own).sort(), unitKeys(own), `${label}: own unit fields`);
   }
   for (const ally of view.units.allies) {
     assert.deepEqual(Object.keys(ally).sort(), [...unitKeys(ally), "seat"].sort(), `${label}: ally fields`);
@@ -423,9 +459,9 @@ describe("information-model table", () => {
     };
     const snapshot: WorldSnapshot = {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD, bearers: [bearer],
-      units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, waitingOutside: false, repair: null },
-        { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, waitingOutside: false, repair: null }],
-      wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], nextTownWagonAt: null, damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+      units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null },
+        { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null }],
+      builders: [], builds: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], nextTownWagonAt: null, damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
     };
     assert.equal(buildView(snapshot, 0).units.others[0]?.travel.destination, "hub");
     assert.equal(buildView(snapshot, 1).units.bearers[0]?.travel?.destination, "c1");
@@ -437,7 +473,7 @@ describe("information-model table", () => {
       ({ id, fromSeat: 0, toSeat: 1, body: "b", sentAt: 1, deliveredAt, bearerKilled: true });
     const snapshot: WorldSnapshot = {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD, bearers: [],
-      units: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], nextTownWagonAt: null, damaged: new Set(), roads: [], messages: [killed("m1", null), killed("m2", 3)], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+      units: [], builders: [], builds: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], nextTownWagonAt: null, damaged: new Set(), roads: [], messages: [killed("m1", null), killed("m2", 3)], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
     };
     assert.deepEqual(buildView(snapshot, 0).messages.map((one) => [one.id, one.bearerKilled]), [["m1", true], ["m2", undefined]]);
     assert.deepEqual(buildView(snapshot, 1).messages.map((one) => [one.id, "bearerKilled" in one]), [["m2", false]]);
@@ -537,7 +573,7 @@ describe("property: no view holds what the table hides", () => {
         seat: rng.nextInt(3), id: token("unit", index), kind, space,
         destination: next, nextSpace: next, departedAt: next === null ? null : 0, arrivesAt: next === null ? null : 100,
         damage: kind === "soldier" ? rng.nextInt(2) : 0,
-        heldDestination: held && rng.nextInt(2) === 0 ? pick(UNIT_SPACES.filter((other) => other !== space)) : null, pausedAt: null, waitingOutside: false, repair: null,
+        heldDestination: held && rng.nextInt(2) === 0 ? pick(UNIT_SPACES.filter((other) => other !== space)) : null,
       });
     }
     const messages: MessageView[] = [];
@@ -602,9 +638,28 @@ describe("property: no view holds what the table hides", () => {
         seat: holder, space: townSpaces[seat] as SpaceId, good: pick(GOODS), amount: 8000 + holder,
       })),
     );
+    const builds: JobState[] = [0, 1, 2].flatMap((seat) => Array.from({ length: rng.nextInt(3) }, (_, index) => ({
+      seat, id: token(`job${String(seat)}`, index), kind: "repair" as const, space: pick(UNIT_SPACES), started: rng.nextInt(2) === 0,
+      paused: false,
+    })));
+    const builders: BuilderState[] = [0, 1, 2].flatMap((seat) => [0, 1].map((slot) => {
+      const state = pick(["at_hold", "travelling", "working", "lost"] as const);
+      const from = pick(UNIT_SPACES);
+      const edge = EDGES.find((one) => one.from === from || one.to === from);
+      const to = edge === undefined ? from : edge.from === from ? edge.to : edge.from;
+      const moving = state === "travelling";
+      const job = builds.find((one) => one.seat === seat && one.started);
+      return {
+        seat, slot, state, jobId: state === "travelling" || state === "working" ? (job?.id ?? null) : null,
+        space: state === "travelling" || state === "working" ? from : null, destination: moving ? to : null,
+        nextSpace: moving ? to : null, departedAt: moving ? 0 : null, arrivesAt: moving ? 100 : null, pausedAt: null,
+        waitingOutside: false, lostUntil: state === "lost" ? 90 : null,
+        repair: state === "working" ? { space: from, doneAt: 100 } : null,
+      };
+    }));
     const snapshot: WorldSnapshot = {
       serverTime: 60, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD,
-      bearers, units, wagons, enemies, intel, fights, losses, supply, townLines, townGoods, nextTownWagonAt: 90, damaged, roads: [], messages, frozenSeats, kickVotes: [],
+      bearers, units, builders, builds, wagons, enemies, intel, fights, losses, supply, townLines, townGoods, nextTownWagonAt: 90, damaged, roads: [], messages, frozenSeats, kickVotes: [],
       // Any seat as host, or none; with a host, a code or (no server key) none.
       invite: pick([null, 0, 1, 2].map((hostSeat) => ({
         hostSeat,
@@ -628,6 +683,10 @@ describe("property: no view holds what the table hides", () => {
         })),
         units: units.map((unit) => ({ id: unit.id, seat: unit.seat, space: unit.space as SpaceId })),
         wagons: wagons.map((wagon) => ({ id: wagon.id, seat: wagon.seat, space: wagon.space })),
+        builders: builders.map((builder) => ({
+          seat: builder.seat, slot: builder.slot, space: builder.space as SpaceId | null, moving: builder.state === "travelling",
+        })),
+        builds: builds.map((job) => ({ seat: job.seat, id: job.id })),
         enemies, fights: new Set(fights), damaged, losses, intelSpaces,
       },
     };
@@ -677,7 +736,7 @@ describe("property: no view holds what the table hides", () => {
     }
     assert.ok(shownCodes > 0 && hiddenCodes > 0, "control: codes were both shown and hidden");
     assert.ok(shownTowns > 20, "control: towns were shown");
-    for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers", "lostBearers", "shownFrozen", "fightShown", "fightHidden", "hiddenLosses", "hiddenWagons", "shownWagons"] as const) {
+    for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers", "lostBearers", "shownFrozen", "fightShown", "fightHidden", "hiddenLosses", "hiddenWagons", "shownWagons", "hiddenBuilders", "shownBuilders", "hiddenJobs"] as const) {
       assert.ok(tally[key] > 20, `control: the worlds hide and show every kind of thing (${key} is ${String(tally[key])})`);
     }
   });
@@ -736,6 +795,10 @@ describe("property: no view holds what the table hides", () => {
           seat: row.seat, slot: row.slot, away: row.route !== null, lost: row.state === "lost",
           space: row.route === null || row.from_index === null ? SEAT_HOLDS[row.seat] as SpaceId : row.route[row.from_index] as SpaceId,
         })),
+        builders: (await db.pool.query<{ seat: number; slot: number; space: SpaceId | null; moving: boolean }>(
+          "SELECT seat, slot, space, state = 'travelling' AS moving FROM builders WHERE game_id = $1", [gameId])).rows,
+        builds: (await db.pool.query<{ seat: number; id: string }>(
+          "SELECT seat, id FROM build_jobs WHERE game_id = $1", [gameId])).rows,
         units: units.rows, enemies: enemies.rows, fights: new Set(fights.rows.map((row) => row.space)), losses: losses.rows,
         damaged: new Set(damaged.rows.map((row) => row.space)),
         intelSpaces,
@@ -762,14 +825,11 @@ describe("property: no view holds what the table hides", () => {
           const space = SPACES[rng.nextInt(SPACES.length)] as SpaceId;
           switch (rng.nextInt(5)) {
             case 0: {
-              const kind = UNIT_KINDS[rng.nextInt(3)] as UnitKind;
+              const kind = UNIT_KINDS[rng.nextInt(2)] as UnitKind;
               const id = await spawnUnit(world, { gameId, seat, kind, space });
               if (rng.nextInt(2) === 0) {
                 const destination = SPACES[rng.nextInt(SPACES.length)] as SpaceId;
-                // A Builder put down beside a raider with no Soldier there is destroyed at once (#419).
-                await setUnitDestination(world, { gameId, unitId: id, destination }).catch((error: unknown) => {
-                  assert.ok(kind === "builder" && error instanceof AppError && error.code === "unit_not_found");
-                });
+                await setUnitDestination(world, { gameId, unitId: id, destination });
               }
               break;
             }

@@ -19,6 +19,12 @@
  *   sent a destroyed bearer;
  * - which spaces are in its own vision (`vision`), so the client can draw fog; it follows from its hold and own units
  *   alone;
+ * - its own build queue (`builds`) and its own Builders (`units.builders`, #530), wherever they are, with what each is
+ *   repairing and when that is done, counting every Builder on the space, those the seat cannot see included (#420;
+ *   accepted by the designer, 2026-12-25). No other seat is sent a job, a Builder's slot or what it does;
+ * - another seat's Builder (`units.otherBuilders`) only as a bearer is (designer, 2026-12-30): while the space it is in
+ *   is in vision and it is away from its own hold, with its seat, the space, and while walking its step and where it is
+ *   going. Intel never matters, and Builders give no vision;
  * - its own intel levels;
  * - its own supply (`supply`, #502): every good with its amount and cap. No other seat's is in a view;
  * - its own Wagons (`wagons.own`, #503, MH-22), wherever they are, with their cargo and when they should arrive: the
@@ -56,9 +62,6 @@
  * (#416; designer, 2026-12-25: a running fight is visible to everyone who can see the space). A seat gets its own intel
  * levels (`intel.ts`) and nobody else's. Every seat sees the terrain, the deposits and each road's current condition.
  *
- * A seat's own Builder carries `repair`: the space it is repairing and when that is done, counting every Builder on
- * it, those the seat cannot see included (#420; accepted by the designer, 2026-12-25). No other seat gets it.
- *
  * A bearer, Builder or Wagon that a fight has stopped carries `waiting` in its travel, with the times of its step as if it
  * went on now with the progress it has by now (`walkedMs`; one waiting outside the fight gains some, #443).
  *
@@ -71,6 +74,7 @@
 import type pg from "pg";
 import { GameClock } from "./clock.ts";
 import { queryVisibleMessages } from "./bearers.ts";
+import type { JobKind } from "./builders.ts";
 import type { DepositKind } from "./deposits.ts";
 import type { MessageView } from "./bearers.ts";
 import { walkedMs } from "./noncombatants.ts";
@@ -136,17 +140,39 @@ export interface UnitState {
   damage: number;
   /** Where a fight holds it from going. */
   heldDestination: SpaceId | null;
-  /** When a fight stopped it (a Builder); null while it is not waiting. */
-  pausedAt: number | null;
-  /** As for a bearer. */
-  waitingOutside: boolean;
-  /** What a Builder is repairing and when that is done, with the Builders now on it; null when nothing. */
-  repair: Repair | null;
 }
 
 export interface Repair {
   space: SpaceId;
   doneAt: number;
+}
+
+export interface BuilderState {
+  seat: number;
+  slot: number;
+  state: "at_hold" | "travelling" | "working" | "lost";
+  jobId: string | null;
+  /** Where it is: the space it left until it arrives; null at its hold and while lost. */
+  space: SpaceId | null;
+  destination: SpaceId | null;
+  nextSpace: SpaceId | null;
+  departedAt: number | null;
+  arrivesAt: number | null;
+  /** As for a bearer. */
+  pausedAt: number | null;
+  waitingOutside: boolean;
+  lostUntil: number | null;
+  /** What it is repairing and when that is done, with the Builders now on it; null when nothing. */
+  repair: Repair | null;
+}
+
+export interface JobState {
+  seat: number;
+  id: string;
+  kind: JobKind;
+  space: SpaceId;
+  started: boolean;
+  paused: boolean;
 }
 
 export interface EnemyState {
@@ -174,7 +200,7 @@ export interface WagonState {
 export interface LossState {
   seat: number;
   unitId: string;
-  kind: UnitKind | "bearer" | "wagon";
+  kind: UnitKind | "bearer" | "builder" | "wagon";
   /** What a lost Wagon carried. */
   cargo?: readonly GoodAmount[];
   /** Null for a bearer its seat could not see die. */
@@ -273,6 +299,10 @@ export interface WorldSnapshot {
   map: WorldMap;
   bearers: readonly BearerState[];
   units: readonly UnitState[];
+  /** Every seat's Builders. */
+  builders: readonly BuilderState[];
+  /** The viewing seat's build queue, in order. */
+  builds: readonly JobState[];
   /** Every seat's Wagons under way. */
   wagons: readonly WagonState[];
   enemies: readonly EnemyState[];
@@ -348,8 +378,6 @@ export interface OwnUnitView {
   space: SpaceId;
   /** Null while the unit is not moving. */
   travel: Travel | null;
-  /** Sent to the owner of a Builder only: what it is repairing, null when nothing. */
-  repair?: Repair | null;
   /** The last four are sent for Soldiers only. */
   health?: number;
   /** A Soldier's full health in this game. */
@@ -359,9 +387,41 @@ export interface OwnUnitView {
   heldDestination?: SpaceId | null;
 }
 
-/** Another seat's unit, seen because the space it is in is in vision. What a Builder repairs is not sent. */
-export interface AllyUnitView extends Omit<OwnUnitView, "repair"> {
+/** Another seat's unit, seen because the space it is in is in vision. */
+export interface AllyUnitView extends OwnUnitView {
   seat: number;
+}
+
+export interface OwnBuilderView {
+  slot: number;
+  state: BuilderState["state"];
+  /** The job it is on; null when free or going home. */
+  jobId: string | null;
+  /** Where it is (its hold while at home), null while lost. */
+  space: SpaceId | null;
+  /** Null unless it is walking. */
+  travel: Travel | null;
+  /** What it is repairing, null when nothing. */
+  repair: Repair | null;
+  /** Sent for a `lost` Builder only: when it is due back, null while a raider is on the hold. */
+  returnsAt?: number | null;
+}
+
+export interface OtherBuilderView {
+  seat: number;
+  space: SpaceId;
+  travel: Travel | null;
+}
+
+/** One job of the viewing seat's queue. */
+export interface BuildView {
+  id: string;
+  kind: JobKind;
+  space: SpaceId;
+  /** Locked in its place. */
+  started: boolean;
+  /** Its Builder was lost; nobody goes until it is resumed. */
+  paused: boolean;
 }
 
 export interface EnemyView {
@@ -391,7 +451,7 @@ export interface OtherWagonView {
 /** A unit, bearer or Wagon the viewing seat lost. */
 export interface LossView {
   unitId: string;
-  kind: UnitKind | "bearer" | "wagon";
+  kind: UnitKind | "bearer" | "builder" | "wagon";
   /** Sent for a Wagon only. */
   cargo?: GoodAmount[];
   space: SpaceId | null;
@@ -446,10 +506,15 @@ export interface SeatView {
     own: OwnUnitView[];
     allies: AllyUnitView[];
     enemies: EnemyView[];
+    builders: OwnBuilderView[];
+    /** Other seats' Builders. */
+    otherBuilders: OtherBuilderView[];
     bearers: OwnBearerView[];
     /** Other seats' bearers. */
     others: OtherBearerView[];
   };
+  /** The viewing seat's build queue, in order (#530). */
+  builds: BuildView[];
   wagons: {
     own: OwnWagonView[];
     /** Other seats' Wagons. */
@@ -527,15 +592,12 @@ export interface FightSources {
   fights: ReadonlySet<SpaceId>;
 }
 
-export function ownUnitView(unit: UnitState, { config, fights, serverTime }: FightSources): OwnUnitView {
+export function ownUnitView(unit: UnitState, { config, fights }: FightSources): OwnUnitView {
   const { id, kind, space, destination, nextSpace, departedAt, arrivesAt, damage, heldDestination } = unit;
   const travel =
     destination === null || nextSpace === null || departedAt === null || arrivesAt === null
       ? null
-      : { from: space, to: nextSpace, ...stepTimes(departedAt, arrivesAt, unit, serverTime), destination };
-  if (kind === "builder") {
-    return { id, kind, space, travel, repair: unit.repair };
-  }
+      : { from: space, to: nextSpace, departedAt, arrivesAt, destination };
   if (kind !== "soldier") {
     return { id, kind, space, travel };
   }
@@ -544,11 +606,39 @@ export function ownUnitView(unit: UnitState, { config, fights, serverTime }: Fig
   return { id, kind, space, travel, health, maxHealth, fighting: fights.has(space), heldDestination };
 }
 
-/** Another seat's unit: its owner's entry without what a Builder is repairing. */
-function allyUnitView(unit: UnitState, sources: FightSources): AllyUnitView {
-  const entry = ownUnitView(unit, sources);
-  delete entry.repair;
-  return { seat: unit.seat, ...entry };
+export function builderTravel(builder: BuilderState, serverTime: number): Travel | null {
+  const { space, nextSpace, destination, departedAt, arrivesAt } = builder;
+  if (space === null || nextSpace === null || destination === null || departedAt === null || arrivesAt === null) {
+    return null;
+  }
+  return { from: space, to: nextSpace, ...stepTimes(departedAt, arrivesAt, builder, serverTime), destination };
+}
+
+/** The seat's Builders and, of the others', those a bearer in their place would be seen as, field by field. */
+function builderViews(
+  snapshot: WorldSnapshot,
+  seat: number,
+  vision: ReadonlySet<SpaceId>,
+): Pick<SeatView["units"], "builders" | "otherBuilders"> {
+  const builders: OwnBuilderView[] = [];
+  const otherBuilders: OtherBuilderView[] = [];
+  const hold = snapshot.map.holdForSeat(seat);
+  const raiderAtHold = snapshot.enemies.some((enemy) => enemy.space === hold);
+  for (const builder of snapshot.builders) {
+    const { slot, state, jobId, repair } = builder;
+    const travel = builderTravel(builder, snapshot.serverTime);
+    if (builder.seat === seat) {
+      const space = state === "at_hold" ? hold : builder.space;
+      const entry: OwnBuilderView = { slot, state, jobId, space, travel, repair };
+      builders.push(state === "lost" ? { ...entry, returnsAt: raiderAtHold ? null : builder.lostUntil } : entry);
+    } else if (builder.space !== null && vision.has(builder.space)) {
+      // Not at its own hold: a bearer is not shown waiting there.
+      if (travel !== null || builder.space !== snapshot.map.holdForSeat(builder.seat)) {
+        otherBuilders.push({ seat: builder.seat, space: builder.space, travel });
+      }
+    }
+  }
+  return { builders, otherBuilders };
 }
 
 /** An enemy's entry, field by field, so nothing else a stored enemy gains later is sent by accident. */
@@ -667,13 +757,18 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
       own: snapshot.units.filter((unit) => unit.seat === seat).map((unit) => ownUnitView(unit, sources)),
       allies: snapshot.units
         .filter((unit) => unit.seat !== seat && vision.has(unit.space))
-        .map((unit) => allyUnitView(unit, sources)),
+        .map((unit) => ({ seat: unit.seat, ...ownUnitView(unit, sources) })),
       enemies: snapshot.enemies
         .filter((enemy) => vision.has(enemy.space) && (full.has(enemy.space) || fights.has(enemy.space)))
         .map((enemy) => enemyView(enemy, sources)),
+      ...builderViews(snapshot, seat, vision),
       bearers,
       others,
     },
+    // Filtered again, though only the seat's own rows are read, and field by field.
+    builds: snapshot.builds
+      .filter((job) => job.seat === seat)
+      .map(({ id, kind, space, started, paused }) => ({ id, kind, space, started, paused })),
     wagons: wagonViews(snapshot, seat, vision),
     vision: snapshot.map.spaces.filter((space) => vision.has(space)),
     intel,
@@ -750,11 +845,6 @@ export interface UnitDbRow {
   arrives_at: string | null;
   damage: number;
   held_destination: SpaceId | null;
-  paused_at: string | null;
-  waiting_outside: boolean;
-  repairing: SpaceId | null;
-  /** When its repair is done, from the damaged space's row (`repairs.ts`). */
-  repair_done_at: string | null;
 }
 
 export interface IntelDbRow {
@@ -797,25 +887,75 @@ export function unitStateOf(row: UnitDbRow): UnitState {
     arrivesAt: toNumber(row.arrives_at),
     damage: row.damage,
     heldDestination: row.held_destination,
+  };
+}
+
+interface BuilderDbRow {
+  seat: number;
+  slot: number;
+  state: BuilderState["state"];
+  job_id: string | null;
+  space: SpaceId | null;
+  destination: SpaceId | null;
+  next_space: SpaceId | null;
+  departed_at: string | null;
+  arrives_at: string | null;
+  paused_at: string | null;
+  waiting_outside: boolean;
+  lost_until: string | null;
+  repairing: SpaceId | null;
+  /** When its repair is done, from the damaged space's row (`repairs.ts`). */
+  repair_done_at: string | null;
+}
+
+/** Every Builder of the game. Unfiltered: `buildView` decides who is sent what. */
+export async function loadBuilders(db: pg.Pool | pg.PoolClient, gameId: string): Promise<BuilderState[]> {
+  // The done time is worked out as `repairs.ts` queues it.
+  const result = await db.query<BuilderDbRow>(
+    `SELECT b.seat, b.slot, b.state, b.job_id, b.space, b.destination, b.next_space, b.departed_at, b.arrives_at,
+       b.paused_at, b.waiting_outside, b.lost_until, b.repairing,
+       d.counted_at + (d.work_left_ms + d.workers - 1) / d.workers AS repair_done_at
+     FROM builders b LEFT JOIN space_damage d
+       ON d.game_id = b.game_id AND d.space = b.repairing AND d.kind = 'road' AND d.workers > 0
+     WHERE b.game_id = $1 ORDER BY b.seat, b.slot`,
+    [gameId],
+  );
+  return result.rows.map((row) => ({
+    seat: row.seat,
+    slot: row.slot,
+    state: row.state,
+    jobId: row.job_id,
+    space: row.space,
+    destination: row.destination,
+    nextSpace: row.next_space,
+    departedAt: toNumber(row.departed_at),
+    arrivesAt: toNumber(row.arrives_at),
     pausedAt: toNumber(row.paused_at),
     waitingOutside: row.waiting_outside,
+    lostUntil: toNumber(row.lost_until),
     repair:
       row.repairing === null || row.repair_done_at === null
         ? null
         : { space: row.repairing, doneAt: Number(row.repair_done_at) },
-  };
+  }));
+}
+
+/** One seat's build queue, or with no seat every seat's, in seat and queue order. */
+export async function loadBuilds(db: pg.Pool | pg.PoolClient, gameId: string, seat?: number): Promise<JobState[]> {
+  const result = await db.query<JobState>(
+    `SELECT seat, id, kind, space, started, paused FROM build_jobs
+     WHERE game_id = $1 AND ($2::int IS NULL OR seat = $2) ORDER BY seat, position`,
+    [gameId, seat ?? null],
+  );
+  return result.rows;
 }
 
 /** Every unit of the game, as `unitStateOf` reads it, with the order number for the QA reveal. */
 export async function loadUnitRows(db: pg.Pool | pg.PoolClient, gameId: string): Promise<(UnitDbRow & { order_seq: string | null })[]> {
-  // The done time is worked out as `repairs.ts` queues it.
   const result = await db.query<UnitDbRow & { order_seq: string | null }>(
-    `SELECT u.seat, u.id, u.kind, u.space, u.destination, u.next_space, u.departed_at, u.arrives_at, u.damage,
-       u.held_destination, u.paused_at, u.waiting_outside, u.repairing, u.order_seq,
-       d.counted_at + (d.work_left_ms + d.workers - 1) / d.workers AS repair_done_at
-     FROM units u LEFT JOIN space_damage d
-       ON d.game_id = u.game_id AND d.space = u.repairing AND d.kind = 'road' AND d.workers > 0
-     WHERE u.game_id = $1 ORDER BY u.seat, u.id`,
+    `SELECT seat, id, kind, space, destination, next_space, departed_at, arrives_at, damage, held_destination,
+       order_seq
+     FROM units WHERE game_id = $1 ORDER BY seat, id`,
     [gameId],
   );
   return result.rows;
@@ -1012,6 +1152,9 @@ export async function loadView(
         map,
         bearers: bearerRows.rows.map(bearerStateOf),
         units: unitRows.map(unitStateOf),
+        builders: await loadBuilders(client, gameId),
+        // Only the viewing seat's queue is read at all; `buildView` filters by seat again.
+        builds: await loadBuilds(client, gameId, seat),
         wagons: await loadWagons(client, gameId),
         enemies: enemyRows.rows,
         intel: intelRows.rows.map(intelStateOf),

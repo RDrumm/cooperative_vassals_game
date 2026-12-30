@@ -62,7 +62,7 @@ export async function raid(context: EventContext, enemyId: string): Promise<Raid
         now,
       ]);
       outcome.damaged = true;
-      // Builders in reach start on it.
+      // A Builder working beside it takes it up.
       await syncRepairs(client, { gameId, config: context.config, map, now, schedule: context.schedule });
     }
     return outcome;

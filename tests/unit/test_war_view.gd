@@ -76,6 +76,15 @@ func _unit(id: String, space: String, health: int = 2, fighting: bool = false) -
 	return unit
 
 
+## An own Builder at work on `repair` ("" for none) in `space`.
+func _builder(space: String, repair: String = "") -> GameView.Builder:
+	var builder := GameView.Builder.new()
+	builder.state = "working"
+	builder.space = space
+	builder.repair_space = repair
+	return builder
+
+
 func _travel(waiting: bool) -> GameView.Travel:
 	var travel := GameView.Travel.new()
 	travel.from_space = "-2,0"
@@ -148,24 +157,18 @@ func test_map_marks_damaged_spaces_and_their_roads() -> void:
 
 
 ## A space an own Builder repairs has a badge with nothing selected, one however many Builders work
-## on it, also when the space is outside the vision; an idle Builder and another seat's mark none.
+## on it, also when the space is outside the vision; an idle one and another seat's mark none.
 func test_map_marks_only_own_repairs() -> void:
 	var view := _view()
 	view.damaged = ["-1,0", "0,0"]
 	view.vision.assign(["-3,0", "-2,0"])
-	var builder := _unit("b", "-2,0", -1)
-	builder.kind = "builder"
-	view.own_units = [builder]
-	var ally := _unit("a", "-1,0", -1)
-	ally.kind = "builder"
-	ally.repair_space = "0,0"
-	view.ally_units = [ally]
-	assert_eq((await _drawn(view)).filter(_is_repair), [], "idle own, repairing ally")
-	builder.repair_space = "-1,0"
-	var other := _unit("b2", "-2,0", -1)
-	other.kind = "builder"
-	other.repair_space = "-1,0"
-	view.own_units = [builder, other]
+	view.own_builders = [_builder("-2,0")]
+	var other := GameView.OtherBuilder.new()
+	other.seat = 1
+	other.space = "0,0"
+	view.other_builders = [other]
+	assert_eq((await _drawn(view)).filter(_is_repair), [], "idle own, another seat's at work")
+	view.own_builders = [_builder("-2,0", "-1,0"), _builder("-2,0", "-1,0")]
 	assert_eq(MapMarkers.repair_spaces(view), ["-1,0"] as Array[String])
 	var drawn := (await _drawn(view)).filter(_is_repair)
 	assert_gt(drawn.size(), 0)
@@ -176,9 +179,8 @@ func test_map_marks_only_own_repairs() -> void:
 ## out for a space the view does not contain.
 func test_repair_badge_zoomed_out_and_unknown_space() -> void:
 	var view := _view()
-	var builder := _unit("b", "-2,0", -1)
-	builder.repair_space = "-1,0"
-	view.own_units = [builder]
+	var builder := _builder("-2,0", "-1,0")
+	view.own_builders = [builder]
 	var map := RecordingMap.new()
 	map.size = SIZE
 	map.clock = ServerClock.new()
@@ -224,7 +226,10 @@ func test_pause_badges_are_not_hidden_by_the_repair_badge() -> void:
 			var unit := _unit("s%d" % index, "-3,0")
 			unit.travel = _travel(true)
 			view.own_units.append(unit)
-		view.own_units[0].repair_space = "-3,0"
+		var repairer := _builder("-3,0", "-3,0")
+		# At its hold it has no disc, so the hex keeps its `count` discs.
+		repairer.state = "at_hold"
+		view.own_builders = [repairer]
 		var drawn := await _drawn(view)
 		var badge_at := drawn.find("repair -3,0")
 		assert_gte(badge_at, 0)
@@ -249,10 +254,10 @@ func _is_repair(mark: String) -> bool:
 ## A stopped Builder or bearer has a pause badge and a walking one has none.
 func test_map_marks_only_stopped_walkers() -> void:
 	var view := _view()
-	var walker := _unit("b", "-2,0")
-	walker.kind = "builder"
+	var walker := _builder("-2,0")
+	walker.state = "travelling"
 	walker.travel = _travel(false)
-	view.own_units = [walker]
+	view.own_builders = [walker]
 	assert_does_not_have(await _drawn(view), "pause")
 	walker.travel = _travel(true)
 	var bearer := GameView.OwnBearer.new()
@@ -269,12 +274,12 @@ func test_map_marks_only_stopped_walkers() -> void:
 func test_map_shows_progress_only_for_walking_units_and_bearers() -> void:
 	for waiting: bool in [false, true]:
 		var view := _view()
-		var walker := _unit("b", "-2,0")
-		walker.kind = "builder"
+		var walker := _builder("-2,0")
+		walker.state = "travelling"
 		walker.travel = _travel(waiting)
-		view.own_units = [walker]
+		view.own_builders = [walker]
 		assert_eq((await _drawn(view)).has("progress"), not waiting, "Builder %s" % waiting)
-		view.own_units = []
+		view.own_builders = []
 		var bearer := GameView.OwnBearer.new()
 		bearer.state = "outbound"
 		bearer.travel = _travel(waiting)
@@ -404,25 +409,16 @@ func test_prompt_says_fighting_and_wounded() -> void:
 	assert_eq(draft.prompt(view), "Sld at 0,0: tap a destination")
 
 
-## A repairing Builder's row names the space and counts the time left down; a stopped one says so.
-func test_prompt_says_repairing_and_stopped() -> void:
+## A unit a fight has stopped says so when it is selected.
+func test_prompt_says_stopped() -> void:
 	var view := _view()
-	var builder := _unit("b", "-2,0", -1)
-	builder.kind = "builder"
-	builder.repair_space = "-1,0"
-	builder.repair_done_at = 2 * HOUR_MS
-	view.own_units = [builder]
+	var walker := _unit("b", "-2,0", -1)
+	walker.kind = "scout"
+	walker.travel = _travel(true)
+	view.own_units = [walker]
 	var draft := OrderDraft.new()
 	draft.choose("b")
-	var expected := "Bld at -2,0: repairing -1,0, 1:00:00 left.\nTap a destination"
-	assert_eq(draft.prompt(view, HOUR_MS), expected)
-	var bar: OrderBar = autofree(OrderBar.new())
-	bar.show_draft(draft, view)
-	bar.update_prompt(draft, view, HOUR_MS + 1000)
-	assert_string_contains(bar.prompt_text(), "0:59:59 left")
-	builder.repair_space = ""
-	builder.travel = _travel(true)
-	assert_eq(draft.prompt(view), "Bld at -2,0: stopped by a fight.\nTap a destination")
+	assert_eq(draft.prompt(view), "Sct at -2,0: stopped by a fight.\nTap a destination")
 
 
 ## The golden views the server test writes are read for the fields this issue shows: damaged
@@ -434,7 +430,7 @@ func test_view_war_fields() -> void:
 	assert_eq(view.damaged, ["-2,0", "0,1"] as Array[String])
 	var soldier := view.own_units[1]
 	assert_eq([soldier.health, soldier.max_health, soldier.fighting], [2, 2, false])
-	var builder := view.own_units[2]
+	var builder := view.own_builders[0]
 	assert_eq([builder.repair_space, builder.repair_done_at], ["0,1", 3605000])
 	var wounded := view.ally_units[0]
 	for ally in view.ally_units:
@@ -473,7 +469,7 @@ func test_parser_refuses_half_sent_fields() -> void:
 		assert_null(GameView.parse(body), "%s = %s" % case)
 	var repair_body: Dictionary = JSON.parse_string(text)
 	var repair_units: Dictionary = repair_body["units"]
-	var list: Array = repair_units["own"]
-	var builder: Dictionary = list[2]
+	var list: Array = repair_units["builders"]
+	var builder: Dictionary = list[0]
 	builder["repair"] = { "space": "0,1" }
 	assert_null(GameView.parse(repair_body), "repair without doneAt")

@@ -4,6 +4,8 @@ extends RefCounted
 ## idempotency key; a retry of a command that timed out (same game, recipient and text) reuses the
 ## key, so the server can never act twice.
 
+## The commands of the seat's own towns.
+var towns: TownCommands
 var _session: Session
 ## Keys of commands whose outcome is unknown, by command signature.
 var _pending_keys: Dictionary = { }
@@ -12,12 +14,13 @@ var _sending: bool = false
 var _pending_orders: Dictionary = { }
 var _sending_order: bool = false
 var _voting: bool = false
-var _towning: bool = false
+var _building: bool = false
 var _claiming: bool = false
 
 
 func _init(p_session: Session) -> void:
 	_session = p_session
+	towns = TownCommands.new(_send_keyed, _pending_keys)
 
 
 ## The games this account has a seat in and the ids of the games it was removed from:
@@ -196,65 +199,66 @@ func forget_vote_starts(game_id: String) -> void:
 			_pending_keys.erase(signature)
 
 
-## Sets how often a town's line asks the hold for its good, in game hours; 0 is never.
-func set_town_request(game_id: String, space: String, good: String, hours: int) -> ApiResult:
-	return await _send_town(
-		_town_signature(game_id, "request", space, good),
-		str(hours),
-		"/games/%s/towns/%s/request" % [game_id, space.uri_encode()],
-		{ "good": good, "hours": hours },
+## Adds the repair of a damaged space to the seat's build queue (#530). Only one build queue command
+## runs at a time.
+func add_repair(game_id: String, space: String) -> ApiResult:
+	if _building:
+		return _build_busy()
+	_building = true
+	var result := await _send_keyed(
+		_build_signature(game_id, space),
+		"/games/%s/builds" % game_id,
+		{ "space": space },
 	)
-
-
-## Disables a town's line, or lets it work again.
-func set_town_line_disabled(
-		game_id: String,
-		space: String,
-		good: String,
-		disabled: bool,
-) -> ApiResult:
-	return await _send_town(
-		_town_signature(game_id, "disable", space, good),
-		str(disabled),
-		"/games/%s/towns/%s/disable" % [game_id, space.uri_encode()],
-		{ "good": good, "disabled": disabled },
-	)
-
-
-## Drops the unanswered town commands that `view` settles: a line already as they would set it.
-func settle_town_commands(game_id: String, view: GameView) -> void:
-	for town in view.own_towns:
-		for line in town.lines:
-			var request := _town_signature(game_id, "request", town.space, line.good)
-			_pending_keys.erase(request + str(line.request_hours))
-			var disable := _town_signature(game_id, "disable", town.space, line.good)
-			_pending_keys.erase(disable + str(line.disabled))
-
-
-## Forgets the game's unanswered town commands, as the player leaves it.
-func forget_town_commands(game_id: String) -> void:
-	for signature: String in _pending_keys.keys():
-		if signature.begins_with("town|%s|" % game_id):
-			_pending_keys.erase(signature)
-
-
-func _town_signature(game_id: String, kind: String, space: String, good: String) -> String:
-	return "town|%s|%s|%s|%s|" % [game_id, kind, space, good]
-
-
-## Only one town command runs at a time. An unanswered command for another value of the same
-## control is dropped first: kept, its key would make the server answer a later one as a repeat
-## and change nothing.
-func _send_town(control: String, value: String, path: String, body: Dictionary) -> ApiResult:
-	if _towning:
-		return ApiResult.failure(0, "busy", "A change is already being sent.", ApiResult.KIND_LOCAL)
-	for pending: String in _pending_keys.keys():
-		if pending.begins_with(control) and pending != control + value:
-			_pending_keys.erase(pending)
-	_towning = true
-	var result := await _send_keyed(control + value, path, body)
-	_towning = false
+	_building = false
 	return result
+
+
+## Puts a waiting job in front of the waiting job `before`, or at the end when that is "".
+func move_job(game_id: String, job_id: String, before: String) -> ApiResult:
+	var target: Variant = null
+	if not before.is_empty():
+		target = before
+	return await _send_job(game_id, job_id, "move", { "before": target })
+
+
+## Takes a job off the queue. An unanswered add is forgotten: kept, its key would make the server
+## answer a later one as a repeat and add nothing.
+func remove_job(game_id: String, job_id: String) -> ApiResult:
+	if not _building:
+		for signature: String in _pending_keys.keys():
+			if signature.begins_with(_build_signature(game_id, "")):
+				_pending_keys.erase(signature)
+	return await _send_job(game_id, job_id, "remove", { })
+
+
+## Lets a job paused by the loss of its Builder be taken again.
+func resume_job(game_id: String, job_id: String) -> ApiResult:
+	return await _send_job(game_id, job_id, "resume", { })
+
+
+## Drops the unanswered adds that `view` settles: those whose space is in the queue.
+func settle_builds(game_id: String, view: GameView) -> void:
+	for job in view.builds:
+		_pending_keys.erase(_build_signature(game_id, job.space))
+
+
+func _send_job(game_id: String, job_id: String, action: String, body: Dictionary) -> ApiResult:
+	if _building:
+		return _build_busy()
+	_building = true
+	var path := "/games/%s/builds/%s/%s" % [game_id, job_id, action]
+	var result := await _session.request("POST", path, body)
+	_building = false
+	return result
+
+
+func _build_busy() -> ApiResult:
+	return ApiResult.failure(0, "busy", "A change is already being sent.", ApiResult.KIND_LOCAL)
+
+
+func _build_signature(game_id: String, space: String) -> String:
+	return "build|%s|%s" % [game_id, space]
 
 
 ## Takes over a frozen seat with an invite code as typed (the server reads any case, with or without

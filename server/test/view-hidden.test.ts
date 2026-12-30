@@ -92,7 +92,7 @@ describe("what the view keeps hidden", () => {
     const before = await stable(0);
     const ids: string[] = [];
     for (const space of ["hub", "b2", "b1", "B_hold", "c1", "C_hold"] as const) {
-      for (const kind of ["soldier", "scout", "builder"] as const) {
+      for (const kind of ["soldier", "scout"] as const) {
         ids.push(await spawn(space, 1, kind), await spawn(space, 2, kind));
       }
     }

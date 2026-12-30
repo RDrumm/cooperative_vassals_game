@@ -1,8 +1,8 @@
 /**
- * Covers bearers and Builders against raiders (#419, design MH-22): when they are destroyed, what protects them, how a
+ * Covers bearers and Builders (the queued ones of #530) against raiders (#419, design MH-22): when they are destroyed, what protects them, how a
  * fight stops them (progress gained outside the fight up to 99%, none inside it; held Soldiers keep theirs), when
  * they come back, and what each seat is sent.
- * The map is a road `A_hold`-`a1`-`a2`-`hub`-`b2`-`b1`-`B_hold`; a bearer's hop takes 10 minutes and a unit's 5.
+ * The map is a road `A_hold`-`a1`-`a2`-`hub`-`b2`-`b1`-`B_hold`; a bearer's hop takes 10 minutes and a unit's or Builder's 5.
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { createAccount } from "../src/accounts.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { destroyBearer, sendMessage } from "../src/world/bearers.ts";
+import { removeJob } from "../src/world/builders.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
@@ -25,6 +26,7 @@ import { setUnitDestination, spawnUnit } from "../src/world/units.ts";
 import type { UnitKind } from "../src/world/units.ts";
 import { loadView } from "../src/world/view.ts";
 import type { OwnBearerView, OwnUnitView, SeatView } from "../src/world/view.ts";
+import { BuilderWorld, HOP as HOP_B, TWO_FIRST } from "./builder-helpers.ts";
 import { FIXTURE_MAP } from "./fixtures/map.ts";
 import { FLAT_GROUND, createTestDatabase, visibleMessages } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
@@ -40,7 +42,7 @@ const NO_HITS: Partial<Ruleset> = { soldier_hit_percent: 0, raider_hit_percent: 
 /** The raider always hits, the Soldiers never do, and one hit is enough. */
 const RAIDER_WINS: Partial<Ruleset> = { soldier_hit_percent: 0, raider_hit_percent: 100, soldier_health: 1 };
 
-describe("raiders against bearers and Builders", () => {
+describe("raiders against bearers", () => {
   let db: TestDatabase;
   let wall: FakeWallClock;
   let world: WorldDeps;
@@ -119,14 +121,6 @@ describe("raiders against bearers and Builders", () => {
     return rows.rows[0]?.state;
   };
 
-  async function builders(id: string, seat = 0): Promise<{ id: string; space: string }[]> {
-    const rows = await db.pool.query<{ id: string; space: string }>(
-      "SELECT id, space FROM units WHERE game_id = $1 AND seat = $2 AND kind = 'builder'",
-      [id, seat],
-    );
-    return rows.rows;
-  }
-
   async function delivered(messageId: string): Promise<boolean> {
     const rows = await db.pool.query<{ delivered_at: string | null }>(
       "SELECT delivered_at FROM messages WHERE id = $1",
@@ -198,43 +192,6 @@ describe("raiders against bearers and Builders", () => {
     assert.equal((await bearer(id))?.returnsAt, HOP + MIN + DAY);
   });
 
-  /** Guards a Builder's loss: its owner learns which, when and where; the raider stays hidden; a new one with a new id appears at the hold after 24 hours, and the order on its way to the old one is dropped. */
-  it("destroy a Builder, tell its owner, and replace it", async () => {
-    const id = await game();
-    const old = await unit(id, "builder", "c1");
-    await order(id, old, "b1");
-    await pass(id, MIN);
-    const raiderId = await raider(id, "c1");
-    const seen = await view(id);
-    assert.deepEqual(seen.losses, [{ unitId: old, kind: "builder", space: "c1", lostAt: MIN }]);
-    assert.equal(JSON.stringify(seen).includes(raiderId), false);
-    assert.deepEqual((await view(id, 1)).losses, []);
-    await pass(id, DAY - 1);
-    assert.deepEqual(await builders(id), []);
-    await pass(id, 1);
-    const replacement = (await builders(id))[0] as { id: string; space: string };
-    assert.equal(replacement.space, "A_hold");
-    assert.notEqual(replacement.id, old);
-    await pass(id, DAY);
-    assert.deepEqual(await builders(id), [replacement]);
-  });
-
-  /** Guards the event log: a Builder destroyed as it enters a space is logged destroyed, at its destination or on the way past. */
-  it("log a Builder destroyed on arrival as destroyed", async () => {
-    for (const destination of ["a2", "hub"]) {
-      const id = await game();
-      await raider(id, "a2");
-      const builder = await unit(id, "builder", "a1");
-      await setUnitDestination(world, { gameId: id, unitId: builder, destination });
-      await pass(id, UNIT_HOP);
-      const rows = await db.pool.query<{ outcome: { result: string } }>(
-        "SELECT outcome FROM event_log WHERE game_id = $1 AND kind = 'unit_arrive'",
-        [id],
-      );
-      assert.deepEqual(rows.rows.map((row) => row.outcome.result), ["destroyed"], destination);
-    }
-  });
-
   /** Guards who raiders ignore: a Scout walks in and stands there. */
   it("leave Scouts alone", async () => {
     const id = await game();
@@ -243,33 +200,6 @@ describe("raiders against bearers and Builders", () => {
     await setUnitDestination(world, { gameId: id, unitId: scout, destination: "a2" });
     await pass(id, UNIT_HOP);
     assert.equal((await own(id, scout))?.space, "a2");
-  });
-
-  /** Guards protection: any seat's Soldier, wounded or not and with no fight, saves those walking in and those the raider appears on, until it leaves; then they die. */
-  it("spare them while any Soldier is there, and no longer", async () => {
-    const id = await game();
-    const soldier = await unit(id, "soldier", "a2", 2);
-    await db.pool.query("UPDATE units SET damage = 1 WHERE game_id = $1 AND id = $2", [id, soldier]);
-    const standing = await unit(id, "builder", "a2");
-    await raider(id, "a2");
-    await send(id);
-    await pass(id, 2 * HOP);
-    assert.equal(await state(id), "outbound");
-    assert.equal((await own(id, standing))?.space, "a2");
-    await setUnitDestination(world, { gameId: id, unitId: soldier, destination: "a1" });
-    await pass(id, UNIT_HOP);
-    assert.equal(await state(id), "lost");
-    assert.equal(await own(id, standing), undefined);
-  });
-
-  /** Guards the other way a protector goes: removed. A protected bearer's message is still delivered if it has left first. */
-  it("destroy them when the last Soldier is removed", async () => {
-    const id = await game();
-    const soldier = await unit(id, "soldier", "a2", 1);
-    const builder = await unit(id, "builder", "a2");
-    await raider(id, "a2");
-    await qaRemoveUnit(world, id, soldier);
-    assert.equal(await own(id, builder), undefined);
   });
 
   /** Guards progress gained while waiting outside a fight: 4 minutes into a 10-minute step and 2 minutes waiting leave 4 after it; the bearer is shown stopped to its owner and others, and it goes on and arrives. */
@@ -318,23 +248,6 @@ describe("raiders against bearers and Builders", () => {
     assert.equal((await bearer(id))?.travel?.from, "a1");
   });
 
-  /** Guards a Builder, which gains the same way: a waiting one enters 1% of its step after the fight. */
-  it("let a waiting Builder gain progress up to 99%", async () => {
-    const id = await game();
-    const walking = await unit(id, "builder", "a1");
-    await setUnitDestination(world, { gameId: id, unitId: walking, destination: "a2" });
-    await pass(id, MIN);
-    const { raiderId } = await fight(id, "a2");
-    await pass(id, 2 * MIN);
-    assert.equal((await own(id, walking))?.travel?.departedAt, 0, "3 of the 5 minutes");
-    await pass(id, HOUR);
-    await qaRemoveUnit(world, id, raiderId);
-    await pass(id, UNIT_HOP / 100 - 1);
-    assert.equal((await own(id, walking))?.space, "a1");
-    await pass(id, 1);
-    assert.equal((await own(id, walking))?.space, "a2");
-  });
-
   /** Guards a step already past 99% when a fight stops it: it keeps what it had and gains no more. */
   it("keep progress past 99% as it was", async () => {
     const id = await game();
@@ -344,33 +257,6 @@ describe("raiders against bearers and Builders", () => {
     await fight(id, "a1");
     await pass(id, HOUR);
     assert.equal((await bearer(id))?.travel?.departedAt, HOUR);
-  });
-
-  /** Guards the changes between the two situations: progress is gained while the fight is ahead, none while one also runs where the unit is, and again once only the one ahead is left. */
-  it("gain only while the fight is ahead and not where they are", async () => {
-    const id = await game();
-    const walking = await unit(id, "builder", "a1");
-    await setUnitDestination(world, { gameId: id, unitId: walking, destination: "a2" });
-    await pass(id, MIN);
-    const ahead = await fight(id, "a2");
-    const walked = async (): Promise<number> => {
-      const travel = (await own(id, walking))?.travel;
-      assert.equal(travel?.waiting, true);
-      return (await view(id)).serverTime - travel.departedAt;
-    };
-    await pass(id, MIN);
-    assert.equal(await walked(), 2 * MIN);
-    const around = await fight(id, "a1");
-    await pass(id, HOUR);
-    assert.equal(await walked(), 2 * MIN);
-    await qaRemoveUnit(world, id, around.raiderId);
-    await pass(id, MIN);
-    assert.equal(await walked(), 3 * MIN);
-    await qaRemoveUnit(world, id, ahead.raiderId);
-    await pass(id, 2 * MIN - 1);
-    assert.equal((await own(id, walking))?.space, "a1");
-    await pass(id, 1);
-    assert.equal((await own(id, walking))?.space, "a2");
   });
 
   /** Guards a bearer caught mid-step by a battle in its own space: it gains nothing, and the whole rest of the step is left afterwards. */
@@ -411,41 +297,6 @@ describe("raiders against bearers and Builders", () => {
     assert.equal((await bearer(id))?.travel?.from, "a1");
   });
 
-  /** Guards the end of a fight the raider wins: the one inside dies then, and the one that waited outside walks in and dies. */
-  it("destroy those inside a fight the raider wins, and those that then walk in", async () => {
-    const id = await game(RAIDER_WINS);
-    await send(id);
-    const walking = await unit(id, "builder", "a1");
-    await setUnitDestination(world, { gameId: id, unitId: walking, destination: "a2" });
-    await pass(id, MIN);
-    const inside = await unit(id, "builder", "a2");
-    await fight(id, "a2");
-    await pass(id, HOUR - 1);
-    assert.equal((await own(id, inside))?.space, "a2");
-    assert.equal((await own(id, walking))?.travel?.waiting, true);
-    await pass(id, 1);
-    assert.equal(await own(id, inside), undefined);
-    assert.equal((await own(id, walking))?.space, "a1");
-    await pass(id, UNIT_HOP - MIN);
-    assert.equal(await own(id, walking), undefined);
-  });
-
-  /** Guards a Builder inside a fight: ordered away it stays, gains nothing, and takes the whole step once the raider is gone. */
-  it("keep a Builder in a fight until it ends", async () => {
-    const id = await game();
-    const builder = await unit(id, "builder", "a2");
-    const { raiderId } = await fight(id, "a2");
-    await qaOrder(world, id, builder, "a1");
-    await pass(id, HOUR);
-    assert.deepEqual([(await own(id, builder))?.space, (await own(id, builder))?.travel?.waiting], ["a2", true]);
-    assert.equal((await own(id, builder))?.travel?.departedAt, HOUR);
-    await qaRemoveUnit(world, id, raiderId);
-    await pass(id, UNIT_HOP - 1);
-    assert.equal((await own(id, builder))?.space, "a2");
-    await pass(id, 1);
-    assert.equal((await own(id, builder))?.space, "a1");
-  });
-
   /** Guards a held Soldier's progress: 2 minutes into a 5-minute step, 3 are left after the fight. */
   it("keep a held Soldier's progress", async () => {
     const id = await game();
@@ -479,12 +330,10 @@ describe("raiders against bearers and Builders", () => {
   /** Guards a hold a raider has won: those there die, no return time is sent, and they are back only once the raider is gone, however long after their day. */
   it("keep them away while a raider is on their hold", async () => {
     const id = await game(RAIDER_WINS);
-    const builder = await unit(id, "builder", "A_hold");
     await unit(id, "soldier", "A_hold", 1);
     const raiderId = await raiderOnHold(id, "A_hold");
     await qaSetIntel(world, id, 1, "A_hold", 100);
     await pass(id, HOUR);
-    assert.equal(await own(id, builder), undefined);
     for (const slot of [0, 1]) {
       assert.deepEqual(await bearer(id, 0, slot), {
         slot, state: "lost", messageId: null, travel: null, returnsAt: null,
@@ -492,10 +341,8 @@ describe("raiders against bearers and Builders", () => {
     }
     await pass(id, DAY + HOUR);
     assert.equal(await state(id), "lost");
-    assert.deepEqual(await builders(id), []);
     await qaRemoveUnit(world, id, raiderId);
     assert.equal(await state(id), "at_hold");
-    assert.deepEqual((await builders(id)).map((one) => one.space), ["A_hold"]);
   });
 
   /** Guards the raider's own leaving as the event that lets them back. */
@@ -558,6 +405,18 @@ describe("raiders against bearers and Builders", () => {
     assert.deepEqual(stored.rows, [{ space: null }]);
   });
 
+  /** Guards a later death: a unit lost after the instant takes back nothing the sender was told (#444). */
+  it("keep the place when the unit that saw it is lost later", async () => {
+    const id = await game();
+    const scout = await unit(id, "scout", "b1");
+    await send(id);
+    await pass(id, 4 * HOP);
+    await destroyBearer(world, { gameId: id, seat: 0, slot: 0 });
+    await pass(id, 1);
+    await qaRemoveUnit(world, id, scout);
+    assert.deepEqual((await bearerLosses(id)).map((loss) => loss.space), ["b2"]);
+  });
+
   /** Guards the owner's units as vision for the place: one next to the space is enough (#444). */
   it("give the place when one of the owner's units sees it", async () => {
     const id = await game();
@@ -566,17 +425,6 @@ describe("raiders against bearers and Builders", () => {
     await pass(id, 3 * HOP);
     await destroyBearer(world, { gameId: id, seat: 0, slot: 0 });
     assert.deepEqual(await bearerLosses(id), [{ space: "hub", lostAt: 3 * HOP }]);
-  });
-
-  /** Guards a Builder caught with the bearer: dying in the same instant, it gives no vision (#444). */
-  it("give no vision for the place to a Builder that dies with the bearer", async () => {
-    const id = await game();
-    // "b2" is four hops from the hold, so the Builder is all that sees it.
-    await unit(id, "builder", "b2");
-    await send(id);
-    await pass(id, 4 * HOP);
-    await raider(id, "b2");
-    assert.deepEqual(await bearerLosses(id), [{ space: null, lostAt: 4 * HOP }]);
   });
 
   /** Guards a Soldier falling in the round that leaves the bearer unprotected: it gives no vision (#444). */
@@ -604,30 +452,6 @@ describe("raiders against bearers and Builders", () => {
       await pass(id, HOUR);
       assert.deepEqual(await bearerLosses(id), [{ space: null, lostAt: 4 * HOP + HOUR }], `bearer first: ${String(bearerFirst)}`);
     }
-  });
-
-  /** Guards a Builder lost after the bearer in the same millisecond: it gives no vision either (#444). */
-  it("give no vision to a Builder lost later in the same instant", async () => {
-    const id = await game();
-    await unit(id, "builder", "b1");
-    await send(id);
-    await pass(id, 4 * HOP);
-    await destroyBearer(world, { gameId: id, seat: 0, slot: 0 });
-    assert.deepEqual((await bearerLosses(id)).map((loss) => loss.space), ["b2"], "seen while the Builder lives");
-    await raider(id, "b1");
-    assert.deepEqual(await bearerLosses(id), [{ space: null, lostAt: 4 * HOP }]);
-  });
-
-  /** Guards a later death: a unit lost after the instant takes back nothing the sender was told (#444). */
-  it("keep the place when the unit that saw it is lost later", async () => {
-    const id = await game();
-    await unit(id, "builder", "b1");
-    await send(id);
-    await pass(id, 4 * HOP);
-    await destroyBearer(world, { gameId: id, seat: 0, slot: 0 });
-    await pass(id, 1);
-    await raider(id, "b1");
-    assert.deepEqual((await bearerLosses(id)).map((loss) => loss.space), ["b2"]);
   });
 
   /** Guards a message dropped by a freeze: its turned-back bearer no longer carries it, so killing that bearer marks nothing (#444). */
@@ -685,5 +509,208 @@ describe("raiders against bearers and Builders", () => {
     assert.equal(await delivered(messageId), false);
     const reveal = await loadRevealView(world, id);
     assert.equal(reveal.bearers.find((one) => one.seat === 0 && one.slot === 0)?.state, "lost");
+  });
+});
+
+describe("raiders against Builders", () => {
+  const t = new BuilderWorld();
+  beforeEach(() => t.open());
+  afterEach(() => t.close());
+
+  /** A Builder of seat 0 at work on `space`, which its job damaged and queued at time 0. */
+  async function working(id: string, space: string, hops: number): Promise<string> {
+    await t.damage(id, space);
+    const jobId = await t.add(id, space);
+    await t.pass(id, hops * HOP_B);
+    assert.equal((await t.builder(id)).state, "working");
+    return jobId;
+  }
+
+  async function arrivals(id: string): Promise<string[]> {
+    const rows = await t.db.pool.query<{ outcome: { result: string } }>(
+      "SELECT outcome FROM event_log WHERE game_id = $1 AND kind = 'builder_arrive' ORDER BY due_at",
+      [id],
+    );
+    return rows.rows.map((row) => row.outcome.result);
+  }
+
+  const builderLosses = async (id: string, seat = 0): Promise<{ space: string | null; lostAt: number }[]> =>
+    (await t.view(id, seat)).losses.filter((loss) => loss.kind === "builder").map(({ space, lostAt }) => ({ space, lostAt }));
+
+  /** Guards a Builder's loss: its owner learns when and where; the raider stays hidden; it is back at the hold after 24 hours and its job waits, paused. */
+  it("destroy a Builder, tell its owner, and replace it", async () => {
+    const id = await t.game();
+    const jobId = await working(id, "a2", 2);
+    await t.pass(id, MIN);
+    const raiderId = await t.raider(id, "a2");
+    const lostAt = 2 * HOP_B + MIN;
+    const seen = await t.view(id);
+    assert.deepEqual(await builderLosses(id), [{ space: "a2", lostAt }]);
+    assert.equal(JSON.stringify(seen).includes(raiderId), false);
+    assert.deepEqual((await t.view(id, 1)).losses, []);
+    await t.pass(id, DAY - 1);
+    assert.equal((await t.builder(id)).state, "lost");
+    await t.pass(id, 1);
+    assert.equal((await t.builder(id)).state, "at_hold");
+    assert.deepEqual((await t.jobs(id)).map((job) => [job.id, job.paused]), [[jobId, true]]);
+  });
+
+  /** Guards the event log: a Builder destroyed as it enters a space is logged destroyed, at its destination or on the way past. */
+  it("log a Builder destroyed on arrival as destroyed", async () => {
+    for (const destination of ["a2", "b2"]) {
+      const id = await t.game();
+      await t.raider(id, "a2");
+      await t.damage(id, destination);
+      await t.add(id, destination);
+      await t.pass(id, 2 * HOP_B);
+      assert.deepEqual(await arrivals(id), ["onward", "destroyed"], destination);
+      assert.equal((await t.builder(id)).state, "lost", destination);
+    }
+  });
+
+  /** Guards who protects (MH-22): only a Soldier does, so a Scout beside a raider saves neither a Builder nor a bearer. */
+  it("are not protected by a Scout", async () => {
+    const id = await t.game();
+    await spawnUnit(t.world, { gameId: id, seat: 2, kind: "scout", space: "a2" });
+    await t.raider(id, "a2");
+    await t.damage(id, "a2");
+    await t.add(id, "a2");
+    await sendMessage(t.world, {
+      gameId: id, fromSeat: 0, toSeat: 1, body: "hello", accountId: NO_PLAYER, idempotencyKey: randomUUID(),
+    });
+    await t.pass(id, 4 * HOP_B);
+    assert.equal((await t.builder(id)).state, "lost");
+    assert.equal((await t.view(id)).units.bearers.filter((one) => one.state === "lost").length, 1);
+  });
+
+  /** Guards protection: any seat's Soldier, wounded or not and with no fight, saves those walking in, until it leaves; then they die. */
+  it("spare them while any Soldier is there, and no longer", async () => {
+    const id = await t.game();
+    const soldier = await t.soldier(id, "a2");
+    await t.db.pool.query("UPDATE units SET damage = 1 WHERE game_id = $1 AND id = $2", [id, soldier]);
+    await t.raider(id, "a2");
+    await working(id, "a2", 2);
+    await setUnitDestination(t.world, { gameId: id, unitId: soldier, destination: "a1" });
+    await t.pass(id, UNIT_HOP);
+    assert.equal((await t.builder(id)).state, "lost");
+  });
+
+  /** Guards the other way a protector goes: removed. */
+  it("destroy them when the last Soldier is removed", async () => {
+    const id = await t.game();
+    const soldier = await t.soldier(id, "a2");
+    await t.raider(id, "a2");
+    await working(id, "a2", 2);
+    await qaRemoveUnit(t.world, id, soldier);
+    assert.equal((await t.builder(id)).state, "lost");
+  });
+
+  /** Guards a Builder, which gains as a bearer does: a waiting one enters 1% of its step after the fight. */
+  it("let a waiting Builder gain progress up to 99%", async () => {
+    const id = await t.game();
+    await t.damage(id, "a2");
+    await t.add(id, "a2");
+    await t.pass(id, HOP_B + MIN);
+    const { raiderId } = await t.fight(id, "a2");
+    await t.pass(id, 2 * MIN);
+    const stopped = (await t.builder(id)).travel;
+    assert.deepEqual([stopped?.departedAt, stopped?.waiting], [HOP_B, true], "3 of the 5 minutes");
+    await t.pass(id, HOUR);
+    await qaRemoveUnit(t.world, id, raiderId);
+    await t.pass(id, HOP_B / 100 - 1);
+    assert.equal((await t.builder(id)).space, "a1");
+    await t.pass(id, 1);
+    assert.deepEqual([(await t.builder(id)).space, (await t.builder(id)).state], ["a2", "working"]);
+  });
+
+  /** Guards the changes between the two situations: progress is gained while the fight is ahead, none while one also runs where the Builder is, and again once only the one ahead is left. */
+  it("gain only while the fight is ahead and not where they are", async () => {
+    const id = await t.game();
+    await t.damage(id, "a2");
+    await t.add(id, "a2");
+    await t.pass(id, HOP_B + MIN);
+    const ahead = await t.fight(id, "a2");
+    const walked = async (): Promise<number> => {
+      const travel = (await t.builder(id)).travel;
+      assert.equal(travel?.waiting, true);
+      return (await t.view(id)).serverTime - travel.departedAt;
+    };
+    await t.pass(id, MIN);
+    assert.equal(await walked(), 2 * MIN);
+    const around = await t.fight(id, "a1");
+    await t.pass(id, HOUR);
+    assert.equal(await walked(), 2 * MIN);
+    await qaRemoveUnit(t.world, id, around.raiderId);
+    await t.pass(id, MIN);
+    assert.equal(await walked(), 3 * MIN);
+    await qaRemoveUnit(t.world, id, ahead.raiderId);
+    await t.pass(id, 2 * MIN - 1);
+    assert.equal((await t.builder(id)).space, "a1");
+    await t.pass(id, 1);
+    assert.equal((await t.builder(id)).space, "a2");
+  });
+
+  /** Guards the end of a fight the raider wins: the one inside dies then, and the one that waited outside walks in and dies. */
+  it("destroy those inside a fight the raider wins, and those that then walk in", async () => {
+    const id = await t.game({ raider_hit_percent: 100, soldier_health: 1 }, { map: TWO_FIRST });
+    await working(id, "a2", 2);
+    await t.damage(id, "b2");
+    await t.add(id, "b2");
+    await t.pass(id, HOP_B + MIN);
+    await t.fight(id, "a2");
+    await t.pass(id, HOUR - 1);
+    assert.equal((await t.builder(id, 0, 0)).state, "working");
+    assert.equal((await t.builder(id, 0, 1)).travel?.waiting, true);
+    await t.pass(id, 1);
+    assert.equal((await t.builder(id, 0, 0)).state, "lost");
+    assert.equal((await t.builder(id, 0, 1)).space, "a1");
+    await t.pass(id, HOP_B);
+    assert.equal((await t.builder(id, 0, 1)).state, "lost");
+  });
+
+  /** Guards a Builder inside a fight: its job removed it stays, gains nothing, and takes the whole step home once the raider is gone. */
+  it("keep a Builder in a fight until it ends", async () => {
+    const id = await t.game();
+    const jobId = await working(id, "a2", 2);
+    const { raiderId } = await t.fight(id, "a2");
+    await removeJob(t.world, { gameId: id, seat: 0, accountId: NO_PLAYER, jobId });
+    await t.pass(id, HOUR);
+    const stopped = await t.builder(id);
+    assert.deepEqual([stopped.space, stopped.travel?.waiting], ["a2", true]);
+    assert.equal(stopped.travel?.departedAt, 2 * HOP_B + HOUR);
+    await qaRemoveUnit(t.world, id, raiderId);
+    await t.pass(id, HOP_B - 1);
+    assert.equal((await t.builder(id)).space, "a2");
+    await t.pass(id, 1);
+    assert.equal((await t.builder(id)).space, "a1");
+  });
+
+  /** Guards a hold a raider has won: a Builder waiting there dies, is told with no return time, and is back only once the raider is gone. */
+  it("keep a Builder away while a raider is on its hold", async () => {
+    const id = await t.game({ raider_hit_percent: 100, soldier_health: 1 });
+    await t.soldier(id, "A_hold", 1);
+    const raiderId = await t.raider(id, "c1");
+    await t.db.pool.query("UPDATE enemies SET space = 'A_hold' WHERE game_id = $1 AND id = $2", [id, raiderId]);
+    await qaSetIntel(t.world, id, 1, "A_hold", 100);
+    await t.pass(id, HOUR);
+    assert.deepEqual(await builderLosses(id), [{ space: "A_hold", lostAt: HOUR }]);
+    assert.deepEqual([(await t.builder(id)).state, (await t.builder(id)).returnsAt], ["lost", null]);
+    await t.pass(id, DAY + HOUR);
+    assert.equal((await t.builder(id)).state, "lost");
+    await qaRemoveUnit(t.world, id, raiderId);
+    assert.equal((await t.builder(id)).state, "at_hold");
+  });
+
+  /** Guards that a Builder is no one's eyes (#530): a bearer killed beside its owner's Builder at work has no place. */
+  it("give no place for a bearer's death beside a Builder", async () => {
+    const id = await t.game();
+    await working(id, "b1", 5);
+    await sendMessage(t.world, {
+      gameId: id, fromSeat: 0, toSeat: 1, body: "hello", accountId: NO_PLAYER, idempotencyKey: randomUUID(),
+    });
+    await t.pass(id, 4 * HOP);
+    await destroyBearer(t.world, { gameId: id, seat: 0, slot: 0 });
+    const lost = (await t.view(id)).losses.filter((loss) => loss.kind === "bearer");
+    assert.deepEqual(lost.map((loss) => loss.space), [null]);
   });
 });

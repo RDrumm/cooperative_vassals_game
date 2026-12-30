@@ -41,6 +41,7 @@ func _view_body() -> Dictionary:
 		"towns": [],
 		"requestChoices": [],
 		"wagons": { "own": [], "others": [] },
+		"builds": [],
 		"vision": ["-3,0", "-2,0"],
 		"intel": [],
 		"units": {
@@ -57,6 +58,8 @@ func _view_body() -> Dictionary:
 				},
 			],
 			"others": [{ "seat": 1, "travel": _travel_dict(["-2,0", "0,0"], [0, 4000], "-3,0") }],
+			"builders": [],
+			"otherBuilders": [],
 		},
 		"frozenSeats": [], "kickVotes": [], "isHost": false, "inviteCode": null,
 		"messages": [

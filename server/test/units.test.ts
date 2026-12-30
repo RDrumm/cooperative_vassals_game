@@ -184,7 +184,7 @@ describe("units in a game", () => {
   /** Guards Q3 and the unit model: a new game has no units, and each kind spawns idle in its space for its seat, moving the revision. */
   it("spawns idle units, and none at game creation", async () => {
     assert.equal((await db.pool.query("SELECT 1 FROM units")).rowCount, 0);
-    for (const [seat, kind] of (["soldier", "scout", "builder"] as const).entries()) {
+    for (const [seat, kind] of (["soldier", "scout"] as const).entries()) {
       const before = await revision();
       const id = await spawn("hub", seat, kind);
       assert.deepEqual(await unit(id), ["hub", null, null, null, null]);
@@ -451,12 +451,12 @@ describe("units in a game", () => {
     /** Guards the fog: nothing about another seat's unit outside vision is in a view. */
     it("shows nothing about other seats' units outside vision", async () => {
       const before = await view(0);
-      const theirs = await spawn("B_hold", 1, "builder");
+      const theirs = await spawn("B_hold", 1, "scout");
       await order(theirs, "b1");
       const after = await view(0);
       assert.deepEqual(after.units, before.units);
       assert.equal(JSON.stringify(after).includes(theirs), false);
-      assert.equal(JSON.stringify(after).includes("builder"), false);
+      assert.equal(JSON.stringify(after).includes("scout"), false);
       assert.equal(JSON.stringify(await view(2)).includes(theirs), false);
       assert.deepEqual((await view(1)).units.own.map((u) => u.id), [theirs], "control: the owner sees it");
     });
@@ -479,12 +479,12 @@ describe("buildView with units", () => {
   const units: UnitState[] = SPACES.flatMap((space, index) =>
     [0, 1, 2].map((seat) => ({
       seat, id: `unit-${String(seat)}-${String(index)}`, kind: "soldier" as const, space,
-      destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, waitingOutside: false, repair: null,
+      destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null,
     })),
   );
   const world: WorldSnapshot = {
     serverTime: 0, clockSpeed: 1, clockPaused: false, revision: 0, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD,
-    bearers: [], units, wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], nextTownWagonAt: null, damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+    bearers: [], units, builders: [], builds: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], nextTownWagonAt: null, damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
   };
 
   /** Guards the pure filter: with every space occupied by every seat, each seat's `own` list is exactly its units, and the others appear only as allies, never as the seat's own. */

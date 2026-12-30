@@ -247,3 +247,8 @@ function hexIdMap(): StoredMap {
 
 /** The same, as the rules use it, for the golden contract files. */
 export const HEX_ID_WORLD = new WorldMap(hexIdMap());
+
+/** The map with `towns[seat]` as each seat's towns: a game on it has one Builder for each (#530). */
+export function withTowns(map: StoredMap, towns: readonly (readonly string[])[]): StoredMap {
+  return { ...map, domains: map.domains.map((domain) => ({ ...domain, towns: [...(towns[domain.seat] ?? [])] })) };
+}

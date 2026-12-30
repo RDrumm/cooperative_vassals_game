@@ -108,7 +108,7 @@ describe("games on generated maps", () => {
         "SELECT seat, kind, space FROM units WHERE game_id = $1 ORDER BY seat, kind",
         [id],
       );
-      assert.equal(units.rowCount, 3 * seats);
+      assert.equal(units.rowCount, 2 * seats);
       const wanted = expected.domains.flatMap((domain) =>
         domain.units.map((unit) => ({ seat: domain.seat, kind: unit.kind, space: unit.space })),
       );

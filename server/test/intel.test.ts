@@ -86,7 +86,7 @@ describe("intel levels (pure)", () => {
     } = DEFAULT_RULESET;
     assert.deepEqual(
       [version, unit_vision_radius_hops, intel_rise_seconds, rough_intel_time_percent, intel_drain_seconds],
-      [27, 1, 3600, 200, 7200],
+      [28, 1, 3600, 200, 7200],
     );
     for (const key of [
       "unit_vision_radius_hops", "intel_rise_seconds", "rough_intel_time_percent", "intel_drain_seconds",
@@ -158,10 +158,10 @@ describe("scouting", () => {
     return (await loadGame(db.pool, gameId))?.revision ?? -1;
   }
 
-  /** Guards who scouts what: an idle Scout starts raising its own space and the adjacent ones for its seat only, with a full event queued at each space's own fill time; Soldiers and Builders raise nothing. */
+  /** Guards who scouts what: an idle Scout starts raising its own space and the adjacent ones for its seat only, with a full event queued at each space's own fill time; Soldiers raise nothing. */
   it("raises the Scout's own and adjacent spaces for its seat", async () => {
     await spawn("B_hold", 0, "soldier");
-    await spawn("a1", 0, "builder");
+    await spawn("a1", 0, "soldier");
     assert.deepEqual(await rows(), []);
     await spawn("hub", 1);
     assert.deepEqual(await rows(), ["a2", "b2", "c1", "hub"].map((space) => [1, space, 0, 0, true]));
@@ -435,7 +435,7 @@ describe("scouting", () => {
       const theirs = await spawn("b1", 1, "soldier");
       await order(theirs, "B_hold");
       assert.deepEqual((await view(0)).units.allies, []);
-      const mine = await spawn("b2", 0, "builder");
+      const mine = await spawn("b2", 0, "soldier");
       assert.deepEqual((await view(0)).units.allies.map((u) => [u.id, u.travel?.destination]), [[theirs, "B_hold"]]);
       await order(mine, "a2");
       await advanceTo(3_000_000);

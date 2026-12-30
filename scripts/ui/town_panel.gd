@@ -41,26 +41,27 @@ var _busy := false
 func _init() -> void:
 	visible = false
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Every line of height counts: the whole panel shows on a phone, under a wrapped header.
+	add_theme_constant_override("separation", 0)
 	var header := HBoxContainer.new()
 	add_child(header)
-	# The countdown sits under the title, beside Close, so that the five lines fit a phone.
-	var heading_box := VBoxContainer.new()
-	heading_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading_box.add_theme_constant_override("separation", 0)
-	header.add_child(heading_box)
 	_title = Label.new()
-	heading_box.add_child(_title)
-	_close = Button.new()
-	_close.text = "Close"
-	_close.pressed.connect(func() -> void: close_pressed.emit())
-	header.add_child(TouchLayout.touch_sized(_close))
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title.clip_text = true
+	header.add_child(_title)
 	_next = Label.new()
-	heading_box.add_child(_next)
+	header.add_child(_next)
 	_grid = GridContainer.new()
 	_grid.columns = COLUMNS
 	# The rows are touch-sized already; space between them would push the last off a phone.
 	_grid.add_theme_constant_override("v_separation", 0)
 	add_child(_grid)
+	# Close takes the empty corner above the goods, where it costs no height of its own.
+	_close = Button.new()
+	_close.text = "Close"
+	_close.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_close.pressed.connect(func() -> void: close_pressed.emit())
+	_grid.add_child(TouchLayout.touch_sized(_close))
 	var heading := Label.new()
 	heading.text = "Leaving for your hold:"
 	add_child(heading)
@@ -141,14 +142,16 @@ func leaving_box() -> HFlowContainer:
 func _clear_rows() -> void:
 	_rows.clear()
 	for child in _grid.get_children():
+		if child == _close:
+			continue
 		_grid.remove_child(child)
 		child.queue_free()
 
 
 ## The dropdown shows pieces a day; its items carry the hours the server knows them by.
-func _add_row(view: GameView, line: GameView.TownLine) -> void:
+func _add_row(view: GameView, line: TownState.Line) -> void:
 	if _rows.is_empty():
-		for heading: String in ["", "Deliver\na day", "In\nstorage", DISABLE_TEXT]:
+		for heading: String in ["Deliver\na day", "In\nstorage", DISABLE_TEXT]:
 			var label := Label.new()
 			label.text = heading
 			_grid.add_child(label)
@@ -181,7 +184,7 @@ func _add_row(view: GameView, line: GameView.TownLine) -> void:
 	_rows[line.good] = made
 
 
-func _show_line(shown: Row, line: GameView.TownLine) -> void:
+func _show_line(shown: Row, line: TownState.Line) -> void:
 	# Kept in its place while idle, so the row does not move.
 	shown.working.modulate.a = 1.0 if line.working else 0.0
 	for index in shown.request.item_count:

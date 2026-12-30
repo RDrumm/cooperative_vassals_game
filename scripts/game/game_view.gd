@@ -57,9 +57,47 @@ class Unit:
 	var health: int = -1
 	var max_health: int = -1
 	var fighting: bool = false
-	## What an own Builder is repairing ("" for nothing) and when that is done.
+
+
+## One of the seat's own Builders (#530), sent wherever it is.
+class Builder:
+	extends RefCounted
+	var slot: int = 0
+	## "at_hold", "travelling", "working" or "lost".
+	var state: String = ""
+	## The job it left for, or "" when it has none.
+	var job_id: String = ""
+	## The space it is in (the one it left while travelling); "" while it is lost.
+	var space: String = ""
+	## Null while it is not on the road.
+	var travel: Travel = null
+	## What it is repairing ("" for nothing) and when that is done.
 	var repair_space: String = ""
 	var repair_done_at: int = -1
+	## When a `lost` Builder is due back, or -1 when the server names no time.
+	var returns_at: int = -1
+
+
+## Another seat's Builder in the seat's vision: never its job.
+class OtherBuilder:
+	extends RefCounted
+	var seat: int = 0
+	var space: String = ""
+	## Null while it stands.
+	var travel: Travel = null
+
+
+## One job of the seat's own build queue (#530), in queue order.
+class BuildJob:
+	extends RefCounted
+	var id: String = ""
+	## "repair"; #506 adds building.
+	var kind: String = ""
+	var space: String = ""
+	## A started job is locked in its place.
+	var started: bool = false
+	## True once its Builder was lost, until the player resumes it.
+	var paused: bool = false
 
 
 class Enemy:
@@ -160,39 +198,6 @@ class Supply:
 	var cap: int = 0
 
 
-## One refining line of an own town (#504).
-class TownLine:
-	extends RefCounted
-	var good: String = ""
-	## What the good is refined into.
-	var output: String = ""
-	var stored: int = 0
-	var capacity: int = 0
-	var working: bool = false
-	## Game hours between two deliveries of the good from the hold; 0 for never.
-	var request_hours: int = 0
-	## A disabled line takes nothing from the town's pool and asks for nothing.
-	var disabled: bool = false
-
-
-## A town of the viewing seat.
-class Town:
-	extends RefCounted
-	var space: String = ""
-	## When the towns' next Wagons leave, or -1 in a game without them.
-	var next_wagon_at: int = -1
-	## What leaves for the hold with that Wagon if nothing changes.
-	var leaving: Array[Cargo] = []
-	var lines: Array[TownLine] = []
-
-
-## A request setting a line can have besides never.
-class RequestChoice:
-	extends RefCounted
-	var hours: int = 0
-	var per_day: int = 0
-
-
 ## Another seat that is frozen (kicked), and why.
 class FrozenSeat:
 	extends RefCounted
@@ -254,12 +259,15 @@ var losses: Array[Loss] = []
 ## The seat's own supply, in the server's order.
 var supply: Array[Supply] = []
 ## The seat's own towns, in the server's order.
-var own_towns: Array[Town] = []
+var own_towns: Array[TownState.Town] = []
 ## The most a day first.
-var request_choices: Array[RequestChoice] = []
+var request_choices: Array[TownState.Choice] = []
 var intel: Array[Intel] = []
 ## The seat's own Wagons first, then other seats'.
 var wagons: Array[Wagon] = []
+var own_builders: Array[Builder] = []
+var other_builders: Array[OtherBuilder] = []
+var builds: Array[BuildJob] = []
 var own_bearers: Array[OwnBearer] = []
 var others: Array[OtherBearer] = []
 var messages: Array[Message] = []
@@ -419,7 +427,7 @@ static func parse(body: Dictionary, known: GameView = null) -> GameView:
 		return null
 	if not map_dict.get("edges") is Array:
 		return null
-	for key: String in ["own", "allies", "enemies", "bearers", "others"]:
+	for key: String in ["own", "allies", "enemies", "bearers", "others", "builders", "otherBuilders"]:
 		if not units.get(key) is Array:
 			return null
 	if not trimmed and not map_dict.get("terrain") is Dictionary:
@@ -519,6 +527,8 @@ static func parse(body: Dictionary, known: GameView = null) -> GameView:
 		if other.travel == null:
 			return null
 		view.others.append(other)
+	if not (_parse_builders(view, units) and _parse_builds(view, body.get("builds"))):
+		return null
 	if not _parse_wagons(view, body.get("wagons")):
 		return null
 	for raw_message: Variant in message_list:
@@ -535,6 +545,98 @@ static func parse(body: Dictionary, known: GameView = null) -> GameView:
 	if not _parse_own_towns(view, body.get("towns"), body.get("requestChoices")):
 		return null
 	return view
+
+
+## `units.builders` and `units.otherBuilders` into `view`; false when either is not that.
+static func _parse_builders(view: GameView, units: Dictionary) -> bool:
+	var own_list: Array = units["builders"]
+	for raw: Variant in own_list:
+		var builder := _parse_builder(raw)
+		if builder == null:
+			return false
+		view.own_builders.append(builder)
+	var other_list: Array = units["otherBuilders"]
+	for raw: Variant in other_list:
+		if not raw is Dictionary:
+			return false
+		var data: Dictionary = raw
+		if not (is_num(data.get("seat")) and data.get("space") is String and data.has("travel")):
+			return false
+		var other := OtherBuilder.new()
+		other.seat = int(data["seat"])
+		other.space = str(data["space"])
+		if data["travel"] != null:
+			other.travel = _parse_travel(data["travel"])
+			if other.travel == null:
+				return false
+		view.other_builders.append(other)
+	return true
+
+
+## An own Builder. `jobId`, `space`, `travel` and `repair` are always sent and may be null.
+static func _parse_builder(raw: Variant) -> Builder:
+	if not raw is Dictionary:
+		return null
+	var data: Dictionary = raw
+	if not (is_num(data.get("slot")) and data.get("state") is String):
+		return null
+	for key: String in ["jobId", "space", "travel", "repair"]:
+		if not data.has(key):
+			return null
+	var builder := Builder.new()
+	builder.slot = int(data["slot"])
+	builder.state = str(data["state"])
+	for key: String in ["jobId", "space"]:
+		if data[key] != null and not data[key] is String:
+			return null
+	builder.job_id = "" if data["jobId"] == null else str(data["jobId"])
+	builder.space = "" if data["space"] == null else str(data["space"])
+	if data["travel"] != null:
+		builder.travel = _parse_travel(data["travel"])
+		if builder.travel == null:
+			return null
+	var repair: Variant = data["repair"]
+	if repair != null:
+		if not repair is Dictionary:
+			return null
+		var repair_dict: Dictionary = repair
+		if not (repair_dict.get("space") is String and is_num(repair_dict.get("doneAt"))):
+			return null
+		builder.repair_space = str(repair_dict["space"])
+		builder.repair_done_at = int(repair_dict["doneAt"])
+	var returns: Variant = data.get("returnsAt")
+	if returns != null:
+		if not is_num(returns):
+			return null
+		builder.returns_at = int(returns)
+	return builder
+
+
+## The seat's own `builds`, every job with its id, kind, space, started and paused.
+static func _parse_builds(view: GameView, value: Variant) -> bool:
+	if not value is Array:
+		return false
+	var list: Array = value
+	for raw: Variant in list:
+		if not raw is Dictionary:
+			return false
+		var data: Dictionary = raw
+		if not (data.get("id") is String and data.get("kind") is String):
+			return false
+		if not (data.get("space") is String and data.get("started") is bool):
+			return false
+		if not data.get("paused") is bool:
+			return false
+		var job := BuildJob.new()
+		job.id = str(data["id"])
+		job.kind = str(data["kind"])
+		job.space = str(data["space"])
+		var started: bool = data["started"]
+		var paused: bool = data["paused"]
+		job.started = started
+		job.paused = paused
+		view.builds.append(job)
+	return true
 
 
 static func _parse_damaged(view: GameView, value: Variant) -> bool:
@@ -639,59 +741,20 @@ static func _parse_own_towns(view: GameView, value: Variant, choices: Variant) -
 		var data: Dictionary = raw
 		if not (is_num(data.get("hours")) and is_num(data.get("perDay"))):
 			return false
-		var choice := RequestChoice.new()
+		var choice := TownState.Choice.new()
 		choice.hours = int(data["hours"])
 		choice.per_day = int(data["perDay"])
 		view.request_choices.append(choice)
 	var list: Array = value
 	for raw: Variant in list:
-		var town := _parse_own_town(raw)
+		var town := TownState.parse_town(raw)
 		if town == null:
 			return false
 		view.own_towns.append(town)
 	return true
 
 
-static func _parse_own_town(value: Variant) -> Town:
-	if not value is Dictionary:
-		return null
-	var data: Dictionary = value
-	var next: Variant = data.get("nextWagonAt")
-	if not data.get("space") is String or not data.get("lines") is Array:
-		return null
-	if next != null and not is_num(next):
-		return null
-	var town := Town.new()
-	town.space = str(data["space"])
-	town.next_wagon_at = -1 if next == null else int(next)
-	if not _parse_cargo(data.get("leaving"), town.leaving):
-		return null
-	var lines: Array = data["lines"]
-	for raw: Variant in lines:
-		if not raw is Dictionary:
-			return null
-		var entry: Dictionary = raw
-		if not (entry.get("good") is String and entry.get("output") is String):
-			return null
-		for key: String in ["stored", "capacity", "requestHours"]:
-			if not is_num(entry.get(key)):
-				return null
-		if not (entry.get("working") is bool and entry.get("disabled") is bool):
-			return null
-		var line := TownLine.new()
-		line.good = str(entry["good"])
-		line.output = str(entry["output"])
-		line.stored = int(entry["stored"])
-		line.capacity = int(entry["capacity"])
-		line.working = bool(entry["working"])
-		line.request_hours = int(entry["requestHours"])
-		line.disabled = bool(entry["disabled"])
-		town.lines.append(line)
-	return town
-
-
-## The viewing seat's town on `space`, or null.
-func own_town(space: String) -> Town:
+func own_town(space: String) -> TownState.Town:
 	for town in own_towns:
 		if town.space == space:
 			return town
@@ -830,15 +893,6 @@ static func _parse_unit(raw: Variant, seat_index: int) -> Unit:
 			return null
 	if not _parse_health(data, unit):
 		return null
-	var repair: Variant = data.get("repair")
-	if repair != null:
-		if not repair is Dictionary:
-			return null
-		var repair_dict: Dictionary = repair
-		if not (repair_dict.get("space") is String and is_num(repair_dict.get("doneAt"))):
-			return null
-		unit.repair_space = str(repair_dict["space"])
-		unit.repair_done_at = int(repair_dict["doneAt"])
 	return unit
 
 

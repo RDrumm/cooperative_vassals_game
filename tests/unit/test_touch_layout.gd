@@ -67,12 +67,15 @@ func _game_screen(frame: Control, supply: Array[Dictionary] = []) -> GameScreen:
 			"enemies": [],
 			"bearers": [],
 			"others": [],
+			"builders": [],
+			"otherBuilders": [],
 		},
 		"losses": [],
 		"supply": supply,
 		"towns": [],
 		"requestChoices": [],
 		"wagons": { "own": [], "others": [] },
+		"builds": [],
 		"vision": [],
 		"intel": [],
 		"frozenSeats": [], "kickVotes": [], "isHost": false, "inviteCode": null,
@@ -392,8 +395,9 @@ func test_town_panel_fits_a_340_wide_phone() -> void:
 		assert_gte(button.size.x, TouchLayout.MIN_TOUCH_SIZE, button.text)
 
 
-## In the game screen of a 360x740 phone the whole panel of a town shows without scrolling, and the
-## composer stays on the screen under it.
+## In the game screen of a 360x740 phone the whole panel of a town shows without scrolling, under a
+## header with the Build button in it, and the composer stays on the screen under it. The golden
+## view's town is damaged: while its repair is asked about, that stays in reach on the map.
 func test_the_whole_town_panel_shows_in_the_game_screen() -> void:
 	var frame := _frame()
 	GameTheme.apply(frame, GamePalette.menu_of(0))
@@ -410,6 +414,11 @@ func test_the_whole_town_panel_shows_in_the_game_screen() -> void:
 	frame.add_child(screen)
 	await wait_process_frames(3)
 	screen._on_space_tapped("-2,0")
+	await wait_process_frames(4)
+	assert_true(screen._repair_strip.visible, "a damaged town also asks about its repair")
+	var repair := screen._repair_strip.repair_button().get_global_rect()
+	assert_true(screen._map.get_global_rect().encloses(repair), "Repair is in reach: %s" % repair)
+	screen._repair_strip.close_button().pressed.emit()
 	await wait_process_frames(4)
 	var panel := screen._town_panel.get_global_rect()
 	var shown := screen._lists_scroll.get_global_rect()

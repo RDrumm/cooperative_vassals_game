@@ -224,7 +224,7 @@ describe("map generator: towns over many seeds", () => {
    * the same without any units, and over 100 seeds some units start on a bridge and some on rough ground.
    */
   it("does not change the ground under starting units", () => {
-    const none = { map_starting_scouts: 0, map_starting_soldiers: 0, map_starting_builders: 0 };
+    const none = { map_starting_scouts: 0, map_starting_soldiers: 0 };
     for (const players of PLAYER_COUNTS) {
       const under = new Set<MapTerrain>();
       for (const [seed, map] of builtMaps(100, players, defaultRuleset(players), 95)) {

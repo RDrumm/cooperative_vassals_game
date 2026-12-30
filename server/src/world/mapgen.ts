@@ -20,7 +20,7 @@ import { PLAYER_COUNTS_TEXT, isPlayerCount } from "./ruleset.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { UnitKind } from "./units.ts";
 
-export const MAP_GENERATOR_VERSION = 12;
+export const MAP_GENERATOR_VERSION = 13;
 
 /** How many places are tried for each feature's start; more spreads features more evenly. */
 const SPREAD_TRIES = 3;
@@ -1075,7 +1075,6 @@ export function buildMap(seed: number, players: number, config: Ruleset): BuiltM
     const kinds: UnitKind[] = [
       ...Array<UnitKind>(config.map_starting_scouts).fill("scout"),
       ...Array<UnitKind>(config.map_starting_soldiers).fill("soldier"),
-      ...Array<UnitKind>(config.map_starting_builders).fill("builder"),
     ];
     const units = kinds.map((kind, index) => ({ kind, space: beside[index % beside.length] as string }));
 

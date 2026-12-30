@@ -20,16 +20,16 @@ const NOW = 50_000_000;
 function snapshot(parts: Partial<WorldSnapshot> = {}, config: Partial<ViewConfig> = {}): WorldSnapshot {
   return {
     serverTime: NOW, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: { ...DEFAULT_RULESET, ...config }, map: FIXTURE_WORLD,
-    bearers: [], units: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], nextTownWagonAt: null, damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null }, ...parts,
+    bearers: [], units: [], builders: [], builds: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], nextTownWagonAt: null, damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null }, ...parts,
   };
 }
 
 function unit(seat: number, id: string, space: SpaceId, kind: UnitState["kind"] = "soldier"): UnitState {
-  return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, waitingOutside: false, repair: null };
+  return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null };
 }
 
 function moving(seat: number, id: string, space: SpaceId, nextSpace: SpaceId, destination: SpaceId): UnitState {
-  return { seat, id, kind: "soldier", space, destination, nextSpace, departedAt: NOW - 10, arrivesAt: NOW + 10, damage: 0, heldDestination: null, pausedAt: null, waitingOutside: false, repair: null };
+  return { seat, id, kind: "soldier", space, destination, nextSpace, departedAt: NOW - 10, arrivesAt: NOW + 10, damage: 0, heldDestination: null };
 }
 
 /** A bearer outbound from `from` to `to`. */
@@ -88,7 +88,7 @@ describe("allied units", () => {
   it("shows another seat's unit exactly when its space is in vision", () => {
     for (const mine of SPACES) {
       for (const theirs of SPACES) {
-        for (const kind of ["soldier", "scout", "builder"] as const) {
+        for (const kind of ["soldier", "scout"] as const) {
           const view = buildView(snapshot({ units: [unit(0, "mine", mine), unit(1, "theirs", theirs, kind)] }), 0);
           const expected = within("A_hold", 2, theirs) || within(mine, 1, theirs);
           assert.deepEqual(
@@ -162,7 +162,7 @@ describe("bearers under unit vision", () => {
     const bearers = [bearer(0, "b1", "B_hold"), bearer(1, "b2", "b1")];
     assert.deepEqual(buildView(snapshot({ bearers }), 0).units.bearers, [], "control: unseen without the unit");
     assert.deepEqual(buildView(snapshot({ bearers }), 0).units.others, []);
-    const view = buildView(snapshot({ bearers, units: [unit(0, "mine", "b2", "builder")] }), 0);
+    const view = buildView(snapshot({ bearers, units: [unit(0, "mine", "b2", "scout")] }), 0);
     assert.deepEqual(view.units.bearers.map((own) => own.slot), [1]);
     assert.deepEqual(view.units.others.map((other) => Object.keys(other).sort()), [["seat", "travel"]]);
     assert.equal(JSON.stringify(view.units.others).includes("secret-message"), false);

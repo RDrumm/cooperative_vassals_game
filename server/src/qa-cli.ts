@@ -23,7 +23,7 @@ Commands:
                                         Duration is milliseconds, or a number with s, m, h or d (90s, 10m, 2h, 1d).
   view <game> <seat>                    Show a seat's view of the game (view-as).
   deliver <game> <seat> <slot>          Deliver the message that bearer is carrying, now.
-  spawn <game> <seat> <kind> <space>    Create a soldier, scout or builder for a seat.
+  spawn <game> <seat> <kind> <space>    Create a soldier or scout for a seat.
   spawn <game> enemy <space>            Create a raider (it belongs to no seat).
   remove <game> <unit>                  Remove a unit or a raider.
   raid <game> <raider>                  Make a raider raid now, by the normal rules; its own raid times stay.
@@ -205,7 +205,7 @@ function callFor(command: string, args: readonly string[]): Call {
     }
     case "spawn": {
       // The enemy form makes a raider.
-      const usage = "spawn <game> <seat> <soldier|scout|builder> <space>, or spawn <game> enemy <space>";
+      const usage = "spawn <game> <seat> <soldier|scout> <space>, or spawn <game> enemy <space>";
       const enemy = args[1] === "enemy";
       need(args, enemy ? 3 : 4, usage);
       const body = enemy
