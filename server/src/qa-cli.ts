@@ -37,6 +37,9 @@ Commands:
   wagon <game> <seat> <from> <to> <good>=<amount> ...
                                         Send a Wagon from one of the seat's places (its hold or a starting town) to
                                         another; the cargo comes from no store. Goods as for supply, each once.
+  town <game> <seat> <space> <good>=<amount> ...
+                                        Put goods into one of the seat's towns as a Wagon would deliver them: raw
+                                        goods fill their refining line first, the rest goes into the town pool.
   kick <game> <seat>                    Kick the seat's account now; the seat freezes with the reason qa.
   opened <game> <seat> <duration>       Make the seat last opened the game that long ago in game time (as for advance);
                                         past the grace period it is kicked at once.
@@ -111,6 +114,17 @@ function unitPath(args: readonly string[]): string {
 /** The path of the seat named by a command's second argument, in the game named by its first. */
 function seatPath(args: readonly string[]): string {
   return `/qa/games/${encodeURIComponent(args[0] ?? "")}/seats/${String(whole(args[1], "seat"))}`;
+}
+
+/** `good=amount` arguments, as `wagon` and `town` take them. */
+function goodsArgs(args: readonly string[], usage: string): { good: string; amount: number }[] {
+  return args.map((arg) => {
+    const [good, amount, ...more] = arg.split("=");
+    if (good === undefined || amount === undefined || more.length > 0) {
+      throw new UsageError(`Usage: ${usage}`);
+    }
+    return { good, amount: whole(amount, "amount") };
+  });
 }
 
 function callFor(command: string, args: readonly string[]): Call {
@@ -229,14 +243,16 @@ function callFor(command: string, args: readonly string[]): Call {
       if (args.length < 5) {
         throw new UsageError(`Usage: ${usage}`);
       }
-      const cargo = args.slice(4).map((arg) => {
-        const [good, amount, ...more] = arg.split("=");
-        if (good === undefined || amount === undefined || more.length > 0) {
-          throw new UsageError(`Usage: ${usage}`);
-        }
-        return { good, amount: whole(amount, "amount") };
-      });
+      const cargo = goodsArgs(args.slice(4), usage);
       return { method: "POST", path: `${seatPath(args)}/wagon`, body: { from: args[2], to: args[3], cargo } };
+    }
+    case "town": {
+      const usage = "town <game> <seat> <space> <good>=<amount> [<good>=<amount> ...]";
+      if (args.length < 4) {
+        throw new UsageError(`Usage: ${usage}`);
+      }
+      const goods = goodsArgs(args.slice(3), usage);
+      return { method: "POST", path: `${seatPath(args)}/town`, body: { space: args[2], goods } };
     }
     case "kick": {
       need(args, 2, "kick <game> <seat>");

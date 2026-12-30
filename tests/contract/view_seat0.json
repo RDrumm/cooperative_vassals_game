@@ -442,6 +442,87 @@
       "cap": 100
     }
   ],
+  "towns": [
+    {
+      "space": "-2,0",
+      "nextWagonAt": 9000,
+      "leaving": [
+        {
+          "good": "gold",
+          "amount": 2
+        },
+        {
+          "good": "food",
+          "amount": 4
+        }
+      ],
+      "lines": [
+        {
+          "good": "grain",
+          "output": "food",
+          "stored": 7,
+          "capacity": 10,
+          "working": true,
+          "doneAt": 8000,
+          "requestHours": 6
+        },
+        {
+          "good": "fish",
+          "output": "food",
+          "stored": 0,
+          "capacity": 10,
+          "working": false,
+          "doneAt": null,
+          "requestHours": 6
+        },
+        {
+          "good": "logs",
+          "output": "wood",
+          "stored": 2,
+          "capacity": 10,
+          "working": false,
+          "doneAt": null,
+          "requestHours": 6
+        },
+        {
+          "good": "stone",
+          "output": "cut_stone",
+          "stored": 0,
+          "capacity": 10,
+          "working": false,
+          "doneAt": null,
+          "requestHours": 0
+        },
+        {
+          "good": "ore",
+          "output": "metal",
+          "stored": 0,
+          "capacity": 10,
+          "working": false,
+          "doneAt": null,
+          "requestHours": 3
+        }
+      ]
+    }
+  ],
+  "requestChoices": [
+    {
+      "hours": 3,
+      "perDay": 24
+    },
+    {
+      "hours": 6,
+      "perDay": 12
+    },
+    {
+      "hours": 12,
+      "perDay": 6
+    },
+    {
+      "hours": 24,
+      "perDay": 3
+    }
+  ],
   "frozenSeats": [
     {
       "seat": 1,

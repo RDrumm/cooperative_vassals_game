@@ -147,6 +147,20 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
     ],
     damaged: new Set(["0,1", "-2,0"]),
     // Different amounts for each seat, and nothing for most goods, which the view then lists at zero.
+    // One town of seat 0 (#504): a line working, one with stored goods waiting, the rest empty; seat 1 has none.
+    townLines: (["grain", "fish", "logs", "stone", "ore"] as const).map((good) => ({
+      seat: 0,
+      space: "-2,0",
+      good,
+      stored: good === "grain" ? 7 : good === "logs" ? 2 : 0,
+      requestHours: good === "stone" ? 0 : good === "ore" ? 3 : 6,
+      doneAt: good === "grain" ? 8000 : null,
+    })),
+    townGoods: [
+      { seat: 0, space: "-2,0", good: "food", amount: 4 },
+      { seat: 0, space: "-2,0", good: "gold", amount: 2 },
+    ],
+    nextTownWagonAt: 9000,
     supply: [
       { seat: 0, good: "gold", amount: 35 },
       { seat: 0, good: "wood", amount: 100 },

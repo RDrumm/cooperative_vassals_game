@@ -34,6 +34,7 @@ import {
   qaSendWagon,
   qaSetSupply,
   qaSpawnUnit,
+  qaStockTown,
   qaViewAs,
 } from "./world/qa.ts";
 import type { QaSpawn } from "./world/qa.ts";
@@ -138,9 +139,9 @@ function spawnOf(body: Record<string, unknown>): QaSpawn {
 }
 
 /** A Wagon's cargo: at least one good, each once, each from 1 to 1000000. */
-function cargoOf(value: unknown): GoodAmount[] {
+function goodsOf(value: unknown, name: string): GoodAmount[] {
   if (!Array.isArray(value) || value.length === 0) {
-    throw badRequest("cargo must be a list of at least one good and its amount.");
+    throw badRequest(`${name} must be a list of at least one good and its amount.`);
   }
   const cargo: GoodAmount[] = [];
   for (const entry of value as unknown[]) {
@@ -149,7 +150,7 @@ function cargoOf(value: unknown): GoodAmount[] {
       throw badRequest(`good must be one of ${GOODS.join(", ")}.`);
     }
     if (cargo.some((earlier) => earlier.good === good)) {
-      throw badRequest(`cargo names ${good} twice.`);
+      throw badRequest(`${name} names ${good} twice.`);
     }
     cargo.push({ good, amount: wholeNumber(amount, "amount", 1, 1_000_000) });
   }
@@ -296,9 +297,16 @@ export function registerQaRoutes(app: FastifyInstance, config: Config, world: Wo
       const body = bodyObject(request);
       const from = text(body["from"], "from");
       const to = text(body["to"], "to");
-      const cargo = cargoOf(body["cargo"]);
+      const cargo = goodsOf(body["cargo"], "cargo");
       const seat = paramNumber(request.params.seat, "seat", 32_766);
       return qaSendWagon(world, parseGameId(request.params.id), { seat, from, to, cargo });
+    });
+    scope.post<{ Params: { id: string; seat: string } }>("/qa/games/:id/seats/:seat/town", (request) => {
+      const body = bodyObject(request);
+      const space = text(body["space"], "space");
+      const goods = goodsOf(body["goods"], "goods");
+      const seat = paramNumber(request.params.seat, "seat", 32_766);
+      return qaStockTown(world, parseGameId(request.params.id), seat, space, goods);
     });
     scope.post<{ Params: { id: string; seat: string } }>("/qa/games/:id/seats/:seat/kick", (request) =>
       qaKickSeat(world, parseGameId(request.params.id), paramNumber(request.params.seat, "seat", 32_766)),

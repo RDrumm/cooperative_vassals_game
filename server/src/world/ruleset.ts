@@ -102,6 +102,22 @@ export interface Ruleset {
   supply_start_wood: number;
   supply_start_cut_stone: number;
   supply_start_metal: number;
+  /** What each refining line of a town stores of its raw good (MH-25, #504). */
+  town_line_storage: number;
+  /** Game hours a line takes to refine one piece. */
+  town_refine_hours: number;
+  /** The gold each town's population makes every `town_gold_interval_hours`. */
+  town_gold_per_step: number;
+  town_gold_interval_hours: number;
+  /**
+   * Game hours between the moments, the same for every town, at which towns send Wagons to the hold and requested goods
+   * leave it. It divides every request setting, so it is 1 or 3.
+   */
+  town_wagon_interval_hours: number;
+  /** How many pieces one delivery of a line's request brings at most. */
+  town_request_amount: number;
+  /** The request setting a new town's lines start with: game hours between deliveries, 0 for never. */
+  town_request_start_hours: number;
   /** The map (`mapgen.ts`): hex steps wanted between neighbouring holds. */
   map_hold_spacing_hexes: number;
   /** Hex steps from the market to the rim of the capital. */
@@ -209,7 +225,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 25,
+  version: 26,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   // Placeholder (#503). Remove when: the designer sets the Wagons' speed at playtest.
@@ -272,6 +288,17 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   supply_start_wood: 20,
   supply_start_cut_stone: 0,
   supply_start_metal: 0,
+  // Placeholders (#504). Remove when: the designer sets the town numbers at playtest (OQ-07).
+  town_line_storage: 10,
+  town_refine_hours: 1,
+  town_gold_per_step: 2,
+  town_gold_interval_hours: 6,
+  // Not a placeholder: every 3 hours (designer, 2026-12-30).
+  town_wagon_interval_hours: 3,
+  // Placeholder (#504). Remove when: the designer sets the delivery size at playtest (OQ-07).
+  town_request_amount: 3,
+  // Not a placeholder: 12 a day, which is 3 pieces every 6 hours (designer, 2026-12-30).
+  town_request_start_hours: 6,
   ...MAP_LAYOUTS[DEFAULT_PLAYER_COUNT],
   // Not placeholders: 2 towns and one unit of each kind are the designer's (2026-12-14).
   map_towns_per_domain: 2,
@@ -336,6 +363,8 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
   raider_health: [1, 100],
   soldier_hit_percent: [0, 100],
   hold_gold_per_step: [0, 1_000_000],
+  town_gold_per_step: [0, 1_000_000],
+  town_request_start_hours: [0, 24],
   supply_start_grain: [0, 1_000_000],
   supply_start_fish: [0, 1_000_000],
   supply_start_logs: [0, 1_000_000],
@@ -478,6 +507,15 @@ export function parseRuleset(raw: unknown): Ruleset {
     problems.push(
       "rough_intel_time_percent must be at least 100: rough ground is never scouted faster than open ground",
     );
+  }
+  const clock = record["town_wagon_interval_hours"];
+  if (typeof clock === "number" && Number.isSafeInteger(clock) && clock >= 1 && 3 % clock !== 0) {
+    // Every request setting is a multiple of 3 hours, and a request leaves only at one of the towns' moments.
+    problems.push("town_wagon_interval_hours must be 1 or 3");
+  }
+  const start = record["town_request_start_hours"];
+  if (typeof start === "number" && ![0, 3, 6, 12, 24].includes(start)) {
+    problems.push("town_request_start_hours must be 0, 3, 6, 12 or 24");
   }
   if (problems.length > 0) {
     throw new RulesetError(problems);
