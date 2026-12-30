@@ -6,7 +6,8 @@
 # the CI wording (#372). Neither the table nor the agent may name a model version (#379). Checks the orchestrator
 # session of auto-implement and review-pr's limits on what it runs (#411), that a fix round is pushed once (#422), and
 # the security review of a security-sensitive issue, which stays on the Opus family (#433), and that an orchestrator
-# chat ends with the app's Archive button (#514).
+# chat ends with the app's Archive button (#514). Checks the token savings (#535): the implementer agent and its short tool
+# list, the short queue file, and the separate server and client implementers.
 # Also checks the checks themselves by feeding them broken copies, which must fail.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -281,6 +282,32 @@ rules=(
 	'ORCHESTRATOR~You relay nothing after that'
 	'ORCHESTRATOR~Never call `start_session`'
 	'ORCHESTRATOR~`isolation: worktree`'
+	# The implementer agent with a short tool list (#535).
+	'ORCHESTRATOR~Start the implementer: Agent, `implementer` (`.claude/agents/implementer.md`'
+	'ORCHESTRATOR~`isolation: worktree`, `model` per the implementer row of SESSION MODELS'
+	'ORCHESTRATOR~never use another agent instead'
+	# The short queue file (#535).
+	'ORCHESTRATOR~never reads the whole file, only the parts it needs'
+	'ORCHESTRATOR~the orchestrator lines for the ids it must message'
+	'ORCHESTRATOR~`auto-implement-queue-archive.md`, next to the queue file, gets their lines'
+	'ORCHESTRATOR~each orchestrator, once its PR is merged, its issue closed and its `GO` messages sent'
+	'ORCHESTRATOR~bash tools/queue/archive_queue.sh <q>'
+	'ORCHESTRATOR~no line of an unfinished issue and no `WAITING` line, the line of a waiting session, is ever moved'
+	'ORCHESTRATOR~It keeps lines that other sessions append during the move'
+	'ORCHESTRATOR~Never move, trim or rewrite the file by hand'
+	'ORCHESTRATOR~the short file still holds everything about unfinished issues and waiting sessions'
+	# Server and client by separate implementers (#535).
+	'STARTING~when its Musts need both a server change to the database or messages and a new or reworked screen or client command'
+	'STARTING~Every other issue gets one implementer'
+	'STARTING~before the run starts, from the issue; do not guess about size'
+	'ORCHESTRATOR~Do the server part only'
+	'ORCHESTRATOR~Commit and push it, open no PR, and end with a message that begins `HANDOVER:`'
+	'ORCHESTRATOR~the message formats the client reads; what is left; every designer answer that still matters'
+	'ORCHESTRATOR~start a fresh implementer as in step 2 of "The run"'
+	'ORCHESTRATOR~The same branch and the same PR hold both parts'
+	'ORCHESTRATOR~Review fixes and red CI go to the client implementer'
+	'ORCHESTRATOR~in a split run the client implementer gets the whole round'
+	'ORCHESTRATOR~A lost implementer is replaced for the same part'
 	'ORCHESTRATOR~invoke the `review-pr` skill with the Skill tool'
 	'ORCHESTRATOR~and the HEAVY RUNS rules'
 	'ORCHESTRATOR~Never change its findings or severities'
@@ -348,6 +375,8 @@ retired=(
 	'| code review |'
 	# The line the Archive button rule replaced (#514).
 	'Do not suggest archiving sessions'
+	# Implementers started with every tool (#535).
+	'Start the implementer: Agent, `general-purpose`'
 )
 
 # The checks below start no program: files are read and folded by bash itself.
@@ -421,7 +450,7 @@ declare -A folded others
 fold_file "$skill"; folded[review]="$folded_text"
 load_parts "$auto"
 mapfile -t auto_lines < "$auto"
-for where in 'SHARED RULES' 'ORCHESTRATOR'; do
+for where in 'SHARED RULES' 'STARTING' 'ORCHESTRATOR'; do
 	folded[$where]="${text[$where]}"
 	rest="" inside=0
 	for line in "${auto_lines[@]}"; do
@@ -448,6 +477,49 @@ for want in "${retired[@]}"; do
 done
 sed 's/^# ORCHESTRATOR SESSION /# SOME SESSION /' "$auto" > "$tmp/nopart.md"
 expect_routes "orchestrator heading gone" fail "$skill" "$tmp/nopart.md" "no part 'ORCHESTRATOR'"
+
+# --- the implementer agent (#535) ---
+impl="$here/../../.claude/agents/implementer.md"
+
+# Returns 0 when the agent has the name the skill starts, a tool list that holds what the job needs and nothing outside
+# the short list, and no `model:` (the model comes from the SESSION MODELS table).
+check_implementer() { # check_implementer <agent file>
+	local fm tools tool
+	fm="$(frontmatter "$1")"
+	grep -qx 'name: implementer' <<< "$fm" || { echo "  not named implementer"; return 1; }
+	if grep -Eq "^['\"]?model['\"]? *:" <<< "$fm"; then echo "  sets model"; return 1; fi
+	tools="$(sed -n 's/^tools: *//p' <<< "$fm")"
+	[[ -n "$tools" ]] || { echo "  no one-line tool list, so it would get every tool"; return 1; }
+	tools=", $tools,"
+	for tool in Read Grep Glob Edit Write Bash; do
+		[[ "$tools" == *" $tool,"* ]] || { echo "  lacks $tool"; return 1; }
+	done
+	for tool in ${tools//,/ }; do
+		[[ " Read Grep Glob Edit Write Bash Monitor TaskStop ToolSearch " == *" $tool "* ]] ||
+			{ echo "  has $tool, which is not on the short list"; return 1; }
+	done
+	return 0
+}
+
+expect_impl() { # expect_impl <description> <pass|fail> <file> [text the failure must give]
+	local out
+	if out="$(check_implementer "$3")"; then got=pass; else got=fail; fi
+	if [[ "$got" == "$2" && "$out" == *"${4:-}"* ]]; then echo "ok: $1"; else echo "FAIL: $1 (expected $2, got $got)$out"; fail=1; fi
+}
+
+expect_impl "the real implementer agent" pass "$impl"
+sed '/^tools:/d' "$impl" > "$tmp/notools.md"
+expect_impl "tool list removed" fail "$tmp/notools.md" "no one-line tool list"
+sed 's/^tools: .*/&, WebFetch/' "$impl" > "$tmp/moretools.md"
+expect_impl "a tool added to the list" fail "$tmp/moretools.md" "has WebFetch"
+for tool in Read Grep Glob Edit Write Bash; do
+	sed "/^tools:/s/ $tool,//" "$impl" > "$tmp/lesstools.md"
+	expect_impl "$tool taken off the list" fail "$tmp/lesstools.md" "lacks $tool"
+done
+sed 's/^tools: .*/&\nmodel: opus/' "$impl" > "$tmp/implmodel.md"
+expect_impl "a model set on the agent" fail "$tmp/implmodel.md" "sets model"
+sed 's/^name: implementer$/name: builder/' "$impl" > "$tmp/implname.md"
+expect_impl "agent renamed" fail "$tmp/implname.md" "not named implementer"
 
 # --- texts that must stay in one part of auto-implement (#411) ---
 # "<part>~<text>". Each text occurs once in its part, so losing that one place fails. Matching is on the folded text of
