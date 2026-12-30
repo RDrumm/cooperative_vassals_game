@@ -361,7 +361,7 @@ func test_copies_each_checked_field() -> void:
 	var moving := { "from": "s1", "to": "s2", "destination": "d3", "departedAt": 51 }
 	moving["arrivesAt"] = 52
 	units["own"] = [{ "id": "u1", "kind": "scout", "space": "s1", "travel": moving }]
-	units["allies"] = [{ "seat": 5, "id": "u2", "kind": "builder", "space": "s2", "travel": null }]
+	units["allies"] = [{ "seat": 5, "id": "u2", "kind": "scout", "space": "s2", "travel": null }]
 	units["enemies"] = [{ "id": "e1", "space": "s1" }]
 	var own: Dictionary = _parent(body, OWN_TRAVEL + ["from"])
 	var other: Dictionary = _parent(body, OTHER_TRAVEL + ["from"])
@@ -426,7 +426,7 @@ func _assert_copied_units(view: GameView) -> void:
 	got.append_array([travel.departed_at, travel.arrives_at])
 	assert_eq(got, ["s1", "s2", "d3", 51, 52])
 	var ally := view.ally_units[0]
-	assert_eq([ally.id, ally.kind, ally.space, ally.seat], ["u2", "builder", "s2", 5])
+	assert_eq([ally.id, ally.kind, ally.space, ally.seat], ["u2", "scout", "s2", 5])
 	assert_null(ally.travel)
 	assert_eq([view.enemies[0].id, view.enemies[0].space], ["e1", "s1"])
 

@@ -1,9 +1,9 @@
 class_name MapMarkers
 extends RefCounted
-## What the map shows inside each hex, worked out from the view alone: one disc per unit the view
-## contains (own, then allied, then enemy), where each disc sits, short unit names and the intel
-## text. Offsets are in hex sizes from the hex's centre. Nothing here guesses at anything the view
-## does not contain.
+## What the map shows inside each hex, worked out from the view alone: one disc per unit, and per
+## Builder away from its own hold, that the view contains (own, then allied, then enemy), where
+## each disc sits, short names and the intel text. Offsets are in hex sizes from the hex's centre.
+## Nothing here guesses at anything the view does not contain.
 
 enum Faction { OWN, ALLY, ENEMY }
 
@@ -17,8 +17,9 @@ const SECOND_ROW_Y := 0.2
 const KIND_NAMES: Dictionary[String, String] = {
 	"soldier": "Sld",
 	"scout": "Sct",
-	"builder": "Bld",
 }
+## A Builder is no unit, so its name stands apart.
+const BUILDER_NAME := "Bld"
 ## The one kind of enemy so far (Milestone 6).
 const ENEMY_NAME := "Rdr"
 
@@ -33,6 +34,14 @@ class Marker:
 	var unit: GameView.Unit = null
 	## Null for a unit and for the "+N" place.
 	var enemy: GameView.Enemy = null
+	## The seat of the Builder shown here (#530), or -1 for anything else. A Builder is no unit: it
+	## cannot be selected.
+	var builder_seat: int = -1
+	var builder_travel: GameView.Travel = null
+
+	## The step of the unit or Builder shown here, or null when it stands or is neither.
+	func travel() -> GameView.Travel:
+		return unit.travel if unit != null else builder_travel
 
 
 ## "Sct" for a scout; a kind the client does not know is shortened the same way.
@@ -76,6 +85,7 @@ static func for_view(view: GameView) -> Array[Marker]:
 	for unit in view.ally_units:
 		var label := "%s %d" % [kind_name(unit.kind), unit.seat]
 		_add(by_space, _unit_marker(Faction.ALLY, unit, label))
+	_add_builders(by_space, view)
 	for enemy in view.enemies:
 		var marker := Marker.new()
 		marker.faction = Faction.ENEMY
@@ -120,12 +130,12 @@ static func fight_spaces(view: GameView) -> Array[String]:
 
 
 ## The spaces the seat's own Builders are repairing, each once (#451). The view says this for own
-## units alone, so another seat's repair is never shown.
+## Builders alone, so another seat's repair is never shown.
 static func repair_spaces(view: GameView) -> Array[String]:
 	var spaces: Array[String] = []
-	for unit in view.own_units:
-		if not unit.repair_space.is_empty() and not spaces.has(unit.repair_space):
-			spaces.append(unit.repair_space)
+	for builder in view.own_builders:
+		if not builder.repair_space.is_empty() and not spaces.has(builder.repair_space):
+			spaces.append(builder.repair_space)
 	return spaces
 
 
@@ -189,6 +199,28 @@ static func _unit_marker(faction: Faction, unit: GameView.Unit, label: String) -
 	marker.label = label
 	marker.unit = unit
 	return marker
+
+
+## A disc for every own Builder that is away (one at its hold or lost has none) and for every other
+## seat's Builder the view holds.
+static func _add_builders(by_space: Dictionary[String, Array], view: GameView) -> void:
+	for builder in view.own_builders:
+		if builder.state == "at_hold" or builder.state == "lost" or builder.space.is_empty():
+			continue
+		var marker := Marker.new()
+		marker.space = builder.space
+		marker.label = BUILDER_NAME
+		marker.builder_seat = view.seat
+		marker.builder_travel = builder.travel
+		_add(by_space, marker)
+	for other in view.other_builders:
+		var marker := Marker.new()
+		marker.faction = Faction.ALLY
+		marker.space = other.space
+		marker.label = "%s %d" % [BUILDER_NAME, other.seat]
+		marker.builder_seat = other.seat
+		marker.builder_travel = other.travel
+		_add(by_space, marker)
 
 
 static func _add(by_space: Dictionary[String, Array], marker: Marker) -> void:

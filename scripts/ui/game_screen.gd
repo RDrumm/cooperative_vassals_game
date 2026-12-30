@@ -7,7 +7,10 @@ extends Control
 ## is open.
 ## The "Fights" button shows the `FightsPanel` (#417); the list is asked for each time it is opened.
 ## The "Supply" button shows the `SupplyPanel`: the seat's own goods and their caps (#502).
-## The inbox, Seats, Fights and Supply share one space and at most one of them is open (#473):
+## The "Build" button shows the `BuildPanel`: the seat's Builders and build queue (#530). A tap on a
+## damaged space, while no destination is being chosen, opens the `RepairStrip` under the other
+## strips; the tap does the rest of what it did.
+## The inbox, Seats, Fights, Supply and Build share one space, at most one of them open (#473):
 ## opening one closes the others, and a closed one does not come back by itself.
 ## When a poll finds the game gone and the game list says this account was removed, polling stops
 ## and the screen says so.
@@ -54,6 +57,11 @@ const CODE_COPIED_TEXT := "Invite code copied."
 const SEATS_TEXT := "Seats"
 const FIGHTS_TEXT := "Fights"
 const SUPPLY_TEXT := "Supply"
+const BUILD_TEXT := "Build"
+const BUILD_SENT_TEXT := "Build queue changed."
+const BUILD_LOST_TEXT := "Change not sent: %s Press the button again."
+const REPAIR_ADDED_TEXT := "Repair added to the queue."
+const ALREADY_QUEUED_TEXT := "Already in the queue."
 const CODE_TEXT := "ID %s"
 const CODE_FONT_SIZE := 11
 ## The map's share of the height left over, against 1 for the message lists.
@@ -102,6 +110,10 @@ var _fights_button: Button
 var _fights_panel: FightsPanel
 var _supply_button: Button
 var _supply_panel: SupplyPanel
+var _build_button: Button
+var _build_panel: BuildPanel
+var _repair_strip: RepairStrip
+var _building: bool = false
 ## Counts the openings of the Fights view, so an answer to an earlier one is dropped.
 var _fights_request: int = 0
 var _inbox_box: VBoxContainer
@@ -161,9 +173,10 @@ func _process(delta: float) -> void:
 	if _poller.clock.synced:
 		var now := _poller.clock.now_ms(ServerClock.device_now_ms())
 		_time_label.text = "Game time %s" % ServerClock.format_game_time(now)
-		_order_bar.update_prompt(_orders, _poller.view, now)
 		if _loss_info.visible:
 			_show_loss_info(_loss_info.space)
+		if _build_panel.visible:
+			_build_panel.update_times(now)
 
 
 func _build() -> void:
@@ -217,6 +230,11 @@ func _build() -> void:
 	_supply_button.toggle_mode = true
 	_supply_button.toggled.connect(_on_supply_toggled)
 	header.add_child(TouchLayout.touch_sized(_supply_button))
+	_build_button = Button.new()
+	_build_button.text = BUILD_TEXT
+	_build_button.toggle_mode = true
+	_build_button.toggled.connect(_on_build_toggled)
+	header.add_child(TouchLayout.touch_sized(_build_button))
 	_status_label = Label.new()
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(_status_label)
@@ -264,10 +282,14 @@ func _build() -> void:
 	_wagon_info = WagonInfo.new()
 	_wagon_info.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_map.add_child(_wagon_info)
-	# It lies under whatever of the two above it is showing.
-	for above: Control in [_loss_notice, _loss_info]:
-		above.resized.connect(_place_wagon_info)
-		above.visibility_changed.connect(_place_wagon_info)
+	_repair_strip = RepairStrip.new()
+	_repair_strip.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_repair_strip.repair_pressed.connect(add_repair)
+	_map.add_child(_repair_strip)
+	# Each lies under whatever of those above it is showing.
+	for above: Control in [_loss_notice, _loss_info, _wagon_info]:
+		above.resized.connect(_place_strips)
+		above.visibility_changed.connect(_place_strips)
 
 	# While the lists show, the order row shares their part of the screen, and while they do not it
 	# lies over the map (`_place_order_bar`): showing it never resizes the map under the
@@ -301,6 +323,13 @@ func _build() -> void:
 	_supply_panel = SupplyPanel.new()
 	_supply_panel.visible = false
 	lists.add_child(_supply_panel)
+	_build_panel = BuildPanel.new()
+	_build_panel.visible = false
+	_build_panel.move_requested.connect(move_job)
+	_build_panel.remove_pressed.connect(remove_job)
+	_build_panel.resume_pressed.connect(resume_job)
+	_build_panel.space_pressed.connect(_map.show_space)
+	lists.add_child(_build_panel)
 
 	_order_bar = OrderBar.new()
 	_order_bar.unit_chosen.connect(_on_unit_chosen)
@@ -433,6 +462,7 @@ func _on_seats_toggled(pressed: bool) -> void:
 	if pressed:
 		_fights_button.button_pressed = false
 		_supply_button.button_pressed = false
+		_build_button.button_pressed = false
 		set_inbox_collapsed(true)
 	_show_panels()
 
@@ -441,6 +471,7 @@ func _on_fights_toggled(pressed: bool) -> void:
 	if pressed:
 		_seats_button.button_pressed = false
 		_supply_button.button_pressed = false
+		_build_button.button_pressed = false
 		set_inbox_collapsed(true)
 		_load_fights()
 	_show_panels()
@@ -450,6 +481,16 @@ func _on_supply_toggled(pressed: bool) -> void:
 	if pressed:
 		_seats_button.button_pressed = false
 		_fights_button.button_pressed = false
+		_build_button.button_pressed = false
+		set_inbox_collapsed(true)
+	_show_panels()
+
+
+func _on_build_toggled(pressed: bool) -> void:
+	if pressed:
+		_seats_button.button_pressed = false
+		_fights_button.button_pressed = false
+		_supply_button.button_pressed = false
 		set_inbox_collapsed(true)
 	_show_panels()
 
@@ -460,9 +501,10 @@ func _show_panels() -> void:
 	_seats_panel.visible = _seats_button.button_pressed
 	_fights_panel.visible = _fights_button.button_pressed
 	_supply_panel.visible = _supply_button.button_pressed
+	_build_panel.visible = _build_button.button_pressed
 	_inbox_box.visible = not _inbox_collapsed
 	var shown := _inbox_box.visible or _seats_panel.visible or _fights_panel.visible
-	shown = shown or _supply_panel.visible
+	shown = shown or _supply_panel.visible or _build_panel.visible
 	_lists_scroll.visible = shown
 	_below.size_flags_vertical = Control.SIZE_EXPAND_FILL if shown else Control.SIZE_SHRINK_BEGIN
 	_place_order_bar()
@@ -491,14 +533,15 @@ func toggle_inbox() -> void:
 	set_inbox_collapsed(not _inbox_collapsed)
 
 
-## Closes or opens the inbox; opening it closes Seats, Fights and Supply. While none of them is open
-## the map takes the freed height and the order row lies over the bottom of the map.
+## Closes or opens the inbox; opening it closes Seats, Fights, Supply and Build. While none of
+## them is open the map takes the freed height and the order row lies over the bottom of the map.
 func set_inbox_collapsed(collapsed: bool) -> void:
 	_inbox_collapsed = collapsed
 	if not collapsed:
 		_seats_button.button_pressed = false
 		_fights_button.button_pressed = false
 		_supply_button.button_pressed = false
+		_build_button.button_pressed = false
 	_show_panels()
 	_update_inbox_badge()
 
@@ -559,6 +602,7 @@ func _on_view_changed(view: GameView) -> void:
 	service.settle_vote_starts(entry.game_id, view)
 	_update_seats(view)
 	_supply_panel.show_view(view)
+	_update_builds(view)
 	if _wagon_info.visible:
 		_wagon_info.refresh(view)
 	_rebuild_list(_received_box, "Received", Inbox.received(view), false)
@@ -588,12 +632,15 @@ func _show_loss_info(space: String) -> void:
 	_loss_info.offset_top = LOSS_NOTICE_TOP + notice_height
 
 
-func _place_wagon_info() -> void:
+func _place_strips() -> void:
 	var top: float = LOSS_NOTICE_TOP
 	for above: Control in [_loss_notice, _loss_info]:
 		if above.visible:
 			top += above.size.y
 	_wagon_info.offset_top = top
+	if _wagon_info.visible:
+		top += _wagon_info.size.y
+	_repair_strip.offset_top = top
 
 
 func _on_loss_mark_removed(unit_ids: Array[String]) -> void:
@@ -612,10 +659,12 @@ func _on_space_tapped(space: String, unit_id: String = "") -> void:
 	_show_loss_info(stone)
 	if was_selecting:
 		_wagon_info.close()
+		_repair_strip.close()
 	else:
 		var now := _poller.clock.now_ms(ServerClock.device_now_ms())
 		_wagon_info.open(_poller.view, space, now)
-		_place_wagon_info()
+		_repair_strip.open(_poller.view, space)
+		_place_strips()
 	if not was_selecting and _orders.is_selecting() and _status_label.text == ORDER_SENT_TEXT:
 		_status_label.text = ""
 	_update_order_bar()
@@ -712,6 +761,9 @@ func _show_removed() -> void:
 	_fights_button.disabled = true
 	_supply_button.button_pressed = false
 	_supply_button.disabled = true
+	_build_button.button_pressed = false
+	_build_button.disabled = true
+	_repair_strip.close()
 	_update_send_button()
 
 
@@ -722,6 +774,75 @@ func _update_seats(view: GameView) -> void:
 	_notice_label.text = SeatsPanel.notice_text(view)
 	_notice_label.visible = not _notice_label.text.is_empty()
 	_seats_panel.show_view(view, entry.recipient_seats(), _voting)
+
+
+## The queue as `view` has it: the panel, the header button's count of paused jobs and the strip.
+func _update_builds(view: GameView) -> void:
+	service.settle_builds(entry.game_id, view)
+	var paused := BuildPanel.paused_count(view)
+	_build_button.text = BUILD_TEXT if paused == 0 else "%s (%d paused)" % [BUILD_TEXT, paused]
+	var now := view.server_time
+	if _poller.clock.synced:
+		now = _poller.clock.now_ms(ServerClock.device_now_ms())
+	_build_panel.show_view(view, now)
+	if _repair_strip.visible:
+		_repair_strip.refresh(view)
+
+
+## Adds the repair of a damaged space to the build queue.
+func add_repair(space: String) -> void:
+	if _poller.view == null:
+		return
+	for job in _poller.view.builds:
+		if job.kind == "repair" and job.space == space:
+			_poll_error_shown = false
+			_status_label.text = ALREADY_QUEUED_TEXT
+			return
+	await _send_build(service.add_repair.bind(entry.game_id, space), REPAIR_ADDED_TEXT)
+
+
+func move_job(job_id: String, before: String) -> void:
+	await _send_build(service.move_job.bind(entry.game_id, job_id, before))
+
+
+func remove_job(job_id: String) -> void:
+	await _send_build(service.remove_job.bind(entry.game_id, job_id))
+
+
+func resume_job(job_id: String) -> void:
+	await _send_build(service.resume_job.bind(entry.game_id, job_id))
+
+
+## Runs one build queue command; `sent_text` is the status line once the server has accepted it.
+## A refused one is followed by a fresh view too, since the queue may have changed under it.
+func _send_build(command: Callable, sent_text: String = BUILD_SENT_TEXT) -> void:
+	if _building or _removed:
+		return
+	_building = true
+	_build_panel.set_busy(true)
+	_status_label.text = "Sending..."
+	var result: ApiResult = await command.call()
+	if not is_inside_tree():
+		return
+	_building = false
+	_build_panel.set_busy(false)
+	if _removed:
+		return
+	# The status line now holds the command's outcome, so an accepted poll must not clear it.
+	_poll_error_shown = false
+	var lost := ConnectionBanner.is_connection_failure(result)
+	if not lost:
+		_banner.observe(result)
+	if result.ok:
+		_status_label.text = sent_text
+	elif lost:
+		_status_label.text = BUILD_LOST_TEXT % result.error_message
+	elif result.error_code == "already_queued":
+		_status_label.text = ALREADY_QUEUED_TEXT
+	else:
+		_status_label.text = result.error_message
+	if not lost:
+		refresh_now()
 
 
 ## Starts a vote to kick `target_seat`.
