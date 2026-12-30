@@ -1,6 +1,6 @@
 # Co-op Siege Game (working title) – Design Document
 
-Last updated: 2026-12-28 | Status: draft, nothing final
+Last updated: 2026-12-30 | Status: draft, nothing final
 
 > **How to read this doc (for Claude):** Items are grouped as Must haves (MH-), Would likes (WL-) and Stretch goals (SG-). Tiers are a first-pass proposal sorted from the 2026-10-24 brainstorm and are open to change. Section 7 lists undecided questions: do not treat those as settled, and ask the designer instead of guessing. Refer to features by ID (e.g. MH-03). Terminology: a space is "scouted" when it is at full intel (see MH-03).
 
@@ -544,3 +544,4 @@ The game runs in continuous real time (decision log, 2026-10-31). Every event ha
 |2026-12-28|Wood comes only from marked timber spots, at least 2 in reach of every player at the start, and fish only from marked spots on rivers and lakes. A fishery stands on the water and its Builder beside it.|Designer, map tuning round 5 (#525). Every forest space giving wood made wood nearly unlimited.|
 |2026-12-28|On the map, a resource is near a town only if it is within 3 steps of travel, around water and mountains without a road. Where a player may build stays 3 spaces in a straight line.|Designer, map tuning round 5 (#525), after seeing deposits their town could not reach.|
 |2026-12-28|The limit on trips to the market is dropped for now, and outer towns are 6 to 12 road steps from their hold instead of 30 to 60 minutes.|Designer, map tuning round 5 (#525). Every hold is as many spaces from the market, and travel times may still change a lot.|
+|2026-12-30|Adds Milestone 8C – Sound after 8B, a settings screen in 8B (#527) and the GitHub milestone "Balance and tuning (always open)" for number changes and map tuning. Sound moves out of 8B. Milestone 11 keeps its first balance pass.|Designer's decisions (#528). Outside players should not get placeholder numbers.|

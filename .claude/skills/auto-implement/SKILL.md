@@ -366,7 +366,8 @@ one waiting for the designer's merge): if starting would make a third, wait as u
    `review-note` check is expected until the review is recorded: tell it so. It sets the `Fixed` rows (what changed plus
    the short commit) and the summary line. You set the `Deferred` and `Dropped` rows, with the issue number or reason,
    marked "(designer)" when they decided. For each deferred one, create the review-item issue as AGENTS.md describes,
-   give it the source issue's GitHub milestone, and link it in the PR body.
+   give it the source issue's GitHub milestone, and link it in the PR body. Exception (AGENTS.md, "Use GitHub
+   Milestones"): a bug or missing feature found in a Balance and tuning issue goes to a roadmap milestone instead.
 
 ## Security review
 Run the FRESHNESS CHECK. Start the security reviewer: Agent, `general-purpose`, `isolation: worktree` (so it is separate
