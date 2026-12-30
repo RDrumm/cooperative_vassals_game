@@ -263,20 +263,20 @@ describe("QA tools for units, orders and fog", () => {
   it("spawns units and raiders, logged with actor qa", async () => {
     const id = await game();
     const ids: string[] = [];
-    for (const kind of ["soldier", "scout", "builder"]) {
+    for (const kind of ["soldier", "scout"]) {
       ids.push(await spawn(id, kind, "b1", 1));
     }
     const enemy = await spawn(id, "enemy", "b2");
     const all = await reveal(id);
     assert.deepEqual(
       all.units.map((unit) => [unit.id, unit.seat, unit.kind, unit.space]).sort(),
-      [[ids[0], 1, "soldier", "b1"], [ids[1], 1, "scout", "b1"], [ids[2], 1, "builder", "b1"]].sort(),
+      [[ids[0], 1, "soldier", "b1"], [ids[1], 1, "scout", "b1"]].sort(),
     );
     assert.deepEqual(all.enemies, [{ id: enemy, space: "b2" }]);
     assert.deepEqual((await viewAs(id, 1)).units.own.map((unit) => unit.id).sort(), [...ids].sort());
     const log = await qaLog(id, "qa_spawn_unit");
-    assert.deepEqual(log.map((row) => row.actor), ["qa", "qa", "qa", "qa"]);
-    assert.deepEqual(log[3]?.payload, { kind: "enemy", space: "b2", unitId: enemy });
+    assert.deepEqual(log.map((row) => row.actor), ["qa", "qa", "qa"]);
+    assert.deepEqual(log[2]?.payload, { kind: "enemy", space: "b2", unitId: enemy });
     assert.deepEqual(log[0]?.payload, { seat: 1, kind: "soldier", space: "b1", unitId: ids[0] });
     // The Scout started scouting.
     assert.ok(all.seats[1]?.intel.some((entry) => entry.space === "b1" && entry.rising));

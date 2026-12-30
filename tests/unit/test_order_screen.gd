@@ -179,7 +179,7 @@ func test_choose_between_units() -> void:
 	var result := _view_result(1)
 	var units: Dictionary = result.body["units"]
 	var own: Array = units["own"]
-	own.append({ "id": "second", "kind": "builder", "space": "3,-3", "travel": null })
+	own.append({ "id": "second", "kind": "soldier", "space": "3,-3", "travel": null })
 	api.queue(result)
 	var screen := _screen(api)
 	await wait_process_frames(3)
@@ -187,11 +187,11 @@ func test_choose_between_units() -> void:
 	var bar := _bar(screen)
 	_tap(screen, "3,-3")
 	var buttons := bar.unit_buttons()
-	assert_eq([buttons[0].text, buttons[1].text], ["Sct", "Bld"])
+	assert_eq([buttons[0].text, buttons[1].text], ["Sct", "Sld"])
 	assert_eq([buttons[0].button_pressed, buttons[1].button_pressed], [true, false])
 	assert_gte(buttons[1].custom_minimum_size.y, TouchLayout.MIN_TOUCH_SIZE)
 	buttons[1].pressed.emit()
-	assert_eq(bar.prompt_text(), "Bld at Seat 1's hold: tap a destination")
+	assert_eq(bar.prompt_text(), "Sld at Seat 1's hold: tap a destination")
 	assert_true(bar.unit_buttons()[1].button_pressed)
 	_tap(screen, "2,-2")
 	assert_eq(bar.unit_buttons().size(), 0, "the confirm step has only Send and Cancel")
@@ -342,7 +342,7 @@ func test_order_row_does_not_resize_the_map(
 	var result := _view_result(1)
 	var units: Dictionary = result.body["units"]
 	var own: Array = units["own"]
-	own.append({ "id": "second", "kind": "builder", "space": "3,-3", "travel": null })
+	own.append({ "id": "second", "kind": "soldier", "space": "3,-3", "travel": null })
 	api.queue(result)
 	var screen := _screen(api)
 	screen.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -387,7 +387,7 @@ func test_click_on_a_disc_selects_that_unit() -> void:
 	var result := _view_result(1)
 	var units: Dictionary = result.body["units"]
 	var own: Array = units["own"]
-	own.append({ "id": "second", "kind": "builder", "space": "3,-3", "travel": null })
+	own.append({ "id": "second", "kind": "soldier", "space": "3,-3", "travel": null })
 	api.queue(result)
 	var screen := _screen(api)
 	await wait_process_frames(3)
@@ -401,7 +401,7 @@ func test_click_on_a_disc_selects_that_unit() -> void:
 	var at := MapView.disc_center(disc, map.camera)
 	_press(map, at)
 	_press(map, at, MOUSE_BUTTON_LEFT, false)
-	assert_eq(_bar(screen).prompt_text(), "Bld at Seat 1's hold: tap a destination")
+	assert_eq(_bar(screen).prompt_text(), "Sld at Seat 1's hold: tap a destination")
 
 
 ## The "My hold" button on the map puts the own hold back in the middle after panning away.

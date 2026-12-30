@@ -40,6 +40,10 @@ const TABLE: readonly Row[] = [
   { method: "GET", path: "/games/:id/fights", guard: "member" },
   { method: "POST", path: "/games/:id/messages", guard: "member" },
   { method: "POST", path: "/games/:id/orders", guard: "member" },
+  { method: "POST", path: "/games/:id/builds", guard: "member" },
+  { method: "POST", path: "/games/:id/builds/:jobId/move", guard: "member" },
+  { method: "POST", path: "/games/:id/builds/:jobId/remove", guard: "member" },
+  { method: "POST", path: "/games/:id/builds/:jobId/resume", guard: "member" },
   { method: "POST", path: "/games/:id/kick-votes", guard: "member" },
   { method: "POST", path: "/games/:id/kick-votes/:voteId/yes", guard: "member" },
   { method: "POST", path: "/games/:id/kick-votes/:voteId/withdraw", guard: "member" },
@@ -134,7 +138,7 @@ describe("route table", () => {
   });
 
   const url = (row: Row, id: string = gameId): string =>
-    row.path.replace(":id", id).replace(":seat", "0").replace(":unit", randomUUID()).replace(":voteId", randomUUID());
+    row.path.replace(":id", id).replace(":seat", "0").replace(":unit", randomUUID()).replace(":voteId", randomUUID()).replace(":jobId", randomUUID());
 
   /** A syntactically bad body for every route that takes one, so a refusal that comes first is the guard, not validation. */
   const BAD_BODY = { junk: true };
@@ -218,7 +222,12 @@ describe("route table", () => {
         assert.equal(other.headers["content-type"], outsider.headers["content-type"]);
       }
       const member = await call(row, bearer(token));
-      assert.notEqual(member.statusCode, 404, `${row.method} ${row.path}: control, the seat holder is let in`);
+      // A job route answers its holder 404 too for a job that is not theirs, but not the non-member's 404.
+      if (row.path.includes(":jobId")) {
+        assert.notDeepEqual(member.json(), outsider.json(), `${row.method} ${row.path}: control, the seat holder is let in`);
+      } else {
+        assert.notEqual(member.statusCode, 404, `${row.method} ${row.path}: control, the seat holder is let in`);
+      }
     }
     const bad = await app.inject({
       method: "GET", url: `/games/${gameId}/view?since=junk`, headers: bearer(outsiderToken),

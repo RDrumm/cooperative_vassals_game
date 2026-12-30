@@ -4,6 +4,7 @@ import type { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
   UsageError,
@@ -12,6 +13,7 @@ import {
   parseArgs,
   parseVariant,
   renderWithGodot,
+  rulesetFor,
   run,
   terrainAmounts,
 } from "../scripts/map-workbench.ts";
@@ -155,6 +157,18 @@ describe("map workbench", () => {
     assert.match(lines.join("\n"), /far-towns \(4 players\): map_town_distance_hexes = 2/);
     assert.equal(command(["--players", "4", "--variant", "default", "--save", "far-towns"]), 2);
     assert.match(lines.join("\n"), /already saved/);
+  });
+
+  /** Guards the sets kept in the repository: each still loads and resolves, so a removed setting cannot stay behind in one. */
+  it("resolves every committed set", () => {
+    const dir = fileURLToPath(new URL("../../docs/map-settings", import.meta.url));
+    const names = readdirSync(dir).filter((file) => file.endsWith(".json")).map((file) => file.slice(0, -".json".length));
+    assert.notEqual(names.length, 0);
+    for (const name of names) {
+      const variant = parseVariant(name, dir);
+      assert.ok(variant.savedFor !== null, name);
+      assert.doesNotThrow(() => rulesetFor(variant.overrides, variant.savedFor as 4 | 8), name);
+    }
   });
 
   /** The defaults depend on the size of the game, so a set is saved for one size and compared with that size's defaults. */

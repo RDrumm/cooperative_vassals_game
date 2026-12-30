@@ -37,7 +37,7 @@ func test_no_units_no_markers() -> void:
 func test_one_marker_per_view_entry() -> void:
 	var view := GameView.new()
 	view.own_units = [_unit("o1", "soldier", "0,0")]
-	view.ally_units = [_unit("-2,0", "builder", "1,-1", 2)]
+	view.ally_units = [_unit("-2,0", "scout", "1,-1", 2)]
 	view.enemies = [_enemy("e1", "2,-2")]
 	var got: Array = []
 	for marker in MapMarkers.for_view(view):
@@ -47,17 +47,43 @@ func test_one_marker_per_view_entry() -> void:
 		got,
 		[
 			[MapMarkers.Faction.OWN, "0,0", "Sld", "o1"],
-			[MapMarkers.Faction.ALLY, "1,-1", "Bld 2", "-2,0"],
+			[MapMarkers.Faction.ALLY, "1,-1", "Sct 2", "-2,0"],
 			[MapMarkers.Faction.ENEMY, "2,-2", "Rdr", ""],
 		],
 	)
 
 
-## The three unit kinds have their short names; a kind the client does not know is shortened.
+## The unit kinds have their short names; a kind the client does not know is shortened.
 func test_kind_names() -> void:
-	var rows := { "soldier": "Sld", "scout": "Sct", "builder": "Bld", "wagon": "Wag", "": "" }
+	var rows := { "soldier": "Sld", "scout": "Sct", "wagon": "Wag", "": "" }
 	for kind: String in rows:
 		assert_eq(MapMarkers.kind_name(kind), rows[kind], "'%s'" % kind)
+
+
+## A Builder away from its hold has a disc of its own, which no unit id names; one at its hold or
+## lost has none, and another seat's carries its seat number.
+func test_builders_away_have_discs() -> void:
+	var view := GameView.new()
+	view.seat = 0
+	for row: Array in [["at_hold", "-3,0"], ["working", "0,0"], ["lost", ""]]:
+		var builder := GameView.Builder.new()
+		builder.state = row[0]
+		builder.space = row[1]
+		view.own_builders.append(builder)
+	var other := GameView.OtherBuilder.new()
+	other.seat = 2
+	other.space = "1,-1"
+	view.other_builders = [other]
+	var got: Array = []
+	for marker in MapMarkers.for_view(view):
+		got.append([marker.faction, marker.space, marker.label, marker.unit, marker.builder_seat])
+	assert_eq(
+		got,
+		[
+			[MapMarkers.Faction.OWN, "0,0", "Bld", null, 0],
+			[MapMarkers.Faction.ALLY, "1,-1", "Bld 2", null, 2],
+		],
+	)
 
 
 ## Units sharing a space get different places, all inside the hex, for every count up to the limit.

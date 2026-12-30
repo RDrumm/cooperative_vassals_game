@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type pg from "pg";
 import { AppError, gameNotFound } from "./errors.ts";
 import { sendMessage } from "./world/bearers.ts";
+import { addRepair, moveJob, removeJob, resumeJob } from "./world/builders.ts";
 import type { SentMessage } from "./world/bearers.ts";
 import { sendOrder } from "./world/orders.ts";
 import type { SentOrder } from "./world/orders.ts";
@@ -157,8 +158,8 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
     return sendOrder(world, { gameId, fromSeat, accountId: account.id, unitId, destination, idempotencyKey });
   });
 
-  /** The seat the caller votes from, which comes from its account, never from the request. */
-  async function voter(accountId: string | undefined, gameId: string): Promise<{ accountId: string; fromSeat: number }> {
+  /** The signed-in caller and its seat in the game, both from its account, never from the request. */
+  async function member(accountId: string | undefined, gameId: string): Promise<{ accountId: string; fromSeat: number }> {
     if (accountId === undefined || !UUID.test(gameId)) {
       throw gameNotFound();
     }
@@ -171,7 +172,7 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
 
   scope.post<{ Params: { id: string } }>("/games/:id/kick-votes", async (request, reply): Promise<VoteReply> => {
     const gameId = request.params.id;
-    const from = await voter(request.account?.id, gameId);
+    const from = await member(request.account?.id, gameId);
     const input: unknown = request.body;
     const fields = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
     const { targetSeat, idempotencyKey } = fields;
@@ -187,7 +188,7 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
       `/games/:id/kick-votes/:voteId/${action}`,
       async (request, reply): Promise<VoteReply> => {
         const gameId = request.params.id;
-        const from = await voter(request.account?.id, gameId);
+        const from = await member(request.account?.id, gameId);
         const input: unknown = request.body;
         const fields = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
         const { idempotencyKey } = fields;
@@ -196,6 +197,49 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
         }
         void reply.header("cache-control", "no-store");
         return command(world, { gameId, ...from, voteId: request.params.voteId, idempotencyKey });
+      },
+    );
+  }
+
+  scope.post<{ Params: { id: string } }>("/games/:id/builds", async (request, reply): Promise<{ jobId: string }> => {
+    const gameId = request.params.id;
+    const { accountId, fromSeat } = await member(request.account?.id, gameId);
+    const input: unknown = request.body;
+    const fields = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+    const { space, idempotencyKey } = fields;
+    if (typeof space !== "string" || typeof idempotencyKey !== "string") {
+      throw new AppError(400, "bad_request", "space and idempotencyKey (both text) are required.");
+    }
+    void reply.header("cache-control", "no-store");
+    return addRepair(world, { gameId, seat: fromSeat, accountId, space, idempotencyKey });
+  });
+
+  scope.post<{ Params: { id: string; jobId: string } }>(
+    "/games/:id/builds/:jobId/move",
+    async (request, reply): Promise<Record<string, never>> => {
+      const { id: gameId, jobId } = request.params;
+      const { accountId, fromSeat } = await member(request.account?.id, gameId);
+      const input: unknown = request.body;
+      const fields = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+      const { before } = fields;
+      if (typeof before !== "string" && before !== null) {
+        throw new AppError(400, "bad_request", "before (a job id, or null for the end) is required.");
+      }
+      void reply.header("cache-control", "no-store");
+      await moveJob(world, { gameId, seat: fromSeat, accountId, jobId, before });
+      return {};
+    },
+  );
+
+  for (const [action, command] of [["remove", removeJob], ["resume", resumeJob]] as const) {
+    scope.post<{ Params: { id: string; jobId: string } }>(
+      `/games/:id/builds/:jobId/${action}`,
+      async (request, reply): Promise<Record<string, never>> => {
+        const { id: gameId, jobId } = request.params;
+        const { accountId, fromSeat } = await member(request.account?.id, gameId);
+        void reply.header("cache-control", "no-store");
+        await command(world, { gameId, seat: fromSeat, accountId, jobId });
+        return {};
       },
     );
   }

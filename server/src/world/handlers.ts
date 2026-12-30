@@ -1,6 +1,7 @@
 /** Every event handler the server's world uses, in one table. */
 import { bearerHandlers, deliverToArrivedUnit } from "./bearers.ts";
 import type { UnitDelivery } from "./bearers.ts";
+import { builderHandlers } from "./builders.ts";
 import { combatHandlers } from "./combat.ts";
 import { raiderHandlers } from "./enemies.ts";
 import { goodsHandlers } from "./goods.ts";
@@ -28,6 +29,7 @@ async function onUnitArriveWithOrders(context: EventContext): Promise<ArrivalOut
 
 export const worldHandlers: EventHandlers = {
   ...bearerHandlers,
+  ...builderHandlers,
   ...qaHandlers,
   ...unitHandlers,
   [UNIT_ARRIVE]: onUnitArriveWithOrders,

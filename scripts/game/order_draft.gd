@@ -96,16 +96,14 @@ func can_send(view: GameView) -> bool:
 
 
 ## The question or instruction for the order row, or "" when nothing is selected. Before a
-## destination is chosen it also says how the unit is (#421); `server_ms` times a repair, and is the
-## view's own time when left out.
-func prompt(view: GameView, server_ms: int = -1) -> String:
+## destination is chosen it also says how the unit is (#421).
+func prompt(view: GameView) -> String:
 	var unit := selected(view)
 	if unit == null:
 		return ""
 	var label := unit_name(view, unit)
 	if destination.is_empty():
-		var now := server_ms if server_ms >= 0 else view.server_time
-		var condition := condition_text(view, unit, now)
+		var condition := condition_text(unit)
 		var here := MapMarkers.space_label(view, unit.space)
 		if condition.is_empty():
 			return "%s at %s: tap a destination" % [label, here]
@@ -117,15 +115,12 @@ func prompt(view: GameView, server_ms: int = -1) -> String:
 	return "Send %s to %s%s?" % [label, MapMarkers.space_label(view, destination), later]
 
 
-## What is special about an own unit right now: fighting, wounded, repairing or stopped by a
-## fight; "" when nothing is.
-static func condition_text(view: GameView, unit: GameView.Unit, server_ms: int) -> String:
+## What is special about an own unit right now: fighting, wounded or stopped by a fight; "" when
+## nothing is.
+static func condition_text(unit: GameView.Unit) -> String:
 	if unit.fighting or MapMarkers.is_wounded(unit):
 		var state := "fighting" if unit.fighting else "wounded"
 		return "%s. Health %d of %d, not patrolling" % [state, unit.health, unit.max_health]
 	if unit.travel != null and unit.travel.waiting:
 		return "stopped by a fight"
-	if not unit.repair_space.is_empty():
-		var left := ServerClock.format_game_time(unit.repair_done_at - server_ms)
-		return "repairing %s, %s left" % [MapMarkers.space_label(view, unit.repair_space), left]
 	return ""

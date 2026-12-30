@@ -266,6 +266,8 @@ func _marker_covers(marker: MapMarkers.Marker, offset: Vector2) -> bool:
 
 ## The picture a unit or raider is drawn with; null for a "+N".
 static func _marker_picture(marker: MapMarkers.Marker) -> MapSprites.Picture:
+	if marker.builder_seat >= 0:
+		return MapSprites.unit("builder", marker.builder_seat)
 	if marker.enemy != null:
 		return MapSprites.raider()
 	return MapSprites.unit(marker.unit.kind, marker.unit.seat) if marker.unit != null else null
@@ -668,9 +670,9 @@ func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 		_paint_dashed_line(preview, GamePalette.LINE, ROUTE_WIDTH + 2.0, dash)
 		_paint_dashed_line(preview, GamePalette.DESTINATION, ROUTE_WIDTH, dash)
 	for marker in markers:
-		if marker.unit == null or marker.unit.travel == null or not show_progress:
+		var travel := marker.travel()
+		if travel == null or not show_progress:
 			continue
-		var travel := marker.unit.travel
 		if travel.waiting:
 			continue
 		if not MapLayout.has_space(marker.space):
@@ -679,7 +681,7 @@ func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 		_draw_progress_dot(
 			along + marker.offset * radius,
 			radius * DISC_RADIUS * 0.7,
-			GamePalette.player_color(marker.unit.seat),
+			GamePalette.player_color(marker.unit.seat if marker.unit != null else marker.builder_seat),
 		)
 	for marker in markers:
 		if MapLayout.has_space(marker.space):
@@ -689,6 +691,9 @@ func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 ## A unit in its player's colour, another seat's with its seat number, a raider, or how many more
 ## there are.
 func _draw_marker(marker: MapMarkers.Marker, at: Vector2, radius: float) -> void:
+	if marker.builder_seat >= 0:
+		_draw_builder(marker, at, radius)
+		return
 	if marker.unit == null and marker.enemy == null:
 		_draw_text(at + Vector2(0, 0.1) * radius, marker.label, radius * 1.2, GamePalette.TEXT)
 		return
@@ -710,6 +715,14 @@ func _draw_marker(marker: MapMarkers.Marker, at: Vector2, radius: float) -> void
 		_draw_health(at, radius, unit)
 
 
+## A Builder in its player's colour, another seat's with its seat number.
+func _draw_builder(marker: MapMarkers.Marker, at: Vector2, radius: float) -> void:
+	MapSprites.unit("builder", marker.builder_seat).paint(self, at, MapGround.art_pixel(radius))
+	if radius >= DETAIL_MIN_SIZE and marker.faction == MapMarkers.Faction.ALLY:
+		var label := str(marker.builder_seat)
+		_draw_text(at + UNIT_LABEL_OFFSET * radius, label, radius * 1.4, GamePalette.TEXT)
+
+
 ## What is written beside a unit's picture: the seat of another player's unit, and the kind of one
 ## that has no picture of its own.
 static func unit_label(marker: MapMarkers.Marker) -> String:
@@ -718,11 +731,11 @@ static func unit_label(marker: MapMarkers.Marker) -> String:
 	return str(marker.unit.seat) if marker.faction == MapMarkers.Faction.ALLY else ""
 
 
-## The pause badge on the disc of every unit that a fight has stopped.
+## The pause badge on the disc of every unit and Builder that a fight has stopped.
 func _draw_unit_pauses(radius: float) -> void:
 	for marker in MapMarkers.for_view(view):
-		var unit := marker.unit
-		if unit == null or unit.travel == null or not unit.travel.waiting:
+		var travel := marker.travel()
+		if travel == null or not travel.waiting:
 			continue
 		if MapLayout.has_space(marker.space):
 			_draw_pause(disc_center(marker, camera) + Vector2(0.2, -0.2) * radius, radius)

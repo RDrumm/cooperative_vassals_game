@@ -272,13 +272,13 @@ describe("map generator", () => {
     );
   });
 
-  /** Guards the starting units: a Scout, a Soldier and a Builder by default (config), beside the hold, on its roads. */
+  /** Guards the starting units: a Scout and a Soldier by default (config), no Builder unit (#530), beside the hold, on its roads. */
   it("starts each seat with its units beside the hold", () => {
     const map = generateMap(4, 8, defaultRuleset(8));
     for (const domain of map.domains) {
       assert.deepEqual(
         domain.units.map((unit) => unit.kind),
-        ["scout", "soldier", "builder"],
+        ["scout", "soldier"],
       );
       for (const unit of domain.units) {
         assert.equal(hexDistance(parseSpaceId(unit.space), parseSpaceId(domain.hold)), 1);
@@ -286,7 +286,7 @@ describe("map generator", () => {
       }
     }
     const more = generateMap(4, 4, resolveRuleset({ map_starting_scouts: 0, map_starting_soldiers: 6 }));
-    assert.equal(more.domains[0]?.units.length, 7);
+    assert.equal(more.domains[0]?.units.length, 6);
   });
 
   /** Guards the terrain gradient: a capital that only rivers enter, then rough and impassable ground rarer at the holds than beyond, on default maps (which have lakes). */
@@ -401,7 +401,6 @@ describe("map generator", () => {
       ["map_bridge_detour_hexes", 0, 10],
       ["map_starting_scouts", 0, 10],
       ["map_starting_soldiers", 0, 10],
-      ["map_starting_builders", 0, 10],
       ["map_fair_market_percent", 0, 1000],
       ["map_fair_town_percent", 0, 1000],
       ["map_fair_outer_percent", 0, 1000],

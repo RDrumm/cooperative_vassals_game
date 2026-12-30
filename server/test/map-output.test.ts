@@ -42,7 +42,6 @@ const SETTINGS: Partial<Ruleset> = {
   map_bridge_detour_hexes: 2,
   map_starting_scouts: 1,
   map_starting_soldiers: 1,
-  map_starting_builders: 1,
   map_fair_market_percent: 35,
   map_fair_town_percent: 35,
   map_fair_outer_percent: 50,
@@ -119,8 +118,8 @@ const CASES: readonly {
     overrides: {},
     seeds: [...upTo(60), 1234, 99_999, 4_294_967_295],
     expected: {
-      4: "dfefd77d197fc902980cc46d50babe1c23edbe82fffef016f1b29d155e1ef455",
-      8: "0ec0f6cb78bc399251374ece34cf49c00e3e0e3173b22925c444187166b89c4f",
+      4: "a56bc15049c6ea0b5f56ee5cbd9320b48fedb9aef36380ee6c8a871edaeb539c",
+      8: "be5abd8488705439e0aa3b6b915f78209869a2dc1bfe62d961dabefb1fd254c7",
     },
   },
   {
@@ -129,8 +128,8 @@ const CASES: readonly {
     overrides: { map_outer_towns_per_domain: 3, map_outer_town_min_steps: 11, map_outer_town_max_steps: 15 },
     seeds: upTo(30),
     expected: {
-      4: "f93555391484ec8c260cc4e376e86223e24bb25a664416099237e12b4d85d651",
-      8: "ea1756e63393cbee8a8e0a2453cffb1b7637a73750e43741e4edd5780f86b9cf",
+      4: "6d8090b747be4837120f55d0e6ca845ddd244bd07a50770619af6e597a2a7aaf",
+      8: "bcc17964ed36c45d407376f1fc5560d4161d0775e3b86626ca17670c3d09679e",
     },
   },
   {
@@ -139,8 +138,8 @@ const CASES: readonly {
     overrides: { map_lake_percent: 100, map_rivers_per_1000_edge_hexes: 100, map_bridge_max_hexes: 1 },
     seeds: [...upTo(20), 519, 618],
     expected: {
-      4: "d23fa8d6b493b7776b296e5eb4570533821920a0ee7fb44cb7ea754467472d4d",
-      8: "1966d30d39c023d3c977306585bfdff25e5a0ceb6ccddf1ba2b8c53d17724630",
+      4: "8ba12c9244949f9b2b84b7fa936215843274aa0fea788ffd20ab3561d5545adf",
+      8: "626b7b6845160b82500e9e3f1489bcce0330cf67fc2cd34c3f5d62d425be2b0a",
     },
   },
   {
@@ -155,8 +154,8 @@ const CASES: readonly {
     },
     seeds: [261, 342, 10_653],
     expected: {
-      4: "18e59529e54892eb6c60032824545509b8f9a5a81e26fd5b48a259205dd92fb3",
-      8: "438f9bfca49f363c6b108c28ddc5798caf096e05151389529da1d5d5cf3ba338",
+      4: "d162884e48a42348e299b26a4096a54e11d170b92a753c2aef2f9ea9ca7a0d2a",
+      8: "be4bbc46146fdcf19a6fa47074c709264ece040af750c1b7d3f786e7a306c063",
     },
   },
   {
@@ -173,15 +172,15 @@ const CASES: readonly {
     },
     seeds: upTo(20),
     expected: {
-      4: "0fe625d9554f80fe16d208e748e46ede94cf4f81d10d8c60d9f93d6a9c027ceb",
-      8: "b5350ada5db2f1c2990a75c887c22d504625570803aab369e0c1b8532f956d85",
+      4: "907811733eba415c5c2cd7b3579116e7c8dca7aa5601c7b3ca65b3cf81d47c34",
+      8: "72f92eec5a6e3ac507d6e398887f5112798bc0a943c39d015ddc1958033f90c6",
     },
   },
 ];
 
 const PICKED: Record<4 | 8, string> = {
-  4: "57848a7a8c659a3edf7930b8865dcc252b1e5714fe1ce3983c52115942c37203",
-  8: "0c0273e35a1a03d3e46bc17628852cef85fe016f06b9f545b5b5490a31b99554",
+  4: "655377a039dc79ad0b6c7cf3c78d37d6d52db3ed7f29d99479ae57ba92cbf58d",
+  8: "56b70b3ecfa7c62d99fffc70a3b5e3e57d8cf4e6eec9194b6f9778e03cfbcb71",
 };
 
 describe("map generator output", () => {

@@ -23,7 +23,7 @@ import { UNIT_KINDS } from "../src/world/units.ts";
 import { buildFightLog } from "../src/world/fight-log.ts";
 import type { FightReportRow } from "../src/world/fight-log.ts";
 import { buildView } from "../src/world/view.ts";
-import type { BearerState, UnitState, WorldSnapshot } from "../src/world/view.ts";
+import type { BearerState, BuilderState, UnitState, WorldSnapshot } from "../src/world/view.ts";
 import type { MessageView } from "../src/world/bearers.ts";
 import { createTestDatabase, testConfig } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
@@ -78,6 +78,10 @@ const U3 = "30000000-0000-4000-8000-000000000003";
 const U4 = "30000000-0000-4000-8000-000000000004";
 const U5 = "30000000-0000-4000-8000-000000000005";
 const U6 = "30000000-0000-4000-8000-000000000006";
+const J1 = "a0000000-0000-4000-8000-000000000001";
+const J2 = "a0000000-0000-4000-8000-000000000002";
+const J3 = "a0000000-0000-4000-8000-000000000003";
+const J4 = "a0000000-0000-4000-8000-000000000004";
 const L1 = "30000000-0000-4000-8000-0000000000f1";
 const L2 = "30000000-0000-4000-8000-0000000000f2";
 const L3 = "30000000-0000-4000-8000-0000000000f3";
@@ -90,12 +94,12 @@ const W3 = "90000000-0000-4000-8000-000000000003";
 const L5 = "90000000-0000-4000-8000-0000000000f5";
 
 function idleUnit(seat: number, id: string, kind: UnitState["kind"], space: UnitState["space"]): UnitState {
-  return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null, pausedAt: null, waitingOutside: false, repair: null };
+  return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null };
 }
 
 /**
  * One fixed world: seat 0 and seat 1 each have a bearer on the road, seat 2's bearer is seen only by seat 1. Seat 0 has
- * an idle and a moving unit and a repairing Builder, seats 1 and 2 idle units, two spaces and one road are damaged,
+ * an idle and a moving unit, three Builders and a queue (#530), seats 1 and 2 idle units, two spaces and one road are damaged,
  * a fight runs at "2,-2" with a wounded Soldier of seat 1, and seats 0 and 1 have lost units. Seat 0 holds one enemy's space
  * at full intel and so sees it; seat 1's intel is draining.
  * Seat 0 also has a destroyed bearer, its message marked and its loss without a place (#444), and a fight has stopped seat 2's (#419).
@@ -103,6 +107,13 @@ function idleUnit(seat: number, id: string, kind: UnitState["kind"], space: Unit
  * an open kick vote), chosen so each view carries a different mix of freeze reasons.
  * Seat 0 has a Wagon on the way home and has lost one; seat 2 has one on the road and one a fight has stopped (#503).
  */
+function builder(seat: number, slot: number, parts: Partial<BuilderState>): BuilderState {
+  return {
+    seat, slot, state: "at_hold", jobId: null, space: null, destination: null, nextSpace: null, departedAt: null,
+    arrivesAt: null, pausedAt: null, waitingOutside: false, lostUntil: null, repair: null, ...parts,
+  };
+}
+
 function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPaused = false): WorldSnapshot {
   const messages: MessageView[] = [
     { id: M1, fromSeat: 0, toSeat: 1, body: "undelivered from 0 to 1", sentAt: 100, deliveredAt: null },
@@ -124,6 +135,26 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
     // Seat 0 is the host: the code is in its view and not in seat 1's.
     invite: { hostSeat: 0, code: "K7QM-2XPA" },
     fights: ["2,-2"],
+    // Seat 0 has a Builder repairing, one on its way home and one lost; seat 1 one on its way, which seat 0 sees only
+    // while its space is in seat 0's vision, without its job.
+    builders: [
+      builder(0, 0, { state: "working", jobId: J1, space: "0,1", repair: { space: "0,1", doneAt: 3_605_000 } }),
+      builder(0, 1, {
+        state: "travelling", space: "-2,0", destination: "-3,0", nextSpace: "-3,0", departedAt: 4000, arrivesAt: 604_000,
+      }),
+      builder(0, 2, { state: "lost", lostUntil: 86_405_000 }),
+      builder(1, 0, {
+        state: "travelling", jobId: J4, space: "-2,0", destination: "0,1", nextSpace: "-1,0", departedAt: 4000,
+        arrivesAt: 604_000,
+      }),
+      builder(2, 0, {}),
+    ],
+    builds: [
+      { seat: 0, id: J1, kind: "repair", space: "0,1", started: true, paused: false },
+      { seat: 0, id: J2, kind: "repair", space: "-2,0", started: true, paused: true },
+      { seat: 0, id: J3, kind: "repair", space: "0,2", started: false, paused: false },
+      { seat: 1, id: J4, kind: "repair", space: "0,1", started: true, paused: false },
+    ],
     wagons: [
       {
         seat: 0, id: W1, space: "-1,0", destination: "-3,0", nextSpace: "-2,0", departedAt: 1000, arrivesAt: 901_000,
@@ -162,10 +193,10 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       idleUnit(0, U1, "scout", "3,-3"),
       {
         seat: 0, id: U2, kind: "soldier", space: "0,0", destination: "0,2", nextSpace: "0,1",
-        departedAt: 4000, arrivesAt: 904_000, damage: 0, heldDestination: null, pausedAt: null, waitingOutside: false, repair: null,
+        departedAt: 4000, arrivesAt: 904_000, damage: 0, heldDestination: null,
       },
-      { ...idleUnit(0, U5, "builder", "0,0"), repair: { space: "0,1", doneAt: 3_605_000 } },
-      idleUnit(1, U3, "builder", "-3,0"),
+      idleUnit(0, U5, "scout", "0,0"),
+      idleUnit(1, U3, "scout", "-3,0"),
       idleUnit(2, U4, "soldier", "0,0"),
       { ...idleUnit(1, U6, "soldier", "2,-2"), damage: 1 },
     ],

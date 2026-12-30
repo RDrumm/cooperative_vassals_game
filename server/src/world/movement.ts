@@ -21,6 +21,11 @@ export function bearerPace(config: TerrainAndRoadConfig & Pick<Ruleset, "bearer_
   return { seconds_per_hop: bearer_seconds_per_hop, rough_terrain_time_percent, road_time_percent };
 }
 
+export function builderPace(config: TerrainAndRoadConfig & Pick<Ruleset, "builder_seconds_per_hop">): Pace {
+  const { builder_seconds_per_hop, rough_terrain_time_percent, road_time_percent } = config;
+  return { seconds_per_hop: builder_seconds_per_hop, rough_terrain_time_percent, road_time_percent };
+}
+
 export function wagonPace(config: TerrainAndRoadConfig & Pick<Ruleset, "wagon_seconds_per_hop">): Pace {
   const { wagon_seconds_per_hop, rough_terrain_time_percent, road_time_percent } = config;
   return { seconds_per_hop: wagon_seconds_per_hop, rough_terrain_time_percent, road_time_percent };

@@ -109,7 +109,6 @@ The same for both sizes (placeholders, but for the towns and starting units):
 | `build_range_hexes` | 3 |
 | `map_starting_scouts` | 1 |
 | `map_starting_soldiers` | 1 |
-| `map_starting_builders` | 1 |
 
 `build_range_hexes` is a game rule (how far a player may build), not a workbench setting. It is listed because the map
 rules and the deposits use it.

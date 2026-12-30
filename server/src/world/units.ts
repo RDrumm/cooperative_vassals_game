@@ -1,5 +1,5 @@
 /**
- * Units (design MH-02, MH-10; architecture A2): Soldiers, Scouts and Builders, each owned by a seat. A unit is in
+ * Units (design MH-02, MH-10; architecture A2): Soldiers and Scouts, each owned by a seat. A unit is in
  * exactly one space. Given a destination it moves one hop at a time along the fastest path; the next hop and its
  * travel time are fixed when the hop starts, and each arrival is an event that starts the following one.
  *
@@ -10,8 +10,7 @@
  * player's seat owns the unit.
  *
  * A Soldier in a fight (`combat.ts`, #416) does not move: it keeps its step's progress until the fight is over, unless
- * it is given a destination meanwhile, which starts the step over. A fight also stops a Builder, and a raider destroys
- * it (`noncombatants.ts`, #419).
+ * it is given a destination meanwhile, which starts the step over.
  */
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
@@ -28,7 +27,7 @@ import { noteSeenDeliveries } from "./sightings.ts";
 
 export const UNIT_ARRIVE = "unit_arrive";
 
-export const UNIT_KINDS = ["soldier", "scout", "builder"] as const;
+export const UNIT_KINDS = ["soldier", "scout"] as const;
 export type UnitKind = (typeof UNIT_KINDS)[number];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -140,8 +139,7 @@ async function afterUnitChange(client: pg.PoolClient, moment: Moment): Promise<v
 async function startHop(client: pg.PoolClient, departure: Departure, hop: Hop, moment: Moment): Promise<void> {
   const arrivesAt = departure.now + hop.durationMs;
   await client.query(
-    `UPDATE units SET space = $3, destination = $4, next_space = $5, departed_at = $6, arrives_at = $7,
-       paused_at = NULL
+    `UPDATE units SET space = $3, destination = $4, next_space = $5, departed_at = $6, arrives_at = $7
      WHERE game_id = $1 AND id = $2`,
     [departure.gameId, departure.unitId, departure.space, departure.destination, hop.to, departure.now, arrivesAt],
   );
@@ -152,8 +150,7 @@ async function startHop(client: pg.PoolClient, departure: Departure, hop: Hop, m
 /** Leaves a unit idle in `space`: no destination and no hop. An idle Scout scouts, so intel is brought up to date. */
 async function stopUnit(client: pg.PoolClient, unitId: string, space: SpaceId, moment: Moment): Promise<void> {
   await client.query(
-    `UPDATE units SET space = $3, destination = NULL, next_space = NULL, departed_at = NULL, arrives_at = NULL,
-       paused_at = NULL
+    `UPDATE units SET space = $3, destination = NULL, next_space = NULL, departed_at = NULL, arrives_at = NULL
      WHERE game_id = $1 AND id = $2`,
     [moment.gameId, unitId, space],
   );
@@ -458,8 +455,8 @@ export function setRoadCondition(deps: WorldDeps, input: SetRoadConditionInput):
 export type ArrivalOutcome = {
   unitId: string;
   at: SpaceId;
-  /** `held`: a fight caught the Soldier here, on its way to somewhere else (#416). `destroyed`: a raider got it (#419). */
-  result: "onward" | "arrived" | "held" | "destroyed";
+  /** `held`: a fight caught the Soldier here, on its way to somewhere else (#416). */
+  result: "onward" | "arrived" | "held";
 };
 
 /** A unit reached the end of a hop: it enters that space, then stops there or starts the next hop. */
@@ -472,18 +469,13 @@ export async function onUnitArrive(context: EventContext): Promise<ArrivalOutcom
   const at = unit.next_space;
   const { gameId, config, map, now, schedule } = context;
   const moment: Moment = { gameId, config, map, now, schedule };
-  // A Builder that walked into a raider is gone once the hop's end has been brought up to date.
-  const gone = async (): Promise<boolean> => (await lockUnit(context.client, gameId, unitId)) === undefined;
   if (at === unit.destination) {
     await stopUnit(context.client, unitId, at, moment);
-    return { unitId, at, result: (await gone()) ? "destroyed" : "arrived" };
+    return { unitId, at, result: "arrived" };
   }
   const departure = { gameId: context.gameId, unitId, space: at, destination: unit.destination, now: context.now };
   const hop = await planHop(context.client, context.config, context.map, departure);
   await startHop(context.client, departure, hop, moment);
-  if (await gone()) {
-    return { unitId, at, result: "destroyed" };
-  }
   // Starting the step syncs the fights, which drops it again for a Soldier caught by one.
   const held = unit.kind === "soldier" && (await hasFight(context.client, gameId, at));
   return { unitId, at, result: held ? "held" : "onward" };

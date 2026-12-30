@@ -12,6 +12,7 @@ var _sending: bool = false
 var _pending_orders: Dictionary = { }
 var _sending_order: bool = false
 var _voting: bool = false
+var _building: bool = false
 var _claiming: bool = false
 
 
@@ -193,6 +194,68 @@ func forget_vote_starts(game_id: String) -> void:
 	for signature: String in _pending_keys.keys():
 		if signature.begins_with("start|%s|" % game_id):
 			_pending_keys.erase(signature)
+
+
+## Adds the repair of a damaged space to the seat's build queue (#530). Only one build queue command
+## runs at a time.
+func add_repair(game_id: String, space: String) -> ApiResult:
+	if _building:
+		return _build_busy()
+	_building = true
+	var result := await _send_keyed(
+		_build_signature(game_id, space),
+		"/games/%s/builds" % game_id,
+		{ "space": space },
+	)
+	_building = false
+	return result
+
+
+## Puts a waiting job in front of the waiting job `before`, or at the end when that is "".
+func move_job(game_id: String, job_id: String, before: String) -> ApiResult:
+	var target: Variant = null
+	if not before.is_empty():
+		target = before
+	return await _send_job(game_id, job_id, "move", { "before": target })
+
+
+## Takes a job off the queue. An unanswered add is forgotten: kept, its key would make the server
+## answer a later one as a repeat and add nothing.
+func remove_job(game_id: String, job_id: String) -> ApiResult:
+	if not _building:
+		for signature: String in _pending_keys.keys():
+			if signature.begins_with(_build_signature(game_id, "")):
+				_pending_keys.erase(signature)
+	return await _send_job(game_id, job_id, "remove", { })
+
+
+## Lets a job paused by the loss of its Builder be taken again.
+func resume_job(game_id: String, job_id: String) -> ApiResult:
+	return await _send_job(game_id, job_id, "resume", { })
+
+
+## Drops the unanswered adds that `view` settles: those whose space is in the queue.
+func settle_builds(game_id: String, view: GameView) -> void:
+	for job in view.builds:
+		_pending_keys.erase(_build_signature(game_id, job.space))
+
+
+func _send_job(game_id: String, job_id: String, action: String, body: Dictionary) -> ApiResult:
+	if _building:
+		return _build_busy()
+	_building = true
+	var path := "/games/%s/builds/%s/%s" % [game_id, job_id, action]
+	var result := await _session.request("POST", path, body)
+	_building = false
+	return result
+
+
+func _build_busy() -> ApiResult:
+	return ApiResult.failure(0, "busy", "A change is already being sent.", ApiResult.KIND_LOCAL)
+
+
+func _build_signature(game_id: String, space: String) -> String:
+	return "build|%s|%s" % [game_id, space]
 
 
 ## Takes over a frozen seat with an invite code as typed (the server reads any case, with or without

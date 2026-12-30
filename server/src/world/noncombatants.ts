@@ -8,8 +8,8 @@
  *   the fight is over. In the fight (its own space) it keeps the progress of its step and makes none. Outside it, waiting
  *   to enter (`waiting_outside`), its progress goes on building up to `WAITING_CAP_PERCENT` of the step (#443).
  * - A destroyed one comes back at its seat's hold `respawn_hours` later, or once no raider is on the hold. A bearer is
- *   kept as `lost` meanwhile, carrying nothing; a Builder is noted in `losses` and replaced by a new one, so orders to
- *   the old one are dropped.
+ *   kept as `lost` meanwhile, carrying nothing; so is a Builder, which is also noted in `losses`, and its job is
+ *   paused until its owner resumes it (#530).
  * - A destroyed Wagon is gone with its cargo and does not come back; `losses` notes the space and what it carried.
  *
  * `syncNonCombatants` is run by `syncFights` (`combat.ts`), so whatever calls that covers this too. A bearer's arrival
@@ -19,7 +19,6 @@ import type pg from "pg";
 import type { SpaceId } from "./game-map.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
 import { syncFights } from "./combat.ts";
-import { UNIT_ARRIVE, createUnit } from "./units.ts";
 import { takeCargo } from "./goods.ts";
 import { visionOf } from "./vision.ts";
 import type { Moment } from "./units.ts";
@@ -27,6 +26,8 @@ import type { Moment } from "./units.ts";
 export const RESPAWN = "noncombatant_respawn";
 /** Kept here rather than in `bearers.ts`, which would make the two import each other. */
 export const BEARER_ARRIVE = "bearer_arrive";
+/** As `BEARER_ARRIVE`, for `builders.ts`. */
+export const BUILDER_ARRIVE = "builder_arrive";
 /** As `BEARER_ARRIVE`, for `wagons.ts`. */
 export const WAGON_ARRIVE = "wagon_arrive";
 
@@ -144,24 +145,40 @@ export async function loseBearer(client: pg.PoolClient, moment: Moment, seat: nu
   await moment.schedule(RESPAWN, returnsAt, {});
 }
 
-async function loseBuilder(
+async function cancelBuilderArrival(client: pg.PoolClient, gameId: string, seat: number, slot: number): Promise<void> {
+  await client.query(
+    `DELETE FROM events WHERE game_id = $1 AND kind = $2 AND (payload->>'seat')::int = $3
+       AND (payload->>'slot')::int = $4`,
+    [gameId, BUILDER_ARRIVE, seat, slot],
+  );
+}
+
+/** Destroys a Builder: its job is paused, it is due back after the respawn time, and its owner is told. */
+export async function loseBuilder(
   client: pg.PoolClient,
   moment: Moment,
-  builder: { id: string; seat: number; space: SpaceId },
+  builder: { seat: number; slot: number; space: SpaceId },
 ): Promise<void> {
+  const { seat, slot, space } = builder;
   const returnsAt = moment.now + moment.config.respawn_hours * HOUR_MS;
-  await client.query("DELETE FROM events WHERE game_id = $1 AND kind = $2 AND payload->>'unitId' = $3", [
-    moment.gameId,
-    UNIT_ARRIVE,
-    builder.id,
-  ]);
-  await client.query("DELETE FROM units WHERE game_id = $1 AND id = $2", [moment.gameId, builder.id]);
+  await cancelBuilderArrival(client, moment.gameId, seat, slot);
   await client.query(
-    `INSERT INTO losses (game_id, seat, unit_id, kind, space, lost_at, returns_at)
-     VALUES ($1, $2, $3, 'builder', $4, $5, $6)`,
-    [moment.gameId, builder.seat, builder.id, builder.space, moment.now, returnsAt],
+    `UPDATE build_jobs SET started = true, paused = true
+     WHERE id = (SELECT job_id FROM builders WHERE game_id = $1 AND seat = $2 AND slot = $3)`,
+    [moment.gameId, seat, slot],
   );
-  await forgetUnseenBearerPlaces(client, moment, builder.seat);
+  await client.query(
+    `UPDATE builders SET state = 'lost', job_id = NULL, space = NULL, destination = NULL, next_space = NULL,
+       departed_at = NULL, arrives_at = NULL, paused_at = NULL, waiting_outside = false, repairing = NULL,
+       lost_until = $4
+     WHERE game_id = $1 AND seat = $2 AND slot = $3`,
+    [moment.gameId, seat, slot, returnsAt],
+  );
+  await client.query(
+    `INSERT INTO losses (game_id, seat, unit_id, kind, space, lost_at)
+     VALUES ($1, $2, gen_random_uuid(), 'builder', $3, $4)`,
+    [moment.gameId, seat, space, moment.now],
+  );
   await moment.schedule(RESPAWN, returnsAt, {});
 }
 
@@ -194,9 +211,12 @@ async function destroyCaught(client: pg.PoolClient, moment: Moment): Promise<voi
   if (spaces.length === 0) {
     return;
   }
-  const builders = await client.query<{ id: string; seat: number; space: SpaceId }>(
-    `SELECT id, seat, space FROM units WHERE game_id = $1 AND kind = 'builder' AND space = ANY($2)
-     ORDER BY seat, id`,
+  // A Builder at home is in its seat's hold, like a waiting bearer.
+  const builders = await client.query<{ seat: number; slot: number; space: SpaceId }>(
+    `SELECT b.seat, b.slot, COALESCE(b.space, s.hold_space) AS space
+     FROM builders b JOIN seats s ON s.game_id = b.game_id AND s.index = b.seat
+     WHERE b.game_id = $1 AND b.state <> 'lost' AND COALESCE(b.space, s.hold_space) = ANY($2)
+     ORDER BY b.seat, b.slot`,
     [moment.gameId, spaces],
   );
   for (const builder of builders.rows) {
@@ -226,15 +246,15 @@ const BEARER_BY_FIGHT = `EXISTS (SELECT 1 FROM fights f WHERE f.game_id = b.game
   AND f.space IN (b.route[b.from_index + 1], b.route[b.to_index + 1]))`;
 const WAGON_BY_FIGHT = `EXISTS (SELECT 1 FROM fights f WHERE f.game_id = w.game_id
   AND f.space IN (w.space, w.next_space))`;
-const BUILDER_BY_FIGHT = `EXISTS (SELECT 1 FROM fights f WHERE f.game_id = u.game_id
-  AND f.space IN (u.space, u.next_space))`;
+const BUILDER_BY_FIGHT = `EXISTS (SELECT 1 FROM fights f WHERE f.game_id = b.game_id
+  AND f.space IN (b.space, b.next_space))`;
 
 /**
  * Moves a stopped one's step to `now`: the two times become those of a step stopped just now with the progress it has
  * (`walkedMs`). The caller then says afresh whether it is outside the fight.
  */
 async function rebaseStopped(client: pg.PoolClient, gameId: string, now: number): Promise<void> {
-  for (const table of ["bearers", "units", "wagons"]) {
+  for (const table of ["bearers", "builders", "wagons"]) {
     await client.query(
       `UPDATE ${table} SET departed_at = $2 - walked, arrives_at = $2 - walked + (arrives_at - departed_at),
          paused_at = $2
@@ -260,17 +280,13 @@ async function pauseAndResume(client: pg.PoolClient, { gameId, now, schedule }: 
   for (const { seat, slot } of stoppedBearers.rows) {
     await cancelBearerArrival(client, gameId, seat, slot);
   }
-  const stoppedBuilders = await client.query<{ id: string }>(
-    `UPDATE units u SET paused_at = $2 WHERE u.game_id = $1 AND u.kind = 'builder' AND u.next_space IS NOT NULL
-       AND u.paused_at IS NULL AND ${BUILDER_BY_FIGHT} RETURNING u.id`,
+  const stoppedBuilders = await client.query<{ seat: number; slot: number }>(
+    `UPDATE builders b SET paused_at = $2 WHERE b.game_id = $1 AND b.state = 'travelling'
+       AND b.paused_at IS NULL AND ${BUILDER_BY_FIGHT} RETURNING b.seat, b.slot`,
     [gameId, now],
   );
-  for (const { id } of stoppedBuilders.rows) {
-    await client.query("DELETE FROM events WHERE game_id = $1 AND kind = $2 AND payload->>'unitId' = $3", [
-      gameId,
-      UNIT_ARRIVE,
-      id,
-    ]);
+  for (const { seat, slot } of stoppedBuilders.rows) {
+    await cancelBuilderArrival(client, gameId, seat, slot);
   }
   const stoppedWagons = await client.query<{ id: string }>(
     `UPDATE wagons w SET paused_at = $2 WHERE w.game_id = $1 AND w.paused_at IS NULL AND ${WAGON_BY_FIGHT}
@@ -291,8 +307,8 @@ async function pauseAndResume(client: pg.PoolClient, { gameId, now, schedule }: 
     [gameId],
   );
   await client.query(
-    `UPDATE units u SET waiting_outside = NOT EXISTS (SELECT 1 FROM fights f WHERE f.game_id = u.game_id
-       AND f.space = u.space) WHERE u.game_id = $1 AND u.paused_at IS NOT NULL`,
+    `UPDATE builders b SET waiting_outside = NOT EXISTS (SELECT 1 FROM fights f WHERE f.game_id = b.game_id
+       AND f.space = b.space) WHERE b.game_id = $1 AND b.paused_at IS NOT NULL`,
     [gameId],
   );
 
@@ -307,16 +323,16 @@ async function pauseAndResume(client: pg.PoolClient, { gameId, now, schedule }: 
   for (const { seat, slot, arrives_at: arrivesAt } of bearers.rows) {
     await schedule(BEARER_ARRIVE, Number(arrivesAt), { seat, slot });
   }
-  const builders = await client.query<{ id: string; arrives_at: string }>(
+  const builders = await client.query<{ seat: number; slot: number; arrives_at: string }>(
     `WITH resumed AS (
-       UPDATE units u SET paused_at = NULL
-       WHERE u.game_id = $1 AND u.paused_at IS NOT NULL AND NOT ${BUILDER_BY_FIGHT}
-       RETURNING u.seat, u.id, u.arrives_at)
-     SELECT * FROM resumed ORDER BY seat, id`,
+       UPDATE builders b SET paused_at = NULL
+       WHERE b.game_id = $1 AND b.paused_at IS NOT NULL AND NOT ${BUILDER_BY_FIGHT}
+       RETURNING b.seat, b.slot, b.arrives_at)
+     SELECT * FROM resumed ORDER BY seat, slot`,
     [gameId],
   );
-  for (const { id, arrives_at: arrivesAt } of builders.rows) {
-    await schedule(UNIT_ARRIVE, Number(arrivesAt), { unitId: id });
+  for (const { seat, slot, arrives_at: arrivesAt } of builders.rows) {
+    await schedule(BUILDER_ARRIVE, Number(arrivesAt), { seat, slot });
   }
   const wagons = await client.query<{ id: string; arrives_at: string }>(
     `WITH resumed AS (
@@ -340,23 +356,11 @@ async function restore(client: pg.PoolClient, moment: Moment): Promise<void> {
      WHERE s.game_id = b.game_id AND s.index = b.seat AND b.game_id = $1 AND b.lost_until <= $2 AND ${free}`,
     [moment.gameId, moment.now],
   );
-  // One at a time, read again each time: a new unit syncs the fights, which comes back here.
-  for (;;) {
-    const due = await client.query<{ unit_id: string; seat: number; hold_space: SpaceId }>(
-      `SELECT l.unit_id, l.seat, s.hold_space FROM losses l JOIN seats s ON s.game_id = l.game_id AND s.index = l.seat
-       WHERE l.game_id = $1 AND l.returns_at <= $2 AND ${free} ORDER BY l.seat, l.unit_id LIMIT 1`,
-      [moment.gameId, moment.now],
-    );
-    const builder = due.rows[0];
-    if (builder === undefined) {
-      return;
-    }
-    await client.query("UPDATE losses SET returns_at = NULL WHERE game_id = $1 AND unit_id = $2", [
-      moment.gameId,
-      builder.unit_id,
-    ]);
-    await createUnit(client, moment, { seat: builder.seat, kind: "builder", space: builder.hold_space });
-  }
+  await client.query(
+    `UPDATE builders b SET state = 'at_hold', lost_until = NULL FROM seats s
+     WHERE s.game_id = b.game_id AND s.index = b.seat AND b.game_id = $1 AND b.lost_until <= $2 AND ${free}`,
+    [moment.gameId, moment.now],
+  );
 }
 
 /** Brings bearers, Builders and Wagons in line with where raiders, Soldiers and fights are now. Calling it again does nothing. */

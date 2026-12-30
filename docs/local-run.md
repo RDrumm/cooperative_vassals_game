@@ -56,7 +56,7 @@ bash tools/local/dev.sh qa refresh default    # back to the client's own setting
 bash tools/local/dev.sh qa advance 10m         # milliseconds, or 90s, 10m, 2h, 1d
 bash tools/local/dev.sh qa deliver <seat> <slot>   # deliver that seat's bearer now
 bash tools/local/dev.sh qa view <seat>         # what that seat can see, as JSON
-bash tools/local/dev.sh qa spawn 0 scout -3,2       # a soldier, scout or builder for a seat
+bash tools/local/dev.sh qa spawn 0 scout -3,2       # a soldier or scout for a seat
 bash tools/local/dev.sh qa spawn enemy -2,2         # a raider (no seat), outside the King's land
 bash tools/local/dev.sh qa order <unit> 0,0         # move a unit now, no bearer (spawn and reveal print unit ids)
 bash tools/local/dev.sh qa remove <unit>            # a unit or a raider
@@ -73,7 +73,7 @@ bash tools/local/dev.sh qa list                # all sandbox games (create, list
 `qa advance` and an open game window both reset the idle time that `qa opened` sets.
 
 Space ids are hex coordinates `q,r`; `0,0` is the market. `qa reveal` lists every space, the holds, the units
-and the roads. Games start with a Scout, a Soldier and a Builder beside every hold.
+and the roads. Games start with a Scout and a Soldier beside every hold, and two Builders (one per town) in it.
 
 `qa refresh` is saved on the game and the open windows pick it up at their next refresh, no restart. A window's own
 default is the `CV_REFRESH_SEC` environment variable (0.5 to 60 seconds, default 5; an invalid value means 5); a
@@ -130,11 +130,13 @@ hold or in the King's land, and the game also adds its own every 6 game hours.
 4. **Let one raid a road.** Place a raider beside a road, with no Soldier on or next to that road space or the raider:
    `dev.sh qa spawn enemy <q,r>`, then `dev.sh qa raid <raider>` with the id it printed (or `dev.sh qa advance 1d`).
    A damaged space has a broken orange outline, and its roads have gaps and scorched spots.
-5. **Repair it.** Tap your Builder, send it to the damaged space and `dev.sh qa advance 10m` until it stands there (one
-   already next to the damage works on it from where it is). Select it to read the time left, then
-   `dev.sh qa advance 4h`. The marks go.
-6. **Lose a bearer or Builder.** Send your Builder to a raider's space with no Soldier on it and advance until it gets
-   there: the strip names the loss. For a bearer, send a message to seat 1, find the space it is in with
+5. **Repair it.** Tap the damaged space and press "Repair" on the strip that opens. Press "Build": a Builder is on
+   the way. `dev.sh qa advance 1h` until the panel counts the repair down, then `dev.sh qa advance 4h`. The marks go
+   and the Builder walks home.
+6. **Queue more.** Damage and queue three spaces (only two Builders leave). Drag the third by its ≡ handle, remove one
+   with ✕, and check that window 2 sees nothing of the queue.
+7. **Lose a bearer or Builder.** Add the repair of a damaged space, then put a raider on it (no Soldier there) before
+   the Builder arrives: the strip names the loss and "Build (1 paused)" shows; press "Resume" a day later. For a bearer, send a message to seat 1, find the space it is in with
    `dev.sh qa reveal` and put a raider on it: a grey ring beside your waiting bearers shows it, with the time until it is back.
 
 ## Supplies at the hold (#502)

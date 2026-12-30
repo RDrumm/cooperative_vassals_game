@@ -2,7 +2,6 @@
   "fullIntel": 1000000,
   "unitKinds": [
     "soldier",
-    "scout",
-    "builder"
+    "scout"
   ]
 }
