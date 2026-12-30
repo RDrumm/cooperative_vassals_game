@@ -122,8 +122,11 @@ code is shown and claims answer 503. `dev.sh up` makes one.
   checkout), not from its own worktree; `/auto-implement` checks it with `tools/git/main_folder_check.sh`.
 - **Track work in GitHub issues.** Open one issue per task before starting.
 - **Use GitHub Milestones, not labels, for roadmap milestones.** Every issue gets the GitHub milestone of its
-  roadmap milestone (for example "Milestone 1 – Walking skeleton"); there are no `milestone-N` labels. An issue
+  roadmap milestone (for example "Milestone 1 – Walking skeleton"), or "Balance and tuning (always open)" for a
+  balance or map tuning issue; there are no `milestone-N` labels. An issue
   you open as a follow-up (`-S`, `-RI`) gets the same milestone as its source issue.
+  A bug or missing feature found in a Balance and tuning issue goes to a roadmap milestone instead, not necessarily the
+  one in progress; a low-severity one need not be addressed immediately.
   An issue's ID names the task it came from; the GitHub milestone says when it is scheduled. Moving an issue to
   another milestone changes only the milestone (add a comment saying why), never the ID or title.
 - **Every PR body contains `Closes #N`** for the issue it resolves.
