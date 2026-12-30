@@ -419,7 +419,7 @@ First as whole maps with markings, which were confusing, then as one map per siz
 allows shaded. The designer chose 60 minutes ("Let's do B"). A limit in spaces from the main road was not chosen, so none
 was built.
 
-## Round 5 (2026-12-28, #525)
+## Round 5 (kept 2026-12-30, #525)
 
 Aim: where resource deposits lie and how many there are. The designer could not tell by looking, and set the measure:
 
