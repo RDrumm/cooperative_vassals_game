@@ -10,6 +10,8 @@ extends RefCounted
 const MAIN_BUTTON := &"MainButton"
 ## A button that is a box of text to read and press, for example a past fight.
 const LIST_BUTTON := &"ListButton"
+## A web address to tap, small enough to fit a phone.
+const LINK := &"SmallLink"
 ## The strip along the top or bottom of a screen.
 const BAR := &"BarPanel"
 const WARNING := &"WarningPanel"
@@ -19,6 +21,10 @@ const WARNING_LABEL := &"WarningLabel"
 
 ## The side of a "pixel" of the boxes, in UI units.
 const PIXEL := 3
+## The corners of the triangles that mark a category closed and open, in UI units. Drawn, because
+## the font has no such signs.
+const CLOSED_MARK: Array[Vector2] = [Vector2(0, 0), Vector2(11, 6), Vector2(0, 12)]
+const OPEN_MARK: Array[Vector2] = [Vector2(0, 0), Vector2(12, 0), Vector2(6, 11)]
 const CHECK_PICTURE: Array[String] = [
 	"iiiiiiii",
 	"iffffffi",
@@ -41,6 +47,7 @@ static func build(menu: GamePalette.Menu) -> Theme:
 	var theme := Theme.new()
 	theme.set_color("font_color", "Label", menu.text)
 	_add_buttons(theme, menu)
+	_add_links(theme, menu)
 	_add_fields(theme, menu)
 	_add_panels(theme, menu)
 	_add_check_box(theme, menu)
@@ -84,6 +91,14 @@ static func _set_button(theme: Theme, type: StringName, boxes: Array, texts: Arr
 	for state: String in ["font_pressed_color", "font_hover_pressed_color"]:
 		theme.set_color(state, type, pressed_text)
 	theme.set_color("font_disabled_color", type, GamePalette.BUTTON_OFF_TEXT)
+
+
+static func _add_links(theme: Theme, menu: GamePalette.Menu) -> void:
+	theme.set_type_variation(LINK, &"LinkButton")
+	theme.set_font_size("font_size", LINK, 13)
+	for state: String in ["font_color", "font_hover_color", "font_focus_color"]:
+		theme.set_color(state, LINK, menu.text)
+	theme.set_color("font_pressed_color", LINK, menu.text)
 
 
 static func _add_fields(theme: Theme, menu: GamePalette.Menu) -> void:
