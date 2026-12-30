@@ -151,7 +151,7 @@ export function riverLengths(players: 4 | 8): [number, number] {
 }
 
 /** Nothing is cleared but the holds, so the terrain is the same whatever else a later step draws. */
-export const BARE = { map_towns_per_domain: 0, map_outer_towns_per_domain: 0, map_starting_scouts: 0, map_starting_soldiers: 0, map_starting_builders: 0 };
+export const BARE = { map_towns_per_domain: 0, map_outer_towns_per_domain: 0, map_starting_scouts: 0, map_starting_soldiers: 0 };
 
 export const spacesOf = (map: GameMap, kind: MapTerrain): string[] => map.spaces.filter((id) => map.terrain[id] === kind);
 

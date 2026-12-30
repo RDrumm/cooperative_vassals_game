@@ -95,10 +95,10 @@ describe("what covers a space (pure)", () => {
     assert.deepEqual(covered([soldier(0, "a1"), soldier(1, "b1")], [...everywhere(1)]), ["B_hold", "b1", "b2"]);
   });
 
-  /** Guards who patrols: a travelling Soldier does not, and neither does a Scout or a Builder. */
+  /** Guards who patrols: a travelling Soldier does not, and neither does a Scout. */
   it("counts only standing Soldiers", () => {
     assert.deepEqual(covered([{ ...soldier(0, "a1"), destination: "hub" }], everywhere(0)), []);
-    for (const kind of ["scout", "builder"]) {
+    for (const kind of ["scout"]) {
       assert.deepEqual(covered([{ ...soldier(0, "a1"), kind }], everywhere(0)), [], kind);
     }
   });

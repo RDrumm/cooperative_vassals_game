@@ -137,10 +137,9 @@
     "own": [
       {
         "id": "30000000-0000-4000-8000-000000000003",
-        "kind": "builder",
+        "kind": "scout",
         "space": "-3,0",
-        "travel": null,
-        "repair": null
+        "travel": null
       },
       {
         "id": "30000000-0000-4000-8000-000000000006",
@@ -169,6 +168,35 @@
         "health": 1,
         "maxHealth": 1,
         "fighting": true
+      }
+    ],
+    "builders": [
+      {
+        "slot": 0,
+        "state": "travelling",
+        "jobId": "a0000000-0000-4000-8000-000000000004",
+        "space": "-2,0",
+        "travel": {
+          "from": "-2,0",
+          "to": "-1,0",
+          "departedAt": 4000,
+          "arrivesAt": 604000,
+          "destination": "0,1"
+        },
+        "repair": null
+      }
+    ],
+    "otherBuilders": [
+      {
+        "seat": 0,
+        "space": "-2,0",
+        "travel": {
+          "from": "-2,0",
+          "to": "-3,0",
+          "departedAt": 4000,
+          "arrivesAt": 604000,
+          "destination": "-3,0"
+        }
       }
     ],
     "bearers": [
@@ -203,6 +231,15 @@
       }
     ]
   },
+  "builds": [
+    {
+      "id": "a0000000-0000-4000-8000-000000000004",
+      "kind": "repair",
+      "space": "0,1",
+      "started": true,
+      "paused": false
+    }
+  ],
   "wagons": {
     "own": [],
     "others": []

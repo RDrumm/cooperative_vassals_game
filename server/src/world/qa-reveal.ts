@@ -19,9 +19,12 @@ import type { WorldDeps } from "./settle.ts";
 import { loadRoadConditions } from "./units.ts";
 import {
   bearerStateOf,
+  builderTravel,
   intelOf,
   intelStateOf,
   enemyView,
+  loadBuilders,
+  loadBuilds,
   loadFights,
   loadUnitRows,
   ownUnitView,
@@ -29,7 +32,18 @@ import {
   unitStateOf,
 } from "./view.ts";
 import { visionOf } from "./vision.ts";
-import type { BearerDbRow, BearerState, EnemyState, EnemyView, IntelDbRow, IntelView, OwnUnitView, Travel } from "./view.ts";
+import type {
+  BearerDbRow,
+  BearerState,
+  BuilderState,
+  EnemyState,
+  EnemyView,
+  IntelDbRow,
+  IntelView,
+  JobState,
+  OwnUnitView,
+  Travel,
+} from "./view.ts";
 
 export interface RevealSeat {
   seat: number;
@@ -43,6 +57,15 @@ export interface RevealUnit extends OwnUnitView {
   seat: number;
   /** The highest order number the unit has received; null before its first. */
   orderSeq: number | null;
+}
+
+export interface RevealBuilder {
+  seat: number;
+  slot: number;
+  state: BuilderState["state"];
+  jobId: string | null;
+  space: SpaceId | null;
+  travel: Travel | null;
 }
 
 export interface RevealBearer {
@@ -82,6 +105,9 @@ export interface RevealView {
   map: { spaces: readonly SpaceId[]; terrain: Readonly<Record<SpaceId, Terrain>>; edges: readonly Edge[] };
   seats: RevealSeat[];
   units: RevealUnit[];
+  builders: RevealBuilder[];
+  /** Every seat's build queue, in seat and queue order. */
+  builds: JobState[];
   enemies: EnemyView[];
   bearers: RevealBearer[];
   orders: RevealOrder[];
@@ -102,6 +128,8 @@ async function read(client: pg.PoolClient, deps: WorldDeps, gameId: string): Pro
     [gameId],
   );
   const unitRows = await loadUnitRows(client, gameId);
+  const builders = await loadBuilders(client, gameId);
+  const builds = await loadBuilds(client, gameId);
   const enemies = await client.query<EnemyState>(
     "SELECT id, space, damage FROM enemies WHERE game_id = $1 ORDER BY id",
     [gameId],
@@ -162,6 +190,15 @@ async function read(client: pg.PoolClient, deps: WorldDeps, gameId: string): Pro
       ...ownUnitView(unitStateOf(row), fights),
       orderSeq: row.order_seq === null ? null : Number(row.order_seq),
     })),
+    builders: builders.map((builder) => ({
+      seat: builder.seat,
+      slot: builder.slot,
+      state: builder.state,
+      jobId: builder.jobId,
+      space: builder.space,
+      travel: builderTravel(builder, serverTime),
+    })),
+    builds,
     enemies: enemies.rows.map((enemy) => enemyView(enemy, fights)),
     bearers: bearerRows.rows.map(bearerStateOf).map((bearer) => ({
       seat: bearer.seat,

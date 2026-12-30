@@ -159,20 +159,16 @@
       },
       {
         "id": "30000000-0000-4000-8000-000000000005",
-        "kind": "builder",
+        "kind": "scout",
         "space": "0,0",
-        "travel": null,
-        "repair": {
-          "space": "0,1",
-          "doneAt": 3605000
-        }
+        "travel": null
       }
     ],
     "allies": [
       {
         "seat": 1,
         "id": "30000000-0000-4000-8000-000000000003",
-        "kind": "builder",
+        "kind": "scout",
         "space": "-3,0",
         "travel": null
       },
@@ -206,6 +202,55 @@
         "health": 1,
         "maxHealth": 1,
         "fighting": true
+      }
+    ],
+    "builders": [
+      {
+        "slot": 0,
+        "state": "working",
+        "jobId": "a0000000-0000-4000-8000-000000000001",
+        "space": "0,1",
+        "travel": null,
+        "repair": {
+          "space": "0,1",
+          "doneAt": 3605000
+        }
+      },
+      {
+        "slot": 1,
+        "state": "travelling",
+        "jobId": null,
+        "space": "-2,0",
+        "travel": {
+          "from": "-2,0",
+          "to": "-3,0",
+          "departedAt": 4000,
+          "arrivesAt": 604000,
+          "destination": "-3,0"
+        },
+        "repair": null
+      },
+      {
+        "slot": 2,
+        "state": "lost",
+        "jobId": null,
+        "space": null,
+        "travel": null,
+        "repair": null,
+        "returnsAt": 86405000
+      }
+    ],
+    "otherBuilders": [
+      {
+        "seat": 1,
+        "space": "-2,0",
+        "travel": {
+          "from": "-2,0",
+          "to": "-1,0",
+          "departedAt": 4000,
+          "arrivesAt": 604000,
+          "destination": "0,1"
+        }
       }
     ],
     "bearers": [
@@ -259,6 +304,29 @@
       }
     ]
   },
+  "builds": [
+    {
+      "id": "a0000000-0000-4000-8000-000000000001",
+      "kind": "repair",
+      "space": "0,1",
+      "started": true,
+      "paused": false
+    },
+    {
+      "id": "a0000000-0000-4000-8000-000000000002",
+      "kind": "repair",
+      "space": "-2,0",
+      "started": true,
+      "paused": true
+    },
+    {
+      "id": "a0000000-0000-4000-8000-000000000003",
+      "kind": "repair",
+      "space": "0,2",
+      "started": false,
+      "paused": false
+    }
+  ],
   "wagons": {
     "own": [
       {

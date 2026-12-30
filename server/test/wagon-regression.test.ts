@@ -16,7 +16,7 @@ import { NO_PLAYER } from "../src/world/seat-access.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import { loadView } from "../src/world/view.ts";
 import type { SeatView } from "../src/world/view.ts";
-import { FIXTURE_MAP } from "./fixtures/map.ts";
+import { FIXTURE_MAP, withTowns } from "./fixtures/map.ts";
 import { FLAT_GROUND, createTestDatabase } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -35,9 +35,9 @@ describe("what Wagons must not change", () => {
     await db.close();
   });
 
-  const game = (): Promise<string> =>
+  const game = (map = FIXTURE_MAP): Promise<string> =>
     createGame(db.pool, wall, {
-      map: FIXTURE_MAP, seed: 1, sandbox: true, randomRaiders: false, ruleset: FLAT_GROUND,
+      map, seed: 1, sandbox: true, randomRaiders: false, ruleset: FLAT_GROUND,
     });
 
   async function view(id: string, seat: number): Promise<SeatView> {
@@ -76,12 +76,15 @@ describe("what Wagons must not change", () => {
 
   /** Guards who learns of a loss and what it says: its owner alone, and a Builder's entry holds no more than before. */
   it("sends a lost Builder to its owner alone, with the same four fields", async () => {
-    const id = await game();
-    await qaSpawnUnit(world, id, { kind: "builder", seat: 0, space: "c1" });
-    await qaSpawnUnit(world, id, { kind: "enemy", space: "c1" });
+    const id = await game(withTowns(FIXTURE_MAP, [["a1"]]));
+    // A raider cannot appear on a hold, so it is put on seat 0's afterwards; a new unit elsewhere then syncs.
+    const { unitId } = await qaSpawnUnit(world, id, { kind: "enemy", space: "c1" });
+    await db.pool.query("UPDATE enemies SET space = 'A_hold' WHERE id = $1", [unitId]);
+    await qaSpawnUnit(world, id, { kind: "scout", seat: 2, space: "C_hold" });
     const { losses } = await view(id, 0);
-    assert.equal(losses.length, 1);
-    assert.deepEqual(Object.keys(losses[0] as object).sort(), ["kind", "lostAt", "space", "unitId"]);
+    const builderLosses = losses.filter((loss) => loss.kind === "builder");
+    assert.equal(builderLosses.length, 1);
+    assert.deepEqual(Object.keys(builderLosses[0] as object).sort(), ["kind", "lostAt", "space", "unitId"]);
     for (const seat of [1, 2]) {
       assert.deepEqual((await view(id, seat)).losses, []);
     }
