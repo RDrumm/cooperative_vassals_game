@@ -31,6 +31,12 @@
  * - its own intel levels;
  * - its own training queue (`training.queue`, #508), with when the unit in training is done; no other seat's is in a
  *   view. What training costs and takes is the game's numbers, the same for every seat;
+ * - its own upkeep (`upkeep`, #509, MH-17): when the next one is, what its units cost then, what its supply alone does
+ *   not cover, and what of those goods its own Wagons should bring to its hold before then, by the arrival times in
+ *   `wagons.own`. It is worked out from nothing but the seat's own units, supply and Wagons and the game's numbers, so
+ *   it never lets on that a raider is on the way. A unit disbanded for it is in the seat's `losses` with what ran short
+ *   (`disbanded`). Accepted (designer, 2026-12-31): a seat that sees another's wounded Soldier can tell from its
+ *   health after an upkeep that its owner did not pay for it, and one that sees a disbanded unit sees it vanish;
  * - its own supply (`supply`, #502): every good with its amount and cap. No other seat's is in a view;
  * - its own Wagons (`wagons.own`, #503, MH-22), wherever they are, with their cargo and when they should arrive: the
  *   fastest way under the roads as they are now, which takes no raider or fight ahead into account. Another seat's
@@ -112,6 +118,8 @@ import { runCommand, settle } from "./settle.ts";
 import type { WorldDeps } from "./settle.ts";
 import { UNIT_KINDS, loadDamagedSpaces, loadRoadConditions } from "./units.ts";
 import type { UnitKind } from "./units.ts";
+import { UPKEEP, upkeepTotal } from "./upkeep.ts";
+import type { UpkeepConfig } from "./upkeep.ts";
 import { visionOf } from "./vision.ts";
 
 export interface BearerState {
@@ -211,6 +219,8 @@ export interface LossState {
   kind: UnitKind | "bearer" | "builder" | "wagon";
   /** What a lost Wagon carried. */
   cargo?: readonly GoodAmount[];
+  /** The goods that ran short, for a unit disbanded for its upkeep (#509). */
+  missing?: readonly Good[];
   /** Null for a bearer or Builder its seat could not see die. */
   space: SpaceId | null;
   lostAt: number;
@@ -285,6 +295,7 @@ export type ViewConfig = Pick<
   | "intel_drain_seconds"
   | "soldier_health"
   | "raider_health"
+  | keyof UpkeepConfig
   | `supply_cap_${Good}`
   | "wagon_seconds_per_hop"
   | "rough_terrain_time_percent"
@@ -350,6 +361,8 @@ export interface WorldSnapshot {
   townGoods: readonly TownGoodState[];
   /** When the towns' next Wagons leave, or null. */
   nextTownWagonAt: number | null;
+  /** When the next upkeep is, in game time; null when the game has none. */
+  nextUpkeepAt: number | null;
   /** The damaged spaces (`space_damage`). */
   damaged: ReadonlySet<SpaceId>;
   /** The road conditions that differ from the map's, raid damage included. */
@@ -487,6 +500,8 @@ export interface LossView {
   kind: UnitKind | "bearer" | "builder" | "wagon";
   /** Sent for a Wagon only. */
   cargo?: GoodAmount[];
+  /** Sent only for a unit disbanded for its upkeep, with the goods that ran short (#509). */
+  disbanded?: { missing: Good[] };
   space: SpaceId | null;
   lostAt: number;
 }
@@ -500,6 +515,18 @@ export interface IntelView {
   rising: boolean;
   /** When the level reaches full (rising) or 0 (draining) if nothing changes; null while a Scout holds it full. */
   changesAt: number | null;
+}
+
+/** The viewing seat's next upkeep (#509). Each list is in `GOODS` order and leaves out a good with nothing. */
+export interface UpkeepView {
+  /** When it is, in game time; null when the game has none. */
+  nextAt: number | null;
+  /** What all of the seat's units cost. */
+  cost: GoodAmount[];
+  /** How much of each good the supply alone lacks; empty when it covers the cost. */
+  short: GoodAmount[];
+  /** How much of the cost's goods the seat's Wagons should bring to its hold before then. */
+  arriving: GoodAmount[];
 }
 
 /** One good of the viewing seat's supply. */
@@ -563,6 +590,7 @@ export interface SeatView {
   losses: LossView[];
   /** Every good of the viewing seat's own supply, in `GOODS` order (#502). */
   supply: SupplyView[];
+  upkeep: UpkeepView;
   /** The viewing seat's own towns, in map order (#504). */
   towns: TownView[];
   /** The request settings a line can have besides never, the most a day first. */
@@ -575,6 +603,27 @@ export interface SeatView {
   isHost: boolean;
   /** The game's invite code as `XXXX-XXXX`; null for every seat but the host, and when the server has no key for it. */
   inviteCode: string | null;
+}
+
+/** Only the seat's own units, supply and Wagons go in. */
+function upkeepView(snapshot: WorldSnapshot, seat: number, ownWagons: readonly OwnWagonView[]): UpkeepView {
+  const nextAt = snapshot.nextUpkeepAt;
+  const cost = upkeepTotal(snapshot.config, snapshot.units.filter((unit) => unit.seat === seat).map((unit) => unit.kind));
+  const mine = new Map(snapshot.supply.filter((entry) => entry.seat === seat).map((entry) => [entry.good, entry.amount]));
+  const short = cost.flatMap(({ good, amount }) => {
+    const held = mine.get(good) ?? 0;
+    return held < amount ? [{ good, amount: amount - held }] : [];
+  });
+  const hold = snapshot.map.holdForSeat(seat);
+  // A Wagon due at the very moment is too late: the upkeep was queued long before its last hop.
+  const coming = ownWagons
+    .filter((wagon) => wagon.travel.destination === hold && nextAt !== null && wagon.arrivesAt < nextAt)
+    .flatMap((wagon) => wagon.cargo);
+  const arriving = cost.flatMap(({ good }) => {
+    const amount = coming.reduce((sum, entry) => (entry.good === good ? sum + entry.amount : sum), 0);
+    return amount > 0 ? [{ good, amount }] : [];
+  });
+  return { nextAt, cost, short, arriving };
 }
 
 /** The viewing seat's towns. Filtered again, though only the seat's own rows are read, and field by field. */
@@ -748,6 +797,7 @@ export function intelOf(
 /** Builds what `seat` may know. Pure: no I/O. */
 export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
   const vision = visionOf(snapshot, seat);
+  const wagons = wagonViews(snapshot, seat, vision);
   const bearers: OwnBearerView[] = [];
   const others: OtherBearerView[] = [];
   const hold = snapshot.map.holdForSeat(seat);
@@ -826,7 +876,7 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
         .filter((job) => job.seat === seat)
         .map(({ id, kind, finishesAt }) => ({ id, kind, finishesAt })),
     },
-    wagons: wagonViews(snapshot, seat, vision),
+    wagons,
     vision: snapshot.map.spaces.filter((space) => vision.has(space)),
     intel,
     // Filtered again: only the sender is told of a destroyed bearer, and not of a delivery it has learned of.
@@ -840,12 +890,13 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
     // Filtered again, though only the seat's own rows are read, and field by field.
     losses: snapshot.losses
       .filter((loss) => loss.seat === seat)
-      .map(({ unitId, kind, space, lostAt, cargo }) => ({
+      .map(({ unitId, kind, space, lostAt, cargo, missing }) => ({
         unitId,
         kind,
         space,
         lostAt,
         ...(kind === "wagon" ? { cargo: inGoodsOrder(cargo ?? []) } : {}),
+        ...(missing === undefined ? {} : { disbanded: { missing: [...missing] } }),
       })),
     // Filtered again, as for losses. A good with no row is at zero.
     supply: GOODS.map((good) => ({
@@ -853,6 +904,7 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
       amount: snapshot.supply.find((entry) => entry.seat === seat && entry.good === good)?.amount ?? 0,
       cap: supplyCap(snapshot.config, good),
     })),
+    upkeep: upkeepView(snapshot, seat, wagons.own),
     towns: townViews(snapshot, seat),
     requestChoices: requestChoices(snapshot.config),
     // Field by field, as for enemies.
@@ -1160,8 +1212,9 @@ export async function loadView(
       space: SpaceId | null;
       lost_at: string;
       cargo: GoodAmount[] | null;
+      missing: Good[] | null;
     }>(
-      `SELECT seat, unit_id, kind, space, lost_at, cargo FROM losses
+      `SELECT seat, unit_id, kind, space, lost_at, cargo, missing FROM losses
        WHERE game_id = $1 AND seat = $2 ORDER BY lost_at, unit_id`,
       [gameId, seat],
     );
@@ -1204,6 +1257,10 @@ export async function loadView(
       "SELECT seat, space, level, since, rising FROM intel WHERE game_id = $1 AND seat = $2 ORDER BY space",
       [gameId, seat],
     );
+    const upkeepClock = await client.query<{ due_at: string }>(
+      "SELECT due_at FROM events WHERE game_id = $1 AND kind = $2 ORDER BY due_at LIMIT 1",
+      [gameId, UPKEEP],
+    );
     const map = await loadMap(client, gameId);
     // Raid damage is in these and in the damaged spaces, and nothing else of it is sent: not when, nor what did it.
     const damaged = await loadDamagedSpaces(client, gameId);
@@ -1239,8 +1296,10 @@ export async function loadView(
           space: row.space,
           lostAt: Number(row.lost_at),
           ...(row.cargo === null ? {} : { cargo: row.cargo }),
+          ...(row.missing === null ? {} : { missing: row.missing }),
         })),
         supply: supplyRows.rows,
+        nextUpkeepAt: upkeepClock.rows[0] === undefined ? null : Number(upkeepClock.rows[0].due_at),
         townLines: townLineRows.rows.map((row) => ({
           seat: row.seat,
           space: row.space,

@@ -189,6 +189,8 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       { seat: 0, unitId: L2, kind: "builder", space: "0,1", lostAt: 4000 },
       { seat: 0, unitId: L5, kind: "wagon", space: "0,2", lostAt: 2000, cargo: [{ good: "wood", amount: 9 }, { good: "logs", amount: 2 }] },
       { seat: 1, unitId: L3, kind: "soldier", space: "2,-2", lostAt: 4500 },
+      // Disbanded for its upkeep (#509), not destroyed.
+      { seat: 0, unitId: L6, kind: "scout", space: "3,-3", lostAt: 4600, missing: ["food"] },
     ],
     damaged: new Set(["0,1", "-2,0"]),
     // Different amounts for each seat, and nothing for most goods, which the view then lists at zero.
@@ -207,6 +209,8 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       { seat: 0, space: "-2,0", good: "gold", amount: 2 },
     ],
     nextTownWagonAt: 9000,
+    // Neither seat has food, so both are warned; seat 0's Wagon brings some in time.
+    nextUpkeepAt: 86_400_000,
     supply: [
       { seat: 0, good: "gold", amount: 35 },
       { seat: 0, good: "wood", amount: 100 },

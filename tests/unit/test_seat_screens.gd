@@ -51,6 +51,7 @@ func _view(revision: int, extra: Dictionary = { }) -> ApiResult:
 		"towns": [],
 		"requestChoices": [],
 		"training": { "limit": 10, "units": [], "queue": [] },
+		"upkeep": { "nextAt": null, "cost": [], "short": [], "arriving": [] },
 		"wagons": { "own": [], "others": [] },
 		"builds": [],
 		"vision": [],

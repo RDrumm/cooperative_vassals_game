@@ -381,6 +381,26 @@
       "cap": 100
     }
   ],
+  "upkeep": {
+    "nextAt": 86400000,
+    "cost": [
+      {
+        "good": "gold",
+        "amount": 2
+      },
+      {
+        "good": "food",
+        "amount": 3
+      }
+    ],
+    "short": [
+      {
+        "good": "food",
+        "amount": 3
+      }
+    ],
+    "arriving": []
+  },
   "towns": [],
   "requestChoices": [
     {

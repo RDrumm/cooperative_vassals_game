@@ -519,6 +519,17 @@
           "amount": 9
         }
       ]
+    },
+    {
+      "unitId": "30000000-0000-4000-8000-0000000000f6",
+      "kind": "scout",
+      "space": "3,-3",
+      "lostAt": 4600,
+      "disbanded": {
+        "missing": [
+          "food"
+        ]
+      }
     }
   ],
   "supply": [
@@ -573,6 +584,31 @@
       "cap": 100
     }
   ],
+  "upkeep": {
+    "nextAt": 86400000,
+    "cost": [
+      {
+        "good": "gold",
+        "amount": 3
+      },
+      {
+        "good": "food",
+        "amount": 4
+      }
+    ],
+    "short": [
+      {
+        "good": "food",
+        "amount": 4
+      }
+    ],
+    "arriving": [
+      {
+        "good": "food",
+        "amount": 7
+      }
+    ]
+  },
   "towns": [
     {
       "space": "-2,0",

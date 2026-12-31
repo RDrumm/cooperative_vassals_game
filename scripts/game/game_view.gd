@@ -129,7 +129,7 @@ class Wagon:
 	var arrives_at: int = -1
 
 
-## A unit (#421), bearer (#444) or Wagon (#503) the seat lost.
+## A unit (#421), bearer (#444) or Wagon (#503) the seat lost, or disbanded (#509).
 class Loss:
 	extends RefCounted
 	var unit_id: String = ""
@@ -139,6 +139,8 @@ class Loss:
 	var lost_at: int = 0
 	## What a lost Wagon carried.
 	var cargo: Array[Cargo] = []
+	## The goods that ran short, for a unit disbanded for its upkeep; empty for any other loss.
+	var missing: Array[String] = []
 
 
 ## The viewing seat's own intel on one space, as it was at the view's `server_time`.
@@ -262,8 +264,9 @@ var supply: Array[Supply] = []
 var own_towns: Array[TownState.Town] = []
 ## The most a day first.
 var request_choices: Array[TownState.Choice] = []
-## The hold's training (#508): costs and the seat's own queue.
+## The hold's training (#508) and the seat's own upkeep (#509).
 var training := TrainingState.new()
+var upkeep := UpkeepState.new()
 var intel: Array[Intel] = []
 ## The seat's own Wagons first, then other seats'.
 var wagons: Array[Wagon] = []
@@ -547,7 +550,8 @@ static func parse(body: Dictionary, known: GameView = null) -> GameView:
 	if not _parse_own_towns(view, body.get("towns"), body.get("requestChoices")):
 		return null
 	view.training = TrainingState.parse(body.get("training"))
-	if view.training == null:
+	view.upkeep = UpkeepState.parse(body.get("upkeep"))
+	if view.training == null or view.upkeep == null:
 		return null
 	return view
 
@@ -679,6 +683,8 @@ static func _parse_losses(view: GameView, value: Variant) -> bool:
 		loss.space = "" if unknown else str(space)
 		loss.lost_at = int(data["lostAt"])
 		if loss.kind == "wagon" and not _parse_cargo(data.get("cargo"), loss.cargo):
+			return false
+		if data.has("disbanded") and not UpkeepState.read_missing(data["disbanded"], loss.missing):
 			return false
 		view.losses.append(loss)
 	return true

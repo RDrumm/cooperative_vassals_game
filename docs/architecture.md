@@ -128,8 +128,7 @@ draw from it (designer, 2026-12-25).
   Destroyed Soldiers go to `losses` (seat, unit, kind, space, time), which only that seat is sent.
 - A wounded or fighting Soldier is left out of the raider batch's patrols. A fighting raider outlasts its stay and
   leaves when the fight ends.
-- A `daily_heal` event every `heal_interval_hours` from creation gives 1 health to each wounded Soldier not in a
-  fight, and runs with nobody wounded too. Remove when: Milestone 7 adds upkeep, which pays for healing then.
+- Wounded Soldiers heal at upkeep ("As built (#509)" below).
 - View: a raider is sent where the space is in vision and either at full intel or in a running fight (then with
   `health` and `fighting`). Soldier entries carry `health`, `fighting` and `heldDestination`; `losses` is the seat's own.
 - Accepted (designer, 2026-12-25): rounds fall off the batch times and raise the revision, so a player could guess
@@ -305,7 +304,8 @@ game size (#356) and 11 sets terrain in percent with a smallest and largest size
 bridge settings (#358), 12 adds the outer towns (#345), 13 makes the outer ring fuller and resizes the capital (#364), 22 shortens the
 longest trip to an outer town (#474), 24 adds the Wagons (#503), 25 adds the building range and the deposit amounts
 (#395), 26 adds the timber and fish spots and what each resource is worth, and counts outer town trips in steps (#525),
-27 makes Builders a build queue (#530), 28 adds the towns' numbers (#504) and 29 the training numbers (#508); only the current version can be loaded.
+27 makes Builders a build queue (#530), 28 adds the towns' numbers (#504), 29 the training numbers (#508) and 30 replaces the daily healing with upkeep (#509);
+only the current version can be loaded.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
 drops it and starts again. Unit ids are random, so they reveal no counts. Before #334 one fixed map (decided 2026-12-14
@@ -582,6 +582,35 @@ On the client a tap on the own hold opens `HoldPanel` where a town's panel would
 pressing again cannot pay twice, until a view shows a job of that kind that was not queued at the first send, or one
 from at least that kind's training time after the first send (the unit may have finished unseen), or the player cancels
 a unit or leaves the game. The open panel leaves the map about a third of the height they share.
+
+**As built (#509, upkeep).** `server/src/world/upkeep.ts`; rules in `docs/design.md` MH-17.
+
+- One `upkeep` event a game, every `upkeep_interval_hours` from creation, goes through every seat, empty and frozen ones
+  too. A unit is paid both its goods or none: healthy units first, then wounded ones, in random order within each. A
+  wounded Soldier that was paid and is not fighting gets 1 health back.
+- The supply is short when it does not cover all of the seat's units. Then one random unit that takes a short good and
+  is in no fight is removed (`removeUnit`, so arrivals, intel, fights and the unprotected follow as for a death), before
+  the others are paid.
+- When all of those are fighting, `upkeep_debts` (migration 0036) keeps their ids, one row a seat. `syncFights` ends with
+  `queueOwedUpkeep`: it drops a debt whose units have all died and queues an `upkeep_owed` event once one of them is out
+  of its fight, so the draw happens in an event and never in a command. The next upkeep drops the row and decides afresh.
+- A disbanded unit is a `losses` row with `missing` (the short goods); only such a row may have the kind `scout`. Its
+  owner's view carries it in `losses` with `disbanded: {missing}`.
+- A seat view carries its own `upkeep`: `nextAt`, `cost`, `short` (what the supply alone lacks) and `arriving` (the
+  cost's goods on its own Wagons bound for its hold whose shown `arrivesAt` is before `nextAt`; one due at that very
+  moment is too late). Each list is `{good, amount}` in the goods' order. It reads only the seat's own units, supply and
+  Wagons, so it says nothing about raiders. Income of the hold's population and Wagons not yet sent are not counted.
+- Ruleset version 30: `upkeep_interval_hours` and `upkeep_{soldier,scout}_{food,gold}`, all placeholders.
+  `heal_interval_hours` is gone. No push notification.
+- Client: `GameView.upkeep` is an `UpkeepState`, and a `Loss` has `missing`, filled only for a disbanded unit.
+  `UpkeepDesk` marks the "Supply" button "(!)" while `short` is not empty, and puts the warning in red and the
+  `UpkeepSummary`, which counts down between views, above the goods of "Supply". No banner (designer, 2026-12-31). A disbanded unit has the loss notice and, like a lost one, a gravestone (Scouts
+  too, designer 2026-12-30); both say "disbanded" and what ran short. The notice stays until its cross is pressed, so
+  it also tells of a disbanding made while the app was closed.
+- A disbanded unit gives its owner no sight of a bearer or Builder lost in the same instant, as a death gives none.
+- Accepted (designer, 2026-12-31): a seat that sees another's wounded Soldier can tell from its health after an upkeep
+  that its owner did not pay for it, and one that sees a disbanded unit sees it vanish. Health stays visible (#416);
+  no amounts, goods or reason are sent.
 
 ## 5. Timed messages
 

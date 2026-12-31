@@ -74,8 +74,6 @@ export interface Ruleset {
   raider_hit_percent: number;
   /** Game hours a round takes, the first one too. */
   fight_round_hours: number;
-  /** Game hours between the moments that heal the wounded, the first one that long after the start. */
-  heal_interval_hours: number;
   /** Game hours a past fight stays in a seat's combat log (#417). */
   fight_log_hours: number;
   /** Game hours between the moments that a hold's population makes gold, the first one that long after the start. */
@@ -131,6 +129,13 @@ export interface Ruleset {
   training_scout_wood: number;
   training_scout_gold: number;
   training_scout_hours: number;
+  /** Game hours between upkeeps, the same moment for every seat, the first one that long after the start (MH-17). */
+  upkeep_interval_hours: number;
+  /** What one unit takes from the supply at each upkeep. */
+  upkeep_soldier_food: number;
+  upkeep_soldier_gold: number;
+  upkeep_scout_food: number;
+  upkeep_scout_gold: number;
   /** The map (`mapgen.ts`): hex steps wanted between neighbouring holds. */
   map_hold_spacing_hexes: number;
   /** Hex steps from the market to the rim of the capital. */
@@ -254,7 +259,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 29,
+  version: 30,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   // Placeholder (#530). Remove when: the designer sets the Builders' speed at playtest.
@@ -292,8 +297,6 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   soldier_hit_percent: 50,
   raider_hit_percent: 10,
   fight_round_hours: 1,
-  // Once a day (designer, 2026-12-24). Remove when: Milestone 7 adds upkeep, which pays for healing at this moment.
-  heal_interval_hours: 24,
   // The designer's (2026-12-26): a past fight stays in the list for 7 days.
   fight_log_hours: 168,
   // Placeholders (#502). Remove when: the designer sets the goods numbers at playtest (OQ-07).
@@ -342,6 +345,12 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   training_scout_wood: 0,
   training_scout_gold: 5,
   training_scout_hours: 2,
+  // Placeholders (#509). Remove when: the designer sets the upkeep interval and amounts at playtest (OQ-17).
+  upkeep_interval_hours: 24,
+  upkeep_soldier_food: 2,
+  upkeep_soldier_gold: 1,
+  upkeep_scout_food: 1,
+  upkeep_scout_gold: 1,
   ...MAP_LAYOUTS[DEFAULT_PLAYER_COUNT],
   // Not placeholders: 2 towns and one unit of each kind are the designer's (2026-12-14).
   map_towns_per_domain: 2,
@@ -423,6 +432,10 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
   training_scout_food: [0, 1_000_000],
   training_scout_wood: [0, 1_000_000],
   training_scout_gold: [0, 1_000_000],
+  upkeep_soldier_food: [0, 1_000_000],
+  upkeep_soldier_gold: [0, 1_000_000],
+  upkeep_scout_food: [0, 1_000_000],
+  upkeep_scout_gold: [0, 1_000_000],
   supply_start_grain: [0, 1_000_000],
   supply_start_fish: [0, 1_000_000],
   supply_start_logs: [0, 1_000_000],

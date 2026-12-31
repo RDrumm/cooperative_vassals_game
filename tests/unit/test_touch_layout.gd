@@ -75,6 +75,7 @@ func _game_screen(frame: Control, supply: Array[Dictionary] = []) -> GameScreen:
 		"towns": [],
 		"requestChoices": [],
 		"training": { "limit": 10, "units": [], "queue": [] },
+		"upkeep": { "nextAt": null, "cost": [], "short": [], "arriving": [] },
 		"wagons": { "own": [], "others": [] },
 		"builds": [],
 		"vision": [],
@@ -374,6 +375,31 @@ func test_open_supply_fits_phone() -> void:
 	assert_true(panel.is_visible_in_tree(), "Supply is open")
 	assert_eq(panel.get_child_count(), 10, "every good listed")
 	_assert_fits_phone(frame, "game screen with Supply open")
+
+
+## With the supply short of the next upkeep (#509) the marked button and, in "Supply", the warning
+## wrapped over its lines fit a 360x740 phone, the composer on the screen.
+func test_the_upkeep_warning_fits_a_phone() -> void:
+	var frame := _frame()
+	var api := FakeApiClient.new()
+	var golden := FileAccess.get_file_as_string("res://tests/contract/view_seat0.json")
+	api.queue(ApiResult.success(200, JSON.parse_string(golden)))
+	var entry := GameEntry.new()
+	entry.game_id = "g1"
+	entry.seat = 0
+	entry.seat_count = 3
+	var screen := GameScreen.new()
+	screen.service = _service(api)
+	screen.entry = entry
+	frame.add_child(screen)
+	await wait_process_frames(3)
+	screen._supply_button.button_pressed = true
+	await wait_process_frames(4)
+	var warning := screen._upkeep.warning
+	assert_true(warning.is_visible_in_tree(), "the golden view is short of food")
+	assert_lte(warning.get_global_rect().end.x, PHONE.x + SLACK)
+	_assert_fits_phone(frame, "game screen with a short upkeep")
+	assert_almost_eq(_strip_of(_message_box(screen)).end.y, PHONE.y, 1.0, "composer at the bottom")
 
 
 ## The town's panel (#504), five full lines with their dropdowns and buttons and goods leaving, is

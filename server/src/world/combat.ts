@@ -3,7 +3,8 @@
  * there. It starts when a Soldier's own seat has the space at full intel, or when a raider attacks a patrol
  * (`raids.ts`, #418). From then on nobody leaves: a Soldier that was moving is held, and continues when the fight is
  * over, with the progress it had made on its step. It ends when the raider or every Soldier is gone. Bearers and
- * Builders are not in it; `syncFights` also runs their rules (`noncombatants.ts`) and road repair (`repairs.ts`).
+ * Builders are not in it; `syncFights` also runs their rules (`noncombatants.ts`), road repair (`repairs.ts`) and the
+ * disbanding a seat owes for its upkeep (`upkeep.ts`).
  *
  * Who is in a fight is not stored: it is the Soldiers and the raider in a space that has a `fights` row. `syncFights`
  * keeps the rows and the held Soldiers in line with where everyone is, so anything that moves, adds or removes a
@@ -15,18 +16,16 @@ import type pg from "pg";
 import { removeEnemy } from "./enemies.ts";
 import { closeReports, recordRound } from "./fight-log.ts";
 import type { FoughtRound } from "./fight-log.ts";
-import { scheduleEvent } from "./game.ts";
 import { FULL_INTEL, intelGround, intelLevelAt } from "./intel.ts";
 import { forgetUnseenLossPlaces, syncNonCombatants } from "./noncombatants.ts";
 import { syncRepairs } from "./repairs.ts";
 import type { SpaceId } from "./game-map.ts";
-import type { Ruleset } from "./ruleset.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
 import { UNIT_ARRIVE, releaseHeldSoldier } from "./units.ts";
 import type { Moment } from "./units.ts";
+import { queueOwedUpkeep } from "./upkeep.ts";
 
 export const FIGHT_ROUND = "fight_round";
-export const DAILY_HEAL = "daily_heal";
 
 const HOUR_MS = 3_600_000;
 
@@ -145,6 +144,8 @@ export async function syncFights(client: pg.PoolClient, moment: Moment): Promise
   await syncNonCombatants(client, moment);
   // After those, so it sees which Builders are left and which fights run.
   await syncRepairs(client, moment);
+  // Last, so it sees who is out of a fight for good.
+  await queueOwedUpkeep(client, moment);
 }
 
 const rolls = (context: EventContext, percent: number): boolean =>
@@ -237,32 +238,6 @@ async function destroySoldier(
   await forgetUnseenLossPlaces(client, moment, soldier.seat);
 }
 
-const healMs = (config: Ruleset): number => config.heal_interval_hours * HOUR_MS;
-
-/** Queues a new game's first daily moment, one interval after it starts. */
-export async function startHealing(client: pg.PoolClient, config: Ruleset, gameId: string): Promise<void> {
-  await scheduleEvent(client, gameId, DAILY_HEAL, healMs(config));
-}
-
-/**
- * The daily moment, the same for every seat: every wounded Soldier that is not fighting gets 1 health back. It runs
- * also when nobody is wounded, so the revision says nothing by moving.
- *
- * Remove when: Milestone 7 adds upkeep, which pays for healing at this moment.
- */
-async function onDailyHeal(context: EventContext): Promise<{ healed: string[] }> {
-  const { client, gameId, config, now, schedule } = context;
-  const healed = await client.query<{ id: string }>(
-    `UPDATE units u SET damage = damage - 1 WHERE u.game_id = $1 AND u.damage > 0
-       AND NOT EXISTS (SELECT 1 FROM fights f WHERE f.game_id = u.game_id AND f.space = u.space AND u.kind = 'soldier')
-     RETURNING u.id`,
-    [gameId],
-  );
-  await schedule(DAILY_HEAL, now + healMs(config));
-  return { healed: healed.rows.map((row) => row.id).sort() };
-}
-
 export const combatHandlers: EventHandlers = {
   [FIGHT_ROUND]: onFightRound,
-  [DAILY_HEAL]: onDailyHeal,
 };
