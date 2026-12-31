@@ -253,12 +253,17 @@ export async function checkBuild(
   };
 }
 
-/** Whether a site or building that every seat sees is on the space. */
-export async function isTaken(client: pg.PoolClient, gameId: string, space: SpaceId): Promise<boolean> {
-  const found = await client.query("SELECT 1 FROM buildings WHERE game_id = $1 AND space = $2 AND revealed", [
-    gameId,
-    space,
-  ]);
+/** Whether a site or building that every seat sees is on the space, `except` that seat's own when it is given. */
+export async function isTaken(
+  client: pg.PoolClient,
+  gameId: string,
+  space: SpaceId,
+  except: number | null = null,
+): Promise<boolean> {
+  const found = await client.query(
+    "SELECT 1 FROM buildings WHERE game_id = $1 AND space = $2 AND revealed AND seat IS DISTINCT FROM $3::integer",
+    [gameId, space, except],
+  );
   return found.rows.length > 0;
 }
 

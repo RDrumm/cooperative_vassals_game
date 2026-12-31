@@ -200,7 +200,7 @@ draw from it (designer, 2026-12-25).
   `builder_seconds_per_hop` is ruleset config (version 27).
 - A free Builder takes the first job that is neither paused nor taken, one job each. A job is `started` from then on;
   a lost Builder leaves it started and `paused`. An unstarted job is dropped once its space is repaired, a started one
-  once nothing in its reach is damaged. Which kinds take the neighbouring spaces is one table (`TAKES_NEIGHBOURS`).
+  once nothing in its reach is damaged. Only a repair job takes the neighbouring spaces (#506).
 - Builders walk as units do, a `builder_arrive` event per step, and are destroyed and stopped as bearers are.
 - Routes: `POST /games/:id/builds` (`space`, `idempotencyKey`), `.../:jobId/move` (`before`, a job id or null),
   `.../:jobId/remove` and `.../:jobId/resume`. Each runs under the game lock and refuses an account that no longer

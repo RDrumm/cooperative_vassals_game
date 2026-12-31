@@ -19,6 +19,10 @@
  *   sent a destroyed bearer;
  * - which spaces are in its own vision (`vision`), so the client can draw fog; it follows from its hold and own units
  *   alone;
+ * - its own sites and buildings (`buildings.own`, #506), wherever they are: a site's cost and what has arrived, and what
+ *   a finished building sends and when. A site's progress only while its space is in vision (designer, 2026-12-31);
+ * - another seat's site or building (`buildings.others`): its seat, space, kind and whether it is built, a site only
+ *   once its Builder has arrived. Nothing of what it stores or how far it is;
  * - its own build queue (`builds`, #530), and one entry in `units.builders` for each own Builder. No other seat is sent
  *   a job, a Builder's slot or what it does;
  * - an own Builder as it learns of its own bearers (#554): while the space it is in is in vision, where it is, its step

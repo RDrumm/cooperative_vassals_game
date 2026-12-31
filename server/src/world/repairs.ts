@@ -150,8 +150,8 @@ async function setOff(client: pg.PoolClient, moment: Moment): Promise<void> {
     const { seat, slot, building } = next;
     let site: Site | null = null;
     if (building !== null) {
-      // Something every seat sees was built there since the job was added.
-      if (await isTaken(client, moment.gameId, next.space)) {
+      // Something every seat sees of another's was built there since the job was added. The seat's own is this job's site.
+      if (await isTaken(client, moment.gameId, next.space, seat)) {
         await client.query("DELETE FROM build_jobs WHERE id = $1", [next.job_id]);
         continue;
       }

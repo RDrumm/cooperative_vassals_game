@@ -246,6 +246,96 @@ describe("build sites and resource buildings", () => {
     assert.equal(await arrived(id, "0,2"), 10);
   });
 
+  /** Guards a job resumed after its Builder died at the site, which is on the map by then: the site is still its own. */
+  it("finishes a site on the map once its job is resumed", async () => {
+    const id = await game();
+    await add(id, "1,1", "farm");
+    await t.pass(id, 2 * HOP + HOUR);
+    assert.equal((await site(id, "1,1")).onMap, true);
+    const raider = await t.raider(id, "1,1");
+    await qaRemoveUnit(t.world, id, raider);
+    const [job] = await t.jobs(id);
+    assert.ok(job?.paused, "the Builder was lost at the site");
+    await t.pass(id, 25 * HOUR);
+    await resumeJob(t.world, { ...actor(id), jobId: job.id });
+    assert.deepEqual((await t.jobs(id)).map((one) => [one.id, one.started, one.paused]), [[job.id, true, false]]);
+    await t.pass(id, 7 * HOUR);
+    assert.equal((await site(id, "1,1")).built, true);
+    assert.deepEqual(await t.jobs(id), []);
+  });
+
+  /** Another seat's finished farm on the map, put there by hand: no map here lets two seats build on one space. */
+  const theirs = async (id: string, space: string): Promise<void> => {
+    await t.db.pool.query(
+      `INSERT INTO buildings (game_id, seat, kind, space, access, built, revealed)
+       VALUES ($1, 1, 'farm', $2, $2, true, true)`,
+      [id, space],
+    );
+  };
+
+  /** Guards one building a space: a Builder arriving second finds its site and job gone, and the materials come home. */
+  it("demolishes an arriving site where another seat's building showed first", async () => {
+    const id = await game();
+    await add(id, "1,1", "farm");
+    await theirs(id, "1,1");
+    await t.pass(id, 2 * HOP);
+    const seen = await t.view(id);
+    assert.deepEqual([seen.buildings.own, seen.builds], [[], []]);
+    await t.pass(id, 4 * HOP);
+    assert.equal(wood(await t.view(id)), 40);
+  });
+
+  /** Guards a waiting job being dropped, with nothing paid, when another seat's building has taken its space. */
+  it("drops a waiting job whose space was taken meanwhile", async () => {
+    const id = await game();
+    await add(id, "1,1", "farm");
+    await add(id, "1,0", "farm");
+    await add(id, "0,2", "lumber_camp");
+    await theirs(id, "0,2");
+    await t.pass(id, 8 * HOUR);
+    const seen = await t.view(id);
+    assert.deepEqual(seen.builds, []);
+    assert.deepEqual(seen.buildings.own.map((one) => one.space).sort(), ["1,0", "1,1"]);
+    assert.equal(wood(seen), 20);
+  });
+
+  /** Guards a Builder on a building job repairing nothing beside its site, while it builds or after (#530). */
+  it("leaves neighbouring damage alone on a building job", async () => {
+    const id = await game();
+    await add(id, "1,1", "farm");
+    await t.pass(id, 2 * HOP);
+    await t.damage(id, "1,0");
+    await t.pass(id, HOUR);
+    assert.equal((await t.builder(id)).repair, null);
+    await t.pass(id, 10 * HOUR);
+    assert.equal((await site(id, "1,1")).built, true);
+    assert.equal((await t.builder(id)).state, "at_hold");
+    assert.deepEqual(await t.damaged(id), ["1,0"]);
+  });
+
+  /** Guards a fishery whose bank is the hold: the materials need no Wagon, and the Builder builds at home. */
+  it("builds a fishery from the hold itself", async () => {
+    const map = withTowns(
+      {
+        ...storedMapOf(HEXES, { "1,-1": "lake" }, ROADS, ["0,0", "10,0"]),
+        market: "5,-1",
+        capital: ["5,-1"],
+        deposits: { "1,-1": "fish" },
+      },
+      [["2,0", "0,-2"], ["8,0"]],
+    );
+    const id = await game({}, { map, townClock: true });
+    assert.equal((await preview(id, "1,-1", "fishery")).access, "0,0");
+    await add(id, "1,-1", "fishery");
+    assert.equal(wood(await t.view(id)), 30);
+    assert.equal(await arrived(id, "1,-1"), 10);
+    assert.deepEqual((await t.view(id)).wagons.own, []);
+    await t.pass(id, 6 * HOUR);
+    assert.equal((await site(id, "1,-1")).built, true);
+    await t.pass(id, 3 * HOUR);
+    assert.ok((await t.view(id)).wagons.own.some((wagon) => wagon.cargo[0]?.good === "fish"));
+  });
+
   /** Guards Must 9 and designer answer 5 of 2026-12-31: removing the job takes the site, turns the Wagon back and keeps the goods. */
   it("turns the Wagon back and brings the Builder home when a started job is removed", async () => {
     const id = await game();
