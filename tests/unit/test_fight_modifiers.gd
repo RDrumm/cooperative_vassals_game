@@ -4,7 +4,7 @@ extends GutTest
 ## bonus, the game screen's strip for a tapped fight space, and the note on each past round.
 
 const STORE_PATH := "user://test_fight_modifiers.json"
-## Where the golden view has its fight: a raider attacking into a town.
+## Where the golden view has its fight: a raider attacking into a town, with no own Soldier.
 const FIGHT_SPACE := "2,-2"
 const FIGHT_TEXT := "Raider attacking: -1 town."
 ## The own, damaged town of the golden view.
@@ -156,7 +156,7 @@ func test_the_strip_follows_the_tapped_fight() -> void:
 	var fight: Dictionary = fights[0]
 	fight["bonus"] = 2
 	screen._on_view_changed(GameView.parse(changed))
-	assert_eq(strip.text(), FIGHT_TEXT + " Your side: +2 together.")
+	assert_eq(strip.text(), FIGHT_TEXT + " Soldiers: +2 together.")
 	changed["fights"] = []
 	screen._on_view_changed(GameView.parse(changed))
 	assert_false(strip.visible, "the fight is over")
@@ -174,6 +174,33 @@ func test_choosing_a_destination_opens_no_strip() -> void:
 	assert_true(screen._orders.is_selecting())
 	screen._on_space_tapped(FIGHT_SPACE)
 	assert_false(screen._fight_strip.visible)
+
+
+## A player with no Soldier in the fight reads "Soldiers", for either attacking side; one with a
+## Soldier there reads "Your side", on the strip of the game screen.
+func test_a_watcher_does_not_read_your_side() -> void:
+	var rough := { "kind": "rough", "points": 1 }
+	var attacking := _modifiers("soldiers", [rough], 2)
+	assert_eq(attacking.text(false), "Soldiers attacking: -1 rough, +2 together.")
+	var defending := _modifiers("enemies", [{ "kind": "town", "points": 1 }], 2)
+	assert_eq(defending.text(false), "Raider attacking: -1 town. Soldiers: +2 together.")
+	var body := _golden("view_seat0.json")
+	var fights: Array = body["fights"]
+	var fight: Dictionary = fights[0]
+	fight["bonus"] = 2
+	var api := FakeApiClient.new()
+	var screen := await _screen(api, body)
+	screen._on_space_tapped(FIGHT_SPACE)
+	assert_eq(screen._fight_strip.text(), FIGHT_TEXT + " Soldiers: +2 together.")
+	var units: Dictionary = body["units"]
+	var own: Array = units["own"]
+	for raw: Variant in own:
+		var unit: Dictionary = raw
+		if unit["kind"] == "soldier":
+			unit["space"] = FIGHT_SPACE
+			unit["fighting"] = true
+	screen._on_view_changed(GameView.parse(body))
+	assert_eq(screen._fight_strip.text(), FIGHT_TEXT + " Your side: +2 together.")
 
 
 ## On a phone, a fight at the own damaged town shows its strip and the repair strip over the strip

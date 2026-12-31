@@ -41,8 +41,15 @@ func refresh(view: GameView) -> void:
 	if view == null or not view.fights.has(_space):
 		close()
 		return
-	_label.text = view.fights[_space].text()
+	_label.text = view.fights[_space].text(_has_own_soldier(view, _space))
 	visible = true
+
+
+static func _has_own_soldier(view: GameView, space: String) -> bool:
+	for unit in view.own_units:
+		if unit.fighting and unit.space == space:
+			return true
+	return false
 
 
 func close() -> void:

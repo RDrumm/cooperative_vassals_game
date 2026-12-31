@@ -63,18 +63,20 @@ static func parse_list(value: Variant, into: Dictionary[String, FightModifiers])
 	return true
 
 
-## "Raider attacking: -1 town. Your side: +2 together." Every player's Soldiers are "your side".
-func text() -> String:
+## "Raider attacking: -1 town. Your side: +2 together." Every player's Soldiers are "your side" to a
+## player with a Soldier there (`in_fight`); one who only watches reads "Soldiers" instead.
+func text(in_fight: bool = true) -> String:
 	var against: PackedStringArray = []
 	for penalty in penalties:
 		against.append("-%d %s" % [penalty.points, penalty.kind])
 	var cost := "no penalty" if against.is_empty() else ", ".join(against)
 	var together := "+%d together" % bonus
+	var soldiers := "Your side" if in_fight else "Soldiers"
 	if attacker == SOLDIERS:
 		if bonus > 0:
 			cost += ", " + together
-		return "Your side attacking: %s." % cost
+		return "%s attacking: %s." % [soldiers, cost]
 	var said := "Raider attacking: %s." % cost
 	if bonus > 0:
-		said += " Your side: %s." % together
+		said += " %s: %s." % [soldiers, together]
 	return said

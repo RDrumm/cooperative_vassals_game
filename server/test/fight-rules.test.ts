@@ -143,6 +143,62 @@ describe("fights under the rules", () => {
     assert.deepEqual(await attackers(id), ["soldiers"]);
   });
 
+  /** Guards the arrival time of a walk: a Soldier that is older than the raider but walks onto it after it came attacks. */
+  it("make an older Soldier that walks onto a newer raider the attacker", async () => {
+    const id = await game();
+    const unitId = await soldier(id, 0, "a2");
+    await pass(id, HOUR);
+    await raider(id, "a1");
+    await spawnUnit(world, { gameId: id, seat: 0, kind: "scout", space: "a1" });
+    await pass(id, HOUR);
+    await setUnitDestination(world, { gameId: id, unitId, destination: "a1" });
+    await pass(id, HOP);
+    assert.deepEqual(await attackers(id), ["soldiers"]);
+  });
+
+  /** Guards "whoever came last" with several Soldiers: one there before the raider and one after makes the Soldiers last. */
+  it("take the latest Soldier's arrival", async () => {
+    const id = await game();
+    await soldier(id, 0, "a1");
+    await pass(id, HOUR);
+    await raider(id, "a1");
+    const later = await soldier(id, 0, "a2");
+    await pass(id, HOUR);
+    await setUnitDestination(world, { gameId: id, unitId: later, destination: "a1" });
+    await pass(id, HOP);
+    assert.deepEqual(await attackers(id), []);
+    await qaSetIntel(world, id, 0, "a1", 100);
+    assert.deepEqual(await attackers(id), ["soldiers"]);
+  });
+
+  /**
+   * Guards Soldiers retaking their own town or hold: they enter, so they attack and pay its penalty (designer,
+   * 2026-12-31, #572). A raider is put on the hold directly, as it only gets there by a raid.
+   */
+  it("make Soldiers that retake their own town or hold pay its penalty", async () => {
+    for (const [space, penalty] of [
+      ["a1", { kind: "town", points: 1 }],
+      ["A_hold", { kind: "hold", points: 2 }],
+    ] as const) {
+      const id = await createGame(db.pool, wall, {
+        map: withTowns(FIXTURE_MAP, [["a1"]]),
+        seed: 1,
+        sandbox: true,
+        randomRaiders: false,
+        rulesKey: Buffer.alloc(32, 7),
+        ruleset: { ...FLAT_GROUND, soldier_hit_percent: 0, raider_hit_percent: 0 },
+      });
+      const unitId = await soldier(id, 0, "a2");
+      await raider(id, "a1");
+      await db.pool.query("UPDATE enemies SET space = $2 WHERE game_id = $1", [id, space]);
+      await pass(id, HOUR);
+      await setUnitDestination(world, { gameId: id, unitId, destination: space });
+      await pass(id, 2 * HOUR);
+      await qaSetIntel(world, id, 0, space, 100);
+      assert.deepEqual(await running(id), [{ space, attacker: "soldiers", penalties: [penalty], bonus: 0 }], space);
+    }
+  });
+
   /** Guards a raider that appears where a Soldier stands: it came last, so it attacks once intel starts the fight. */
   it("make a raider that came last the attacker", async () => {
     const id = await game();
