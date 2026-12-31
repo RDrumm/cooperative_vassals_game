@@ -399,12 +399,15 @@ implementers never run at the same time.
 Before another implementer takes over a branch (on `HANDOVER:`, or to replace one), free it. The new one is refused git
 outside its own worktree, and git does not switch to a branch that another worktree has checked out. You are not
 isolated, so you do this with `git -C <folder>`, where `<folder>` is the old implementer's worktree.
-1. If `git worktree list` shows the branch in a folder, look at `git -C <folder> status --short`. Anything there but the
-   untracked `KEEP-WORKTREE` is unfinished work: commit it (files by name, never `KEEP-WORKTREE`) and push. Then
-   `git -C <folder> switch --detach`. For a folder that is listed but gone, run `git worktree prune`.
+1. If the folder exists, on the branch or detached, run plain `git -C <folder> status`. Finish or abort a rebase it
+   reports: that holds the branch although the list does not show it. Anything but the untracked `KEEP-WORKTREE` is
+   unfinished work: commit it (files by name, never `KEEP-WORKTREE`) on the branch (switch to it first if detached) and
+   push. Then `git -C <folder> switch --detach`. For a folder that is listed but gone, run `git worktree unlock <folder>`
+   if it is locked, then `git worktree prune`.
 2. Check that the branch is pushed: after `git fetch origin`, `<branch>` and `origin/<branch>` are the same commit (after
-   a handover, the one it names); if not, `git -C <folder> push origin <branch>`. Check too that `git worktree list`
-   shows it nowhere.
+   a handover, the one it names); if not, `git -C <folder> push origin <branch>`. If the folder is gone, you cannot push
+   (the hook refuses it from the main folder): tell the new implementer to push the branch first. Check too that
+   `git worktree list` shows it nowhere.
 
 ## Security review
 Run the FRESHNESS CHECK. Start the security reviewer: Agent, `general-purpose`, `isolation: worktree` (so it is separate
@@ -541,7 +544,7 @@ messaging any session.
   the IMPLEMENTER BRIEF with:
   "You take over branch `<branch>`; create no new branch. Work only in your own worktree: run `git fetch origin`, then
   `git switch <branch>`."
-  Name no other folder in the brief. Tell it the PR and what is left; if the old worktree is gone, also that only pushed
+  Name no other folder in the brief. Tell it the PR and what is left; if the old worktree is gone, also that only committed
   work is carried over. If no branch was made yet, use the usual brief.
   Either way, the brief carries every question already answered, with the approved approach note and the designer's
   words, and says not to ask them again.
