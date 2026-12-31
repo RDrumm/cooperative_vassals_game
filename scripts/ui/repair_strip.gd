@@ -1,10 +1,11 @@
 class_name RepairStrip
 extends PanelContainer
-## What a tap on a damaged road shows over the map (#530): where it is and a button that adds its
-## repair to the build queue. Every tap on a damaged space asks, whatever else is there, except
+## What a tap on a damaged road, or on the player's own damaged town or building (#507), shows over
+## the map (#530): what and where it is and a button that adds its repair to the build queue. Every
+## tap on such a space asks, whatever else is there, except
 ## while a selected unit's destination is being chosen: that tap only sets the destination. It
 ## closes by its cross, by a tap elsewhere, once its repair is in the build queue, or once the view
-## no longer shows the space damaged.
+## no longer shows anything there for the player to repair.
 
 signal repair_pressed(space: String)
 
@@ -40,18 +41,25 @@ func _init() -> void:
 	)
 
 
-## Opens for `space` when the view shows it damaged, and closes otherwise.
+## Opens for `space` when the view shows something the player may repair there, else closes.
 func open(view: GameView, space: String) -> void:
 	_space = space
 	refresh(view)
 
 
 func refresh(view: GameView) -> void:
-	if _space.is_empty() or not view.damaged.has(_space):
+	if _space.is_empty() or DamageState.repairable(view, _space).is_empty():
 		close()
 		return
-	_label.text = "Damaged road: %s" % MapMarkers.space_label(view, _space)
+	_label.text = "%s: %s" % [damage_text(view, _space), MapMarkers.space_label(view, _space)]
 	visible = true
+
+
+## "Damaged road", "Fully damaged quarry" or "Damaged town and road".
+static func damage_text(view: GameView, space: String) -> String:
+	var place := DamageState.own_place(view, space)
+	var lead := "Fully damaged" if place != null and place.is_stopped() else "Damaged"
+	return "%s %s" % [lead, " and ".join(DamageState.repairable(view, space))]
 
 
 func close() -> void:

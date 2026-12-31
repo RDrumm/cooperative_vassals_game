@@ -139,8 +139,10 @@ class Loss:
 	## Empty for a bearer or Builder the seat could not see die.
 	var space: String = ""
 	var lost_at: int = 0
-	## What a lost Wagon carried.
+	## What a lost Wagon carried, or what a raid took.
 	var cargo: Array[Cargo] = []
+	## What a raid took from, "town" or "site"; empty for any other loss.
+	var robbed_from: String = ""
 	## The goods that ran short, for a unit disbanded for its upkeep; empty for any other loss.
 	var missing: Array[String] = []
 
@@ -256,9 +258,11 @@ var vision: Array[String] = []
 var own_units: Array[Unit] = []
 var ally_units: Array[Unit] = []
 var enemies: Array[Enemy] = []
-## The damaged spaces, the same for every seat.
+## The spaces with a damaged road, the same for every seat.
 var damaged: Array[String] = []
-## The seat's destroyed units, oldest first.
+## The damaged towns and buildings, the same for every seat (#507).
+var damaged_places: Array[DamageState.Place] = []
+## The seat's destroyed units and what raids took from it (#507), oldest first.
 var losses: Array[Loss] = []
 ## The seat's own supply, in the server's order.
 var supply: Array[Supply] = []
@@ -550,7 +554,7 @@ static func parse(body: Dictionary, known: GameView = null) -> GameView:
 		view.messages.append(message)
 	if not _parse_seats(body, view):
 		return null
-	if not (_parse_damaged(view, map_dict.get("damaged")) and _parse_losses(view, body.get("losses"))):
+	if not (DamageState.parse(view, map_dict) and _parse_losses(view, body.get("losses"))):
 		return null
 	if not _parse_supply(view, body.get("supply")):
 		return null
@@ -628,17 +632,6 @@ static func _parse_builder(raw: Variant) -> Builder:
 	return builder
 
 
-static func _parse_damaged(view: GameView, value: Variant) -> bool:
-	if not value is Array:
-		return false
-	var list: Array = value
-	for space: Variant in list:
-		if not space is String:
-			return false
-		view.damaged.append(str(space))
-	return true
-
-
 static func _parse_losses(view: GameView, value: Variant) -> bool:
 	if not value is Array:
 		return false
@@ -662,8 +655,12 @@ static func _parse_losses(view: GameView, value: Variant) -> bool:
 		loss.kind = str(data["kind"])
 		loss.space = "" if unknown else str(space)
 		loss.lost_at = int(data["lostAt"])
-		if loss.kind == "wagon" and not _parse_cargo(data.get("cargo"), loss.cargo):
+		if loss.kind in ["wagon", "raid"] and not _parse_cargo(data.get("cargo"), loss.cargo):
 			return false
+		if loss.kind == "raid":
+			if not data.get("from") is String:
+				return false
+			loss.robbed_from = str(data["from"])
 		if data.has("disbanded") and not UpkeepState.read_missing(data["disbanded"], loss.missing):
 			return false
 		view.losses.append(loss)

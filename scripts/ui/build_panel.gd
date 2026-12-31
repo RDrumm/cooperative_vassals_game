@@ -13,8 +13,8 @@ signal move_requested(job_id: String, before: String)
 signal space_pressed(space: String)
 
 const EMPTY_TEXT := (
-	"No jobs. Tap a damaged road on the map to add a repair, or a resource or a space by your "
-	+ "town to build."
+	"No jobs. Tap a damaged road, town or building of yours on the map to add a repair, or a "
+	+ "resource or a space by your town to build."
 )
 const HANDLE_TEXT := "≡"
 
@@ -113,9 +113,12 @@ static func job_state(view: GameView, job: GameView.BuildJob, now_ms: int) -> St
 	return "Waiting"
 
 
-## "1. Repair road: your town" or "2. Build quarry: 3,1", with the state line under it.
+## "1. Repair road: your town" or "2. Build quarry: 3,1", with the state line under it. A repair
+## names what is left to repair on its space, and only "Repair" once that is nothing (its Builder
+## goes on for the neighbours).
 static func job_text(view: GameView, job: GameView.BuildJob, number: int, now_ms: int) -> String:
-	var what := "Repair road"
+	var things := DamageState.repairable(view, job.space)
+	var what := "Repair" if things.is_empty() else "Repair %s" % " and ".join(things)
 	if job.kind == "build":
 		what = "Build %s" % BuildingState.kind_name(job.building)
 	return "%d. %s: %s\n%s" % [

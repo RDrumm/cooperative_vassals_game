@@ -1,7 +1,8 @@
 class_name LossNotice
 extends PanelContainer
 ## The amber strip over the top of the map that tells the player of a lost Soldier or Builder
-## (#421), bearer (#444) or Wagon (#503): what, the space, what a Wagon carried, and the game time
+## (#421), bearer (#444) or Wagon (#503), or of goods a raid took from a town or build site (#507):
+## what, the space, what a Wagon carried or a raid took, and the game time
 ## of the newest loss not yet seen, with how many are waiting, "Show" and a cross. A bearer or
 ## Builder the player could not see die names no space and has no "Show". It only reports presses;
 ## "Show" makes the game screen move the map and the cross makes it mark the loss seen. A loss stays
@@ -64,10 +65,18 @@ static func unseen(view: GameView, seen: SeenIds) -> Array[GameView.Loss]:
 static func notice_text(view: GameView, loss: GameView.Loss, waiting: int) -> String:
 	var unit: String = KIND_TEXTS.get(loss.kind, loss.kind.capitalize())
 	var place := "" if loss.space.is_empty() else " at " + MapMarkers.space_label(view, loss.space)
+	var when := ServerClock.format_game_time(loss.lost_at)
+	if loss.kind == "raid":
+		# A town's space is named "your town" already.
+		var target := MapMarkers.space_label(view, loss.space)
+		if loss.robbed_from == "site":
+			target = "your build site" + place
+		var took := SupplyPanel.cargo_text(loss.cargo)
+		var raid := "Raid on %s\ntook %s\ngame time %s" % [target, took, when]
+		return raid if waiting <= 1 else "%s  (1 of %d)" % [raid, waiting]
 	var carried := ""
 	if not loss.cargo.is_empty():
 		carried = "\nwith " + SupplyPanel.cargo_text(loss.cargo)
-	var when := ServerClock.format_game_time(loss.lost_at)
 	var text := "%s lost%s%s\ngame time %s" % [unit, place, carried, when]
 	if not loss.missing.is_empty():
 		var why := "not enough %s for upkeep" % missing_text(loss)
