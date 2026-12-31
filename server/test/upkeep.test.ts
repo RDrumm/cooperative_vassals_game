@@ -119,6 +119,16 @@ describe("upkeep", () => {
     await db.pool.query("UPDATE units SET damage = 2 WHERE game_id = $1 AND id = ANY($2)", [id, unitIdList]);
   }
 
+  /**
+   * A unit at seat 0's hold with an id set by `key` and `n`, for tests of a random draw: it picks by place in id order,
+   * so with the ids the server makes, which unit a key picks would change from run to run.
+   */
+  async function numbered(id: string, kind: UnitKind, key: number, n: number): Promise<string> {
+    const fixed = `00000000-0000-4000-8000-${String(key * 100 + n).padStart(12, "0")}`;
+    await db.pool.query("UPDATE units SET id = $3 WHERE game_id = $1 AND id = $2", [id, await unit(id, kind), fixed]);
+    return fixed;
+  }
+
   /** A Soldier of seat 0 at `space` in a running fight. */
   async function fighter(id: string, space: string): Promise<{ soldierId: string; raiderId: string }> {
     const soldierId = await unit(id, "soldier", space);
@@ -186,8 +196,11 @@ describe("upkeep", () => {
     const chosen = new Set<number>();
     for (const key of KEYS) {
       const id = await game({ upkeep_scout_food: 0 }, key);
-      const soldiers = [await unit(id, "soldier"), await unit(id, "soldier"), await unit(id, "soldier")];
-      await unit(id, "scout");
+      const soldiers: string[] = [];
+      for (const n of [1, 2, 3]) {
+        soldiers.push(await numbered(id, "soldier", key, n));
+      }
+      await numbered(id, "scout", key, 4);
       await supply(id, 0, 20);
       await pass(id, DAY);
       const [gone] = await disbanded(id);
@@ -202,8 +215,8 @@ describe("upkeep", () => {
     const seen = new Set<boolean>();
     for (const key of KEYS) {
       const id = await game({}, key);
-      const healthy = await unit(id, "soldier");
-      const wounded = [await unit(id, "soldier"), await unit(id, "soldier")];
+      const healthy = await numbered(id, "soldier", key, 1);
+      const wounded = [await numbered(id, "soldier", key, 2), await numbered(id, "soldier", key, 3)];
       await wound(id, ...wounded);
       await supply(id, 3, 10);
       await pass(id, DAY);
