@@ -65,7 +65,7 @@ func test_kind_names() -> void:
 func test_builders_away_have_discs() -> void:
 	var view := GameView.new()
 	view.seat = 0
-	for row: Array in [["at_hold", "-3,0"], ["working", "0,0"], ["lost", ""]]:
+	for row: Array in [["at_hold", "-3,0"], ["working", "0,0"], ["away", ""], ["lost", ""]]:
 		var builder := GameView.Builder.new()
 		builder.state = row[0]
 		builder.space = row[1]

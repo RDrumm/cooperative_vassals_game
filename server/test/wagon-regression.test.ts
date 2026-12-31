@@ -58,13 +58,13 @@ describe("what Wagons must not change", () => {
       [id, placeKind, amount],
     );
 
-  /** Guards the loss list's rules: an unknown kind is refused, and only a bearer's loss may lack a space. */
-  it("refuses a loss of an unknown kind, or a soldier's or Builder's without a space", async () => {
+  /** Guards the loss list's rules: an unknown kind is refused, and only a bearer's or Builder's loss may lack a space. */
+  it("refuses a loss of an unknown kind, or a soldier's without a space", async () => {
     const id = await game();
     await assert.rejects(loss(id, "scout", "a1"), /losses_kind_check/);
     await assert.rejects(loss(id, "soldier", null), /losses_space_known/);
-    await assert.rejects(loss(id, "builder", null), /losses_space_known/);
     await loss(id, "bearer", null);
+    await loss(id, "builder", null);
   });
 
   /** Guards the goods list's rules: an unknown kind of place and an amount below zero are refused. */

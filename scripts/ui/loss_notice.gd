@@ -2,10 +2,10 @@ class_name LossNotice
 extends PanelContainer
 ## The amber strip over the top of the map that tells the player of a lost Soldier or Builder
 ## (#421), bearer (#444) or Wagon (#503): what, the space, what a Wagon carried, and the game time
-## of the newest loss not yet seen, with how many are waiting, "Show" and a cross. A bearer the
-## player could not see die names no space and has no "Show". It only reports presses; "Show" makes
-## the game screen move the map and the cross makes it mark the loss seen. A loss stays until the
-## cross is pressed, also over a restart (`SeenIds`).
+## of the newest loss not yet seen, with how many are waiting, "Show" and a cross. A bearer or
+## Builder the player could not see die names no space and has no "Show". It only reports presses;
+## "Show" makes the game screen move the map and the cross makes it mark the loss seen. A loss stays
+## until the cross is pressed, also over a restart (`SeenIds`).
 
 signal show_pressed(loss: GameView.Loss)
 signal dismiss_pressed(loss: GameView.Loss)

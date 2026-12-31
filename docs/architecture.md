@@ -186,8 +186,9 @@ draw from it (designer, 2026-12-25).
   rewritten only when the number of Builders on the space changes, and one `repair_done` event per space is queued for
   when the work runs out. That event deletes the row. No draws.
 - `repair_hours` is ruleset config (version 19).
-- View: a seat's own Builder has `repair` (`space` and `doneAt`, or null). `doneAt` counts every Builder on the space,
-  seen or not (accepted, designer, 2026-12-25). No other seat is sent it.
+- View: a seat's own Builder has `repair` (`space` and `doneAt`, or null), only while it is in the seat's vision
+  (#554). `doneAt` counts every Builder on the space, seen or not (accepted, designer, 2026-12-25). No other seat is
+  sent it.
 
 **As built (#530, Builders and the build queue).** `server/src/world/builders.ts` (walking and the four commands) and
 `repairs.ts` (who takes which job); rules in `docs/design.md` MH-10 and MH-15.
@@ -206,15 +207,30 @@ draw from it (designer, 2026-12-25).
   `.../:jobId/remove` and `.../:jobId/resume`. Each runs under the game lock and refuses an account that no longer
   holds the seat (404), a frozen seat and a finished game; a job is looked up by game, seat and id, so another seat's
   answers like a missing one. A move of or before a started job is a 409 and changes nothing.
-- View: `units.builders` (own, live), `units.otherBuilders` (`seat`, `space`, `travel`; only in vision, not waiting at
+- View: `units.builders` (own, see #554 below), `units.otherBuilders` (`seat`, `space`, `travel`; only in vision, not waiting at
   its own hold) and `builds` (own queue, in order). Builders add nothing to vision. QA reveal-all shows all of both.
 - Client: `BuildPanel` (the header's "Build"), `RepairStrip` (a tap on a damaged space), and Builder discs that are no
   units (`MapMarkers`).
 
+**As built (#554, own Builders out of sight).** `builderViews` sends an own Builder under the same `visionOf` test as a
+bearer (the space it is in: the one it left, until it arrives).
+
+- Every own Builder has an entry with `slot`, `state`, `jobId`, `space`, `travel` and `repair`. In vision (its hold
+  always is): the stored state with all of them. Out of vision: `state` is `away`, `jobId` as stored (null on the way
+  home) and the other three null. Lost: `lost`, the four others null, plus `returnsAt`. Unlike a bearer it is not left
+  out, so that the queue can say which job's Builder is away.
+- A lost Builder's `losses` row has a `space` only if the owner could see it then, decided once as for a bearer;
+  `forgetUnseenLossPlaces` covers both, so a unit lost in the same millisecond gives no sight. Migration 0035 allows the
+  null. Builder losses noted before it keep their place.
+- Not hidden (designer, 2026-12-30): road damage disappearing and the job with it, the revision moving, and the time a
+  Builder takes to get home, which hints at how far it was.
+- Client: `BuildPanel` reads an `away` Builder as "away" on its line and its job's. It keeps nothing from an earlier
+  view, so the map has no disc or repair badge. A loss without a place has no "Show" and no gravestone.
+
 **As built (#444, telling the owner of a killed bearer).** `loseBearer` marks the message the bearer carried
 (`messages.bearer_killed`) and adds a `losses` row of kind `bearer` with a random id. Its `space` is stored only if the
 owner's vision (`visionOf`, the units left at that moment) covers it, else null, so no later view can give it away. A
-unit lost later in the same millisecond gives no vision either: `forgetUnseenBearerPlaces` nulls what it alone saw.
+unit lost later in the same millisecond gives no vision either: `forgetUnseenLossPlaces` (#554) nulls what it alone saw.
 `queryVisibleMessages` sends `bearerKilled: true` to the sender only, while their `deliveredAt` is null. Bearers
 destroyed before migration 0029 have no mark or row.
 

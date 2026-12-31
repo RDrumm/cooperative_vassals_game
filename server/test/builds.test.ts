@@ -405,15 +405,4 @@ describe("the build queue", () => {
     assert.deepEqual((await t.view(id, 1)).units.otherBuilders, []);
   });
 
-  /** Guards Builders giving no vision, and their owner seeing them live outside it. */
-  it("gives no vision, and its owner sees it anywhere", async () => {
-    const id = await t.game({ vision_radius_hops: 1 });
-    const before = (await t.view(id)).vision;
-    await t.damage(id, "b1");
-    await t.add(id, "b1");
-    await t.pass(id, 5 * HOP);
-    const seen = await t.view(id);
-    assert.deepEqual(seen.vision, before);
-    assert.equal((await t.builder(id)).space, "b1");
-  });
 });

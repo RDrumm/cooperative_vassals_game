@@ -54,6 +54,8 @@ static func builder_text(view: GameView, builder: GameView.Builder, now_ms: int)
 		state = "lost"
 		if builder.returns_at >= 0:
 			state += ", back in %s" % ServerClock.format_left(builder.returns_at - now_ms)
+	elif builder.state == "away":
+		state = "away"
 	elif builder.travel != null and builder.travel.waiting:
 		state = "stopped by a fight"
 	elif builder.state == "travelling":
@@ -81,6 +83,8 @@ static func job_state(view: GameView, job: GameView.BuildJob, now_ms: int) -> St
 		if builder.job_id != job.id:
 			continue
 		var who := "Builder %d" % (builder.slot + 1)
+		if builder.state == "away":
+			return "%s away" % who
 		if builder.travel != null and builder.travel.waiting:
 			return "%s stopped by a fight" % who
 		if builder.state == "travelling":

@@ -92,6 +92,7 @@ const W1 = "90000000-0000-4000-8000-000000000001";
 const W2 = "90000000-0000-4000-8000-000000000002";
 const W3 = "90000000-0000-4000-8000-000000000003";
 const L5 = "90000000-0000-4000-8000-0000000000f5";
+const L6 = "30000000-0000-4000-8000-0000000000f6";
 const T1 = "b0000000-0000-4000-8000-000000000001";
 const T2 = "b0000000-0000-4000-8000-000000000002";
 const T3 = "b0000000-0000-4000-8000-000000000003";
@@ -146,6 +147,8 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
         state: "travelling", space: "-2,0", destination: "-3,0", nextSpace: "-3,0", departedAt: 4000, arrivesAt: 604_000,
       }),
       builder(0, 2, { state: "lost", lostUntil: 86_405_000 }),
+      // Out of seat 0's vision (#554): its view says only that it is away.
+      builder(0, 3, { state: "working", space: "3,0", repair: { space: "3,0", doneAt: 7_205_000 } }),
       builder(1, 0, {
         state: "travelling", jobId: J4, space: "-2,0", destination: "0,1", nextSpace: "-1,0", departedAt: 4000,
         arrivesAt: 604_000,
@@ -179,6 +182,8 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       },
     ],
     losses: [
+      // A Builder the seat could not see die (#554): no place.
+      { seat: 0, unitId: L6, kind: "builder", space: null, lostAt: 1500 },
       { seat: 0, unitId: L4, kind: "bearer", space: null, lostAt: 2500 },
       { seat: 0, unitId: L1, kind: "soldier", space: "1,-1", lostAt: 3000 },
       { seat: 0, unitId: L2, kind: "builder", space: "0,1", lostAt: 4000 },

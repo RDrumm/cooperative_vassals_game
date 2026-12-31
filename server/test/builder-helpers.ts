@@ -36,6 +36,12 @@ export class BuilderWorld {
   db!: TestDatabase;
   wall!: FakeWallClock;
   world!: WorldDeps;
+  private readonly rules: Partial<Ruleset>;
+
+  /** `rules` apply to every game of this one; a test's own ruleset goes over them. */
+  constructor(rules: Partial<Ruleset> = {}) {
+    this.rules = rules;
+  }
 
   async open(): Promise<void> {
     this.db = await createTestDatabase();
@@ -54,7 +60,7 @@ export class BuilderWorld {
       // No raids unless a test asks, and nobody hits, so a fight runs until a test ends it.
       ruleset: {
         ...FLAT_GROUND, builder_seconds_per_hop: 300, raid_interval_hours: 96, soldier_hit_percent: 0,
-        raider_hit_percent: 0, ...ruleset,
+        raider_hit_percent: 0, ...this.rules, ...ruleset,
       },
     });
   }

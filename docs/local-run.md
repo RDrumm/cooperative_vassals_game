@@ -131,8 +131,9 @@ hold or in the King's land, and the game also adds its own every 6 game hours.
    `dev.sh qa spawn enemy <q,r>`, then `dev.sh qa raid <raider>` with the id it printed (or `dev.sh qa advance 1d`).
    A damaged space has a broken orange outline, and its roads have gaps and scorched spots.
 5. **Repair it.** Tap the damaged space and press "Repair" on the strip that opens. Press "Build": a Builder is on
-   the way. `dev.sh qa advance 1h` until the panel counts the repair down, then `dev.sh qa advance 4h`. The marks go
-   and the Builder walks home.
+   the way. The repair countdown shows only while the Builder is in your vision (2 spaces from your hold, or near a
+   unit of yours); farther out the panel reads only "Builder 1 away". `dev.sh qa advance 1h` until it counts down or,
+   out of vision, `dev.sh qa advance 1d`; then `dev.sh qa advance 4h`. The marks go and the Builder walks home.
 6. **Queue more.** Damage and queue three spaces (only two Builders leave). Drag the third by its ≡ handle, remove one
    with ✕, and check that window 2 sees nothing of the queue.
 7. **Lose a bearer or Builder.** Add the repair of a damaged space, then put a raider on it (no Soldier there) before
