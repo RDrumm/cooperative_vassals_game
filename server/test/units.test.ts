@@ -456,7 +456,9 @@ describe("units in a game", () => {
       const after = await view(0);
       assert.deepEqual(after.units, before.units);
       assert.equal(JSON.stringify(after).includes(theirs), false);
-      assert.equal(JSON.stringify(after).includes("scout"), false);
+      // `training.units` is the price list every seat is sent (#508); it names the kinds, whoever has units.
+      assert.deepEqual(after.training.units, before.training.units);
+      assert.equal(JSON.stringify({ ...after, training: after.training.queue }).includes("scout"), false);
       assert.equal(JSON.stringify(await view(2)).includes(theirs), false);
       assert.deepEqual((await view(1)).units.own.map((u) => u.id), [theirs], "control: the owner sees it");
     });
