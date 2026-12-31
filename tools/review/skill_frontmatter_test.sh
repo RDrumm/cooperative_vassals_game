@@ -7,7 +7,8 @@
 # session of auto-implement and review-pr's limits on what it runs (#411), that a fix round is pushed once (#422), and
 # the security review of a security-sensitive issue, which stays on the Opus family (#433), and that an orchestrator
 # chat ends with the app's Archive button (#514). Checks the token savings (#535): the implementer agent and its short tool
-# list, the short queue file, and the separate server and client implementers.
+# list, the short queue file, and the separate server and client implementers. Checks that a second implementer takes over
+# a branch in its own worktree, after the branch is freed (#581).
 # Also checks the checks themselves by feeding them broken copies, which must fail.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -305,7 +306,25 @@ rules=(
 	'ORCHESTRATOR~Do the server part only'
 	'ORCHESTRATOR~Run lint and the targeted tests.'
 	'ORCHESTRATOR~the results of lint and the targeted tests'
-	'ORCHESTRATOR~Commit and push it, open no PR, and end with a message that begins `HANDOVER:`'
+	# A second implementer takes the branch over in its own worktree (#581).
+	'ORCHESTRATOR~Commit and push all of it, then free the branch in your worktree with `git switch --detach`'
+	'ORCHESTRATOR~Open no PR, and end with a message that begins `HANDOVER:`'
+	'ORCHESTRATOR~The handover holds: the branch and the pushed commit'
+	'ORCHESTRATOR~On `HANDOVER:`, free the branch as under "Handing a branch on"'
+	'ORCHESTRATOR~Before another implementer takes over a branch (on `HANDOVER:`, or to replace one), free it'
+	'ORCHESTRATOR~If the folder exists, on the branch or detached, run plain `git -C <folder> status`'
+	'ORCHESTRATOR~Finish or abort a rebase it reports'
+	'ORCHESTRATOR~Anything but the untracked `KEEP-WORKTREE` is unfinished work'
+	'ORCHESTRATOR~commit it (files by name, never `KEEP-WORKTREE`) on the branch (switch to it first if detached) and push'
+	'ORCHESTRATOR~Then `git -C <folder> switch --detach`'
+	'ORCHESTRATOR~run `git worktree unlock <folder>` if it is locked, then `git worktree prune`'
+	'ORCHESTRATOR~Check that the branch is pushed'
+	'ORCHESTRATOR~If the folder is gone, you cannot push (the hook refuses it from the main folder): tell the new implementer to push the branch first'
+	'ORCHESTRATOR~Check too that `git worktree list` shows it nowhere'
+	'ORCHESTRATOR~free the branch as under "Handing a branch on", then start a new one'
+	'ORCHESTRATOR~Work only in your own worktree: run `git fetch origin`, then `git switch <branch>`'
+	'ORCHESTRATOR~Name no other folder in the brief'
+	'ORCHESTRATOR~if the old worktree is gone, also that only committed work is carried over'
 	'ORCHESTRATOR~the message formats the client reads; what is left; every designer answer that still matters'
 	'ORCHESTRATOR~start a fresh implementer as in step 2 of "The run"'
 	'ORCHESTRATOR~The same branch and the same PR hold both parts'
@@ -381,6 +400,9 @@ retired=(
 	'Do not suggest archiving sessions'
 	# Implementers started with every tool (#535).
 	'Start the implementer: Agent, `general-purpose`'
+	# A replacement sent into the old implementer's worktree, where it is refused git (#581).
+	'work in that folder'
+	'shows a folder that has it'
 )
 
 # The checks below start no program: files are read and folded by bash itself.
