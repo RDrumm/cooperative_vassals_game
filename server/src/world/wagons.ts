@@ -3,8 +3,8 @@
  * fastest way under the current terrain and roads, chosen again when each hop starts. It takes no orders. A raider
  * destroys it and a fight stops it as they do bearers and Builders (`noncombatants.ts`). At a hold its cargo joins the
  * supply, where what goes over a cap is lost; at a town it goes into the town's refining lines and pool (`town-store.ts`);
- * at a build site it joins what has arrived (`buildings.ts`). Towns, buildings and build sites have them sent, and so
- * does a QA command.
+ * at a build site it joins what has arrived (`buildings.ts`); a claim's cargo is used up and the town it reaches becomes
+ * the seat's (#505, `town-claim.ts`). Towns, buildings, build sites and claims have them sent, and so does a QA command.
  */
 import type pg from "pg";
 import { AppError } from "../errors.ts";
@@ -16,6 +16,7 @@ import { nextHop, wagonPace } from "./movement.ts";
 import { WAGON_ARRIVE, isDeadly, loseWagon, syncNonCombatants } from "./noncombatants.ts";
 import { syncRepairs } from "./repairs.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
+import { claimTown } from "./town-claim.ts";
 import { receiveAtTown } from "./town-store.ts";
 import { loadRoadConditions } from "./units.ts";
 import type { Moment } from "./units.ts";
@@ -30,6 +31,8 @@ export interface NewWagon {
   siteId?: string;
   /** The seat's own site or building it leaves: `from` is where its Wagons stop. */
   fromSiteId?: string;
+  /** It claims `to`, an unclaimed outer town reserved for the seat (#505). */
+  claim?: boolean;
 }
 
 interface Departure {
@@ -53,8 +56,8 @@ async function hopFrom(
 }
 
 /**
- * Refuses a space that is neither the seat's hold nor one of its own towns, nor, when a site or building is named, where
- * the Wagons of that one stop and it is the seat's.
+ * Refuses a space that is neither the seat's hold nor one of the towns it owns, nor, when a site or building is named,
+ * where the Wagons of that one stop and it is the seat's.
  */
 async function requireOwnPlace(
   client: pg.PoolClient,
@@ -71,13 +74,22 @@ async function requireOwnPlace(
     if (site.rows.length > 0) {
       return;
     }
-  } else if (
-    map.holdForSeat(seat) === space ||
-    map.places.towns.some((town) => town.seat === seat && town.space === space)
-  ) {
+  } else if (map.holdForSeat(seat) === space || (map.has(space) && (await ownsTown(client, gameId, seat, space)))) {
     return;
   }
-  throw new AppError(400, "not_your_place", "A Wagon goes from and to the seat's own places only.");
+  throw notYourPlace();
+}
+
+const notYourPlace = (): AppError =>
+  new AppError(400, "not_your_place", "A Wagon goes from and to the seat's own places only.");
+
+async function ownsTown(client: pg.PoolClient, gameId: string, seat: number, space: SpaceId): Promise<boolean> {
+  const found = await client.query("SELECT 1 FROM towns WHERE game_id = $1 AND space = $2 AND seat = $3", [
+    gameId,
+    space,
+    seat,
+  ]);
+  return found.rows.length > 0;
 }
 
 /**
@@ -87,7 +99,12 @@ async function requireOwnPlace(
 export async function sendWagon(client: pg.PoolClient, moment: Moment, wagon: NewWagon): Promise<void> {
   const { id, seat, from, to, cargo } = wagon;
   await requireOwnPlace(client, moment, seat, from, wagon.fromSiteId);
-  await requireOwnPlace(client, moment, seat, to, wagon.siteId);
+  // A claim goes to the one kind of place that is not yet the seat's own.
+  if (wagon.claim !== true) {
+    await requireOwnPlace(client, moment, seat, to, wagon.siteId);
+  } else if (!moment.map.isOuterTownOf(to, seat)) {
+    throw notYourPlace();
+  }
   if (from === to) {
     throw new AppError(400, "bad_request", "A Wagon goes from one place to another.");
   }
@@ -96,9 +113,9 @@ export async function sendWagon(client: pg.PoolClient, moment: Moment, wagon: Ne
   }
   const hop = await hopFrom(client, moment, { id, from, destination: to });
   await client.query(
-    `INSERT INTO wagons (id, game_id, seat, space, destination, next_space, departed_at, arrives_at, site_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-    [id, moment.gameId, seat, from, to, hop.to, moment.now, hop.arrivesAt, wagon.siteId ?? null],
+    `INSERT INTO wagons (id, game_id, seat, space, destination, next_space, departed_at, arrives_at, site_id, claim)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [id, moment.gameId, seat, from, to, hop.to, moment.now, hop.arrivesAt, wagon.siteId ?? null, wagon.claim === true],
   );
   for (const { good, amount } of cargo) {
     await setGoods(client, moment.gameId, { kind: "wagon", id }, good, amount);
@@ -112,13 +129,19 @@ export async function sendWagon(client: pg.PoolClient, moment: Moment, wagon: Ne
 async function deliver(
   client: pg.PoolClient,
   moment: Moment,
-  wagon: { id: string; seat: number; space: SpaceId; siteId: string | null },
+  wagon: { id: string; seat: number; space: SpaceId; siteId: string | null; claim: boolean },
 ): Promise<void> {
   const { gameId, config, map } = moment;
   const atHold = map.holdForSeat(wagon.seat) === wagon.space;
   const cargo = await takeCargo(client, gameId, wagon.id);
   // Gone before a town takes the goods, so nothing counts them as still on the way.
   await client.query("DELETE FROM wagons WHERE game_id = $1 AND id = $2", [gameId, wagon.id]);
+  // The materials are used up by the claim and never enter the town's store (designer, 2026-12-27).
+  if (wagon.claim) {
+    await claimTown(client, moment, wagon.seat, wagon.space);
+    await syncRepairs(client, moment);
+    return;
+  }
   // Before the places: a site's Wagons can stop in a town.
   if (wagon.siteId !== null) {
     await receiveAtSite(client, gameId, wagon.siteId, cargo);
@@ -145,9 +168,10 @@ async function onWagonArrive(context: EventContext): Promise<{ result: "gone" | 
     space: SpaceId;
     destination: SpaceId;
     siteId: string | null;
+    claim: boolean;
   }>(
     `UPDATE wagons SET space = next_space WHERE game_id = $1 AND id = $2
-     RETURNING id, seat, space, destination, site_id AS "siteId"`,
+     RETURNING id, seat, space, destination, site_id AS "siteId", claim`,
     [gameId, wagonId],
   );
   const wagon = found.rows[0];
@@ -196,7 +220,7 @@ export async function turnHome(client: pg.PoolClient, moment: Moment, wagonId: s
   await client.query("UPDATE wagons SET destination = $3 WHERE game_id = $1 AND id = $2", [gameId, wagonId, hold]);
   if (wagon.space === hold) {
     await cancel();
-    await deliver(client, moment, { id: wagonId, seat: wagon.seat, space: hold, siteId: null });
+    await deliver(client, moment, { id: wagonId, seat: wagon.seat, space: hold, siteId: null, claim: false });
     return;
   }
   const hop = await hopFrom(client, moment, { id: wagonId, from: wagon.space, destination: hold });

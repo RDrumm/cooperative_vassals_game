@@ -1,0 +1,21 @@
+{
+  "space": "c1",
+  "cost": [
+    {
+      "good": "food",
+      "amount": 10
+    },
+    {
+      "good": "wood",
+      "amount": 30
+    }
+  ],
+  "route": [
+    "A_hold",
+    "a1",
+    "a2",
+    "hub",
+    "c1"
+  ],
+  "onItsWay": false
+}

@@ -122,6 +122,11 @@ export class WorldMap {
     return this.order.has(space);
   }
 
+  /** Whether `space` is an outer town reserved for `seat`, claimed or not (#505). */
+  isOuterTownOf(space: string, seat: number): boolean {
+    return this.places.towns.some((town) => town.space === space && town.reservedFor === seat && town.seat === null);
+  }
+
   indexOf(space: SpaceId): number {
     const index = this.order.get(space);
     if (index === undefined) {

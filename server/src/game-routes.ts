@@ -8,6 +8,8 @@ import type { BuildPreview } from "./world/buildings.ts";
 import type { SentMessage } from "./world/bearers.ts";
 import { sendOrder } from "./world/orders.ts";
 import type { SentOrder } from "./world/orders.ts";
+import { claimOuterTown, previewTownClaim } from "./world/town-claim.ts";
+import type { ClaimPreview } from "./world/town-claim.ts";
 import { setTownLineDisabled, setTownRequest } from "./world/towns.ts";
 import type { TownReply } from "./world/towns.ts";
 import { loadFightLog } from "./world/fight-log.ts";
@@ -224,6 +226,33 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
       },
     );
   }
+
+  // Claiming an outer town (#505): what it takes and the way there, then the supply Wagon. The seat comes from the account.
+  scope.get<{ Params: { id: string; space: string } }>(
+    "/games/:id/towns/:space/claim",
+    async (request, reply): Promise<ClaimPreview> => {
+      const { id: gameId, space } = request.params;
+      const { accountId, fromSeat } = await member(request.account?.id, gameId);
+      void reply.header("cache-control", "no-store");
+      return previewTownClaim(world, { gameId, seat: fromSeat, accountId, space });
+    },
+  );
+
+  scope.post<{ Params: { id: string; space: string } }>(
+    "/games/:id/towns/:space/claim",
+    async (request, reply): Promise<{ space: string }> => {
+      const { id: gameId, space } = request.params;
+      const { accountId, fromSeat } = await member(request.account?.id, gameId);
+      const input: unknown = request.body;
+      const fields = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+      const { idempotencyKey } = fields;
+      if (typeof idempotencyKey !== "string") {
+        throw new AppError(400, "bad_request", "idempotencyKey (text) is required.");
+      }
+      void reply.header("cache-control", "no-store");
+      return claimOuterTown(world, { gameId, seat: fromSeat, accountId, space, idempotencyKey });
+    },
+  );
 
   scope.post<{ Params: { id: string } }>("/games/:id/builds", async (request, reply): Promise<{ jobId: string }> => {
     const gameId = request.params.id;

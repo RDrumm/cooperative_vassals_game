@@ -32,6 +32,9 @@ export interface Ruleset {
   build_cost_quarry_wood: number;
   build_cost_mine_wood: number;
   build_cost_gold_mine_wood: number;
+  /** What claiming an outer town takes from the supply (#505). */
+  claim_cost_wood: number;
+  claim_cost_food: number;
   /** Game hours a Builder needs to build a resource building with all its materials there. */
   building_build_hours: number;
   /** How much of its raw good a resource building sends to a town at each of the towns' moments. */
@@ -272,7 +275,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 31,
+  version: 32,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   // The speed of a Wagon, as a Builder travels beside one (designer, 2026-12-31). Remove when: the designer sets the
@@ -287,6 +290,9 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   build_cost_quarry_wood: 15,
   build_cost_mine_wood: 15,
   build_cost_gold_mine_wood: 20,
+  // Placeholders (#505: wood and food, designer). Remove when: the designer sets a claim's cost at playtest.
+  claim_cost_wood: 30,
+  claim_cost_food: 10,
   building_build_hours: 6,
   building_output_amount: 2,
   // Not a placeholder: every 3 hours (designer, 2026-12-30).
