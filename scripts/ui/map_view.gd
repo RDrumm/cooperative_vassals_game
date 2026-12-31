@@ -444,8 +444,9 @@ func _draw_damaged_space(space: String, center: Vector2, radius: float) -> void:
 	MapWarArt.damaged_space(self, MapLayout.corners(space, camera), center, radius, color)
 
 
-## A badge on every space the seat's own Builders are repairing, at any zoom. Not dimmed outside the
-## vision: the seat knows about its own repair either way.
+## A badge on every space the seat's own Builders are repairing, at any zoom. The server names a
+## repair only while its Builder is in vision (#554); the repaired neighbour may lie outside it, so
+## the badge is not dimmed there.
 func _draw_repairs(radius: float) -> void:
 	for space in MapMarkers.repair_spaces(view):
 		if view.spaces.has(space) and MapLayout.has_space(space):

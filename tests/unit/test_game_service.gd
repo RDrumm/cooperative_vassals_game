@@ -66,6 +66,7 @@ func _view_result(revision: int, server_time: int = 1000) -> ApiResult:
 			"supply": [],
 			"towns": [],
 			"requestChoices": [],
+			"training": { "limit": 10, "units": [], "queue": [] },
 			"wagons": { "own": [], "others": [] },
 			"builds": [],
 			"vision": [],

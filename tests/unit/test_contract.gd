@@ -88,10 +88,17 @@ func test_view_seat0_parses() -> void:
 	assert_false(view.messages[0].is_delivered())
 	assert_eq(view.messages[1].delivered_at, 900)
 	assert_eq([view.messages[0].bearer_killed, view.messages[2].bearer_killed], [false, true])
-	assert_eq([view.losses[0].kind, view.losses[0].space], ["bearer", ""])
+	# Neither the Builder nor the bearer it could not see die has a place (#444, #554).
+	assert_eq([view.losses[0].kind, view.losses[0].space], ["builder", ""])
+	assert_eq([view.losses[1].kind, view.losses[1].space], ["bearer", ""])
+	var away := view.own_builders[3]
+	var got := [away.state, away.space, away.travel, away.repair_space]
+	assert_eq(got, ["away", "", null, ""])
 
 
 ## Seat 0's terrain, roads, vision, own units (idle and moving), allies, enemy and intel are read.
+## The training (#508) is the queue limit, what a Soldier and a Scout cost and take, and the own
+## queue with the unit in training first; a waiting one has no finishing time.
 func test_view_seat0_map_units_and_intel() -> void:
 	var view := GameView.parse(_golden("view_seat0.json"))
 	assert_not_null(view)
@@ -118,10 +125,30 @@ func test_view_seat0_map_units_and_intel() -> void:
 	assert_eq([full.space, full.level, full.rising, full.changes_at], expected)
 	var rising := view.intel[1]
 	assert_eq([rising.space, rising.level, rising.changes_at], ["1,-1", 250, 3604100])
+	var training := view.training
+	assert_eq(training.limit, 10)
+	var offers: Array[Array] = []
+	for offer in training.offers:
+		offers.append([offer.kind, offer.duration_ms, SupplyPanel.cargo_text(offer.cost)])
+	assert_eq(
+		offers,
+		[
+			["soldier", 14400000, "Gold 10, Food 10, Wood 5"],
+			["scout", 7200000, "Gold 5, Food 5"],
+		] as Array[Array],
+	)
+	assert_eq(training.queue.size(), 2)
+	var first := training.queue[0]
+	assert_eq(
+		[first.id, first.kind, first.finishes_at],
+		["b0000000-0000-4000-8000-000000000001", "soldier", 14405000],
+	)
+	assert_eq([training.queue[1].kind, training.queue[1].finishes_at], ["scout", -1])
 
 
 ## The seat 1 view (refreshIntervalMs a number) parses: the interval is read in milliseconds and
-## the other seats' bearers are the two in the vision of seat 1's hold and unit.
+## the other seats' bearers are the two in the vision of seat 1's hold and unit. Its training queue
+## is its own one Scout.
 func test_view_seat1_parses() -> void:
 	var view := GameView.parse(_golden("view_seat1.json"))
 	assert_not_null(view)
@@ -135,6 +162,12 @@ func test_view_seat1_parses() -> void:
 	assert_eq(view.messages.size(), 2)
 	for message in view.messages:
 		assert_ne(message.body, "secret from 0 to 2", "another seat's undelivered body never arrives")
+	var other := view.training
+	assert_eq(other.queue.size(), 1)
+	assert_eq(
+		[other.queue[0].id, other.queue[0].kind],
+		["b0000000-0000-4000-8000-000000000003", "scout"],
+	)
 
 
 ## The seat fields of the golden views are read (#304): the host's code, the other frozen seats and

@@ -456,7 +456,9 @@ describe("units in a game", () => {
       const after = await view(0);
       assert.deepEqual(after.units, before.units);
       assert.equal(JSON.stringify(after).includes(theirs), false);
-      assert.equal(JSON.stringify(after).includes("scout"), false);
+      // `training.units` is the price list every seat is sent (#508); it names the kinds, whoever has units.
+      assert.deepEqual(after.training.units, before.training.units);
+      assert.equal(JSON.stringify({ ...after, training: after.training.queue }).includes("scout"), false);
       assert.equal(JSON.stringify(await view(2)).includes(theirs), false);
       assert.deepEqual((await view(1)).units.own.map((u) => u.id), [theirs], "control: the owner sees it");
     });
@@ -484,7 +486,7 @@ describe("buildView with units", () => {
   );
   const world: WorldSnapshot = {
     serverTime: 0, clockSpeed: 1, clockPaused: false, revision: 0, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD,
-    bearers: [], units, builders: [], builds: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], nextTownWagonAt: null, damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+    bearers: [], units, builders: [], builds: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], nextTownWagonAt: null, damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
   };
 
   /** Guards the pure filter: with every space occupied by every seat, each seat's `own` list is exactly its units, and the others appear only as allies, never as the seat's own. */

@@ -13,6 +13,7 @@ import { qaHandlers } from "./qa.ts";
 import { raidHandlers } from "./raids.ts";
 import { repairHandlers } from "./repairs.ts";
 import { townHandlers } from "./towns.ts";
+import { trainingHandlers } from "./training.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
 import { UNIT_ARRIVE, onUnitArrive, unitHandlers } from "./units.ts";
 import type { ArrivalOutcome } from "./units.ts";
@@ -40,6 +41,7 @@ export const worldHandlers: EventHandlers = {
   ...goodsHandlers,
   ...wagonHandlers,
   ...townHandlers,
+  ...trainingHandlers,
   ...repairHandlers,
   ...combatHandlers,
   ...nonCombatantHandlers,

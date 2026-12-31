@@ -25,9 +25,12 @@ func after_each() -> void:
 func _view_result(revision: int) -> ApiResult:
 	var body: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(GOLDEN))
 	body["revision"] = revision
-	# A lost Wagon's notice is covered in test_wagons.gd.
+	# A lost Wagon's notice is covered in test_wagons.gd, a Builder's without a place below.
 	var losses: Array = body["losses"]
-	body["losses"] = losses.filter(func(loss: Dictionary) -> bool: return loss["kind"] != "wagon")
+	body["losses"] = losses.filter(
+		func(loss: Dictionary) -> bool:
+			return loss["kind"] != "wagon" and (loss["kind"] != "builder" or loss["space"] != null)
+	)
 	return ApiResult.success(200, body)
 
 
@@ -110,6 +113,18 @@ func test_bearer_notice_shows_the_place_only_when_known() -> void:
 	assert_true(notice.show_button().visible)
 
 
+## A Builder lost out of sight (#554) is reported without a place: no "Show" and no gravestone.
+func test_builder_lost_out_of_sight_has_no_place() -> void:
+	var body: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(GOLDEN))
+	body["losses"] = [{ "unitId": "u", "kind": "builder", "space": null, "lostAt": 5000 }]
+	var view := GameView.parse(body)
+	var notice: LossNotice = add_child_autofree(LossNotice.new())
+	notice.show_view(view, SeenIds.new())
+	assert_eq(notice.text(), "Builder lost\ngame time 0:00:05")
+	assert_false(notice.show_button().visible)
+	assert_eq(MapLossMarks.by_space(view, 5000, SeenIds.new()), { })
+
+
 ## A sent message whose bearer was destroyed reads "bearer killed" (#444), a delivered one stays
 ## "delivered", and a mistyped flag or a unit loss without a space is refused.
 func test_inbox_shows_a_killed_bearer() -> void:
@@ -125,7 +140,7 @@ func test_inbox_shows_a_killed_bearer() -> void:
 	first["bearerKilled"] = "yes"
 	assert_null(GameView.parse(body))
 	first["bearerKilled"] = true
-	for kind: String in ["soldier", "builder"]:
+	for kind: String in ["soldier", "wagon"]:
 		body["losses"] = [{ "unitId": "u", "kind": kind, "space": null, "lostAt": 1 }]
 		assert_null(GameView.parse(body), kind)
 

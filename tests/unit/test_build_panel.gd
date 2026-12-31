@@ -159,6 +159,7 @@ func test_panel_lists_builders_and_jobs() -> void:
 			"Builder 1: repairing 0,1, 1 h left",
 			"Builder 2: on the way home",
 			"Builder 3: lost, back in 24 h",
+			"Builder 4: away",
 		] as Array[String],
 	)
 	assert_eq(
@@ -176,6 +177,30 @@ func test_panel_lists_builders_and_jobs() -> void:
 	panel.update_times(90000000)
 	assert_eq(panel.builder_lines()[0], "Builder 1: repairing 0,1, 1 min left", "never 0 min")
 	assert_eq(panel.builder_lines()[2], "Builder 3: lost, back in 1 min", "never 0 min")
+
+
+## A Builder out of the seat's vision (#554) reads only "away", on its own line and its job's, with
+## no repair badge or disc on the map and nothing kept from the view that still saw it.
+func test_an_away_builder_reads_only_away() -> void:
+	var panel := await _panel(GameView.parse(_golden()))
+	var body := _golden()
+	var units: Dictionary = body["units"]
+	var builders: Array = units["builders"]
+	builders[0] = {
+		"slot": 0, "state": "away", "jobId": J1, "space": null, "travel": null, "repair": null,
+	}
+	builders.resize(1)
+	units["otherBuilders"] = []
+	var view := GameView.parse(body)
+	panel.show_view(view, 0)
+	panel.update_times(5000)
+	assert_eq(panel.builder_lines(), ["Builder 1: away"] as Array[String])
+	assert_eq(panel.job_lines()[0], "1. Repair road: 0,1\nBuilder 1 away")
+	assert_eq(MapMarkers.repair_spaces(view), [] as Array[String])
+	var discs := MapMarkers.for_view(view).filter(
+		func(marker: MapMarkers.Marker) -> bool: return marker.builder_seat >= 0,
+	)
+	assert_eq(discs, [])
 
 
 ## A Builder at its hold, stopped by a fight or on the way to its job says so, as does its job.

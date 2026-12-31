@@ -232,12 +232,20 @@
       },
       {
         "slot": 2,
-        "state": "lost",
         "jobId": null,
         "space": null,
         "travel": null,
         "repair": null,
+        "state": "lost",
         "returnsAt": 86405000
+      },
+      {
+        "slot": 3,
+        "jobId": null,
+        "space": null,
+        "travel": null,
+        "repair": null,
+        "state": "away"
       }
     ],
     "otherBuilders": [
@@ -327,6 +335,55 @@
       "paused": false
     }
   ],
+  "training": {
+    "limit": 10,
+    "units": [
+      {
+        "kind": "soldier",
+        "durationMs": 14400000,
+        "cost": [
+          {
+            "good": "gold",
+            "amount": 10
+          },
+          {
+            "good": "food",
+            "amount": 10
+          },
+          {
+            "good": "wood",
+            "amount": 5
+          }
+        ]
+      },
+      {
+        "kind": "scout",
+        "durationMs": 7200000,
+        "cost": [
+          {
+            "good": "gold",
+            "amount": 5
+          },
+          {
+            "good": "food",
+            "amount": 5
+          }
+        ]
+      }
+    ],
+    "queue": [
+      {
+        "id": "b0000000-0000-4000-8000-000000000001",
+        "kind": "soldier",
+        "finishesAt": 14405000
+      },
+      {
+        "id": "b0000000-0000-4000-8000-000000000002",
+        "kind": "scout",
+        "finishesAt": null
+      }
+    ]
+  },
   "wagons": {
     "own": [
       {
@@ -423,6 +480,12 @@
     }
   ],
   "losses": [
+    {
+      "unitId": "30000000-0000-4000-8000-0000000000f6",
+      "kind": "builder",
+      "space": null,
+      "lostAt": 1500
+    },
     {
       "unitId": "30000000-0000-4000-8000-0000000000f4",
       "kind": "bearer",
