@@ -198,12 +198,13 @@ async function onWagonArrive(context: EventContext): Promise<{ result: "gone" | 
 
 /**
  * Turns a Wagon bound for a site back to its hold from where it is, with its cargo: the one case where a Wagon changes
- * its destination. A step already going that way keeps its timing; in the hold it delivers at once.
+ * its destination. A step already going that way keeps its timing; in the hold it delivers at once. Nothing turned
+ * home claims anything (#505).
  */
 export async function turnHome(client: pg.PoolClient, moment: Moment, wagonId: string): Promise<void> {
   const { gameId, map, now, schedule } = moment;
   const found = await client.query<{ seat: number; space: SpaceId; next_space: SpaceId }>(
-    "UPDATE wagons SET site_id = NULL WHERE game_id = $1 AND id = $2 RETURNING seat, space, next_space",
+    "UPDATE wagons SET site_id = NULL, claim = false WHERE game_id = $1 AND id = $2 RETURNING seat, space, next_space",
     [gameId, wagonId],
   );
   const wagon = found.rows[0];

@@ -102,7 +102,8 @@ func send_claim(space: String) -> void:
 	var view := _screen._poller.view
 	var command := _screen.service.claims.send.bind(_screen.entry.game_id, space, view)
 	if await _send(command, WAGON_SENT_TEXT) and strip.space == space:
-		strip.mark_sent(view)
+		# The view as it is now: a poll answered during the send may have replaced `view`.
+		strip.mark_sent(_screen._poller.view)
 
 
 func _open_claim(space: String) -> void:

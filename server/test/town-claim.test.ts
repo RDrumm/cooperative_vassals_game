@@ -14,13 +14,14 @@ import { AppError } from "../src/errors.ts";
 import { addBuild, previewBuild } from "../src/world/builders.ts";
 import type { CreateGameOptions } from "../src/world/game.ts";
 import type { StoredMap } from "../src/world/game-map.ts";
+import { scheduleEvent } from "../src/world/game.ts";
 import { qaKickSeat, qaSetSupply, qaStockTown } from "../src/world/qa.ts";
 import type { Ruleset } from "../src/world/ruleset.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
 import { runCommand } from "../src/world/settle.ts";
 import { claimOuterTown, previewTownClaim } from "../src/world/town-claim.ts";
 import { setTownRequest } from "../src/world/towns.ts";
-import { sendWagon } from "../src/world/wagons.ts";
+import { sendWagon, turnHome } from "../src/world/wagons.ts";
 import type { SeatView } from "../src/world/view.ts";
 import { BuilderWorld, HOUR, MIN } from "./builder-helpers.ts";
 import { storedMapOf } from "./fixtures/map.ts";
@@ -227,6 +228,26 @@ describe("claiming an outer town", () => {
         to,
       );
     }
+  });
+
+  /** Guards a claim Wagon turned home: it brings its materials back and makes no town of the hold. */
+  it("claims nothing once a claim Wagon is turned home", async () => {
+    const id = await game();
+    await claim(id);
+    await t.pass(id, 2 * HOP);
+    const wagonId = (await t.view(id)).wagons.own[0]?.id ?? "";
+    await runCommand<null>(t.world, id, async ({ client, game: running, map, now }) => {
+      const schedule = (kind: string, at: number, payload: Record<string, string | number>): Promise<void> =>
+        scheduleEvent(client, id, kind, at, payload);
+      await turnHome(client, { gameId: id, config: running.config, map, now, schedule }, wagonId);
+      return { value: null, changed: true };
+    });
+    await t.pass(id, WAY);
+    const view = await t.view(id);
+    assert.deepEqual(view.wagons.own, []);
+    assert.deepEqual(view.towns.map((town) => town.space), ["2,0"]);
+    assert.equal(view.units.builders.length, 1);
+    assert.deepEqual(await goods(id), [70, 30]);
   });
 
   /** Guards Must 1's materials: without all of them nothing is taken and the key stays unused. */

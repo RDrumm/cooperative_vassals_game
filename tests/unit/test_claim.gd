@@ -183,6 +183,36 @@ func test_tap_shows_the_claim_and_sends_the_wagon() -> void:
 	assert_false(button.visible, "the view from before the send does not bring it back")
 
 
+## A view that arrives while the send is under way, and does not show the Wagon yet, does not bring
+## the button back once the send has succeeded.
+func test_a_poll_during_the_send_does_not_bring_the_button_back() -> void:
+	var api := DeferredApiClient.new()
+	var session := Session.new(api, _store)
+	session.load_saved()
+	var entry := GameEntry.new()
+	entry.game_id = "g1"
+	entry.seat_count = 3
+	var screen := GameScreen.new()
+	screen.service = GameService.new(session)
+	screen.entry = entry
+	add_child_autofree(screen)
+	screen._poller.stop()
+	screen._poller.view = GameView.parse(_body())
+	screen._build_desk.open_for(TOWN, 0)
+	api.answer(api.calls.size() - 1, ApiResult.success(200, _preview_body()))
+	await wait_process_frames(2)
+	var strip := screen._build_desk.strip
+	strip.action_button().pressed.emit()
+	var sent := api.calls.size() - 1
+	_show(screen, _body())
+	api.answer(sent, ApiResult.success(200, { "space": TOWN }))
+	await wait_process_frames(2)
+	# The next frame brings the strip up to date with the view the poll left.
+	screen._build_desk.update_time(2000)
+	assert_string_contains(strip.text(), BuildingStrip.ON_ITS_WAY_TEXT)
+	assert_false(strip.action_button().visible)
+
+
 ## With a Wagon already on its way there is no send button.
 func test_no_send_while_a_wagon_is_on_its_way() -> void:
 	var screen := await _tapped(FakeApiClient.new(), true)

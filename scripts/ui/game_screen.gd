@@ -12,37 +12,41 @@ extends Control
 ## The "Build" button shows the `BuildPanel`: the seat's Builders and build queue (#530). A tap on a
 ## damaged space, while no destination is being chosen, opens the `RepairStrip` under the other
 ## strips; the tap does the rest of what it did. A tap on a space that could take a resource
-## building, or on an own one, opens the `BuildingStrip` under that (#506); so does a tap on an
-## outer town reserved for the seat, to claim it (#505). `BuildDesk` sends what both strips and the
-## queue ask for. The inbox, Seats, Fights, Supply and Build share one space, at most one of them
-## open (#473): opening one closes the others, and a closed one does not come back by itself. When a
-## poll finds the game gone and the game list says this account was removed, polling stops and the
-## screen says so. The composer is built once and never rebuilt by a refresh, so a refresh cannot
-## overwrite a draft. Orders (#202): tapping the map fills the `OrderDraft`, and the `OrderBar`
-## above the composer confirms it. After the server accepts an order the status line says only that
-## it was sent. While the on-screen keyboard is open the map ignores taps (#235); a selection stays
-## as it was. Portrait phone layout (#59): the header wraps, the inbox is one scroll (Received above
-## Sent) and the composer sits at the bottom, so it stays just above the on-screen keyboard when
-## `main.gd` insets the screen. The map and inbox have no minimum height, so while the keyboard is
-## open they shrink and only the header and composer keep their height. Buttons, the text box and
-## the recipient list are touch-sized. Collapsible inbox (#369): a badge button in the map's
-## top-left corner opens or closes the message lists with one tap. Collapsed, the map takes the
-## freed height and the badge counts received messages not yet seen with the inbox open
-## (`InboxSeen`); a new message never expands the inbox. The order row stays, over the bottom of the
-## map, so that showing, hiding or changing it never changes the map's size or position (#384).
-## While the on-screen keyboard is open that row is hidden; the selection is kept. The screen always
-## opens collapsed, so nothing is marked seen until the player opens the inbox (#370); only a tapped
-## notification opens it expanded (`start_inbox_expanded`). Whether it is collapsed is kept only
-## while this screen is open; the seen ids are saved on the device. Losses (#421): a `LossNotice`
-## over the top of the map, under its two buttons, names the newest lost unit not yet seen; "Show"
-## moves the map there, and only its cross marks it seen (saved on the device, `loss_seen`).
+## building, or on an own one, opens the `BuildingStrip` under that (#506). `BuildDesk` sends what
+## both strips and the queue ask for. A tap on an outer town reserved for the seat opens the
+## `BuildingStrip` too, to claim it (#505).
+## The inbox, Seats, Fights, Supply and Build share one space, at most one of them open (#473):
+## opening one closes the others, and a closed one does not come back by itself.
+## When a poll finds the game gone and the game list says this account was removed, polling stops
+## and the screen says so.
+## The composer is built once and never rebuilt by a refresh, so a refresh cannot overwrite a draft.
+## Orders (#202): tapping the map fills the `OrderDraft`, and the `OrderBar` above the composer
+## confirms it. After the server accepts an order the status line says only that it was sent.
+## While the on-screen keyboard is open the map ignores taps (#235); a selection stays as it was.
+## Portrait phone layout (#59): the header wraps, the inbox is one scroll (Received above Sent) and
+## the composer sits at the bottom, so it stays just above the on-screen keyboard when `main.gd`
+## insets the screen. The map and inbox have no minimum height, so while the keyboard is open they
+## shrink and only the header and composer keep their height. Buttons, the text box and the
+## recipient list are touch-sized.
+## Collapsible inbox (#369): a badge button in the map's top-left corner opens or closes the message
+## lists with one tap. Collapsed, the map takes the freed height and the badge counts received
+## messages not yet seen with the inbox open (`InboxSeen`); a new message never expands the inbox.
+## The order row stays, over the bottom of the map, so that showing, hiding or changing it never
+## changes the map's size or position (#384). While the on-screen keyboard is open that row is
+## hidden; the selection is kept. The screen always opens collapsed, so nothing is marked seen until
+## the player opens the inbox (#370); only a tapped notification opens it expanded
+## (`start_inbox_expanded`). Whether it is collapsed is kept only while this screen is open; the
+## seen ids are saved on the device.
+## Losses (#421): a `LossNotice` over the top of the map, under its two buttons, names the newest
+## lost unit not yet seen; "Show" moves the map there, and only its cross marks it seen (saved on
+## the device, `loss_seen`).
 ## Gravestones (#454): `MapLossMarks` marks where a Soldier or Builder was lost; a tap on one, while
 ## no destination is being chosen, also opens `LossInfo` under the notice. What the tap does on the
-## map (selecting a unit) still happens. "Remove" is saved on the device (`loss_removed`). Network
-## loss (#42): a `ConnectionBanner` at the top shows while polls cannot reach the server. The poller
-## keeps polling at its normal interval, and the next answer from the server hides it. A send is
-## never resent by itself, so a send that cannot get through says so in the status line instead
-## (press Send again); its answer still hides the banner when the server replied.
+## map (selecting a unit) still happens. "Remove" is saved on the device (`loss_removed`).
+## Network loss (#42): a `ConnectionBanner` at the top shows while polls cannot reach the server.
+## The poller keeps polling at its normal interval, and the next answer from the server hides it. A
+## send is never resent by itself, so a send that cannot get through says so in the status line
+## instead (press Send again); its answer still hides the banner when the server replied.
 
 signal back_requested
 

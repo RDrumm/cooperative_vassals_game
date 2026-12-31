@@ -110,7 +110,7 @@ func show_claim(view: GameView, found: ClaimPreview) -> void:
 	refresh(view, 0)
 
 
-## The server took the Wagon; `view` is the one seen when it was sent, which does not show it.
+## The server took the Wagon; `view` is the one seen as the send returned, which need not show it.
 func mark_sent(view: GameView) -> void:
 	if mode == "claim" and claim != null:
 		_told_in = view

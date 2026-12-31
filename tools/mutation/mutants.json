@@ -617,5 +617,7 @@
   {"id": "505-owner-not-sent", "area": "view", "file": "server/src/world/view.ts", "find": "seat: owners.get(town.space) ?? town.seat", "replace": "seat: town.seat", "tests": ["server/test/town-claim.test.ts", "server/test/town-claim-regression.test.ts"]},
   {"id": "505-client-claim-any-reserved", "area": "screens", "file": "scripts/game/game_view.gd", "find": "return towns.get(space) == UNCLAIMED and town_reserved.get(space) == seat", "replace": "return towns.get(space) == UNCLAIMED", "tests": ["tests/unit/test_claim.gd"]},
   {"id": "505-client-send-while-on-way", "area": "screens", "file": "scripts/ui/building_strip.gd", "find": "_offers_send = not (view.has_own_wagon_to(space) or view == _told_in)", "replace": "_offers_send = not (view == _told_in)", "tests": ["tests/unit/test_claim.gd"]},
-  {"id": "505-client-key-dropped-early", "area": "screens", "file": "scripts/game/claim_commands.gd", "find": "if claimed or lost or view.has_own_wagon_to(space):", "replace": "if true:", "tests": ["tests/unit/test_claim.gd"]}
+  {"id": "505-client-key-dropped-early", "area": "screens", "file": "scripts/game/claim_commands.gd", "find": "if claimed or lost or view.has_own_wagon_to(space):", "replace": "if true:", "tests": ["tests/unit/test_claim.gd"]},
+  {"id": "505-turned-home-still-claims", "area": "commands", "file": "server/src/world/wagons.ts", "find": "UPDATE wagons SET site_id = NULL, claim = false WHERE", "replace": "UPDATE wagons SET site_id = NULL WHERE", "tests": ["server/test/town-claim.test.ts"]},
+  {"id": "505-client-sent-view-stale", "area": "screens", "file": "scripts/ui/build_desk.gd", "find": "strip.mark_sent(_screen._poller.view)", "replace": "strip.mark_sent(view)", "tests": ["tests/unit/test_claim.gd"]}
 ]
