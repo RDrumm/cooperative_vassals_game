@@ -1,7 +1,8 @@
 extends GutTest
-## Covers a letter's place on the client (#577): picking it with "Add place" and a tap on the map,
+## Covers a letter's place on the client (#577): picking it with "+ Place" and a tap on the map,
 ## taking it off again, what a tap does meanwhile, what a failed and a successful send do with it,
-## its idempotency key, the received letter's "Show place", and the composer fitting a phone.
+## its idempotency key, the received letter's "Show place" (also across a poll), and the composer
+## fitting a phone.
 
 const STORE_PATH := "user://test_letter_place.json"
 const DIR := "res://tests/contract/"
@@ -134,7 +135,7 @@ func test_the_place_is_part_of_the_letter_s_key() -> void:
 	assert_eq(bodies[3]["idempotencyKey"], bodies[0]["idempotencyKey"], "a retry")
 
 
-## "Add place" closes the inbox so the map can be tapped, the next tap picks the space and outlines
+## "+ Place" closes the inbox so the map can be tapped, the next tap picks the space and outlines
 ## it, and "Remove" takes it off so another can be picked.
 func test_add_tap_and_remove_a_place() -> void:
 	var screen := await _screen(FakeApiClient.new())
@@ -257,7 +258,39 @@ func test_show_place_goes_to_it_on_the_map() -> void:
 	assert_eq(screen._map.highlight_space, "1,-1")
 
 
-## On a 360x740 phone the composer with "Add place", the row while picking and with a place, and a
+## A new view with the same letters keeps the "Show place" button, so a tap under way is not lost;
+## new letters and a sent letter's changed state still show.
+func test_a_poll_keeps_the_show_place_button() -> void:
+	var sent := _letter("c")
+	sent["fromSeat"] = 0
+	sent["toSeat"] = 1
+	sent["deliveredAt"] = null
+	var screen := await _screen(FakeApiClient.new(), [_letter("a", "1,-1"), sent])
+	screen.set_inbox_collapsed(false)
+	await wait_process_frames(2)
+	var button := _buttons(screen, PlaceDesk.SHOW_TEXT)[0]
+	var delivered := sent.duplicate()
+	delivered["deliveredAt"] = 2
+	var messages := [_letter("a", "1,-1"), delivered]
+	screen._on_view_changed(GameView.parse(_view(messages, 2).body))
+	await wait_process_frames(2)
+	assert_eq(_buttons(screen, PlaceDesk.SHOW_TEXT), [button] as Array[Button])
+	assert_true(_has_line(screen, "To Seat 1 (delivered): hi c"))
+	messages.append(_letter("b", "0,1"))
+	screen._on_view_changed(GameView.parse(_view(messages, 3).body))
+	await wait_process_frames(2)
+	assert_eq(_buttons(screen, PlaceDesk.SHOW_TEXT).size(), 2)
+	assert_true(_has_line(screen, "From Seat 1: hi b"))
+
+
+func _has_line(screen: GameScreen, text: String) -> bool:
+	for node in screen.find_children("*", "Label", true, false):
+		if (node as Label).text == text and not node.is_queued_for_deletion():
+			return true
+	return false
+
+
+## On a 360x740 phone the composer with "+ Place", the row while picking and with a place, and a
 ## received letter's "Show place" stay inside the width and touch-sized.
 func test_fits_a_phone() -> void:
 	var frame := Control.new()
@@ -266,6 +299,7 @@ func test_fits_a_phone() -> void:
 	var screen := await _screen(FakeApiClient.new(), [_letter("a", "1,-1")], frame)
 	_assert_fits([screen._recipient_button, screen._text_edit, screen._place_desk.add_button])
 	_assert_fits([screen._send_button])
+	gut.p("Text box width at %d wide: %s" % [PHONE.x, screen._text_edit.size.x])
 	_add_place(screen)
 	await wait_process_frames(3)
 	_assert_fits([screen._place_desk.row.button(), screen._send_button])

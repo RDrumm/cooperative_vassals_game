@@ -928,25 +928,32 @@ func _rebuild_list(
 		messages: Array[GameView.Message],
 		is_sent: bool,
 ) -> void:
+	# The text of each line and the place its button shows, or "".
+	var rows: Array = []
+	for message in messages:
+		if is_sent:
+			var to := GameEntry.seat_label(message.to_seat)
+			rows.append(["To %s (%s): %s" % [to, Inbox.sent_state(message), message.body], ""])
+		else:
+			var from := GameEntry.seat_label(message.from_seat)
+			rows.append(["From %s: %s" % [from, message.body], message.place])
+	# Rebuilt only on a change: a new button would lose a tap that is under way.
+	if rows == box.get_meta(&"rows", []):
+		return
+	box.set_meta(&"rows", rows)
 	for child in box.get_children():
 		child.queue_free()
 	var title := Label.new()
 	title.text = heading
 	box.add_child(title)
-	for message in messages:
+	for row: Array in rows:
 		var line := Label.new()
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		if is_sent:
-			line.text = "To %s (%s): %s" % [
-				GameEntry.seat_label(message.to_seat),
-				Inbox.sent_state(message),
-				message.body,
-			]
-		else:
-			line.text = "From %s: %s" % [GameEntry.seat_label(message.from_seat), message.body]
+		line.text = row[0]
 		box.add_child(line)
-		if not is_sent and not message.place.is_empty():
-			box.add_child(_place_desk.show_button(message.place))
+		var place: String = row[1]
+		if not place.is_empty():
+			box.add_child(_place_desk.show_button(place))
 
 
 ## Asks the server for a fresh view now (also used after a send).
