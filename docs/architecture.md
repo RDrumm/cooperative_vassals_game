@@ -98,7 +98,7 @@ draw from it (designer, 2026-12-25).
 **As built (#415, raiders).** `server/src/world/enemies.ts`; rules in `docs/design.md` MH-06.
 
 - One `enemies` table for every enemy (designer, 2026-12-25): `kind` (`raider`; warriors join with the raider camps in
-  Milestone 7B, where a first version may be built, or with sieges in Milestone 8), `space`,
+  Milestone 7B, not yet built), `space`,
   `appeared_at`, `leaves_at`. Ids are random and not drawn from the rules generator. One raider to a space.
 - A `raider_batch` event, first queued at creation and then by itself, places one raider per seat
   (`raiders_per_player_per_batch`) every `raider_batch_hours`. Each takes one draw: an open space, in map order. A
