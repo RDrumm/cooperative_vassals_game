@@ -1,9 +1,9 @@
 class_name TownPanel
 extends VBoxContainer
 ## What a tap on an own town opens below the map (#504): when its next Wagon leaves, one row per
-## refining line (what it makes of what, how much a day it asks the hold for, what it has in
-## storage and a switch under "Disable") and what leaves for the hold. It only shows what
-## it is given and reports what the player pressed; the game screen sends it.
+## refining line (what it makes of what, how much a day it asks the hold for, how much of its
+## input it has in storage and a switch under "Disable") and what leaves for the hold. It only
+## shows what it is given and reports what the player pressed; the game screen sends it.
 
 signal request_chosen(space: String, good: String, hours: int)
 signal disable_toggled(space: String, good: String, disabled: bool)
@@ -21,6 +21,8 @@ class Row:
 	extends RefCounted
 	var working: TextureRect
 	var request: OptionButton
+	## The picture of the good that `stored` counts: the line's input.
+	var stored_icon: TextureRect
 	var stored: Label
 	var disable: CheckBox
 
@@ -112,7 +114,7 @@ func show_view(view: GameView) -> void:
 func update_time(now_ms: int) -> void:
 	_next.visible = _next_wagon_at >= 0
 	if _next.visible:
-		_next.text = "Next Wagon in %s" % ServerClock.format_game_time(_next_wagon_at - now_ms)
+		_next.text = "Next Wagon in %s" % ServerClock.format_left(_next_wagon_at - now_ms)
 
 
 ## While a change is being sent, no other can be made.
@@ -174,8 +176,12 @@ func _add_row(view: GameView, line: TownState.Line) -> void:
 	made.request.item_selected.connect(_on_request_selected.bind(line.good))
 	TouchLayout.touch_sized_popup(made.request.get_popup())
 	_grid.add_child(TouchLayout.touch_sized(made.request))
+	var storage := HBoxContainer.new()
+	made.stored_icon = GoodIcons.picture(line.good)
+	storage.add_child(made.stored_icon)
 	made.stored = Label.new()
-	_grid.add_child(made.stored)
+	storage.add_child(made.stored)
+	_grid.add_child(storage)
 	made.disable = CheckBox.new()
 	made.disable.toggled.connect(
 		func(on: bool) -> void: disable_toggled.emit(space, line.good, on)

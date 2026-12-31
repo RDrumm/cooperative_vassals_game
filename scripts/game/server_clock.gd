@@ -36,6 +36,12 @@ static func format_minutes(minutes: int) -> String:
 	return "%d h %d min" % [minutes / 60, minutes % 60]
 
 
+## The game time `ms` still to go, as `format_minutes` rounded up to the whole minute. Never
+## "0 min": what is shown with it is still pending.
+static func format_left(ms: int) -> String:
+	return format_minutes((maxi(ms, 1) + 59999) / 60000)
+
+
 ## How long before `now_ms` the game time `then_ms` was, rounded down: "just now", "5 min ago",
 ## "2 h 5 min ago", and from a day on whole days.
 static func format_ago(then_ms: int, now_ms: int) -> String:

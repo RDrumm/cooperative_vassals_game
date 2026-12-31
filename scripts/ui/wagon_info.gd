@@ -1,8 +1,9 @@
 class_name WagonInfo
 extends PanelContainer
 ## What a tap on a hex with Wagons shows (#503): whose each Wagon is, where it goes, what it
-## carries (pictures with amounts, #504) and, for your own, when it arrives. It keeps following the
-## Wagons it was opened for, and closes by its cross or when none of them is in the view any more.
+## carries (pictures with amounts, #504) and, for your own, how long until it arrives. It keeps
+## following the Wagons it was opened for, and closes by its cross or when none of them is in the
+## view any more.
 
 var _box: VBoxContainer
 var _text := ""
@@ -30,18 +31,19 @@ func _init() -> void:
 	)
 
 
-## What is said about one Wagon, goods in words: the popup shows the second line as pictures.
-static func wagon_text(view: GameView, wagon: GameView.Wagon) -> String:
+## What is said about one Wagon at `now_ms` of game time, goods in words: the popup shows the
+## second line as pictures. One stopped by a fight has no time of arrival to count down to.
+static func wagon_text(view: GameView, wagon: GameView.Wagon, now_ms: int) -> String:
 	var own := wagon.seat == view.seat
 	var whose := "Your Wagon" if own else "%s's Wagon" % GameEntry.seat_label(wagon.seat)
 	var lines: PackedStringArray = [
 		"%s to %s" % [whose, MapMarkers.space_label(view, wagon.travel.destination)],
 		SupplyPanel.cargo_text(wagon.cargo),
 	]
-	if wagon.arrives_at >= 0:
-		lines.append("Arrives at game time %s" % ServerClock.format_game_time(wagon.arrives_at))
 	if wagon.travel.waiting:
 		lines.append("Waiting for a fight to end")
+	elif wagon.arrives_at >= 0:
+		lines.append("Arrives in %s" % ServerClock.format_left(wagon.arrives_at - now_ms))
 	return "\n".join(lines)
 
 
@@ -57,33 +59,33 @@ static func ids_in(view: GameView, space: String, now_ms: int) -> Array[String]:
 ## Opens for the Wagons in `space`, or closes when there is none there.
 func open(view: GameView, space: String, now_ms: int) -> void:
 	_ids = ids_in(view, space, now_ms)
-	refresh(view)
+	refresh(view, now_ms)
 
 
-## Shows the Wagons it was opened for as `view` has them now.
-func refresh(view: GameView) -> void:
+## Shows the Wagons it was opened for as `view` has them at `now_ms`.
+func refresh(view: GameView, now_ms: int) -> void:
 	var shown: Array[GameView.Wagon] = []
 	var texts: PackedStringArray = []
 	for wagon in view.wagons:
 		if _ids.has(wagon.id):
 			shown.append(wagon)
-			texts.append(wagon_text(view, wagon))
+			texts.append(wagon_text(view, wagon, now_ms))
 	if texts.is_empty():
 		close()
 		return
 	var text_now := "\n".join(texts)
 	if _text != text_now:
 		_text = text_now
-		_show_wagons(view, shown)
+		_show_wagons(view, shown, now_ms)
 	visible = true
 
 
-func _show_wagons(view: GameView, wagons: Array[GameView.Wagon]) -> void:
+func _show_wagons(view: GameView, wagons: Array[GameView.Wagon], now_ms: int) -> void:
 	for child in _box.get_children():
 		_box.remove_child(child)
 		child.queue_free()
 	for wagon in wagons:
-		var lines := wagon_text(view, wagon).split("\n")
+		var lines := wagon_text(view, wagon, now_ms).split("\n")
 		_box.add_child(_line(lines[0]))
 		var cargo := HFlowContainer.new()
 		for entry in wagon.cargo:

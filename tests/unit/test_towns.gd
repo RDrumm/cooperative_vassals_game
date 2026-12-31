@@ -98,11 +98,16 @@ func test_bad_towns_are_refused() -> void:
 		assert_null(GameView.parse(body), key)
 
 
-## Each row shows the line's setting as goods a day, its storage as "7 of 10" and the mark of work.
+## Each row shows the line's setting as goods a day, its storage as the input good's picture and
+## "7 of 10", and the mark of work.
 func test_a_row_shows_its_line() -> void:
 	var panel := _panel()
 	var grain := panel.row("grain")
 	assert_eq(grain.stored.text, "7 of 10")
+	for good: String in ["grain", "fish", "logs", "stone", "ore"]:
+		var row := panel.row(good)
+		assert_same(row.stored_icon.texture, GoodIcons.texture(good), good)
+		assert_same(row.stored_icon.get_parent(), row.stored.get_parent(), "beside it")
 	assert_eq(grain.request.get_item_text(grain.request.selected), "12")
 	assert_eq(grain.working.modulate.a, 1.0)
 	assert_eq(panel.row("fish").working.modulate.a, 0.0)
@@ -165,7 +170,9 @@ func test_a_fresh_view_updates_the_rows_in_place() -> void:
 func test_the_panel_counts_down_to_the_wagon() -> void:
 	var panel := _panel()
 	panel.update_time(4000)
-	assert_eq(panel.next_text(), "Next Wagon in 0:00:05")
+	assert_eq(panel.next_text(), "Next Wagon in 1 min")
+	panel.update_time(-3600000)
+	assert_eq(panel.next_text(), "Next Wagon in 1 h 1 min")
 
 
 ## Every good has a picture of its own, as has the mark of a working line.

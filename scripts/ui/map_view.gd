@@ -394,7 +394,7 @@ func _draw() -> void:
 	_draw_places(radius)
 	if radius >= DETAIL_MIN_SIZE:
 		_draw_details(visible, radius, server_ms)
-	_draw_own_hold(radius)
+	_draw_destination(radius)
 	_draw_fight_rings(radius)
 	under_units.emit()
 	_draw_units(camera, radius, server_ms)
@@ -548,22 +548,10 @@ func _draw_details(visible: PackedInt32Array, radius: float, server_ms: int) -> 
 		_draw_intel(MapLayout.center_of(entry.space, camera), radius, text, entry.rising, color)
 
 
-## The own hold gets a bright outline, and the order's destination a white one.
-func _draw_own_hold(radius: float) -> void:
-	var own_hold := outlined_own_hold()
-	if not own_hold.is_empty():
-		_draw_outline(own_hold, GamePalette.OWN_HOLD, maxf(2.0, radius * 0.08))
+## The order's destination gets a white outline.
+func _draw_destination(radius: float) -> void:
 	if order != null and MapLayout.has_space(order.destination):
 		_draw_outline(order.destination, GamePalette.DESTINATION, maxf(2.5, radius * 0.1))
-
-
-## The space that gets the own-hold outline: the seat's hold, or "" when the view does not contain
-## it. Needs `view`.
-func outlined_own_hold() -> String:
-	var own_hold := view.hold_of(view.seat)
-	if view.spaces.has(own_hold):
-		return own_hold
-	return ""
 
 
 func _draw_outline(space: String, color: Color, width: float) -> void:

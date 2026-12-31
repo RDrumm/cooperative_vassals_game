@@ -3,7 +3,8 @@ extends PanelContainer
 ## What a tap on a damaged road shows over the map (#530): where it is and a button that adds its
 ## repair to the build queue. Every tap on a damaged space asks, whatever else is there, except
 ## while a selected unit's destination is being chosen: that tap only sets the destination. It
-## closes by its cross, by a tap elsewhere, or once the view no longer shows the space damaged.
+## closes by its cross, by a tap elsewhere, once its repair is in the build queue, or once the view
+## no longer shows the space damaged.
 
 signal repair_pressed(space: String)
 
@@ -56,6 +57,12 @@ func refresh(view: GameView) -> void:
 func close() -> void:
 	_space = ""
 	visible = false
+
+
+## Closes only while it still asks about `space`, not about one tapped since.
+func close_for(space: String) -> void:
+	if _space == space:
+		close()
 
 
 func text() -> String:
