@@ -1,9 +1,11 @@
 /**
- * Covers raids (#418, design MH-06 and MH-15): when a raider raids and what it may pick, what damage does to roads and
+ * Covers raids on roads (#418, design MH-06 and MH-15; towns, buildings and sites are in `raid-damage.test.ts`): when a
+ * raider raids and what it may pick, what damage does to roads and
  * travel, what protects a space (the one raided or the raider's own), where a raider goes when it attacks a patrol, and
  * what a player sees of it. The fixture
  * map is a road `A_hold`-`a1`-`a2`-`hub`-`b2`-`b1`-`B_hold` with `c1` off `hub` and `C_hold` beside `c1` without a road;
- * `hub` is the King's land. So a raider on `A_hold` or `a2` can only raid `a1`, and one on `C_hold` only `c1`.
+ * `hub` is the King's land. So a raider on `A_hold` or `a2` can raid its own space or `a1`, and one on `C_hold` only `c1`;
+ * a test that needs one target marks the raider's own space damaged already (`spent`).
  */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -186,6 +188,14 @@ describe("raids", () => {
     return rows.rows.map((row) => [row.space, Number(row.damaged_at)]);
   }
 
+  /** Marks a road damaged long ago, so no raid picks it. */
+  const spent = async (id: string, space: string): Promise<void> => {
+    await db.pool.query("INSERT INTO space_damage VALUES ($1, $2, 'road', 0)", [id, space]);
+  };
+  /** The spaces damaged by a raid of the test, `spent` ones left out. */
+  const raided = async (id: string): Promise<string[]> =>
+    (await damage(id)).filter(([, at]) => at > 0).map(([space]) => space);
+
   async function raiderAt(id: string, raiderId: string): Promise<string | undefined> {
     const rows = await db.pool.query<{ space: string }>("SELECT space FROM enemies WHERE game_id = $1 AND id = $2", [
       id,
@@ -223,16 +233,17 @@ describe("raids", () => {
   });
 
   /** Guards the targets: damaged spaces and the King's land are not picked, and with nothing left nothing happens and no random draw is made. */
-  it("do nothing when no road space beside the raider can be damaged", async () => {
+  it("do nothing when no road in reach of the raider can be damaged", async () => {
     const id = await game();
     await raider(id, "a2");
-    await pass(id, DAY);
+    await pass(id, 2 * DAY);
     const after = await draws(id);
     await pass(id, DAY);
-    assert.deepEqual(await damage(id), [["a1", DAY]], "hub is the King's land, a1 is damaged already");
+    assert.deepEqual((await damage(id)).map(([space]) => space).sort(), ["a1", "a2"], "hub is the King's land");
     assert.equal(await draws(id), after);
     const nowhere = await raider(id, "B_hold");
-    await db.pool.query("INSERT INTO space_damage VALUES ($1, 'b1', 'road', 0)", [id]);
+    await spent(id, "b1");
+    await spent(id, "B_hold");
     await pass(id, DAY);
     assert.equal(await raiderAt(id, nowhere), "B_hold");
     assert.equal(await draws(id), after);
@@ -252,7 +263,7 @@ describe("raids", () => {
     assert.equal(await raiderAt(id, raiderId), undefined);
   });
 
-  /** Guards the random pick among all the road spaces beside the raider: each is picked under some key, and one key always picks the same. */
+  /** Guards the random pick among all the road spaces in reach, the raider's own among them: each is picked under some key, and one key always picks the same. */
   it("pick at random among the spaces around the raider", async () => {
     const picked = async (key: number): Promise<string> => {
       const id = await game({}, Buffer.alloc(32, key));
@@ -264,14 +275,15 @@ describe("raids", () => {
     for (let key = 0; key < 8; key += 1) {
       seen.push(await picked(key));
     }
-    assert.deepEqual([...new Set(seen)].sort(), ["A_hold", "a2"]);
+    assert.deepEqual([...new Set(seen)].sort(), ["A_hold", "a1", "a2"]);
     assert.equal(await picked(3), seen[3]);
   });
 
   /** Guards travel: the step under way at the raid keeps its timing, and the next one has lost nearly all of the road's speed-up. */
   it("slow the steps started after the damage, not the one under way", async () => {
     const id = await game({ road_time_percent: 50, unit_seconds_per_hop: 600 });
-    await raider(id, "A_hold");
+    // Either space it can raid slows the second step.
+    await raider(id, "a2");
     await pass(id, DAY - 150_000);
     const unitId = await soldier(id, "A_hold");
     await setUnitDestination(world, { gameId: id, unitId, destination: "a2" });
@@ -315,8 +327,9 @@ describe("raids", () => {
     await soldier(id, "a2");
     await scout(id, "A_hold");
     const raiderId = await raider(id, "A_hold");
+    await spent(id, "A_hold");
     await pass(id, DAY);
-    assert.deepEqual(await damage(id), []);
+    assert.deepEqual(await raided(id), []);
     assert.equal(await raiderAt(id, raiderId), "a2");
     assert.deepEqual(await fights(id), ["a2"]);
     assert.deepEqual((await view(id, 0)).units.enemies.map((enemy) => enemy.space), ["a2"]);
@@ -366,9 +379,10 @@ describe("raids", () => {
     for (const [name, arrange] of Object.entries(cases)) {
       const id = await game();
       const raiderId = await raider(id, "A_hold");
+      await spent(id, "A_hold");
       const passed = await arrange(id);
       await pass(id, DAY - (typeof passed === "number" ? passed : 0));
-      assert.deepEqual((await damage(id)).map(([space]) => space), ["a1"], name);
+      assert.deepEqual(await raided(id), ["a1"], name);
       assert.equal(await raiderAt(id, raiderId), "A_hold", name);
       assert.deepEqual(await fights(id), [], name);
     }
@@ -384,8 +398,9 @@ describe("raids", () => {
       // Full intel on A_hold and on the target a1, not on a2, so the raider there starts no fight by itself.
       await scout(id, "A_hold");
       const raiderId = await raider(id, "a2");
+      await spent(id, "a2");
       await pass(id, DAY);
-      assert.deepEqual(await damage(id), []);
+      assert.deepEqual(await raided(id), []);
       seen.add(await raiderAt(id, raiderId));
     }
     assert.deepEqual([...seen].sort(), ["A_hold", "a2"]);
@@ -401,6 +416,8 @@ describe("raids", () => {
       await soldier(id, "a2");
       await scout(id, "A_hold");
       const raiderId = await raider(id, "a2");
+      // Neither protector stands on the space left to raid, so the pick is drawn.
+      await spent(id, "a2");
       await pass(id, DAY);
       return raiderAt(id, raiderId);
     };
@@ -519,6 +536,7 @@ describe("raids", () => {
       // Full intel on A_hold and on the target a1, not on a2, so the raider there starts no fight by itself.
       await scout(id, "A_hold");
       const raiderId = await raider(id, "a2");
+      await spent(id, "a2");
       await pass(id, DAY);
       assert.equal(await raiderAt(id, raiderId), "a1");
     }
@@ -547,11 +565,12 @@ describe("raids", () => {
     await soldier(id, "a2");
     await scout(id, "A_hold");
     const first = await raider(id, "A_hold");
+    await spent(id, "A_hold");
     await pass(id, 6 * HOUR);
     await raider(id, "a2");
     await pass(id, DAY - 6 * HOUR);
     assert.equal(await raiderAt(id, first), "A_hold");
-    assert.deepEqual(await damage(id), []);
+    assert.deepEqual(await raided(id), []);
     assert.deepEqual(await fights(id), []);
   });
 
@@ -562,9 +581,10 @@ describe("raids", () => {
     await scout(id, "a1");
     const first = await raider(id, "A_hold");
     const second = await raider(id, "a2");
+    await spent(id, "a2");
     await pass(id, DAY);
     assert.deepEqual([await raiderAt(id, first), await raiderAt(id, second)], ["a1", "a2"]);
-    assert.deepEqual(await damage(id), [["a1", DAY]]);
+    assert.deepEqual(await raided(id), ["a1"]);
   });
 
   /** Guards Must 1: a raider in a fight does not raid, at any of its raid times. */

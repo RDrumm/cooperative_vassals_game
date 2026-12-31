@@ -80,6 +80,10 @@ export interface Ruleset {
   raid_interval_hours: number;
   /** Game hours one Builder needs to repair a damaged space; more on the same space divide it (#420). */
   repair_hours: number;
+  /** The raids that leave a town or a building fully damaged, so that it stops (#507). */
+  raid_damage_steps: number;
+  /** The share of each good a town or build site stores that a raid takes, in percent, rounded up (#507). */
+  raid_take_percent: number;
   /** How long after it is destroyed a bearer or Builder is back at its hold (#419). */
   respawn_hours: number;
   /** Health of an unwounded Soldier and of a raider (MH-16). */
@@ -275,7 +279,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 32,
+  version: 33,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   // The speed of a Wagon, as a Builder travels beside one (designer, 2026-12-31). Remove when: the designer sets the
@@ -320,6 +324,10 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   raid_interval_hours: 24,
   // Not a placeholder: 4 hours (designer, 2026-12-24).
   repair_hours: 4,
+  // Not a placeholder: 2 raids (designer, 2026-12-27).
+  raid_damage_steps: 2,
+  // Placeholder (#507). Remove when: the designer sets the portion a raid takes at playtest.
+  raid_take_percent: 25,
   // Not a placeholder: 1 day (designer, 2026-12-24).
   respawn_hours: 24,
   // Not placeholders: health, dice and round length are the designer's (2026-12-24).
@@ -451,6 +459,8 @@ const KEYS = Object.keys(DEFAULT_RULESET) as (keyof Ruleset)[];
 /** Settings whose whole-number range is not the usual 1 to 1000000. The map ones also bound how big a map can get. */
 const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
   damaged_road_condition: [1, 50],
+  raid_damage_steps: [1, 10],
+  raid_take_percent: [0, 100],
   soldier_health: [1, 100],
   raider_health: [1, 100],
   soldier_hit_percent: [0, 100],
