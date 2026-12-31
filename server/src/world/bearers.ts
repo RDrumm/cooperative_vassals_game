@@ -20,7 +20,7 @@ import { runCommand } from "./settle.ts";
 import type { EventContext, EventHandlers, WorldDeps } from "./settle.ts";
 import { BEARER_ARRIVE, cancelBearerArrival, isDeadly, loseBearer } from "./noncombatants.ts";
 import { noteSeenDeliveries } from "./sightings.ts";
-import { loadRoadConditions, ownUnitSpace, receiveOrder } from "./units.ts";
+import { loadRoadConditions, ownUnitSpace, receiveOrder, requireSpace } from "./units.ts";
 import type { Moment, OrderResult } from "./units.ts";
 
 export { BEARER_ARRIVE };
@@ -37,6 +37,8 @@ export interface SendMessageInput {
   accountId: SeatActor;
   toSeat: number;
   body: string;
+  /** A space of the game's map the letter points at (#577), or absent. Only the id is stored. */
+  place?: string;
   /** A client-generated UUID; repeating it returns the first result and creates nothing. */
   idempotencyKey: string;
 }
@@ -52,6 +54,8 @@ export interface MessageView {
   fromSeat: number;
   toSeat: number;
   body: string;
+  /** The one place the letter carries (#577): a space id, with nothing about the space. Absent without one. */
+  place?: SpaceId;
   sentAt: number;
   deliveredAt: number | null;
   /** Sent to the sender only, while `deliveredAt` is null: the bearer that carried it was destroyed (#444). */
@@ -208,12 +212,16 @@ export async function sendMessage(deps: WorldDeps, input: SendMessageInput): Pro
       );
     }
 
+    if (input.place !== undefined) {
+      requireSpace(map, input.place);
+    }
+
     const slot = await takeFreeBearer(client, game.id, input.fromSeat);
 
     const created = await client.query<{ id: string }>(
-      `INSERT INTO messages (game_id, sender_seat, recipient_seat, body, sent_at, idempotency_key)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-      [game.id, input.fromSeat, input.toSeat, input.body, now, key],
+      `INSERT INTO messages (game_id, sender_seat, recipient_seat, body, sent_at, idempotency_key, place)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [game.id, input.fromSeat, input.toSeat, input.body, now, key, input.place ?? null],
     );
     const messageId = (created.rows[0] as { id: string }).id;
     const started = await tryStartHop(
@@ -610,8 +618,9 @@ export async function queryVisibleMessages(
     sent_at: string;
     delivered_at: string | null;
     bearer_killed: boolean;
+    place: SpaceId | null;
   }>(
-    `SELECT id, sender_seat, recipient_seat, body, sent_at, bearer_killed,
+    `SELECT id, sender_seat, recipient_seat, body, sent_at, bearer_killed, place,
        CASE WHEN recipient_seat = $2 OR sender_saw_delivery OR bearer_returned_at IS NOT NULL
          THEN delivered_at END AS delivered_at
      FROM messages
@@ -624,6 +633,7 @@ export async function queryVisibleMessages(
     fromSeat: row.sender_seat,
     toSeat: row.recipient_seat,
     body: row.body,
+    ...(row.place === null ? {} : { place: row.place }),
     sentAt: Number(row.sent_at),
     deliveredAt: row.delivered_at === null ? null : Number(row.delivered_at),
     // Never the recipient's, and not once the sender has learned of the delivery.

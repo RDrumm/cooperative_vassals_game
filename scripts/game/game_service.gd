@@ -107,21 +107,21 @@ func fetch_fights(game_id: String) -> Dictionary:
 	return { "result": result, "log": fight_log }
 
 
-## Sends a message. Only one send runs at a time.
-func send_message(game_id: String, to_seat: int, text: String) -> ApiResult:
+## Sends a message, with the space `place` on it unless that is "" (#577). Only one send runs at a
+## time. A retry reuses its key only for the same recipient, text and place.
+func send_message(game_id: String, to_seat: int, text: String, place: String = "") -> ApiResult:
 	if _sending:
 		return ApiResult.failure(0, "busy", "A message is already being sent.", ApiResult.KIND_LOCAL)
-	var signature := _signature(game_id, to_seat, text)
+	var signature := _signature(game_id, to_seat, text, place)
 	var key: String = _pending_keys.get(signature, "")
 	if key.is_empty():
 		key = IdempotencyKey.generate()
 		_pending_keys[signature] = key
+	var request := { "toSeat": to_seat, "body": text, "idempotencyKey": key }
+	if not place.is_empty():
+		request["place"] = place
 	_sending = true
-	var result := await _session.request(
-		"POST",
-		"/games/%s/messages" % game_id,
-		{ "toSeat": to_seat, "body": text, "idempotencyKey": key },
-	)
+	var result := await _session.request("POST", "/games/%s/messages" % game_id, request)
 	_sending = false
 	if not result.is_retryable():
 		_pending_keys.erase(signature)
@@ -312,9 +312,9 @@ func _start_signature(game_id: String, target_seat: int) -> String:
 	return "start|%s|%d" % [game_id, target_seat]
 
 
-func has_pending_key(game_id: String, to_seat: int, text: String) -> bool:
-	return _pending_keys.has(_signature(game_id, to_seat, text))
+func has_pending_key(game_id: String, to_seat: int, text: String, place: String = "") -> bool:
+	return _pending_keys.has(_signature(game_id, to_seat, text, place))
 
 
-func _signature(game_id: String, to_seat: int, text: String) -> String:
-	return "%s|%d|%s" % [game_id, to_seat, text]
+func _signature(game_id: String, to_seat: int, text: String, place: String) -> String:
+	return "%s|%d|%s|%s" % [game_id, to_seat, place, text]
