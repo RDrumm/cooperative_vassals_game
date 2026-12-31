@@ -21,7 +21,7 @@ import { setUnitDestination, spawnUnit } from "../src/world/units.ts";
 import { loadView } from "../src/world/view.ts";
 import type { OwnUnitView, SeatView } from "../src/world/view.ts";
 import { FIXTURE_MAP } from "./fixtures/map.ts";
-import { FLAT_GROUND, createTestDatabase } from "./helpers.ts";
+import { FLAT_GROUND, NO_FIGHT_MODIFIERS, createTestDatabase } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
 const HOUR = 3_600_000;
@@ -36,15 +36,31 @@ const SOLDIERS_WIN: Partial<Ruleset> = { soldier_hit_percent: 100, raider_hit_pe
 const RAIDER_WINS: Partial<Ruleset> = { soldier_hit_percent: 0, raider_hit_percent: 100 };
 
 describe("fight settings", () => {
-  /** Guards the designer's numbers (health 2 and 1, 5 and 1 in 10, one hour, upkeep once a day) and the ten-sided dice: a chance that is no whole number of sides is refused. */
+  /** Guards the designer's numbers (health 2 and 1, 4 and 2 in 10, one hour, upkeep once a day) and the ten-sided dice: a chance that is no whole number of sides is refused. */
   it("are the designer's, in steps of 10 percent", () => {
     const set = DEFAULT_RULESET;
     assert.deepEqual(
       [set.soldier_health, set.raider_health, set.soldier_hit_percent, set.raider_hit_percent],
-      [2, 1, 50, 10],
+      [2, 1, 40, 20],
+    );
+    assert.deepEqual(
+      [
+        set.attack_rough_penalty_percent,
+        set.attack_town_penalty_percent,
+        set.attack_hold_penalty_percent,
+        set.shared_fight_bonus_percent,
+      ],
+      [10, 10, 20, 20],
     );
     assert.deepEqual([set.fight_round_hours, set.upkeep_interval_hours], [1, 24]);
-    for (const key of ["soldier_hit_percent", "raider_hit_percent"] as const) {
+    for (const key of [
+      "soldier_hit_percent",
+      "raider_hit_percent",
+      "attack_rough_penalty_percent",
+      "attack_town_penalty_percent",
+      "attack_hold_penalty_percent",
+      "shared_fight_bonus_percent",
+    ] as const) {
       assert.throws(() => resolveRuleset({ [key]: 45 }), RulesetError, key);
       assert.throws(() => resolveRuleset({ [key]: 110 }), RulesetError, key);
       assert.equal(resolveRuleset({ [key]: 0 })[key], 0);
@@ -75,7 +91,7 @@ describe("fights", () => {
       randomRaiders,
       upkeep: true,
       rulesKey,
-      ruleset: { ...FLAT_GROUND, ...ruleset },
+      ruleset: { ...FLAT_GROUND, ...NO_FIGHT_MODIFIERS, ...ruleset },
     });
 
   async function pass(id: string, ms: number): Promise<void> {

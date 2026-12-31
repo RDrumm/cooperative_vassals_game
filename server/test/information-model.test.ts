@@ -69,7 +69,7 @@ const TOWNS_WORLD = new WorldMap({
   domains: FIXTURE_MAP.domains.map((domain, seat) => ({ ...domain, outerTowns: [TOWN_SPACES[seat] as SpaceId] })),
 });
 /** Every field a view may carry. A new field fails the tests until the designer's table says who may see it. */
-const VIEW_KEYS = ["buildings", "builds", "clockPaused", "clockSpeed", "frozenSeats", "intel", "inviteCode", "isHost", "kickVotes", "losses", "map", "messages", "refreshIntervalMs", "requestChoices", "revision", "seat", "serverTime", "supply", "towns", "training", "units", "upkeep", "vision", "wagons"];
+const VIEW_KEYS = ["buildings", "builds", "clockPaused", "clockSpeed", "fights", "frozenSeats", "intel", "inviteCode", "isHost", "kickVotes", "losses", "map", "messages", "refreshIntervalMs", "requestChoices", "revision", "seat", "serverTime", "supply", "towns", "training", "units", "upkeep", "vision", "wagons"];
 const UNITS_KEYS = ["allies", "bearers", "builders", "enemies", "otherBuilders", "others", "own"];
 const MAP_KEYS = ["damaged", "damagedPlaces", "deposits", "edges", "places", "spaces", "terrain", "version"];
 const UNIT_KEYS = ["id", "kind", "space", "travel"];
@@ -169,6 +169,15 @@ function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string)
   assert.deepEqual(Object.keys(view).sort(), VIEW_KEYS, `${label}: view fields`);
   assert.deepEqual(Object.keys(view.units).sort(), UNITS_KEYS, `${label}: unit lists`);
   assert.deepEqual(Object.keys(view.map).sort(), MAP_KEYS, `${label}: map fields`);
+  // What applies to a fight goes to whoever can see its space, and no one else (#572).
+  assert.deepEqual(
+    view.fights.map((fight) => fight.space).sort(),
+    [...truth.fights].filter((space) => vision.has(space)).sort(),
+    `${label}: fights`,
+  );
+  for (const fight of view.fights) {
+    assert.deepEqual(Object.keys(fight).sort(), ["attacker", "bonus", "penalties", "space"], `${label}: fight fields`);
+  }
   // Damage is public (#421): every seat gets the same spaces, and only their ids.
   assert.deepEqual([...view.map.damaged].sort(), [...truth.damaged].sort(), `${label}: damaged spaces`);
   for (const enemy of view.units.enemies) {
@@ -736,7 +745,7 @@ describe("property: no view holds what the table hides", () => {
     }));
     const snapshot: WorldSnapshot = {
       serverTime: 60, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: TOWNS_WORLD,
-      bearers, units, builders, builds, buildings, training, wagons, enemies, intel, fights, losses, supply, townLines, townGoods, townOwners, nextTownWagonAt: 90, nextUpkeepAt: null, damaged, damagedPlaces: [], roads: [], messages, frozenSeats, kickVotes: [],
+      bearers, units, builders, builds, buildings, training, wagons, enemies, intel, fights: fights.map((space) => ({ space, attacker: "soldiers" })), losses, supply, townLines, townGoods, townOwners, nextTownWagonAt: 90, nextUpkeepAt: null, damaged, damagedPlaces: [], roads: [], messages, frozenSeats, kickVotes: [],
       // Any seat as host, or none; with a host, a code or (no server key) none.
       invite: pick([null, 0, 1, 2].map((hostSeat) => ({
         hostSeat,

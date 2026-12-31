@@ -125,6 +125,13 @@ draw from it (designer, 2026-12-25).
   fighting Soldier changes the destination and clears the step, so it starts over (designer, 2026-12-25).
 - A `fight_round` event every `fight_round_hours` from the start: each Soldier rolls (in seat, id order), then the
   raider, then the Soldier it hit is drawn, then damage is applied. No command draws.
+- What applies to the dice (#572, ruleset version 34) is `server/src/world/fight-rules.ts`, used by the rounds, the view
+  and the combat log: the attacker's penalties (`attack_rough_penalty_percent`, `attack_town_penalty_percent`,
+  `attack_hold_penalty_percent`) and `shared_fight_bonus_percent` for every Soldier while two or more seats' Soldiers are
+  there, counted each round. A penalty takes a hit chance to 0 at the lowest.
+- `fights.attacker` (`soldiers` or `enemies`, migration 0041) is set when the fight starts and never changes. A raid that
+  runs into a patrol makes it `enemies`. Otherwise it is who came into the space last: `units.arrived_at` against
+  `enemies.appeared_at`, the Soldiers on a tie.
 - `units.damage` and `enemies.damage` hold lost health; full health and hit chances are ruleset numbers (version 16).
   Destroyed Soldiers go to `losses` (seat, unit, kind, space, time), which only that seat is sent.
 - A wounded or fighting Soldier is left out of the raider batch's patrols. A fighting raider outlasts its stay and
@@ -132,6 +139,9 @@ draw from it (designer, 2026-12-25).
 - Wounded Soldiers heal at upkeep ("As built (#509)" below).
 - View: a raider is sent where the space is in vision and either at full intel or in a running fight (then with
   `health` and `fighting`). Soldier entries carry `health`, `fighting` and `heldDestination`; `losses` is the seat's own.
+  `fights` (#572) lists the running fights in the seat's vision, those whose raider it is sent with `fighting`, as
+  `{space, attacker, penalties: [{kind, points}], bonus}`: `kind` is `rough`, `town` or `hold`, and `points` and `bonus`
+  are die points (1 is 10%).
 - Accepted (designer, 2026-12-25): rounds fall off the batch times and raise the revision, so a player could guess
   that a fight runs somewhere, not where or whose. This qualifies what "As built (#415)" says of the revision.
 
@@ -254,6 +264,8 @@ destroyed before migration 0029 have no mark or row.
   gets a second entry. Only ended entries are read.
 - `GET /games/:id/fights` (same sign-in and seat check as the view; it settles the game and does not count as opening
   it) answers `{serverTime, seat, fights}`, the newest first. The view is unchanged and the log moves no revision.
+- Each round also has `attacker`, `penalties` and `bonus` (#572), as in the view's `fights`, stored with the row in
+  `fight_reports.applied`.
 - `fight_log_hours` (ruleset version 20) after an entry ends it is left out; old rows are deleted when a later round is
   written. There is no expiry event.
 - Client: the game screen's "Fights" button shows `FightsPanel` and asks each time it is opened. The inbox, Seats and

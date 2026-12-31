@@ -135,7 +135,7 @@ async function read(client: pg.PoolClient, deps: WorldDeps, gameId: string): Pro
     [gameId],
   );
   const serverTime = new GameClock(game.clock, deps.wall).now();
-  const fights = { serverTime, config: game.config, fights: new Set(await loadFights(client, gameId)) };
+  const fights = { serverTime, config: game.config, fights: new Set((await loadFights(client, gameId)).map((fight) => fight.space)) };
   const intelRows = await client.query<IntelDbRow>(
     "SELECT seat, space, level, since, rising FROM intel WHERE game_id = $1 ORDER BY seat, space",
     [gameId],

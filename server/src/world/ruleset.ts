@@ -92,6 +92,12 @@ export interface Ruleset {
   /** The chance each round that a Soldier or a raider hits, in percent, in steps of 10: the dice have ten sides. */
   soldier_hit_percent: number;
   raider_hit_percent: number;
+  /** What the attacker loses from its hit chance in rough terrain, in a town and in a hold; they add up (MH-16). */
+  attack_rough_penalty_percent: number;
+  attack_town_penalty_percent: number;
+  attack_hold_penalty_percent: number;
+  /** What every Soldier gains while Soldiers of two or more players take part in the fight. */
+  shared_fight_bonus_percent: number;
   /** Game hours a round takes, the first one too. */
   fight_round_hours: number;
   /** Game hours a past fight stays in a seat's combat log (#417). */
@@ -279,7 +285,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 33,
+  version: 34,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   // The speed of a Wagon, as a Builder travels beside one (designer, 2026-12-31). Remove when: the designer sets the
@@ -333,8 +339,14 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   // Not placeholders: health, dice and round length are the designer's (2026-12-24).
   soldier_health: 2,
   raider_health: 1,
-  soldier_hit_percent: 50,
-  raider_hit_percent: 10,
+  soldier_hit_percent: 40,
+  raider_hit_percent: 20,
+  // The attacker's penalties and the bonus of fighting together (designer, 2026-12-31), taken from or added to the hit
+  // chances above.
+  attack_rough_penalty_percent: 10,
+  attack_town_penalty_percent: 10,
+  attack_hold_penalty_percent: 20,
+  shared_fight_bonus_percent: 20,
   fight_round_hours: 1,
   // The designer's (2026-12-26): a past fight stays in the list for 7 days.
   fight_log_hours: 168,
@@ -488,6 +500,10 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
   supply_start_cut_stone: [0, 1_000_000],
   supply_start_metal: [0, 1_000_000],
   raider_hit_percent: [0, 100],
+  attack_rough_penalty_percent: [0, 100],
+  attack_town_penalty_percent: [0, 100],
+  attack_hold_penalty_percent: [0, 100],
+  shared_fight_bonus_percent: [0, 100],
   map_hold_spacing_hexes: [2, 30],
   map_capital_radius_hexes: [0, 20],
   map_outer_width_hexes: [1, 30],
@@ -609,7 +625,14 @@ export function parseRuleset(raw: unknown): Ruleset {
     // As for the stay: a raid, or its damage, off the batch times would tell of a hidden raider.
     problems.push("raid_interval_hours must be a whole multiple of raider_batch_hours");
   }
-  for (const key of ["soldier_hit_percent", "raider_hit_percent"] as const) {
+  for (const key of [
+    "soldier_hit_percent",
+    "raider_hit_percent",
+    "attack_rough_penalty_percent",
+    "attack_town_penalty_percent",
+    "attack_hold_penalty_percent",
+    "shared_fight_bonus_percent",
+  ] as const) {
     const chance = record[key];
     if (typeof chance === "number" && Number.isSafeInteger(chance) && chance % 10 !== 0) {
       problems.push(`${key} must be a multiple of 10: the dice have ten sides`);

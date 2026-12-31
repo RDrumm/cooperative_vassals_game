@@ -320,6 +320,19 @@
       }
     ]
   },
+  "fights": [
+    {
+      "space": "2,-2",
+      "attacker": "enemies",
+      "penalties": [
+        {
+          "kind": "town",
+          "points": 1
+        }
+      ],
+      "bonus": 0
+    }
+  ],
   "builds": [
     {
       "id": "a0000000-0000-4000-8000-000000000001",

@@ -140,7 +140,7 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
     frozenSeats: [{ seat: 0, reason: "vote" }, { seat: 1, reason: "qa" }, { seat: 2, reason: "inactivity" }],
     // Seat 0 is the host: the code is in its view and not in seat 1's.
     invite: { hostSeat: 0, code: "K7QM-2XPA" },
-    fights: ["2,-2"],
+    fights: [{ space: "2,-2", attacker: "enemies" }],
     // Seat 0 has a Builder repairing, one on its way home and one lost; seat 1 one on its way, which seat 0 sees only
     // while its space is in seat 0's vision, without its job.
     builders: [
@@ -511,6 +511,11 @@ describe("golden contract fixtures", () => {
       struck_unit: null,
       struck_destroyed: null,
       raider_destroyed: false,
+      // Fight 1: the raider attacked in a town and two players' Soldiers took part.
+      applied:
+        fight === 1
+          ? { attacker: "enemies", penalties: [{ kind: "town", points: 1 }], bonus: 2 }
+          : { attacker: "soldiers", penalties: [], bonus: 0 },
       ended_at: String(ended),
       ...struck,
     });
