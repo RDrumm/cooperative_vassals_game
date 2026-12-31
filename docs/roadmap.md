@@ -422,8 +422,8 @@ and reach the hold. Lose a Wagon to a raider, and have a building raided. Train 
 watch a unit disband.
 
 **Out of scope.** The market, recurring trades, special buildings and advanced goods (Milestone 7C); raider camps
-(Milestone 7B); the hold's food store and sieges (Milestone 8); enemy warriors (settled with the camps in Milestone 7B);
-final numbers.
+(Milestone 7B); the hold's food store and sieges (Milestone 8); enemy warriors (Milestone 8; what they do outside a
+siege is settled in Milestone 7B, where a first version may be built); final numbers.
 
 ---
 
@@ -443,6 +443,8 @@ Already decided (2026-12-31): a camp is nearly hopeless for one player and needs
 
 **Tasks.** Issues are cut once the designer has answered the questions. Camps moved here from Milestone 8 (decided
 2026-12-31). A first version of enemy warriors may be built here.
+
+**You click through.** Written when the issues are cut.
 
 ---
 
