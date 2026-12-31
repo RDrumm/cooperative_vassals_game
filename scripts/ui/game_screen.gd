@@ -185,6 +185,8 @@ func _process(delta: float) -> void:
 			_town_panel.update_time(now)
 		if _build_panel.visible:
 			_build_panel.update_times(now)
+		if _wagon_info.visible:
+			_wagon_info.refresh(_poller.view, now)
 
 
 func _build() -> void:
@@ -634,7 +636,7 @@ func _on_view_changed(view: GameView) -> void:
 		if not _town_panel.visible:
 			_show_panels()
 	if _wagon_info.visible:
-		_wagon_info.refresh(view)
+		_wagon_info.refresh(view, _poller.game_now_ms(view))
 	_rebuild_list(_received_box, "Received", Inbox.received(view), false)
 	_rebuild_list(_sent_box, "Sent", Inbox.sent(view), true)
 	_mark_shown_seen()
@@ -838,15 +840,13 @@ func _update_builds(view: GameView) -> void:
 	service.settle_builds(entry.game_id, view)
 	var paused := BuildPanel.paused_count(view)
 	_build_button.text = BUILD_TEXT if paused == 0 else "%s (%d paused)" % [BUILD_TEXT, paused]
-	var now := view.server_time
-	if _poller.clock.synced:
-		now = _poller.clock.now_ms(ServerClock.device_now_ms())
-	_build_panel.show_view(view, now)
+	_build_panel.show_view(view, _poller.game_now_ms(view))
 	if _repair_strip.visible:
 		_repair_strip.refresh(view)
 
 
-## Adds the repair of a damaged space to the build queue.
+## Adds the repair of a damaged space to the build queue. The strip that asked closes once the job
+## is in the queue; after a failed send it stays for another try.
 func add_repair(space: String) -> void:
 	if _poller.view == null:
 		return
@@ -854,8 +854,10 @@ func add_repair(space: String) -> void:
 		if job.kind == "repair" and job.space == space:
 			_poll_error_shown = false
 			_status_label.text = ALREADY_QUEUED_TEXT
+			_repair_strip.close_for(space)
 			return
-	await _send_build(service.add_repair.bind(entry.game_id, space), REPAIR_ADDED_TEXT)
+	if await _send_build(service.add_repair.bind(entry.game_id, space), REPAIR_ADDED_TEXT):
+		_repair_strip.close_for(space)
 
 
 func move_job(job_id: String, before: String) -> void:
@@ -872,19 +874,23 @@ func resume_job(job_id: String) -> void:
 
 ## Runs one build queue command; `sent_text` is the status line once the server has accepted it.
 ## A refused one is followed by a fresh view too, since the queue may have changed under it.
-func _send_build(command: Callable, sent_text: String = BUILD_SENT_TEXT) -> void:
+## True when the queue now holds what was asked for.
+func _send_build(command: Callable, sent_text: String = BUILD_SENT_TEXT) -> bool:
 	if _building or _removed:
-		return
+		return false
 	_building = true
 	_build_panel.set_busy(true)
 	_status_label.text = "Sending..."
 	var result: ApiResult = await command.call()
 	if not is_inside_tree():
-		return
+		return false
 	_building = false
 	_build_panel.set_busy(false)
 	if _removed:
-		return
+		return false
+	# A dragged job is shown in its new place at once; a failed move puts it back.
+	if not result.ok:
+		_build_panel.reset_order()
 	# The status line now holds the command's outcome, so an accepted poll must not clear it.
 	_poll_error_shown = false
 	var lost := ConnectionBanner.is_connection_failure(result)
@@ -900,6 +906,7 @@ func _send_build(command: Callable, sent_text: String = BUILD_SENT_TEXT) -> void
 		_status_label.text = result.error_message
 	if not lost:
 		refresh_now()
+	return result.ok or result.error_code == "already_queued"
 
 
 ## Starts a vote to kick `target_seat`.

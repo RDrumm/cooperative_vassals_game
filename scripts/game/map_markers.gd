@@ -163,8 +163,7 @@ static func lost_bearer_text(view: GameView, server_ms: int) -> String:
 	var times: Array[String] = []
 	for bearer in lost_bearers(view):
 		if bearer.returns_at >= 0:
-			var minutes := (maxi(bearer.returns_at - server_ms, 1) + 59999) / 60000
-			times.append(ServerClock.format_minutes(minutes))
+			times.append(ServerClock.format_left(bearer.returns_at - server_ms))
 	return "" if times.is_empty() else "back %s" % ", ".join(times)
 
 

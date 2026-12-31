@@ -10,6 +10,11 @@ func queue(result: ApiResult) -> void:
 	_queued.append(result)
 
 
+## Drops the results not yet taken, for a test whose next call must get the next one queued.
+func clear_queue() -> void:
+	_queued.clear()
+
+
 func send(
 		method: String,
 		path: String,
