@@ -314,7 +314,7 @@ to leave games and `dev.sh`, #334) gave each space hex coordinates and terrain a
 share an edge exactly when their hexes share a side. A game's changed road conditions are rows in `road_conditions`.
 `spawnUnit`, `setUnitDestination` and `setRoadCondition` are server functions with no route, and they do not check
 ownership (players' orders go through bearers, C2). The view adds `units.own` (`id`, `kind`, `space`, `travel`) for
-the caller's units wherever they are, `map.terrain`, `map.places` (`market`, `capital`, `holds` as `{seat, space}` and `towns` as `{seat, space, reservedFor}`, where `seat` is null while a town is unclaimed and only `reservedFor` will be able to claim it (#345; claiming is not yet built, OQ-27) and `roadExits` as `{space, from}`, the last hex of each road built to the map edge and the hex before it, so the client can draw that road to the edge (empty for a map stored before generator version 8, #402); public to every seat, design 2026-12-16, #335), and `road` (`{condition}` or null) on each edge for every seat.
+the caller's units wherever they are, `map.terrain`, `map.places` (`market`, `capital`, `holds` as `{seat, space}` and `towns` as `{seat, space, reservedFor}`, where `seat` is null while a town is unclaimed and only `reservedFor` will be able to claim it (#345; claiming, #505, fills in `seat`, below) and `roadExits` as `{space, from}`, the last hex of each road built to the map edge and the hex before it, so the client can draw that road to the edge (empty for a map stored before generator version 8, #402); public to every seat, design 2026-12-16, #335), and `road` (`{condition}` or null) on each edge for every seat.
 (Unit vision, allies and enemies: see M3-T3 under C1. QA spawns and orders units: 10.2.)
 
 **As built (#222).** Bearers are timed and routed like units: a hop takes `bearer_seconds_per_hop`, scaled by the same
@@ -547,7 +547,7 @@ The client draws the path of each Wagon its open Wagon popup shows, another seat
 worked out like a unit's route (`RouteFinder.wagon_route`, see the unit routes section); nothing more is sent for it.
 
 **As built (#504, towns).** Migration 0033 adds `towns(game_id, space, seat)`, a row for every owned town (the
-starting towns at creation; claiming, #505, adds more), `town_lines(game_id, space, good, request_hours, disabled, done_at)`, one
+starting towns at creation; a claim, #505, adds more), `town_lines(game_id, space, good, request_hours, disabled, done_at)`, one
 per raw good, and `town_command_keys`. A town's goods are `stores` rows at its space: `town` (the general pool) and
 `refinery` (the lines' storage).
 `town-store.ts` takes goods in and refines: a line takes one piece out of its storage, works `town_refine_hours` on it
@@ -649,6 +649,24 @@ section 5.
 - Accepted (designer, 2026-12-31): a seat that sees another's wounded Soldier can tell from its health after an upkeep
   that its owner did not pay for it, and one that sees a disbanded unit sees it vanish. Health stays visible (#416);
   no amounts, goods or reason are sent.
+
+**As built (#505, claiming an outer town).** `server/src/world/town-claim.ts`; rules in `docs/design.md` MH-25.
+
+- A claim is a Wagon with `wagons.claim` set (migration 0038; a unique index keeps one a town). It is the one Wagon
+  that goes to a town its seat does not own, and only to an outer town reserved for that seat. Otherwise a Wagon's
+  towns are now those in `towns`, not the map's starting towns.
+- On arrival its cargo is used up, `createTown` makes the town as a starting one is made, `addBuilder` gives the seat a
+  Builder and `syncRepairs` sends it to a waiting job. From then on nothing tells the town apart from a starting one.
+- `GET /games/:id/towns/:space/claim` replies `{space, cost: [{good, amount}], route: [space], onItsWay}` and changes
+  nothing; `POST` to the same path (`{idempotencyKey}`) replies `{space}`, takes the cost from the supply and sends the
+  Wagon. Both take the seat from the account (404 without one) and refuse a frozen seat and a finished game. Refusals:
+  400 `not_reserved_for_you` (one answer for another seat's outer town, another's starting town and a space without
+  one), 409 `already_claimed`, and for the `POST` 409 `wagon_on_its_way` and 409 `cannot_afford`; 400
+  `unreachable_space`. A refusal takes nothing and keeps no key. A repeated key (`town_command_keys`) sends and charges
+  nothing, also after its Wagon was lost.
+- View: `map.places.towns[].seat` is the owner from `towns`, for every seat at once. Nothing else is new: the claim's
+  Wagon is a Wagon, and `onItsWay` is only in the preview of the reserved seat.
+- Ruleset version 32: `claim_cost_wood`, `claim_cost_food`.
 
 ## 5. Timed messages
 

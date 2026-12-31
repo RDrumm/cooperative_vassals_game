@@ -17,8 +17,10 @@ import type { StoredMap } from "../src/world/game-map.ts";
 import { qaKickSeat, qaSetSupply, qaStockTown } from "../src/world/qa.ts";
 import type { Ruleset } from "../src/world/ruleset.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
+import { runCommand } from "../src/world/settle.ts";
 import { claimOuterTown, previewTownClaim } from "../src/world/town-claim.ts";
 import { setTownRequest } from "../src/world/towns.ts";
+import { sendWagon } from "../src/world/wagons.ts";
 import type { SeatView } from "../src/world/view.ts";
 import { BuilderWorld, HOUR, MIN } from "./builder-helpers.ts";
 import { storedMapOf } from "./fixtures/map.ts";
@@ -211,6 +213,22 @@ describe("claiming an outer town", () => {
     assert.deepEqual(await goods(id), [40, 20]);
   });
 
+  /** Guards the Wagon itself: even without the command's checks, no claim goes to a town not reserved for the seat. */
+  it("sends no claim Wagon to a town not reserved for the seat", async () => {
+    const id = await game();
+    for (const to of ["6,1", "8,0", "2,0", "1,1"]) {
+      await assert.rejects(
+        runCommand<null>(t.world, id, async ({ client, game: running, map, now }) => {
+          const moment = { gameId: id, config: running.config, map, now, schedule: (): Promise<void> => Promise.resolve() };
+          await sendWagon(client, moment, { id: randomUUID(), seat: 0, from: "0,0", to, cargo: [], claim: true });
+          return { value: null, changed: true };
+        }),
+        refusal(400, "not_your_place"),
+        to,
+      );
+    }
+  });
+
   /** Guards Must 1's materials: without all of them nothing is taken and the key stays unused. */
   it("refuses a claim the supply cannot pay, taking nothing", async () => {
     const id = await game();
@@ -255,7 +273,7 @@ describe("claiming an outer town", () => {
     assert.equal(await owner(id, "4,0", 1), 0);
     const after = await t.view(id, 1);
     assert.deepEqual(after.towns.map((town) => town.space), ["8,0"]);
-    const { map: _map, ...rest } = after;
+    const rest = { ...after, map: undefined };
     for (const secret of ["\"4,0\"", "8311"]) {
       assert.ok(!JSON.stringify(rest).includes(secret), `the view of seat 1 holds ${secret}`);
     }
