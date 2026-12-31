@@ -16,7 +16,7 @@ import type { StoredMap } from "../src/world/game-map.ts";
 import { FULL_INTEL } from "../src/world/intel.ts";
 import { parseSpaceId } from "../src/world/mapgen.ts";
 import type { MapTerrain } from "../src/world/mapgen.ts";
-import { fastestRoute, hopTimeMs, unitPace } from "../src/world/movement.ts";
+import { fastestRoute, hopTimeMs, unitPace, wagonPace } from "../src/world/movement.ts";
 import { MAX_REFRESH_SEC, MIN_REFRESH_SEC } from "../src/world/qa.ts";
 import { DEFAULT_RULESET, PLAYER_COUNTS, defaultRuleset } from "../src/world/ruleset.ts";
 import { UNIT_KINDS } from "../src/world/units.ts";
@@ -378,7 +378,11 @@ function worldMapOf(map: PathMap): WorldMap {
 }
 
 /** Every case's map, ends and the path the server takes (empty when there is no hop to make). */
-function pathCases(): unknown {
+function pathCases(): {
+  hopTimes: unknown[];
+  maps: Record<string, PathMap>;
+  cases: { name: string; map: string; from: string; destination: string; path: string[] }[];
+} {
   const open = (...ids: string[]): [string, MapTerrain][] => ids.map((id) => [id, "open"]);
   const row = (terrain: MapTerrain): [string, MapTerrain][] => [["0,0", "open"], ["1,0", terrain], ["2,0", "open"]];
   // Two equally fast ways from "0,0" to "1,1", through "1,0" or through "0,1".
@@ -454,6 +458,30 @@ describe("golden contract fixtures", () => {
   /** Guards the client's pathfinding: hop times and whole paths, ties and impassable ground included, as the server has them. */
   it("matches the golden path cases", () => {
     checkGolden("path_cases.json", pathCases());
+  });
+
+  /**
+   * Guards the client drawing a Wagon's path with the unit's pace (#549): on every whole road condition a Wagon's hop
+   * takes exactly the unit's time scaled by the seconds per hop, so both take the same paths, ties included.
+   */
+  it("gives a Wagon the unit's paths", () => {
+    const unit = unitPace(DEFAULT_RULESET);
+    const wagon = wagonPace(DEFAULT_RULESET);
+    for (const ground of ["open", "rough"] as const) {
+      for (const condition of [null, ...Array.from({ length: 101 }, (_, value) => value)]) {
+        const road = condition === null ? null : { condition };
+        assert.equal(
+          hopTimeMs(wagon, ground, road) * unit.seconds_per_hop,
+          hopTimeMs(unit, ground, road) * wagon.seconds_per_hop,
+          `${ground} ${String(condition)}`,
+        );
+      }
+    }
+    const { maps, cases } = pathCases();
+    for (const { name, map, from, destination, path } of cases) {
+      const found = fastestRoute(wagon, worldMapOf(maps[map] as PathMap), [], from, destination);
+      assert.deepEqual(found?.path ?? [], path, name);
+    }
   });
 
   /** Guards the per-seat view: seat 0 (refreshIntervalMs null) as the real `buildView` produces it. */
