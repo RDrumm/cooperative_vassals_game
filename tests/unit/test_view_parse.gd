@@ -92,8 +92,9 @@ func _strings() -> Array[Array]:
 	paths.append(["frozenSeats", 0, "reason"])
 	for key: String in ["unitId", "kind"]:
 		paths.append(["losses", 0, key])
-	# Loss 0 is a bearer lost out of sight, its space null; loss 1 is a Soldier's and must name one.
-	paths.append(["losses", 1, "space"])
+	# Losses 0 and 1 are a Builder and a bearer lost out of sight, their space null; loss 2 is a
+	# Soldier's and must name one.
+	paths.append(["losses", 2, "space"])
 	paths.append(["supply", 0, "good"])
 	for list: String in ["own", "others"]:
 		paths.append(["wagons", list, 0, "id"])
