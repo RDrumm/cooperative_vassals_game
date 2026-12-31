@@ -705,6 +705,14 @@ the delivery time is the sum of the hop times as they were computed at each hop'
 the message row and are unique per sender seat (the command has no account yet), and a repeat is answered before the
 bearer check. `queryVisibleMessages` is the only read of bodies for a seat and filters on `delivered_at` in its query.
 
+**As built (#577, a place on a letter, server part).** A message may carry one space of the game's map
+(`messages.place`, migration 0040; null for none, older rows included). `POST /games/:id/messages` takes an optional
+`place` (text; left out or null for none): a space that is not on the game's map is 400 `unknown_space`, another type
+400 `bad_request`, and nothing is sent. A repeated idempotency key answers the first message, its place unchanged.
+Only the id is stored and sent: nothing about the space, and nothing of what the sender sees there. It is part of the
+message in the view (`place`, absent without one), so it reaches the recipient only with the delivered message
+(`queryVisibleMessages`). The push and the QA reveal do not carry it.
+
 **As built (OQ-24, #123).** A message carries what its sender has learned: `sender_saw_delivery` (their vision covered
 the bearer on its way home, the delivery instant included) and `bearer_returned_at` (when it got home).
 `queryVisibleMessages` gives the sender `deliveredAt` null until one of them is set, so an unseen delivery looks like no
