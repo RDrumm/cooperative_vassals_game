@@ -289,7 +289,7 @@ game size (#356) and 11 sets terrain in percent with a smallest and largest size
 bridge settings (#358), 12 adds the outer towns (#345), 13 makes the outer ring fuller and resizes the capital (#364), 22 shortens the
 longest trip to an outer town (#474), 24 adds the Wagons (#503), 25 adds the building range and the deposit amounts
 (#395), 26 adds the timber and fish spots and what each resource is worth, and counts outer town trips in steps (#525),
-27 makes Builders a build queue (#530) and 28 adds the towns' numbers (#504); only the current version can be loaded.
+27 makes Builders a build queue (#530), 28 adds the towns' numbers (#504) and 29 the training numbers (#508); only the current version can be loaded.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
 drops it and starts again. Unit ids are random, so they reveal no counts. Before #334 one fixed map (decided 2026-12-14
@@ -537,7 +537,7 @@ events: `town_gold` (every `town_gold_interval_hours`, into every pool) and `tow
 `town_wagon_interval_hours`, 3): each town sends its pool to its hold in one Wagon, then each due line that is not disabled
 (`now` a multiple of its `request_hours`) takes up to `town_request_amount` from the hold, less what it stores and
 what is in Wagons heading to the town, a short good shared evenly with leftovers in map order, one Wagon per town.
-Numbers are ruleset version 28. Frozen and empty seats go on like any other. A player's two commands are
+The towns' numbers came with ruleset version 28. Frozen and empty seats go on like any other. A player's two commands are
 `POST /games/:id/towns/:space/request` (`good`, `hours`: 0 for never, 3, 6, 12 or 24; `idempotencyKey`) and
 `.../disable` (`good`, `disabled`: true or false; `idempotencyKey`): a disabled line gives its storage to the pool,
 takes nothing from it and asks for nothing. The seat comes from the account, a frozen seat is 409, and any town not the
@@ -546,6 +546,21 @@ seat's own is 400 `not_your_town`. A seat view carries `towns` (its own only: `s
 The event order at one time is gold first, so it leaves with that moment's Wagon. The game-wide `revision` moves with
 every town event and every command that changes a line (not one that leaves it as it was), so a seat can tell that
 something happened somewhere, not what or whose.
+
+**As built (#508, training at the hold).** `server/src/world/training.ts`. Migration 0034 adds
+`training_jobs(id, game_id, seat, kind, position, finishes_at)`, one queue a seat for Scouts and Soldiers, and
+`training_job_keys`. Only the job in training has `finishes_at` (a unique index keeps it at one) and a `unit_trained`
+event; that event creates the unit at the hold and starts the next job at its own due time, so a queue runs on while
+nobody is online. A player's two commands are `POST /games/:id/training` (`kind`: `soldier` or `scout`;
+`idempotencyKey`; answers `jobId`) and `POST /games/:id/training/:jobId/cancel`, both behind the build queue's checks
+(the seat comes from the account and is checked under the game lock, 409 `seat_frozen`, 409 `game_finished`). An add
+takes the whole cost from the supply or refuses (409 `queue_full`, 409 `cannot_afford`) and takes nothing; a repeated
+key answers the first job and charges nothing. A cancel puts the cost back up to the cap; a job not in the seat's queue
+is 404 `job_not_found`. The refund is read from the game's ruleset, which never changes, so it is not stored per job.
+Costs, hours and the queue limit are ruleset version 29 (the limit counts the unit in training). A seat view carries
+`training`: `limit`, `units` (`kind`, `durationMs`, `cost` as `good` and `amount`) and `queue` (`id`, `kind`,
+`finishesAt`, null while waiting), the viewing seat's only; the client works out what is unaffordable from `supply`.
+No other view and no QA reveal carries a queue. The game-wide `revision` moves when a queue changes or a unit finishes.
 
 ## 5. Timed messages
 

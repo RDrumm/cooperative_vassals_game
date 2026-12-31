@@ -174,6 +174,16 @@ towns.
 5. Set a line to Never, and tick "Disable" on another: its storage leaves with the next Wagon, and nothing enters it
    until the tick is taken away.
 
+## Training at the hold (#508)
+
+The game has no training panel yet, so this is the server only. `bash tools/local/dev.sh up`; a player's two commands
+are `POST /games/:id/training` and `POST /games/:id/training/:jobId/cancel` (see `docs/architecture.md`), and
+`dev.sh qa view 0` shows `training` with the queue.
+
+1. `dev.sh qa view 0`: `training.units` lists what a Soldier and a Scout cost and how long they take.
+2. With a unit queued, `dev.sh qa advance 4h`: a Soldier appears at seat 0's hold, and the next in the queue starts.
+   `dev.sh qa view 1` never shows seat 0's queue.
+
 ## The Milestone 1 click-through
 
 1. `bash tools/local/dev.sh up --players 3`. Each window shows "Your games" with one game; open it. The game screen

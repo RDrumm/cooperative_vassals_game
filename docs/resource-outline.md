@@ -19,8 +19,8 @@ need a special building that only some players have [You].
 | Raw | Logs | Wood [S] | Lumber camp [S] | Marked timber spots in forest [You], inner and outer | At least 2 spots in reach from the start, guaranteed; everyone also starts with a small stock of wood [You] |
 | Raw | Stone | Cut stone [S] | Quarry [You] | Deposits on hills [S], outer only [You] | Nearly always several players, not guaranteed [You] |
 | Raw | Ore | Metal [S] | Mine [S] | Deposits on hills beside mountains [You], outer only [You] | Nearly always several players, not guaranteed [You] |
-| Raw | Gold | Training basic Soldiers [You]; unit upkeep, maybe off-map goods at the market [You, not final] | Population of holds and towns, automatically; also gold mines [You] | Mines: rare deposits on outer hills [S] | Population gold: everyone. Mines: nearly always several players, not guaranteed [You] |
-| Refined | Food | Stored for sieges [D]; training basic Soldiers [You]; unit upkeep [S] | Grain or fish [S] | - | Everyone can refine it, in their towns [You] |
+| Raw | Gold | Training basic Soldiers and Scouts [You]; unit upkeep, maybe off-map goods at the market [You, not final] | Population of holds and towns, automatically; also gold mines [You] | Mines: rare deposits on outer hills [S] | Population gold: everyone. Mines: nearly always several players, not guaranteed [You] |
+| Refined | Food | Stored for sieges [D]; training basic Soldiers and Scouts [You]; unit upkeep [S] | Grain or fish [S] | - | Everyone can refine it, in their towns [You] |
 | Refined | Wood | Training basic Soldiers [You]; buildings, weapons, tools [S] | Logs [S] | - | Everyone can refine it, in their towns [You] |
 | Refined | Cut stone | Stronger buildings, fortifications [S] | Stone [S] | - | Everyone can refine it, in their towns [You] |
 | Refined | Metal | Weapons, tools, fortifications [S] | Ore [S] | - | Everyone can refine it, in their towns [You] |
@@ -82,7 +82,7 @@ Intervals, rates, caps and the portion a raid takes are placeholders in the rule
   builds over time. The build site exists on the map like a building and can be raided [You].
 - Each player is dealt one special building at random at the start, with no other bonus for now [You].
 - Advanced buildings have an on/off toggle for now; basic refining needs no action [You].
-- Basic Soldiers need no weapons: they cost food, wood and gold [You].
+- Basic Soldiers need no weapons: they cost food, wood and gold [You]. Scouts cost food and gold [You].
 - Everyone starts with a small stock of wood, enough for a few first buildings or units [You].
 
 ## Left for later (the map does not depend on it)
