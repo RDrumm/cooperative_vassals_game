@@ -82,6 +82,7 @@ const J1 = "a0000000-0000-4000-8000-000000000001";
 const J2 = "a0000000-0000-4000-8000-000000000002";
 const J3 = "a0000000-0000-4000-8000-000000000003";
 const J4 = "a0000000-0000-4000-8000-000000000004";
+const J5 = "a0000000-0000-4000-8000-000000000005";
 const L1 = "30000000-0000-4000-8000-0000000000f1";
 const L2 = "30000000-0000-4000-8000-0000000000f2";
 const L3 = "30000000-0000-4000-8000-0000000000f3";
@@ -156,10 +157,35 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       builder(2, 0, {}),
     ],
     builds: [
-      { seat: 0, id: J1, kind: "repair", space: "0,1", started: true, paused: false },
-      { seat: 0, id: J2, kind: "repair", space: "-2,0", started: true, paused: true },
-      { seat: 0, id: J3, kind: "repair", space: "0,2", started: false, paused: false },
-      { seat: 1, id: J4, kind: "repair", space: "0,1", started: true, paused: false },
+      { seat: 0, id: J1, kind: "repair", building: null, space: "0,1", started: true, paused: false },
+      { seat: 0, id: J2, kind: "repair", building: null, space: "-2,0", started: true, paused: true },
+      { seat: 0, id: J3, kind: "repair", building: null, space: "0,2", started: false, paused: false },
+      { seat: 1, id: J4, kind: "repair", building: null, space: "0,1", started: true, paused: false },
+      { seat: 0, id: J5, kind: "build", building: "lumber_camp", space: "1,-1", started: false, paused: false },
+    ],
+    // Seat 0 has a site in its vision being built, one out of its vision whose Builder has not arrived, and a farm; of
+    // seat 1's, the site on the map and the one that is not.
+    buildings: [
+      {
+        seat: 0, space: "-2,0", kind: "quarry", access: "-2,0", built: false, revealed: true, workDoneMs: 3_600_000,
+        countedAt: 2000, arrived: [{ good: "wood", amount: 9 }],
+      },
+      {
+        seat: 0, space: "3,0", kind: "fishery", access: "2,0", built: false, revealed: false, workDoneMs: 0,
+        countedAt: null, arrived: [],
+      },
+      {
+        seat: 0, space: "-1,0", kind: "farm", access: "-1,0", built: true, revealed: true, workDoneMs: 21_600_000,
+        countedAt: null, arrived: [],
+      },
+      {
+        seat: 1, space: "2,-2", kind: "mine", access: "2,-2", built: false, revealed: true, workDoneMs: 5,
+        countedAt: null, arrived: [{ good: "wood", amount: 4 }],
+      },
+      {
+        seat: 1, space: "0,1", kind: "gold_mine", access: "0,1", built: false, revealed: false, workDoneMs: 0,
+        countedAt: null, arrived: [],
+      },
     ],
     // Seat 0 has a Soldier in training and a Scout waiting; seat 1's job is in no view of seat 0.
     training: [

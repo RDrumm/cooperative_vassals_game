@@ -87,6 +87,8 @@ import type pg from "pg";
 import { GameClock } from "./clock.ts";
 import { queryVisibleMessages } from "./bearers.ts";
 import type { JobKind } from "./builders.ts";
+import { buildCapMs, buildCost, buildMs, buildingOutput } from "./buildings.ts";
+import type { BuildingKind } from "./buildings.ts";
 import type { DepositKind } from "./deposits.ts";
 import type { MessageView } from "./bearers.ts";
 import { walkedMs } from "./noncombatants.ts";
@@ -182,10 +184,28 @@ export interface BuilderState {
   repair: Repair | null;
 }
 
+/** A site or building as stored. */
+export interface BuildingState {
+  seat: number;
+  space: SpaceId;
+  kind: BuildingKind;
+  access: SpaceId;
+  built: boolean;
+  /** A Builder has arrived, so every seat sees it. */
+  revealed: boolean;
+  workDoneMs: number;
+  /** Set while a Builder is building. */
+  countedAt: number | null;
+  /** What has arrived at a site; empty for a building, which stores nothing. */
+  arrived: readonly GoodAmount[];
+}
+
 export interface JobState {
   seat: number;
   id: string;
   kind: JobKind;
+  /** What a `build` job builds, null for a repair. */
+  building: BuildingKind | null;
   space: SpaceId;
   started: boolean;
   paused: boolean;
@@ -302,6 +322,9 @@ export type ViewConfig = Pick<
   | "road_time_percent"
   | "town_line_storage"
   | "town_request_amount"
+  | "building_build_hours"
+  | "building_output_amount"
+  | `build_cost_${BuildingKind}_wood`
 > &
   TrainingConfig;
 
@@ -344,6 +367,8 @@ export interface WorldSnapshot {
   builders: readonly BuilderState[];
   /** The viewing seat's build queue, in order. */
   builds: readonly JobState[];
+  /** Every seat's sites and buildings. */
+  buildings: readonly BuildingState[];
   /** The viewing seat's training queue, in order. */
   training: readonly TrainingState[];
   /** Every seat's Wagons under way. */
@@ -459,10 +484,51 @@ export interface OtherBuilderView {
   travel: Travel | null;
 }
 
+/** How far a site is: `doneMs` is `workDoneMs`, plus the time since `countingSince` up to `capMs`. */
+export interface SiteProgress {
+  workDoneMs: number;
+  /** Null while nobody is building. */
+  countingSince: number | null;
+  /** How far the materials there allow, of `totalMs`. */
+  capMs: number;
+  totalMs: number;
+  /** When it will be finished, null unless it is being built with all its materials there. */
+  finishesAt: number | null;
+}
+
+/** A site or building of the viewing seat. */
+export interface OwnBuildingView {
+  space: SpaceId;
+  kind: BuildingKind;
+  built: boolean;
+  /** Whether it is on the map for every seat: a site is from when a Builder has arrived. */
+  onMap: boolean;
+  /** Where its Builder and Wagons stop: `space`, except for a fishery. */
+  access: SpaceId;
+  /** Sent for a site only: what it takes and what of that has arrived. */
+  cost?: GoodAmount[];
+  arrived?: GoodAmount[];
+  /** Sent for a site only; null while its space is out of the seat's vision. */
+  progress?: SiteProgress | null;
+  /** Sent for a finished building only: what it sends and when its next Wagon leaves. */
+  makes?: GoodAmount;
+  nextWagonAt?: number | null;
+}
+
+/** Another seat's site or building, as every seat sees it. */
+export interface OtherBuildingView {
+  seat: number;
+  space: SpaceId;
+  kind: BuildingKind;
+  built: boolean;
+}
+
 /** One job of the viewing seat's queue. */
 export interface BuildView {
   id: string;
   kind: JobKind;
+  /** Sent for a `build` job only. */
+  building?: BuildingKind;
   space: SpaceId;
   /** Locked in its place. */
   started: boolean;
@@ -575,6 +641,11 @@ export interface SeatView {
   };
   /** The viewing seat's build queue, in order (#530). */
   builds: BuildView[];
+  /** The seat's sites and buildings (#506), and the others' that are on the map. */
+  buildings: {
+    own: OwnBuildingView[];
+    others: OtherBuildingView[];
+  };
   /** Training at the viewing seat's hold (#508). */
   training: TrainingView;
   wagons: {
@@ -603,6 +674,45 @@ export interface SeatView {
   isHost: boolean;
   /** The game's invite code as `XXXX-XXXX`; null for every seat but the host, and when the server has no key for it. */
   inviteCode: string | null;
+}
+
+/**
+ * The seat's own sites and buildings and, of the others', only those on the map, with nothing of what they store or how
+ * far they are. An own site's progress goes only while its space is in vision (designer, 2026-12-31).
+ */
+function buildingViews(snapshot: WorldSnapshot, seat: number, vision: ReadonlySet<SpaceId>): SeatView["buildings"] {
+  const { config } = snapshot;
+  const own: OwnBuildingView[] = [];
+  const others: OtherBuildingView[] = [];
+  for (const building of snapshot.buildings) {
+    const { space, kind, access, built } = building;
+    if (building.seat !== seat) {
+      if (building.revealed) {
+        others.push({ seat: building.seat, space, kind, built });
+      }
+      continue;
+    }
+    const entry = { space, kind, built, onMap: building.revealed, access };
+    if (built) {
+      own.push({ ...entry, makes: buildingOutput(config, kind), nextWagonAt: snapshot.nextTownWagonAt });
+      continue;
+    }
+    let progress: SiteProgress | null = null;
+    if (vision.has(space)) {
+      const { workDoneMs, countedAt } = building;
+      const capMs = buildCapMs(config, kind, building.arrived);
+      const totalMs = buildMs(config);
+      progress = {
+        workDoneMs,
+        countingSince: countedAt,
+        capMs,
+        totalMs,
+        finishesAt: countedAt === null || capMs < totalMs ? null : countedAt + totalMs - workDoneMs,
+      };
+    }
+    own.push({ ...entry, cost: buildCost(config, kind), arrived: inGoodsOrder(building.arrived), progress });
+  }
+  return { own, others };
 }
 
 /** Only the seat's own units, supply and Wagons go in. */
@@ -863,7 +973,15 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
     // Filtered again, though only the seat's own rows are read, and field by field.
     builds: snapshot.builds
       .filter((job) => job.seat === seat)
-      .map(({ id, kind, space, started, paused }) => ({ id, kind, space, started, paused })),
+      .map(({ id, kind, building, space, started, paused }) => ({
+        id,
+        kind,
+        ...(building === null ? {} : { building }),
+        space,
+        started,
+        paused,
+      })),
+    buildings: buildingViews(snapshot, seat, vision),
     training: {
       limit: snapshot.config.training_queue_limit,
       units: UNIT_KINDS.map((kind) => ({
@@ -1052,11 +1170,45 @@ export async function loadBuilders(db: pg.Pool | pg.PoolClient, gameId: string):
 /** One seat's build queue, or with no seat every seat's, in seat and queue order. */
 export async function loadBuilds(db: pg.Pool | pg.PoolClient, gameId: string, seat?: number): Promise<JobState[]> {
   const result = await db.query<JobState>(
-    `SELECT seat, id, kind, space, started, paused FROM build_jobs
+    `SELECT seat, id, kind, building, space, started, paused FROM build_jobs
      WHERE game_id = $1 AND ($2::int IS NULL OR seat = $2) ORDER BY seat, position`,
     [gameId, seat ?? null],
   );
   return result.rows;
+}
+
+/** Every site and building of the game. Unfiltered: `buildView` decides who is sent what. */
+async function loadBuildings(client: pg.PoolClient, gameId: string): Promise<BuildingState[]> {
+  const rows = await client.query<{
+    seat: number;
+    id: string;
+    space: SpaceId;
+    kind: BuildingKind;
+    access: SpaceId;
+    built: boolean;
+    revealed: boolean;
+    work_done_ms: string;
+    counted_at: string | null;
+  }>(
+    `SELECT seat, id, space, kind, access, built, revealed, work_done_ms, counted_at FROM buildings
+     WHERE game_id = $1 ORDER BY seat, space`,
+    [gameId],
+  );
+  const arrived = await client.query<GoodAmount & { place_id: string }>(
+    "SELECT place_id, good, amount FROM stores WHERE game_id = $1 AND place_kind = 'site'",
+    [gameId],
+  );
+  return rows.rows.map((row) => ({
+    seat: row.seat,
+    space: row.space,
+    kind: row.kind,
+    access: row.access,
+    built: row.built,
+    revealed: row.revealed,
+    workDoneMs: Number(row.work_done_ms),
+    countedAt: toNumber(row.counted_at),
+    arrived: arrived.rows.filter((entry) => entry.place_id === row.id).map(({ good, amount }) => ({ good, amount })),
+  }));
 }
 
 /** One seat's training queue, in order. */
@@ -1283,6 +1435,7 @@ export async function loadView(
         builders: await loadBuilders(client, gameId),
         // Only the viewing seat's queue is read at all; `buildView` filters by seat again.
         builds: await loadBuilds(client, gameId, seat),
+        buildings: await loadBuildings(client, gameId),
         // Only the viewing seat's queue is read at all; `buildView` filters by seat again.
         training: await loadTraining(client, gameId, seat),
         wagons: await loadWagons(client, gameId),

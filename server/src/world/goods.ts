@@ -1,7 +1,7 @@
 /**
  * Goods and where they are (#502, design MH-12). Every amount is a row of `stores`: a place, a good and how much of it.
  * The places are holds, whose rows are the seat's supply, towns, whose pool and refining lines are in `town-store.ts`
- * (#504), and Wagons, whose rows are their cargo. Caps, the starting stock and the gold of the hold's
+ * (#504), build sites (#506), and Wagons, whose rows are their cargo. Caps, the starting stock and the gold of the hold's
  * population are ruleset numbers; what goes over a cap is lost.
  */
 import type pg from "pg";
@@ -19,8 +19,8 @@ export function isGood(value: unknown): value is Good {
 
 /** A place that holds goods. A hold or a town is named by its space, a Wagon by its id. */
 export interface Place {
-  /** A town's pool is `town`; `refinery` is its lines' storage (`town-store.ts`). */
-  kind: "hold" | "town" | "refinery" | "wagon";
+  /** A town's pool is `town`; `refinery` is its lines' storage (`town-store.ts`); `site` a build site, by its id. */
+  kind: "hold" | "town" | "refinery" | "wagon" | "site";
   id: string;
 }
 

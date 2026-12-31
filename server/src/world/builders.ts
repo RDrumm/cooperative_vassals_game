@@ -4,7 +4,8 @@
  * that is next in its seat's queue and back, and returns to the hold after every job before it takes another.
  *
  * `repairs.ts` (run by `syncFights`) says who takes which job, who works on what and who goes home; this file holds the
- * walking and the four commands of the owner: add, move, remove and resume. A raider destroys a Builder and a fight
+ * walking and the commands of the owner: add a repair or a building, move, remove and resume, and remove a site or
+ * building (`buildings.ts`). A raider destroys a Builder and a fight
  * stops it (`noncombatants.ts`).
  *
  * The queue is only its owner's: every command checks, under the game lock, that the account holds the seat and that the
@@ -12,6 +13,8 @@
  */
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
+import { checkBuild, demolish } from "./buildings.ts";
+import type { BuildPreview } from "./buildings.ts";
 import { syncFights } from "./combat.ts";
 import { scheduleEvent } from "./game.ts";
 import type { SpaceId } from "./game-map.ts";
@@ -26,8 +29,7 @@ import type { Moment } from "./units.ts";
 
 export { BUILDER_ARRIVE };
 
-/** #506 adds building jobs beside repairs. */
-export type JobKind = "repair";
+export type JobKind = "repair" | "build";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -218,6 +220,8 @@ export async function queueCommand<T>(
 
 interface JobRow {
   id: string;
+  kind: JobKind;
+  space: SpaceId;
   started: boolean;
   paused: boolean;
 }
@@ -226,7 +230,7 @@ interface JobRow {
 async function ownJob(client: pg.PoolClient, actor: QueueActor, jobId: string): Promise<JobRow> {
   const found = UUID.test(jobId)
     ? await client.query<JobRow>(
-      "SELECT id, started, paused FROM build_jobs WHERE game_id = $1 AND seat = $2 AND id = $3",
+      "SELECT id, kind, space, started, paused FROM build_jobs WHERE game_id = $1 AND seat = $2 AND id = $3",
       [actor.gameId, actor.seat, jobId],
     )
     : null;
@@ -243,20 +247,51 @@ export interface AddJobInput extends QueueActor {
   idempotencyKey: string;
 }
 
-/** Adds the repair of a damaged road space to the end of the queue. A free Builder leaves for it at once. */
+/** The job an earlier add with this key made, and the key as it is stored. */
+async function earlierJob(
+  client: pg.PoolClient,
+  input: AddJobInput,
+): Promise<{ key: string; jobId: string | undefined }> {
+  if (!UUID.test(input.idempotencyKey)) {
+    throw new AppError(400, "bad_request", "The idempotency key must be a UUID.");
+  }
+  const key = input.idempotencyKey.toLowerCase();
+  const earlier = await client.query<{ job_id: string }>(
+    "SELECT job_id FROM build_job_keys WHERE game_id = $1 AND seat = $2 AND idempotency_key = $3",
+    [input.gameId, input.seat, key],
+  );
+  return { key, jobId: earlier.rows[0]?.job_id };
+}
+
+/** Puts a checked job at the end of the queue and keeps its key. A free Builder leaves for it at once. */
+async function appendJob(
+  client: pg.PoolClient,
+  moment: Moment,
+  input: AddJobInput,
+  key: string,
+  job: { kind: JobKind; building: string | null },
+): Promise<{ value: { jobId: string }; changed: boolean }> {
+  const created = await client.query<{ id: string }>(
+    `INSERT INTO build_jobs (game_id, seat, kind, building, space, position)
+     SELECT $1, $2, $3, $4, $5, COALESCE(max(position) + 1, 0) FROM build_jobs WHERE game_id = $1 AND seat = $2
+     RETURNING id`,
+    [input.gameId, input.seat, job.kind, job.building, input.space],
+  );
+  const jobId = (created.rows[0] as { id: string }).id;
+  await client.query(
+    "INSERT INTO build_job_keys (game_id, seat, idempotency_key, job_id) VALUES ($1, $2, $3, $4)",
+    [input.gameId, input.seat, key, jobId],
+  );
+  await syncFights(client, moment);
+  return { value: { jobId }, changed: true };
+}
+
+/** Adds the repair of a damaged road space to the end of the queue. */
 export function addRepair(deps: WorldDeps, input: AddJobInput): Promise<{ jobId: string }> {
   return queueCommand(deps, input, async ({ client, game, map }, moment) => {
-    if (!UUID.test(input.idempotencyKey)) {
-      throw new AppError(400, "bad_request", "The idempotency key must be a UUID.");
-    }
-    const key = input.idempotencyKey.toLowerCase();
-    const earlier = await client.query<{ job_id: string }>(
-      "SELECT job_id FROM build_job_keys WHERE game_id = $1 AND seat = $2 AND idempotency_key = $3",
-      [game.id, input.seat, key],
-    );
-    const first = earlier.rows[0];
-    if (first !== undefined) {
-      return { value: { jobId: first.job_id }, changed: false };
+    const { key, jobId } = await earlierJob(client, input);
+    if (jobId !== undefined) {
+      return { value: { jobId }, changed: false };
     }
     requireSpace(map, input.space);
     const damaged = await client.query(
@@ -276,20 +311,31 @@ export function addRepair(deps: WorldDeps, input: AddJobInput): Promise<{ jobId:
     if ((queued.rowCount ?? 0) > 0) {
       throw new AppError(409, "already_queued", "That is already in your build queue.");
     }
-    const created = await client.query<{ id: string }>(
-      `INSERT INTO build_jobs (game_id, seat, kind, space, position)
-       SELECT $1, $2, 'repair', $3, COALESCE(max(position) + 1, 0) FROM build_jobs WHERE game_id = $1 AND seat = $2
-       RETURNING id`,
-      [game.id, input.seat, input.space],
-    );
-    const jobId = (created.rows[0] as { id: string }).id;
-    await client.query(
-      "INSERT INTO build_job_keys (game_id, seat, idempotency_key, job_id) VALUES ($1, $2, $3, $4)",
-      [game.id, input.seat, key, jobId],
-    );
-    await syncFights(client, moment);
-    return { value: { jobId }, changed: true };
+    return appendJob(client, moment, input, key, { kind: "repair", building: null });
   });
+}
+
+/** Adds a resource building (#506) to the end of the queue. */
+export function addBuild(deps: WorldDeps, input: AddJobInput & { building: unknown }): Promise<{ jobId: string }> {
+  return queueCommand(deps, input, async ({ client }, moment) => {
+    const { key, jobId } = await earlierJob(client, input);
+    if (jobId !== undefined) {
+      return { value: { jobId }, changed: false };
+    }
+    const checked = await checkBuild(client, moment, input.seat, input.space, input.building);
+    return appendJob(client, moment, input, key, { kind: "build", building: checked.building });
+  });
+}
+
+/** What the owner is shown before adding a building: the checks of `addBuild`, and the routes. Changes nothing. */
+export function previewBuild(
+  deps: WorldDeps,
+  input: QueueActor & { space: string; building: unknown },
+): Promise<BuildPreview> {
+  return queueCommand(deps, input, async ({ client }, moment) => ({
+    value: await checkBuild(client, moment, input.seat, input.space, input.building),
+    changed: false,
+  }));
 }
 
 export interface MoveJobInput extends QueueActor {
@@ -336,7 +382,10 @@ export interface JobInput extends QueueActor {
   jobId: string;
 }
 
-/** Takes a job off the queue. Its Builder, if it had left, goes home; the progress stays on the road. */
+/**
+ * Takes a job off the queue. Its Builder, if it had left, goes home. A repair's progress stays on the road; a building
+ * job takes its site with it (designer, 2026-12-31).
+ */
 export function removeJob(deps: WorldDeps, input: JobInput): Promise<void> {
   return queueCommand<undefined>(deps, input, async ({ client }, moment) => {
     const job = await ownJob(client, input, input.jobId);
@@ -345,6 +394,15 @@ export function removeJob(deps: WorldDeps, input: JobInput): Promise<void> {
       input.seat,
       job.id,
     ]);
+    if (job.kind === "build") {
+      const site = await client.query<{ id: string }>(
+        "SELECT id FROM buildings WHERE game_id = $1 AND seat = $2 AND space = $3 AND NOT built",
+        [input.gameId, input.seat, job.space],
+      );
+      for (const { id } of site.rows) {
+        await demolish(client, moment, id);
+      }
+    }
     await syncFights(client, moment);
     return { value: undefined, changed: true };
   });
@@ -362,6 +420,29 @@ export function resumeJob(deps: WorldDeps, input: JobInput): Promise<void> {
       input.seat,
       job.id,
     ]);
+    await syncFights(client, moment);
+    return { value: undefined, changed: true };
+  });
+}
+
+/** Removes the actor's own site or building at once, with a site's job. Any other space answers as an empty one. */
+export function removeBuilding(deps: WorldDeps, input: QueueActor & { space: string }): Promise<void> {
+  return queueCommand<undefined>(deps, input, async ({ client, map }, moment) => {
+    requireSpace(map, input.space);
+    const found = await client.query<{ id: string }>(
+      "SELECT id FROM buildings WHERE game_id = $1 AND seat = $2 AND space = $3",
+      [input.gameId, input.seat, input.space],
+    );
+    const building = found.rows[0];
+    if (building === undefined) {
+      throw new AppError(404, "building_not_found", "You have nothing built there.");
+    }
+    await client.query("DELETE FROM build_jobs WHERE game_id = $1 AND seat = $2 AND kind = 'build' AND space = $3", [
+      input.gameId,
+      input.seat,
+      input.space,
+    ]);
+    await demolish(client, moment, building.id);
     await syncFights(client, moment);
     return { value: undefined, changed: true };
   });

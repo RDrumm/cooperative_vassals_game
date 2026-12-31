@@ -9,13 +9,16 @@
  * fight or is destroyed, and a change of numbers changes the rate from then on. A repaired space's row is deleted.
  *
  * `syncRepairs` also keeps the queues (`builders.ts`): it drops jobs there is nothing left to do for, sends jobless
- * Builders home and gives each Builder at a hold the next job that is not paused. It is run by `syncFights`
+ * Builders home and gives each Builder at a hold the next job that is not paused. A Builder on a building job repairs
+ * nothing: it builds its site (`buildings.ts`, whose `syncSites` this runs). It is run by `syncFights`
  * (`combat.ts`), so whatever calls that covers this too; whatever else damages a space must call it in its
  * transaction. Calling it again does nothing. Nothing here draws.
  */
 import type pg from "pg";
 import { headTo } from "./builders.ts";
-import type { JobKind, Walker } from "./builders.ts";
+import { isTaken, siteFor, supplyFromNow, syncSites } from "./buildings.ts";
+import type { BuildingKind, Site } from "./buildings.ts";
+import type { Walker } from "./builders.ts";
 import type { SpaceId, WorldMap } from "./game-map.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
 import type { Moment } from "./units.ts";
@@ -61,16 +64,10 @@ async function cancelDone(client: pg.PoolClient, gameId: string, space: SpaceId)
   ]);
 }
 
-/** Only a repair takes the damage next to its space (designer, 2026-12-30): a new kind of job (#506) says so here. */
-const TAKES_NEIGHBOURS: Readonly<Record<JobKind, boolean>> = { repair: true };
-
-/** The damaged space a Builder on a job of `kind` at `at` works on, or null when there is nothing for it to do. */
-function choose(map: WorldMap, damaged: ReadonlyMap<SpaceId, Damage>, kind: JobKind, at: SpaceId): SpaceId | null {
+/** The damaged space a Builder on a repair at `at` works on, or null when there is nothing for it to do. */
+function choose(map: WorldMap, damaged: ReadonlyMap<SpaceId, Damage>, at: SpaceId): SpaceId | null {
   if (damaged.has(at)) {
     return at;
-  }
-  if (!TAKES_NEIGHBOURS[kind]) {
-    return null;
   }
   const inReach = map
     .neighbours(at)
@@ -81,21 +78,20 @@ function choose(map: WorldMap, damaged: ReadonlyMap<SpaceId, Damage>, kind: JobK
 
 interface JobRow {
   id: string;
-  kind: JobKind;
   space: SpaceId;
   started: boolean;
 }
 
 /**
- * Deletes the jobs with nothing left to do: a waiting one once its space is repaired, a started one once nothing in its
+ * Deletes the repairs with nothing left to do: a waiting one once its space is repaired, a started one once nothing in its
  * reach is damaged (a Builder on the way goes on for the neighbours, designer, 2026-12-30).
  */
 async function dropDoneJobs(client: pg.PoolClient, moment: Moment, damaged: ReadonlyMap<SpaceId, Damage>): Promise<void> {
-  const jobs = await client.query<JobRow>("SELECT id, kind, space, started FROM build_jobs WHERE game_id = $1", [
+  const jobs = await client.query<JobRow>("SELECT id, space, started FROM build_jobs WHERE game_id = $1 AND kind = 'repair'", [
     moment.gameId,
   ]);
   const done = jobs.rows.filter((job) =>
-    job.started ? choose(moment.map, damaged, job.kind, job.space) === null : !damaged.has(job.space),
+    job.started ? choose(moment.map, damaged, job.space) === null : !damaged.has(job.space),
   );
   if (done.length > 0) {
     await client.query("DELETE FROM build_jobs WHERE id = ANY($1::uuid[])", [done.map((job) => job.id)]);
@@ -133,9 +129,15 @@ async function sendHome(client: pg.PoolClient, moment: Moment): Promise<void> {
 async function setOff(client: pg.PoolClient, moment: Moment): Promise<void> {
   // One at a time, read again each time, so that no two Builders take one job.
   for (;;) {
-    const found = await client.query<{ seat: number; slot: number; job_id: string; space: SpaceId }>(
-      `SELECT b.seat, b.slot, j.id AS job_id, j.space FROM builders b JOIN LATERAL (
-         SELECT id, space FROM build_jobs j WHERE j.game_id = b.game_id AND j.seat = b.seat AND NOT j.paused
+    const found = await client.query<{
+      seat: number;
+      slot: number;
+      job_id: string;
+      space: SpaceId;
+      building: BuildingKind | null;
+    }>(
+      `SELECT b.seat, b.slot, j.id AS job_id, j.space, j.building FROM builders b JOIN LATERAL (
+         SELECT id, space, building FROM build_jobs j WHERE j.game_id = b.game_id AND j.seat = b.seat AND NOT j.paused
            AND NOT EXISTS (SELECT 1 FROM builders o WHERE o.job_id = j.id)
          ORDER BY j.position LIMIT 1) j ON true
        WHERE b.game_id = $1 AND b.state = 'at_hold' ORDER BY b.seat, b.slot LIMIT 1`,
@@ -145,7 +147,16 @@ async function setOff(client: pg.PoolClient, moment: Moment): Promise<void> {
     if (next === undefined) {
       return;
     }
-    const { seat, slot } = next;
+    const { seat, slot, building } = next;
+    let site: Site | null = null;
+    if (building !== null) {
+      // Something every seat sees was built there since the job was added.
+      if (await isTaken(client, moment.gameId, next.space)) {
+        await client.query("DELETE FROM build_jobs WHERE id = $1", [next.job_id]);
+        continue;
+      }
+      site = await siteFor(client, moment, { seat, space: next.space, building });
+    }
     await client.query("UPDATE build_jobs SET started = true WHERE id = $1", [next.job_id]);
     await client.query("UPDATE builders SET job_id = $4 WHERE game_id = $1 AND seat = $2 AND slot = $3", [
       moment.gameId,
@@ -154,7 +165,10 @@ async function setOff(client: pg.PoolClient, moment: Moment): Promise<void> {
       next.job_id,
     ]);
     const walker: Walker = { seat, slot, space: moment.map.holdForSeat(seat), nextSpace: null };
-    await headTo(client, moment, walker, next.space);
+    await headTo(client, moment, walker, site === null ? next.space : site.access);
+    if (site !== null) {
+      await supplyFromNow(client, moment, site);
+    }
   }
 }
 
@@ -164,24 +178,23 @@ async function countWorkers(
   moment: Moment,
   damaged: ReadonlyMap<SpaceId, Damage>,
 ): Promise<Map<SpaceId, number>> {
-  // A Builder is able to repair when it is at its job and no fight runs there.
+  // A Builder is able to repair when it is at its repair and no fight runs there.
   const builders = await client.query<{
     seat: number;
     slot: number;
     space: SpaceId;
-    kind: JobKind;
     repairing: SpaceId | null;
     able: boolean;
   }>(
-    `SELECT b.seat, b.slot, b.space, j.kind, b.repairing, NOT EXISTS (
+    `SELECT b.seat, b.slot, b.space, b.repairing, NOT EXISTS (
        SELECT 1 FROM fights f WHERE f.game_id = b.game_id AND f.space = b.space) AS able
      FROM builders b JOIN build_jobs j ON j.id = b.job_id
-     WHERE b.game_id = $1 AND b.state = 'working' ORDER BY b.seat, b.slot`,
+     WHERE b.game_id = $1 AND b.state = 'working' AND j.kind = 'repair' ORDER BY b.seat, b.slot`,
     [moment.gameId],
   );
   const workers = new Map<SpaceId, number>();
   for (const builder of builders.rows) {
-    const target = builder.able ? choose(moment.map, damaged, builder.kind, builder.space) : null;
+    const target = builder.able ? choose(moment.map, damaged, builder.space) : null;
     if (target !== null) {
       workers.set(target, (workers.get(target) ?? 0) + 1);
     }
@@ -213,9 +226,12 @@ export async function syncRepairs(client: pg.PoolClient, moment: Moment): Promis
     await cancelDone(client, gameId, damage.space);
   }
 
+  // Before the queues, so a site finished now frees its Builder, and again for one that has just arrived.
+  await syncSites(client, moment);
   await dropDoneJobs(client, moment, damaged);
   await sendHome(client, moment);
   await setOff(client, moment);
+  await syncSites(client, moment);
   const workers = await countWorkers(client, moment, damaged);
 
   for (const { space, left, workers: before } of damaged.values()) {
