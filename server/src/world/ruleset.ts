@@ -25,6 +25,19 @@ export interface Ruleset {
   builder_seconds_per_hop: number;
   /** As `bearer_seconds_per_hop`, for a Wagon (MH-22). */
   wagon_seconds_per_hop: number;
+  /** The wood each resource building costs (#506). */
+  build_cost_farm_wood: number;
+  build_cost_fishery_wood: number;
+  build_cost_lumber_camp_wood: number;
+  build_cost_quarry_wood: number;
+  build_cost_mine_wood: number;
+  build_cost_gold_mine_wood: number;
+  /** Game hours a Builder needs to build a resource building with all its materials there. */
+  building_build_hours: number;
+  /** How much of its raw good a resource building sends to a town at each of the towns' moments. */
+  building_output_amount: number;
+  /** Game hours between two checks of what a build site misses, counted from when its Builder set off. */
+  site_wagon_interval_hours: number;
   message_max_length: number;
   /** How far from its seat's hold a space is in vision. */
   vision_radius_hops: number;
@@ -259,13 +272,25 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 30,
+  version: 31,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
-  // Placeholder (#530). Remove when: the designer sets the Builders' speed at playtest.
-  builder_seconds_per_hop: 600,
+  // The speed of a Wagon, as a Builder travels beside one (designer, 2026-12-31). Remove when: the designer sets the
+  // Builders' speed at playtest.
+  builder_seconds_per_hop: 900,
   // Placeholder (#503). Remove when: the designer sets the Wagons' speed at playtest.
   wagon_seconds_per_hop: 900,
+  // Placeholders (#506). Remove when: the designer sets the buildings' numbers at playtest.
+  build_cost_farm_wood: 10,
+  build_cost_fishery_wood: 10,
+  build_cost_lumber_camp_wood: 10,
+  build_cost_quarry_wood: 15,
+  build_cost_mine_wood: 15,
+  build_cost_gold_mine_wood: 20,
+  building_build_hours: 6,
+  building_output_amount: 2,
+  // Not a placeholder: every 3 hours (designer, 2026-12-30).
+  site_wagon_interval_hours: 3,
   message_max_length: 280,
   vision_radius_hops: 2,
   unit_seconds_per_hop: 600,

@@ -333,8 +333,81 @@
       "space": "0,2",
       "started": false,
       "paused": false
+    },
+    {
+      "id": "a0000000-0000-4000-8000-000000000005",
+      "kind": "build",
+      "building": "lumber_camp",
+      "space": "1,-1",
+      "started": false,
+      "paused": false
     }
   ],
+  "buildings": {
+    "own": [
+      {
+        "space": "-2,0",
+        "kind": "quarry",
+        "built": false,
+        "onMap": true,
+        "access": "-2,0",
+        "cost": [
+          {
+            "good": "wood",
+            "amount": 15
+          }
+        ],
+        "arrived": [
+          {
+            "good": "wood",
+            "amount": 9
+          }
+        ],
+        "progress": {
+          "workDoneMs": 3600000,
+          "countingSince": 2000,
+          "capMs": 12960000,
+          "totalMs": 21600000,
+          "finishesAt": null
+        }
+      },
+      {
+        "space": "3,0",
+        "kind": "fishery",
+        "built": false,
+        "onMap": false,
+        "access": "2,0",
+        "cost": [
+          {
+            "good": "wood",
+            "amount": 10
+          }
+        ],
+        "arrived": [],
+        "progress": null
+      },
+      {
+        "space": "-1,0",
+        "kind": "farm",
+        "built": true,
+        "onMap": true,
+        "access": "-1,0",
+        "makes": {
+          "good": "grain",
+          "amount": 2
+        },
+        "nextWagonAt": 9000
+      }
+    ],
+    "others": [
+      {
+        "seat": 1,
+        "space": "2,-2",
+        "kind": "mine",
+        "built": false
+      }
+    ]
+  },
   "training": {
     "limit": 10,
     "units": [

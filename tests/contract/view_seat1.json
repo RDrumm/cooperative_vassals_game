@@ -240,6 +240,65 @@
       "paused": false
     }
   ],
+  "buildings": {
+    "own": [
+      {
+        "space": "2,-2",
+        "kind": "mine",
+        "built": false,
+        "onMap": true,
+        "access": "2,-2",
+        "cost": [
+          {
+            "good": "wood",
+            "amount": 15
+          }
+        ],
+        "arrived": [
+          {
+            "good": "wood",
+            "amount": 4
+          }
+        ],
+        "progress": {
+          "workDoneMs": 5,
+          "countingSince": null,
+          "capMs": 5760000,
+          "totalMs": 21600000,
+          "finishesAt": null
+        }
+      },
+      {
+        "space": "0,1",
+        "kind": "gold_mine",
+        "built": false,
+        "onMap": false,
+        "access": "0,1",
+        "cost": [
+          {
+            "good": "wood",
+            "amount": 20
+          }
+        ],
+        "arrived": [],
+        "progress": null
+      }
+    ],
+    "others": [
+      {
+        "seat": 0,
+        "space": "-2,0",
+        "kind": "quarry",
+        "built": false
+      },
+      {
+        "seat": 0,
+        "space": "-1,0",
+        "kind": "farm",
+        "built": true
+      }
+    ]
+  },
   "training": {
     "limit": 10,
     "units": [
