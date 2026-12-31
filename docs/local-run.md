@@ -161,6 +161,7 @@ hold or in the King's land, and the game also adds its own every 6 game hours.
 3. Send another, then `dev.sh qa spawn enemy <a space on its way>` and advance: window 1 shows "Wagon lost" with the
    cargo and a gravestone.
 4. Window 2 sees seat 0's Wagon only while it is inside window 2's vision, with seat number, destination and cargo.
+   Tap it: its path is drawn in seat 0's colour, and goes when the Wagon leaves window 2's sight.
 
 ## Towns (#504)
 

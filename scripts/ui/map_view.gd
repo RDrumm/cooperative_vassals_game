@@ -8,7 +8,7 @@ extends Control
 ## also carries its seat number. Fights, wounds, damaged spaces and stopped walkers are marked as
 ## `MapWarArt` draws them (#421), and a badge marks each space the seat's own Builders are repairing
 ## (#451). The selected moving unit has a line along every hex it will cross, inside and outside
-## vision (`RouteFinder`), and so has each own Wagon the open `WagonInfo` shows (#549). An order not
+## vision (`RouteFinder`), and so has each Wagon the open `WagonInfo` shows (#549). An order not
 ## yet sent has a dashed line along the route it would give. Idle bearers are dots in the own hold,
 ## lost ones rings in the same row, and travelling bearers are letters in the space they are in,
 ## labelled with where they are going, as are Wagons, drawn as carts (#503). A lighter progress
@@ -650,32 +650,37 @@ func _route_points(route: Array[String], offset: Vector2, on: MapCamera) -> Pack
 	return points
 
 
-## Puts the Wagon popup over the map; the own Wagons it shows get their paths drawn.
+## Puts the Wagon popup over the map; the Wagons it shows get their paths drawn.
 func add_wagon_info(info: WagonInfo) -> void:
 	_wagon_info = info
 	add_child(info)
 
 
-## The pixel points of the path of each own Wagon the open popup shows: from the cart through the
-## centre of each hex it will cross to its destination. Needs `view`.
-func wagon_route_points(on: MapCamera, radius: float, server_ms: int) -> Array[PackedVector2Array]:
-	var lines: Array[PackedVector2Array] = []
-	if _wagon_info == null:
-		return lines
-	var ids := _wagon_info.shown_ids()
-	for wagon in view.wagons:
-		# Another seat's Wagon gets no line (#549).
-		if wagon.seat != view.seat or not ids.has(wagon.id):
-			continue
-		var key := "%s %s" % [wagon.id, MapLayout.space_of(wagon.travel, server_ms)]
-		if not _wagon_routes.has(key):
-			_wagon_routes[key] = RouteFinder.wagon_route(view, wagon, server_ms)
-		var route: Array[String] = []
-		route.assign(_wagon_routes[key])
-		var points := _route_points(route, WAGON_OFFSET * radius, on)
-		if points.size() >= 2:
-			lines.append(points)
-	return lines
+## The Wagons the open popup shows, whoever's they are. Needs `view`.
+func shown_wagons() -> Array[GameView.Wagon]:
+	var shown: Array[GameView.Wagon] = []
+	if _wagon_info != null:
+		var ids := _wagon_info.shown_ids()
+		for wagon in view.wagons:
+			if ids.has(wagon.id):
+				shown.append(wagon)
+	return shown
+
+
+## The pixel points of a Wagon's path: from its cart through the centre of each hex it will cross to
+## its destination; fewer than two when none is left. Needs `view`.
+func wagon_route_points(
+		wagon: GameView.Wagon,
+		on: MapCamera,
+		radius: float,
+		server_ms: int,
+) -> PackedVector2Array:
+	var key := "%s %s" % [wagon.id, MapLayout.space_of(wagon.travel, server_ms)]
+	if not _wagon_routes.has(key):
+		_wagon_routes[key] = RouteFinder.wagon_route(view, wagon, server_ms)
+	var route: Array[String] = []
+	route.assign(_wagon_routes[key])
+	return _route_points(route, WAGON_OFFSET * radius, on)
 
 
 ## The route lines first, so they never cover a disc. The dashed preview goes over the solid line,
@@ -687,9 +692,11 @@ func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 		# Outlined, so it reads on water as well as on land.
 		_paint_line(route, GamePalette.LINE, ROUTE_WIDTH + 2.0)
 		_paint_line(route, GamePalette.player_color(view.seat), ROUTE_WIDTH)
-	for line in wagon_route_points(on, radius, server_ms):
-		_paint_line(line, GamePalette.LINE, ROUTE_WIDTH + 2.0)
-		_paint_line(line, GamePalette.player_color(view.seat), ROUTE_WIDTH)
+	for wagon in shown_wagons():
+		var line := wagon_route_points(wagon, on, radius, server_ms)
+		if line.size() >= 2:
+			_paint_line(line, GamePalette.LINE, ROUTE_WIDTH + 2.0)
+			_paint_line(line, GamePalette.player_color(wagon.seat), ROUTE_WIDTH)
 	var preview := preview_route_points(on, radius)
 	if preview.size() >= 2:
 		var dash := clampf(radius * PREVIEW_DASH, PREVIEW_DASH_MIN, PREVIEW_DASH_MAX)

@@ -542,7 +542,7 @@ JSON. The speed is `wagon_seconds_per_hop` (ruleset version 24, a placeholder), 
 roads as for units. A seat view carries `wagons: {own, others}`: own ones anywhere with their step, destination,
 cargo and estimated arrival; another seat's only while its space is in the viewer's vision, with its seat,
 step, destination and cargo, and never its arrival time. Towns send them (#504), and so does a QA command.
-The client draws the path of each own Wagon its open Wagon popup shows (#549), worked out like a unit's route
+The client draws the path of each Wagon its open Wagon popup shows, another seat's too, in its owner's colour (#549), worked out like a unit's route
 (`RouteFinder.wagon_route`, see the unit routes section); nothing more is sent for it.
 
 **As built (#504, towns).** Migration 0033 adds `towns(game_id, space, seat)`, a row for every owned town (the
