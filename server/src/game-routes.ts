@@ -133,14 +133,20 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
     const input: unknown = request.body;
     const fields = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
     const { toSeat, body, idempotencyKey } = fields;
+    // Optional (#577): left out or null is a letter without a place.
+    const place = fields["place"] ?? undefined;
     if (typeof toSeat !== "number" || typeof body !== "string" || typeof idempotencyKey !== "string") {
       throw new AppError(400, "bad_request", "toSeat (number), body (text) and idempotencyKey (text) are required.");
+    }
+    if (place !== undefined && typeof place !== "string") {
+      throw new AppError(400, "bad_request", "place, if given, must be text.");
     }
     if (body.includes("\u0000")) {
       throw new AppError(400, "bad_request", "The message may not contain NUL characters.");
     }
     void reply.header("cache-control", "no-store");
-    return sendMessage(world, { gameId, fromSeat, accountId: account.id, toSeat, body, idempotencyKey });
+    const letter = { toSeat, body, idempotencyKey, ...(place === undefined ? {} : { place }) };
+    return sendMessage(world, { gameId, fromSeat, accountId: account.id, ...letter });
   });
 
   scope.post<{ Params: { id: string } }>("/games/:id/orders", async (request, reply): Promise<SentOrder> => {

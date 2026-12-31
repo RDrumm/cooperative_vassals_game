@@ -50,6 +50,15 @@ describe("runMigrations", () => {
     assert.deepEqual(await runMigrations(db.pool, dir), ["0002_second.sql"]);
   });
 
+  /** Guards that a file numbered below ones already applied, from a branch merged later, is still applied (#577). */
+  it("applies a lower-numbered file added after a higher one ran", async () => {
+    await writeFile(join(dir, "0002_second.sql"), "CREATE TABLE second (id int);");
+    await runMigrations(db.pool, dir);
+    await writeFile(join(dir, "0001_first.sql"), "CREATE TABLE first (id int);");
+    assert.deepEqual(await runMigrations(db.pool, dir), ["0001_first.sql"]);
+    assert.ok(await tableExists("first"));
+  });
+
   /** Guards that a failing file rolls back all its changes, is not recorded, and stops later files from running. */
   it("rolls back a failing file and stops", async () => {
     await writeFile(join(dir, "0001_ok.sql"), "CREATE TABLE ok (id int);");

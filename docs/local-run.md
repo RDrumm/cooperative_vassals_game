@@ -251,6 +251,16 @@ towns.
 4. `dev.sh qa advance 6h`: the town has your flag, a tap opens its town panel and "Build" lists one more Builder.
    Window 2 sees it claimed too, with your seat number.
 
+## A place on a letter (#577)
+
+With `bash tools/local/dev.sh up`, in the first window:
+
+1. Press "+ Place" in the letter bar. The inbox and any open panel close, and a row asks for a tap on the map.
+2. Tap a space. It is outlined, and the row reads "Letter place" with the space's id.
+3. Press "Remove", then pick a space again. Pick the recipient, type a text and press Send. The row goes away.
+4. When the letter arrives in the second window, open its inbox and press "Show place". The inbox closes, and the
+   map moves to the space and outlines it until the next tap.
+
 ## The Milestone 1 click-through
 
 1. `bash tools/local/dev.sh up --players 3`. Each window shows "Your games" with one game; open it. The game screen

@@ -661,6 +661,20 @@ describe("golden contract fixtures", () => {
       checkGolden("message_sent.json", swap(reply));
       checkGolden("messages_seat0.json", swap(view.messages));
     });
+
+    /** Guards the message shape of a letter carrying a place (#577): `place` is the space id beside the body. */
+    it("matches the golden message list of a letter with a place", async () => {
+      wall.advance(4_321);
+      const sent = await app.inject({
+        method: "POST",
+        url: `/games/${gameId}/messages`,
+        headers: { authorization: `Bearer ${token}` },
+        payload: { toSeat: 1, body: "look there", place: "c1", idempotencyKey: "20000000-0000-4000-8000-000000000003" },
+      });
+      const view = (await get(`/games/${gameId}/view`)) as { messages: MessageView[] };
+      const text = JSON.stringify(view.messages).replaceAll(sent.json<{ messageId: string }>().messageId, FIXED_MESSAGE_ID);
+      checkGolden("messages_place_seat0.json", JSON.parse(text));
+    });
   });
 
   /** The sheet the map workbench hands to Godot (#344), with one drawn map and one refused one. */
