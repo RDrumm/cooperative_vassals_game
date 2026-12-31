@@ -21,14 +21,14 @@ func _init(screen: GameScreen) -> void:
 
 
 func open(view: GameView) -> void:
-	panel.open(view, _now_ms(view))
+	panel.open(view, _screen._poller.game_now_ms(view))
 	panel.set_busy(sending)
 
 
 ## Shows a fresh view and settles the adds it answers.
 func show_view(view: GameView) -> void:
 	_screen.service.training.settle(_screen.entry.game_id, view)
-	panel.show_view(view, _now_ms(view))
+	panel.show_view(view, _screen._poller.game_now_ms(view))
 
 
 ## Queues a unit of `kind` at the hold.
@@ -37,7 +37,8 @@ func train(kind: String) -> void:
 	if view == null:
 		return
 	var commands := _screen.service.training
-	var command := commands.add.bind(_screen.entry.game_id, kind, view.training.queue)
+	var now := _screen._poller.game_now_ms(view)
+	var command := commands.add.bind(_screen.entry.game_id, kind, view, now)
 	await _run(command, QUEUED_TEXT % HoldPanel.unit_name(kind))
 
 
@@ -45,11 +46,6 @@ func train(kind: String) -> void:
 func cancel(job_id: String) -> void:
 	var commands := _screen.service.training
 	await _run(commands.cancel.bind(_screen.entry.game_id, job_id), CANCELLED_TEXT)
-
-
-func _now_ms(view: GameView) -> int:
-	var clock := _screen._poller.clock
-	return clock.now_ms(ServerClock.device_now_ms()) if clock.synced else view.server_time
 
 
 ## Runs one command; `sent_text` is the status line once the server has accepted it. A refused one

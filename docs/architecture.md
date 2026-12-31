@@ -563,8 +563,9 @@ Costs, hours and the queue limit are ruleset version 29 (the limit counts the un
 No other view and no QA reveal carries a queue. The game-wide `revision` moves when a queue changes or a unit finishes.
 On the client a tap on the own hold opens `HoldPanel` where a town's panel would open (`TownDesk.open_for`), and
 `HoldDesk` sends its commands. `TrainingState` parses `training`. `TrainingCommands` keeps an unanswered add's key, so
-pressing again cannot pay twice, until a view shows a job of that kind that was not queued at the first send, or the
-player cancels a unit or leaves the game. The open panel leaves the map about a third of the height they share.
+pressing again cannot pay twice, until a view shows a job of that kind that was not queued at the first send, or one
+from at least that kind's training time after the first send (the unit may have finished unseen), or the player cancels
+a unit or leaves the game. The open panel leaves the map about a third of the height they share.
 
 ## 5. Timed messages
 

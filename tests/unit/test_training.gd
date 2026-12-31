@@ -160,23 +160,19 @@ func test_the_panel_shows_the_queue_and_time_left() -> void:
 	assert_eq(panel.job_lines()[0], "1. Soldier: 1 min left")
 
 
-## An empty queue says so, and counting down has nothing to change.
-func test_an_empty_queue() -> void:
-	var panel := _panel(_queued(0))
-	assert_eq(panel.heading_text(), "Your hold: 0 of 10 queued")
-	panel.update_time(6000)
-	assert_eq(panel.job_lines(), [HoldPanel.EMPTY_TEXT] as Array[String])
-
-
 ## At the limit no kind can be queued, however much the supply holds, and the panel says why; one
-## place free, they can.
-func test_a_full_queue() -> void:
+## place free, they can. An empty queue says so, and counting down has nothing to change.
+func test_a_full_and_an_empty_queue() -> void:
 	var panel := _panel(_queued(10))
 	assert_eq(panel.heading_text(), "Your hold: queue full (10 of 10)")
 	assert_true(panel.train_button("scout").disabled)
 	panel.show_view(GameView.parse(_queued(9)), 0)
 	assert_eq(panel.heading_text(), "Your hold: 9 of 10 queued")
 	assert_false(panel.train_button("scout").disabled)
+	panel.show_view(GameView.parse(_queued(0)), 0)
+	assert_eq(panel.heading_text(), "Your hold: 0 of 10 queued")
+	panel.update_time(6000)
+	assert_eq(panel.job_lines(), [HoldPanel.EMPTY_TEXT] as Array[String])
 
 
 ## A button and a cross report their kind and job; while sending all are off, and afterwards only
@@ -207,15 +203,15 @@ func test_the_panel_reports_and_goes_busy() -> void:
 func test_the_add_command() -> void:
 	var service := _service()
 	_api.queue(ApiResult.timeout_failure())
-	await service.training.add("g1", "scout", _view().training.queue)
+	await service.training.add("g1", "scout", _view(), 5000)
 	assert_eq(_last_post()[0], "/games/g1/training")
 	assert_eq(_last_post()[1]["kind"], "scout")
 	var first := _key()
 	_api.queue(ApiResult.success(200, { "jobId": "x" }))
-	await service.training.add("g1", "scout", _view().training.queue)
+	await service.training.add("g1", "scout", _view(), 5000)
 	assert_eq(_key(), first)
 	_api.queue(ApiResult.success(200, { "jobId": "y" }))
-	await service.training.add("g1", "scout", _view().training.queue)
+	await service.training.add("g1", "scout", _view(), 5000)
 	assert_ne(_key(), first, "a second unit")
 
 
@@ -223,21 +219,44 @@ func test_the_add_command() -> void:
 ## queues another; the jobs that were there before, and another kind's, do not settle it.
 func test_a_view_settles_a_lost_add() -> void:
 	var service := _service()
-	var before := _view().training.queue
+	var before := _view()
 	_api.queue(ApiResult.timeout_failure())
-	await service.training.add("g1", "scout", before)
+	await service.training.add("g1", "scout", before, 5000)
 	var first := _key()
 	service.training.settle("g1", _view())
 	var body := _golden()
 	(body["training"]["queue"] as Array).append({ "id": "new", "kind": "soldier", "finishesAt": null })
 	service.training.settle("g1", GameView.parse(body))
 	_api.queue(ApiResult.timeout_failure())
-	await service.training.add("g1", "scout", before)
+	await service.training.add("g1", "scout", before, 5000)
 	assert_eq(_key(), first, "nothing new of its kind")
 	(body["training"]["queue"] as Array).append({ "id": "newer", "kind": "scout", "finishesAt": null })
 	service.training.settle("g1", GameView.parse(body))
 	_api.queue(ApiResult.success(200, { }))
-	await service.training.add("g1", "scout", before)
+	await service.training.add("g1", "scout", before, 5000)
+	assert_ne(_key(), first)
+
+
+## A unit can finish before any view showed it: from the first send plus its training time on, a
+## view without it forgets the lost add, so that pressing again queues a unit. Earlier it does not,
+## and a retry does not move that time.
+func test_a_unit_finished_unseen_settles_a_lost_add() -> void:
+	var service := _service()
+	_api.queue(ApiResult.timeout_failure())
+	await service.training.add("g1", "scout", _view(), 5000)
+	var first := _key()
+	_api.queue(ApiResult.timeout_failure())
+	await service.training.add("g1", "scout", _view(), 6000000)
+	var later := _golden()
+	later["serverTime"] = 5000 + 7200000 - 1
+	service.training.settle("g1", GameView.parse(later))
+	_api.queue(ApiResult.timeout_failure())
+	await service.training.add("g1", "scout", _view(), 6000000)
+	assert_eq(_key(), first, "it may still be in training")
+	later["serverTime"] = 5000 + 7200000
+	service.training.settle("g1", GameView.parse(later))
+	_api.queue(ApiResult.success(200, { }))
+	await service.training.add("g1", "scout", _view(), 6000000)
 	assert_ne(_key(), first)
 
 
@@ -254,11 +273,11 @@ func test_cancel_and_forget_drop_a_lost_add() -> void:
 	]
 	for index in forgetters.size():
 		_api.queue(ApiResult.timeout_failure())
-		await service.training.add("g1", "scout", [] as Array[TrainingState.Job])
+		await service.training.add("g1", "scout", _view(), 5000)
 		var first := _key()
 		await forgetters[index].call()
 		_api.queue(ApiResult.success(200, { }))
-		await service.training.add("g1", "scout", [] as Array[TrainingState.Job])
+		await service.training.add("g1", "scout", _view(), 5000)
 		assert_ne(_key(), first, "way %d" % index)
 
 
@@ -398,5 +417,5 @@ func test_leaving_the_game_forgets_adds() -> void:
 	var service := screen.service
 	screen.free()
 	_api.queue(ApiResult.success(200, { }))
-	await service.training.add("g1", "scout", _view().training.queue)
+	await service.training.add("g1", "scout", _view(), 5000)
 	assert_ne(_key(), first)

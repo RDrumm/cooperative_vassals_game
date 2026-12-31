@@ -179,9 +179,10 @@ towns.
 `bash tools/local/dev.sh up`, then open the game in both windows.
 
 1. In window 1 tap your own hold ("My hold" centres the map on it): its panel opens below the map, with "Train Soldier"
-   and "Train Scout", each with its cost and time. A kind the supply cannot pay for is off and says what is short, at
-   the start the Soldier for want of food. Window 2 gets no panel for your hold.
-2. `dev.sh qa supply 0 food 100`: both buttons are on. Press "Train Soldier", then "Train Scout": the goods leave the
+   and "Train Scout", each with its cost and time. A seat starts with 20 gold, 20 food and 20 wood, so both buttons
+   are on. Window 2 gets no panel for your hold.
+2. `dev.sh qa supply 0 food 5`: "Train Soldier" is off and says 5 more Food is needed; the Scout stays on.
+   `dev.sh qa supply 0 food 100`: both buttons are on again. Press "Train Soldier", then "Train Scout": the goods leave the
    Supply view at once, and the queue lists the Soldier with its time left and the Scout as waiting.
 3. Press the cross beside a unit, also the one in training: it leaves the queue and its whole cost comes back.
 4. With units queued, `dev.sh qa advance 4h`: the Soldier appears at your hold, and the next in the queue starts.
