@@ -59,6 +59,9 @@ describe("QA raid command", () => {
     await db.close();
   });
 
+  /** What a raid on an undamaged road says it hit. */
+  const ROAD_HIT = [{ kind: "road", seat: null, level: 1, taken: [] }];
+
   function game(sandbox = true): Promise<string> {
     return createGame(db.pool, wall, {
       map: FIXTURE_MAP,
@@ -129,17 +132,17 @@ describe("QA raid command", () => {
   /** Guards the point of the command: an unprotected road is damaged without time passing, the queued raids stay, and the raid is logged as `qa`. */
   it("damages a road at once and keeps the raider's queued raids", async () => {
     const id = await game();
-    const enemy = await raider(id, "a2");
+    const enemy = await raider(id, "c1");
     const queued = await queuedRaids(id);
     assert.equal(queued.length, 3);
-    assert.deepEqual(await raidNow(id, enemy), { target: "a1", damaged: true, movedTo: null, fighting: false });
-    assert.deepEqual(await damaged(id), ["a1"]);
+    assert.deepEqual(await raidNow(id, enemy), { target: "c1", damaged: true, movedTo: null, hit: ROAD_HIT, fighting: false });
+    assert.deepEqual(await damaged(id), ["c1"]);
     assert.deepEqual(await queuedRaids(id), queued);
     const log = await db.pool.query<{ actor: string; outcome: unknown }>(
       "SELECT actor, outcome FROM event_log WHERE game_id = $1 AND kind = 'qa_raid'",
       [id],
     );
-    const outcome = { enemyId: enemy, target: "a1", damaged: true, movedTo: null, fighting: false };
+    const outcome = { enemyId: enemy, target: "c1", damaged: true, movedTo: null, hit: ROAD_HIT, fighting: false };
     assert.deepEqual(log.rows, [{ actor: "qa", outcome }]);
   });
 
@@ -177,7 +180,7 @@ describe("QA raid command", () => {
     wall.advance(3 * 3_600_000);
     await raidNow(id, enemy);
     assert.deepEqual(await fights(id), ["a1"]);
-    assert.deepEqual(await raidNow(id, enemy), { target: null, damaged: false, movedTo: null, fighting: true });
+    assert.deepEqual(await raidNow(id, enemy), { target: null, damaged: false, movedTo: null, hit: [], fighting: true });
     assert.deepEqual(await damaged(id), []);
     assert.deepEqual(await raiderSpace(id), ["a1"]);
   });
@@ -185,9 +188,9 @@ describe("QA raid command", () => {
   /** Guards that a raid with no road to damage is told apart from one skipped for a fight, and that each call answers with its own raid. */
   it("says when a raid found nothing to damage", async () => {
     const id = await game();
-    const enemy = await raider(id, "a2");
-    assert.deepEqual(await raidNow(id, enemy), { target: "a1", damaged: true, movedTo: null, fighting: false });
-    assert.deepEqual(await raidNow(id, enemy), { target: null, damaged: false, movedTo: null, fighting: false });
+    const enemy = await raider(id, "c1");
+    assert.deepEqual(await raidNow(id, enemy), { target: "c1", damaged: true, movedTo: null, hit: ROAD_HIT, fighting: false });
+    assert.deepEqual(await raidNow(id, enemy), { target: null, damaged: false, movedTo: null, hit: [], fighting: false });
   });
 
   /** Guards ids that are no raider of this game: unknown, malformed, a unit's and another game's raider are 404, with nothing changed or logged. */
@@ -250,7 +253,7 @@ describe("QA raid command", () => {
   /** Guards the CLI: `raid` is in the help, calls the route and prints its JSON, and bad arguments are a usage error. */
   it("has a CLI command", async () => {
     const id = await game();
-    const enemy = await raider(id, "a2");
+    const enemy = await raider(id, "c1");
     const fetchViaInject: FetchLike = async (url, init) => {
       const response = await app.inject({
         method: init.method as "GET" | "POST",
@@ -273,7 +276,7 @@ describe("QA raid command", () => {
     assert.equal(await run(["raid", id, enemy]), 0, err);
     const printed = JSON.parse(out) as { unitId: string; raid: { damaged: boolean } };
     assert.deepEqual([printed.unitId, printed.raid.damaged], [enemy, true]);
-    assert.deepEqual(await damaged(id), ["a1"]);
+    assert.deepEqual(await damaged(id), ["c1"]);
     assert.equal(await run(["raid", id]), 2);
     assert.equal(await run(["raid", id, enemy, "extra"]), 2);
   });

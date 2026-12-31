@@ -131,6 +131,14 @@
     "damaged": [
       "-2,0",
       "0,1"
+    ],
+    "damagedPlaces": [
+      {
+        "space": "-2,0",
+        "kind": "town",
+        "level": 1,
+        "maxLevel": 2
+      }
     ]
   },
   "units": {

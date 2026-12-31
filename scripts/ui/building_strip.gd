@@ -14,6 +14,8 @@ signal close_pressed
 
 const BUILD_TEXT := "Build %s"
 const REMOVE_TEXT := "Remove"
+const DAMAGED_TEXT := "Damaged: it makes less until repaired."
+const STOPPED_TEXT := "Fully damaged: it makes nothing until repaired."
 const LOADING_TEXT := "%s: finding the route..."
 const ROUTE_TEXT := "Dashed on the map: white, materials from your hold; yellow, goods to town."
 const NO_TOWN_TEXT := "No town in reach: its goods would go nowhere."
@@ -148,7 +150,7 @@ func refresh(view: GameView, now_ms: int) -> void:
 		close()
 		return
 	_kind = building.kind
-	_show(own_lines(building, now_ms))
+	_show(own_lines(building, now_ms, DamageState.own_place(view, space)))
 
 
 ## What is said about a town that can be claimed: texts, and `[heading, goods]` pairs.
@@ -159,11 +161,20 @@ static func claim_lines(found: ClaimPreview, on_its_way: bool) -> Array:
 	return lines
 
 
-## What is said about an own site or building: texts, and `[heading, goods]` pairs.
-static func own_lines(building: BuildingState.Own, now_ms: int) -> Array:
+## What is said about an own site or building: texts, and `[heading, goods]` pairs. `damage` is the
+## building's (#507), or null; a fully damaged one makes nothing and sends no Wagon.
+static func own_lines(
+		building: BuildingState.Own,
+		now_ms: int,
+		damage: DamageState.Place = null,
+) -> Array:
 	var name := BuildingState.kind_name(building.kind)
 	if building.built:
+		if damage != null and damage.is_stopped():
+			return ["Your %s" % name, STOPPED_TEXT]
 		var lines: Array = ["Your %s" % name, ["Makes", building.makes]]
+		if damage != null:
+			lines.insert(1, DAMAGED_TEXT)
 		if building.next_wagon_at >= 0:
 			lines.append("Next Wagon in %s" % ServerClock.format_left(building.next_wagon_at - now_ms))
 		return lines

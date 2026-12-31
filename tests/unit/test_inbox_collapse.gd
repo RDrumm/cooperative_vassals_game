@@ -42,6 +42,7 @@ func _view(revision: int, messages: Array) -> ApiResult:
 				"deposits": { },
 				"edges": [],
 				"damaged": [],
+				"damagedPlaces": [],
 				"places": { "market": "", "capital": [], "holds": [], "towns": [], "roadExits": [] },
 			},
 			"units": {

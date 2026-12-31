@@ -10,6 +10,8 @@ signal disable_toggled(space: String, good: String, disabled: bool)
 signal close_pressed
 
 const NEVER_TEXT := "Never"
+const DAMAGED_TEXT := "Damaged: refining slowed"
+const STOPPED_TEXT := "Damaged: no refining"
 ## The heading of the column of switches: a label on each would not fit a narrow phone.
 const DISABLE_TEXT := "Disable"
 const COLUMNS := 4
@@ -32,6 +34,7 @@ var space: String = ""
 
 var _title: Label
 var _next: Label
+var _damage: Label
 var _grid: GridContainer
 var _leaving: HFlowContainer
 var _rows: Dictionary[String, Row] = { }
@@ -64,9 +67,18 @@ func _init() -> void:
 	_close.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_close.pressed.connect(func() -> void: close_pressed.emit())
 	_grid.add_child(TouchLayout.touch_sized(_close))
+	# The damage shares this line: a line of its own would push the panel off a phone.
+	var leaving_row := HBoxContainer.new()
+	add_child(leaving_row)
 	var heading := Label.new()
 	heading.text = "Leaving for your hold:"
-	add_child(heading)
+	leaving_row.add_child(heading)
+	_damage = Label.new()
+	_damage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_damage.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_damage.clip_text = true
+	_damage.visible = false
+	leaving_row.add_child(_damage)
 	_leaving = HFlowContainer.new()
 	add_child(_leaving)
 
@@ -94,6 +106,10 @@ func show_view(view: GameView) -> void:
 	var title := MapMarkers.space_label(view, space)
 	_title.text = title.left(1).to_upper() + title.substr(1)
 	_next_wagon_at = town.next_wagon_at
+	var damage := DamageState.own_place(view, space)
+	_damage.visible = damage != null
+	if damage != null:
+		_damage.text = STOPPED_TEXT if damage.is_stopped() else DAMAGED_TEXT
 	for line in town.lines:
 		if not _rows.has(line.good):
 			_add_row(view, line)
@@ -127,6 +143,11 @@ func set_busy(busy: bool) -> void:
 
 func row(good: String) -> Row:
 	return _rows.get(good)
+
+
+## What the panel says of the town's damage, "" while it has none.
+func damage_text() -> String:
+	return _damage.text if _damage.visible else ""
 
 
 func next_text() -> String:

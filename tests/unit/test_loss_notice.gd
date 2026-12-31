@@ -26,11 +26,11 @@ func _view_result(revision: int) -> ApiResult:
 	var body: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(GOLDEN))
 	body["revision"] = revision
 	# A lost Wagon's notice is covered in test_wagons.gd, a Builder's without a place below, a
-	# disbanding in test_upkeep.gd.
+	# disbanding in test_upkeep.gd, a raid in test_raid_damage.gd.
 	var losses: Array = body["losses"]
 	body["losses"] = losses.filter(
 		func(loss: Dictionary) -> bool:
-			var covered: bool = loss["kind"] == "wagon" or loss.has("disbanded")
+			var covered: bool = loss["kind"] in ["wagon", "raid"] or loss.has("disbanded")
 			return not covered and (loss["kind"] != "builder" or loss["space"] != null)
 	)
 	return ApiResult.success(200, body)

@@ -205,7 +205,8 @@ describe("game routes", () => {
     assert.deepEqual(map["places"], full.body.map.places);
     assert.equal(full.body.map.damaged.length, 1);
     assert.deepEqual(map["damaged"], full.body.map.damaged);
-    assert.deepEqual(Object.keys(map).sort(), ["damaged", "edges", "places", "version"]);
+    assert.deepEqual(map["damagedPlaces"], full.body.map.damagedPlaces);
+    assert.deepEqual(Object.keys(map).sort(), ["damaged", "damagedPlaces", "edges", "places", "version"]);
     assert.deepEqual(kept.body["units"], full.body.units);
   });
 

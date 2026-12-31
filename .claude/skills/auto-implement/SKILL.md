@@ -382,18 +382,32 @@ one waiting for the designer's merge): if starting would make a third, wait as u
 Only for a run with "implementers: server, then client". The same branch and the same PR hold both parts, and the two
 implementers never run at the same time.
 - Add to the first one's brief, in place of the lines that have it open a PR and end with `DONE:`: "Do the server part
-  only (database, server rules and messages, with their tests). Run lint and the targeted tests. Commit and push it,
-  open no PR, and end with a message that begins `HANDOVER:`." The handover holds: what is built; the results of lint
-  and the targeted tests; the message formats the client reads; what is left; every
-  designer answer that still matters, in the designer's words, with any approved approach note; and the `Design:`,
-  `Removed:` and `Not verified` bullets for the PR body.
-- On `HANDOVER:`, check that the branch is pushed, post the handover as a comment on the issue (nothing private), then
-  run the FRESHNESS CHECK and start a fresh implementer as in step 2 of "The run". Its brief is the one under "Replacing
-  a lost implementer", with: "Do the client part", the handover word for word, and "the PR you open covers both parts,
-  and its body contains `Closes #<N>`". It may change the server where the client part needs it.
+  only (database, server rules and messages, with their tests). Run lint and the targeted tests. Commit and push all of
+  it, then free the branch in your worktree with `git switch --detach`. Open no PR, and end with a message that begins
+  `HANDOVER:`." The handover holds: the branch and the pushed commit; what is built; the results of lint and the targeted
+  tests; the message formats the client reads; what is left; every designer answer that still matters, in the designer's
+  words, with any approved approach note; and the `Design:`, `Removed:` and `Not verified` bullets for the PR body.
+- On `HANDOVER:`, free the branch as under "Handing a branch on", post the handover as a comment on the issue (nothing
+  private), then run the FRESHNESS CHECK and start a fresh implementer as in step 2 of "The run". Its brief is the one
+  under "Replacing a lost implementer", with: "Do the client part", the handover word for word, and "the PR you open
+  covers both parts, and its body contains `Closes #<N>`". It may change the server where the client part needs it.
 - Review fixes and red CI go to the client implementer. The server implementer is not resumed after its handover.
 - A lost implementer is replaced for the same part: before the handover, the replacement does the server part and ends
   with `HANDOVER:`; after it, the replacement's brief carries the handover.
+
+## Handing a branch on
+Before another implementer takes over a branch (on `HANDOVER:`, or to replace one), free it. The new one is refused git
+outside its own worktree, and git does not switch to a branch that another worktree has checked out. You are not
+isolated, so you do this with `git -C <folder>`, where `<folder>` is the old implementer's worktree.
+1. If the folder exists, on the branch or detached, run plain `git -C <folder> status`. Finish or abort a rebase it
+   reports: that holds the branch although the list does not show it. Anything but the untracked `KEEP-WORKTREE` is
+   unfinished work: commit it (files by name, never `KEEP-WORKTREE`) on the branch (switch to it first if detached) and
+   push. Then `git -C <folder> switch --detach`. For a folder that is listed but gone, run `git worktree unlock <folder>`
+   if it is locked, then `git worktree prune`.
+2. Check that the branch is pushed: after `git fetch origin`, `<branch>` and `origin/<branch>` are the same commit (after
+   a handover, the one it names); if not, `git -C <folder> push origin <branch>`. If the folder is gone, you cannot push
+   (the hook refuses it from the main folder): tell the new implementer to push the branch first. Check too that
+   `git worktree list` shows it nowhere.
 
 ## Security review
 Run the FRESHNESS CHECK. Start the security reviewer: Agent, `general-purpose`, `isolation: worktree` (so it is separate
@@ -525,10 +539,12 @@ messaging any session.
   and carry on.
 - After a restart or compaction, rebuild from the issue comments, the queue file, the PR and `git worktree list` before
   starting anything. From the queue file read only the parts under "The queue file".
-- Replacing a lost implementer, or one whose worktree is gone (at any step, review fixes included): start a new one as in
-  step 2 of "The run", but in its brief replace the first line of the IMPLEMENTER BRIEF with:
-  "You take over branch `<branch>`; create no new branch. If `git worktree list` shows a folder that has it, work in
-  that folder and keep its uncommitted work. If none does, run `git fetch origin` and `git switch <branch>` in yours."
-  Tell it the PR and what is left. If no branch was made yet, use the usual brief.
+- Replacing a lost implementer, or one whose worktree is gone (at any step, review fixes included): free the branch as
+  under "Handing a branch on", then start a new one as in step 2 of "The run", but in its brief replace the first line of
+  the IMPLEMENTER BRIEF with:
+  "You take over branch `<branch>`; create no new branch. Work only in your own worktree: run `git fetch origin`, then
+  `git switch <branch>`."
+  Name no other folder in the brief. Tell it the PR and what is left; if the old worktree is gone, also that only committed
+  work is carried over. If no branch was made yet, use the usual brief.
   Either way, the brief carries every question already answered, with the approved approach note and the designer's
   words, and says not to ask them again.

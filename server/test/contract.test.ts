@@ -94,6 +94,7 @@ const W2 = "90000000-0000-4000-8000-000000000002";
 const W3 = "90000000-0000-4000-8000-000000000003";
 const L5 = "90000000-0000-4000-8000-0000000000f5";
 const L6 = "30000000-0000-4000-8000-0000000000f6";
+const L7 = "30000000-0000-4000-8000-0000000000f7";
 const T1 = "b0000000-0000-4000-8000-000000000001";
 const T2 = "b0000000-0000-4000-8000-000000000002";
 const T3 = "b0000000-0000-4000-8000-000000000003";
@@ -217,8 +218,11 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       { seat: 1, unitId: L3, kind: "soldier", space: "2,-2", lostAt: 4500 },
       // Disbanded for its upkeep (#509), not destroyed.
       { seat: 0, unitId: L6, kind: "scout", space: "3,-3", lostAt: 4600, missing: ["food"] },
+      // What a raid took from the seat's town (#507).
+      { seat: 0, unitId: L7, kind: "raid", space: "-2,0", lostAt: 4700, robbed: "town", cargo: [{ good: "gold", amount: 1 }, { good: "food", amount: 2 }] },
     ],
     damaged: new Set(["0,1", "-2,0"]),
+    damagedPlaces: [{ space: "-2,0", kind: "town", level: 1 }],
     // Different amounts for each seat, and nothing for most goods, which the view then lists at zero.
     // One town of seat 0 (#504): a line working, one with stored goods waiting, the rest empty; seat 1 has none.
     townLines: (["grain", "fish", "logs", "stone", "ore"] as const).map((good) => ({

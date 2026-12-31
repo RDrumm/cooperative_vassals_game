@@ -1,32 +1,41 @@
 /**
- * Raids (design MH-06 and MH-15, #418). Once a day a raider picks a random space with a road among those beside it that
- * are not damaged yet, outside the King's land. If neither that space nor the raider's own is protected (covered as in
- * `enemies.ts`), it is damaged (`space_damage`): every road step into or out of it loses nearly all of its speed-up
- * (`movement.ts`), until it is repaired. Otherwise nothing is damaged: the raider goes to a protecting Soldier and a
- * fight starts, intel or not. One protecting the raider's own space comes first, and counts even with no space to raid
- * (#441).
+ * Raids (design MH-06 and MH-15, #418, #507). Once a day a raider picks a random space in reach with something to raid,
+ * its own or one beside it, outside the King's land: a road not damaged yet, a claimed town or finished building not yet
+ * fully damaged, or a town or build site that stores goods. If neither that space nor the raider's own is protected
+ * (covered as in `enemies.ts`, a space with a fishery also by covering its bank), everything on it is damaged or robbed
+ * (`damage.ts`). Otherwise nothing is: the raider goes to a protecting Soldier and a fight starts, intel or not. One
+ * protecting the raider's own space comes first, and counts even with nothing to raid (#441).
  *
- * Every seat sees the roads' conditions and the damaged spaces (#421), nothing else of a raid: not what did it, nor
- * when. Random draws happen only here, in the event. The raid events are queued with the raider (`enemies.ts`); a QA
- * command can make an extra raid at once (`qa.ts`, #466).
+ * Every seat sees the damage (#421), and only an owner what was taken from it; nothing else of a raid: not what did it.
+ * Random draws happen only here, in the event. The raid events are queued with the raider (`enemies.ts`); a QA command
+ * can make an extra raid at once (`qa.ts`, #466).
  */
 import type pg from "pg";
 import { hasFight, openFight, syncFights } from "./combat.ts";
+import { canBeHit, damageSpace, loadThings } from "./damage.ts";
+import type { Hit } from "./damage.ts";
 import { covering, inKingsLand, loadCoverSources, raiderSpaces } from "./enemies.ts";
 import type { SpaceId } from "./game-map.ts";
-import { syncRepairs } from "./repairs.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
-import { loadDamagedSpaces } from "./units.ts";
 
 export const RAIDER_RAID = "raider_raid";
 
-/** `target` is null when there was nothing to raid; `movedTo` is where the raider attacked a patrol, its own space included. */
-export type RaidOutcome = { enemyId: string; target: SpaceId | null; damaged: boolean; movedTo: SpaceId | null };
+/**
+ * `target` is null when there was nothing to raid; `damaged` says whether anything was damaged or taken, and `hit` what;
+ * `movedTo` is where the raider attacked a patrol, its own space included.
+ */
+export type RaidOutcome = {
+  enemyId: string;
+  target: SpaceId | null;
+  damaged: boolean;
+  movedTo: SpaceId | null;
+  hit: Hit[];
+};
 
 /** One raid by the raider, now. Does nothing when the game has no such raider or it is in a fight. */
 export async function raid(context: EventContext, enemyId: string): Promise<RaidOutcome> {
   const { client, gameId, map, now, rng } = context;
-  const outcome: RaidOutcome = { enemyId, target: null, damaged: false, movedTo: null };
+  const outcome: RaidOutcome = { enemyId, target: null, damaged: false, movedTo: null, hit: [] };
   const found = await client.query<{ space: SpaceId }>(
     "SELECT space FROM enemies WHERE game_id = $1 AND id = $2 AND kind = 'raider'",
     [gameId, enemyId],
@@ -35,20 +44,25 @@ export async function raid(context: EventContext, enemyId: string): Promise<Raid
   if (from === undefined || (await hasFight(client, gameId, from))) {
     return outcome;
   }
-  const damaged = await loadDamagedSpaces(client, gameId);
-  const targets = map
-    .neighbours(from)
-    .map(({ to }) => to)
-    .filter((space) => map.hasRoad(space) && !damaged.has(space) && !inKingsLand(map, space));
+  const moment = { gameId, config: context.config, map, now, schedule: context.schedule };
+  const things = await loadThings(client, moment);
+  const reach = new Set([from, ...map.neighbours(from).map(({ to }) => to)]);
+  const targets = map.spaces.filter(
+    (space) =>
+      reach.has(space) &&
+      !inKingsLand(map, space) &&
+      things.some((thing) => thing.space === space && canBeHit(context.config, thing)),
+  );
   const target = targets.length === 0 ? null : (targets[rng.nextInt(targets.length)] as SpaceId);
   outcome.target = target;
 
   const sources = await loadCoverSources(client, context);
   const cover = covering(sources);
-  // The spaces of the Soldiers that protect a space, each once and in the map's order.
+  // The spaces of the Soldiers that protect a space, or the bank of a fishery on it, each once and in the map's order.
   const protectorsOf = (space: SpaceId): SpaceId[] => {
+    const watched = new Set([space, ...things.flatMap((thing) => (thing.space === space ? (thing.bank ?? []) : []))]);
     const standing = cover
-      .filter((covered) => covered.space === space)
+      .filter((covered) => watched.has(covered.space))
       .map(({ unit }) => (sources.units[unit] as (typeof sources.units)[number]).space);
     return [...new Set(standing)].sort((a, b) => map.indexOf(a) - map.indexOf(b));
   };
@@ -56,14 +70,8 @@ export async function raid(context: EventContext, enemyId: string): Promise<Raid
   const raided = target === null ? [] : protectorsOf(target);
   if (own.length === 0 && raided.length === 0) {
     if (target !== null) {
-      await client.query("INSERT INTO space_damage (game_id, space, kind, damaged_at) VALUES ($1, $2, 'road', $3)", [
-        gameId,
-        target,
-        now,
-      ]);
-      outcome.damaged = true;
-      // A Builder working beside it takes it up.
-      await syncRepairs(client, { gameId, config: context.config, map, now, schedule: context.schedule });
+      outcome.hit = await damageSpace(client, moment, target);
+      outcome.damaged = outcome.hit.length > 0;
     }
     return outcome;
   }
