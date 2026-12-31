@@ -40,6 +40,7 @@ func _view_body() -> Dictionary:
 		"supply": [],
 		"towns": [],
 		"requestChoices": [],
+		"training": { "limit": 10, "units": [], "queue": [] },
 		"wagons": { "own": [], "others": [] },
 		"builds": [],
 		"vision": ["-3,0", "-2,0"],

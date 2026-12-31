@@ -6,6 +6,8 @@ extends RefCounted
 
 ## The commands of the seat's own towns.
 var towns: TownCommands
+## The commands of the hold's training queue.
+var training: TrainingCommands
 var _session: Session
 ## Keys of commands whose outcome is unknown, by command signature.
 var _pending_keys: Dictionary = { }
@@ -21,6 +23,7 @@ var _claiming: bool = false
 func _init(p_session: Session) -> void:
 	_session = p_session
 	towns = TownCommands.new(_send_keyed, _pending_keys)
+	training = TrainingCommands.new(_send_keyed, _pending_keys, _session)
 
 
 ## The games this account has a seat in and the ids of the games it was removed from:

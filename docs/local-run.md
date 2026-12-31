@@ -176,13 +176,18 @@ towns.
 
 ## Training at the hold (#508)
 
-The game has no training panel yet, so this is the server only. `bash tools/local/dev.sh up`; a player's two commands
-are `POST /games/:id/training` and `POST /games/:id/training/:jobId/cancel` (see `docs/architecture.md`), and
-`dev.sh qa view 0` shows `training` with the queue.
+`bash tools/local/dev.sh up`, then open the game in both windows.
 
-1. `dev.sh qa view 0`: `training.units` lists what a Soldier and a Scout cost and how long they take.
-2. With a unit queued, `dev.sh qa advance 4h`: a Soldier appears at seat 0's hold, and the next in the queue starts.
-   `dev.sh qa view 1` never shows seat 0's queue.
+1. In window 1 tap your own hold ("My hold" centres the map on it): its panel opens below the map, with "Train Soldier"
+   and "Train Scout", each with its cost and time. A kind the supply cannot pay for is off and says what is short, at
+   the start the Soldier for want of food. Window 2 gets no panel for your hold.
+2. `dev.sh qa supply 0 food 100`: both buttons are on. Press "Train Soldier", then "Train Scout": the goods leave the
+   Supply view at once, and the queue lists the Soldier with its time left and the Scout as waiting.
+3. Press the cross beside a unit, also the one in training: it leaves the queue and its whole cost comes back.
+4. With units queued, `dev.sh qa advance 4h`: the Soldier appears at your hold, and the next in the queue starts.
+5. Queue 10 units (`dev.sh qa supply 0 food 100`, `gold 200` and `wood 100` as needed): the panel says the queue is full
+   and both buttons are off.
+6. `dev.sh qa view 1` never shows seat 0's queue.
 
 ## The Milestone 1 click-through
 

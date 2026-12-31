@@ -74,6 +74,7 @@ func _game_screen(frame: Control, supply: Array[Dictionary] = []) -> GameScreen:
 		"supply": supply,
 		"towns": [],
 		"requestChoices": [],
+		"training": { "limit": 10, "units": [], "queue": [] },
 		"wagons": { "own": [], "others": [] },
 		"builds": [],
 		"vision": [],
@@ -428,7 +429,7 @@ func test_the_whole_town_panel_shows_in_the_game_screen() -> void:
 	_assert_fits_phone(frame, "game screen with a town open")
 	assert_gte(screen._map.size.y, GameScreen.TOWN_MAP_STRIP - SLACK, "a strip of map stays")
 	var open_height := screen._map.size.y
-	screen.close_town_panel()
+	screen.close_tap_panel()
 	screen.set_inbox_collapsed(false)
 	await wait_process_frames(3)
 	assert_gt(screen._map.size.y, open_height, "the map has its share back")

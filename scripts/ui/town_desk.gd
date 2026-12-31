@@ -1,9 +1,12 @@
 class_name TownDesk
 extends RefCounted
-## What the game screen does for its `TownPanel` (#504): sends the panel's commands and gives the
-## panel the height it needs to show whole.
+## What the game screen does for its `TownPanel` (#504): opens it, or the hold's `HoldPanel` (#508),
+## for a tapped space, sends the town panel's commands and gives either panel its height.
 
 const LOST_TEXT := "%s The change may not have been made."
+## The share of the height the map keeps while the hold's panel is open: units stand on the hold,
+## so the tap that opens it often starts an order whose destination is tapped next.
+const HOLD_MAP_SHARE := 0.35
 
 ## True while a command is on its way.
 var sending: bool = false
@@ -13,6 +16,33 @@ var _screen: GameScreen
 
 func _init(screen: GameScreen) -> void:
 	_screen = screen
+
+
+## Opens the panel of the own town or hold on `space`, closing the other lists, or closes an open
+## one when the tap was elsewhere.
+func open_for(space: String, now_ms: int) -> void:
+	var view := _screen._poller.view
+	var hold := view != null and not space.is_empty() and space == view.hold_of(view.seat)
+	if view == null or (not hold and view.own_town(space) == null):
+		var hold_open := _screen._hold_desk.panel.visible
+		if _screen._town_panel.visible or hold_open:
+			_screen.close_tap_panel()
+		return
+	# Closes Seats, Fights, Supply, Build and the inbox first: they share this part of the screen.
+	_screen._seats_button.button_pressed = false
+	_screen._fights_button.button_pressed = false
+	_screen._supply_button.button_pressed = false
+	_screen._build_button.button_pressed = false
+	_screen.set_inbox_collapsed(true)
+	if hold:
+		_screen._town_panel.close()
+		_screen._hold_desk.open(view)
+	else:
+		_screen._hold_desk.panel.close()
+		_screen._town_panel.open(view, space)
+		_screen._town_panel.set_busy(sending)
+		_screen._town_panel.update_time(now_ms)
+	_screen._show_panels()
 
 
 ## Sets how often a town's line asks the hold for its good.
@@ -28,20 +58,27 @@ func set_line_disabled(space: String, good: String, disabled: bool) -> void:
 
 
 ## Splits the height between the map and what is below it. The inbox and the lists take a third; a
-## town's panel takes what it needs to show whole, leaving a strip of map. A damaged town's tap also
-## asks about its repair over the map: the map then keeps that in reach and the panel scrolls.
+## town's panel takes what it needs to show whole, leaving a strip of map, and the hold's what it
+## needs while the map keeps about a third. A damaged one's tap also asks about its repair
+## over the map: the map then keeps that in reach and the panel scrolls.
 func share_height() -> void:
 	var below := _screen._below
 	var bar := _screen._order_bar
 	var map_share := GameScreen.MAP_STRETCH
 	var below_share := 1.0
 	var height := _screen._map.size.y + below.size.y
-	if _screen._town_panel.visible and height > GameScreen.TOWN_MAP_STRIP:
+	var panel: Control = null
+	var map_needed := GameScreen.TOWN_MAP_STRIP
+	if _screen._town_panel.visible:
+		panel = _screen._town_panel
+	elif _screen._hold_desk.panel.visible:
+		panel = _screen._hold_desk.panel
+		map_needed = maxf(map_needed, height * HOLD_MAP_SHARE)
+	if panel != null and height > GameScreen.TOWN_MAP_STRIP:
 		var strip := _screen._repair_strip
-		var map_needed := GameScreen.TOWN_MAP_STRIP
 		if strip.visible:
 			map_needed = maxf(map_needed, strip.offset_top + strip.get_combined_minimum_size().y)
-		var needed := _screen._town_panel.get_combined_minimum_size().y
+		var needed := panel.get_combined_minimum_size().y
 		if bar.get_parent() == below and bar.visible:
 			needed += bar.get_combined_minimum_size().y
 		below_share = clampf(height - map_needed, TouchLayout.MIN_TOUCH_SIZE, needed)

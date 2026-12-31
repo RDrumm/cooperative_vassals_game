@@ -53,6 +53,7 @@ func _view(revision: int, messages: Array) -> ApiResult:
 			"supply": [],
 			"towns": [],
 			"requestChoices": [],
+			"training": { "limit": 10, "units": [], "queue": [] },
 			"wagons": { "own": [], "others": [] },
 			"builds": [],
 			"vision": [],

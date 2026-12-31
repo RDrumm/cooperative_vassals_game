@@ -7,7 +7,8 @@ extends Control
 ## is open.
 ## The "Fights" button shows the `FightsPanel` (#417); the list is asked for each time it is opened.
 ## The "Supply" button shows the `SupplyPanel`: the seat's own goods and their caps (#502).
-## A tap on an own town shows its `TownPanel` in the same part of the screen (#504).
+## A tap on an own town shows its `TownPanel` in the same part of the screen (#504), and a tap on
+## the own hold its `HoldPanel`, where units are trained (#508).
 ## The "Build" button shows the `BuildPanel`: the seat's Builders and build queue (#530). A tap on a
 ## damaged space, while no destination is being chosen, opens the `RepairStrip` under the other
 ## strips; the tap does the rest of what it did.
@@ -115,6 +116,7 @@ var _supply_button: Button
 var _supply_panel: SupplyPanel
 var _town_panel: TownPanel
 var _town_desk: TownDesk
+var _hold_desk: HoldDesk
 var _build_button: Button
 var _build_panel: BuildPanel
 var _repair_strip: RepairStrip
@@ -161,6 +163,7 @@ func _exit_tree() -> void:
 	_forget_selected_order()
 	service.forget_vote_starts(entry.game_id)
 	service.towns.forget(entry.game_id)
+	service.training.forget(entry.game_id)
 
 
 ## The service outlives this screen, so an abandoned order's key must be dropped there: reused
@@ -179,6 +182,7 @@ func _process(delta: float) -> void:
 	if _poller.clock.synced:
 		var now := _poller.clock.now_ms(ServerClock.device_now_ms())
 		_time_label.text = "Game time %s" % ServerClock.format_game_time(now)
+		_hold_desk.panel.update_time(now)
 		if _loss_info.visible:
 			_show_loss_info(_loss_info.space)
 		if _town_panel.visible:
@@ -335,13 +339,17 @@ func _build() -> void:
 	_town_desk = TownDesk.new(self)
 	_town_panel.request_chosen.connect(_town_desk.set_request)
 	_town_panel.disable_toggled.connect(_town_desk.set_line_disabled)
-	_town_panel.close_pressed.connect(close_town_panel)
+	_town_panel.close_pressed.connect(close_tap_panel)
 	# Its height is known only once it is laid out, and changes with what it shows.
 	_town_panel.minimum_size_changed.connect(_town_desk.share_height, CONNECT_DEFERRED)
 	resized.connect(_town_desk.share_height, CONNECT_DEFERRED)
 	_repair_strip.item_rect_changed.connect(_town_desk.share_height, CONNECT_DEFERRED)
 	_repair_strip.visibility_changed.connect(_town_desk.share_height, CONNECT_DEFERRED)
 	lists.add_child(_town_panel)
+	_hold_desk = HoldDesk.new(self)
+	_hold_desk.panel.close_pressed.connect(close_tap_panel)
+	_hold_desk.panel.minimum_size_changed.connect(_town_desk.share_height, CONNECT_DEFERRED)
+	lists.add_child(_hold_desk.panel)
 	_build_panel = BuildPanel.new()
 	_build_panel.visible = false
 	_build_panel.move_requested.connect(move_job)
@@ -479,7 +487,7 @@ func _update_send_button() -> void:
 
 func _on_seats_toggled(pressed: bool) -> void:
 	if pressed:
-		_town_panel.close()
+		_close_tap_panels()
 		_fights_button.button_pressed = false
 		_supply_button.button_pressed = false
 		_build_button.button_pressed = false
@@ -489,7 +497,7 @@ func _on_seats_toggled(pressed: bool) -> void:
 
 func _on_fights_toggled(pressed: bool) -> void:
 	if pressed:
-		_town_panel.close()
+		_close_tap_panels()
 		_seats_button.button_pressed = false
 		_supply_button.button_pressed = false
 		_build_button.button_pressed = false
@@ -500,7 +508,7 @@ func _on_fights_toggled(pressed: bool) -> void:
 
 func _on_supply_toggled(pressed: bool) -> void:
 	if pressed:
-		_town_panel.close()
+		_close_tap_panels()
 		_seats_button.button_pressed = false
 		_fights_button.button_pressed = false
 		_build_button.button_pressed = false
@@ -510,7 +518,7 @@ func _on_supply_toggled(pressed: bool) -> void:
 
 func _on_build_toggled(pressed: bool) -> void:
 	if pressed:
-		_town_panel.close()
+		_close_tap_panels()
 		_seats_button.button_pressed = false
 		_fights_button.button_pressed = false
 		_supply_button.button_pressed = false
@@ -528,6 +536,7 @@ func _show_panels() -> void:
 	_inbox_box.visible = not _inbox_collapsed
 	var shown := _inbox_box.visible or _seats_panel.visible or _fights_panel.visible
 	shown = shown or _supply_panel.visible or _build_panel.visible or _town_panel.visible
+	shown = shown or _hold_desk.panel.visible
 	_lists_scroll.visible = shown
 	_below.size_flags_vertical = Control.SIZE_EXPAND_FILL if shown else Control.SIZE_SHRINK_BEGIN
 	_place_order_bar()
@@ -565,7 +574,7 @@ func set_inbox_collapsed(collapsed: bool) -> void:
 		_seats_button.button_pressed = false
 		_fights_button.button_pressed = false
 		_supply_button.button_pressed = false
-		_town_panel.close()
+		_close_tap_panels()
 		_build_button.button_pressed = false
 	_show_panels()
 	_update_inbox_badge()
@@ -627,6 +636,7 @@ func _on_view_changed(view: GameView) -> void:
 	service.settle_vote_starts(entry.game_id, view)
 	_update_seats(view)
 	_supply_panel.show_view(view)
+	_hold_desk.show_view(view)
 	_update_builds(view)
 	service.towns.settle(entry.game_id, view)
 	if _town_panel.visible:
@@ -695,35 +705,21 @@ func _on_space_tapped(space: String, unit_id: String = "") -> void:
 		_wagon_info.open(_poller.view, space, now)
 		_repair_strip.open(_poller.view, space)
 		_place_strips()
-		_open_town_panel(space, now)
+		_town_desk.open_for(space, now)
 	if not was_selecting and _orders.is_selecting() and _status_label.text == ORDER_SENT_TEXT:
 		_status_label.text = ""
 	_update_order_bar()
 
 
-## Opens the panel of the own town on `space`, closing the other lists, or closes an open one when
-## the tap was elsewhere.
-func _open_town_panel(space: String, now_ms: int) -> void:
-	var view := _poller.view
-	if view == null or view.own_town(space) == null:
-		if _town_panel.visible:
-			close_town_panel()
-		return
-	# Closes Seats, Fights, Supply, Build and the inbox first: they share this part of the screen.
-	_seats_button.button_pressed = false
-	_fights_button.button_pressed = false
-	_supply_button.button_pressed = false
-	_build_button.button_pressed = false
-	set_inbox_collapsed(true)
-	_town_panel.open(view, space)
-	_town_panel.set_busy(_town_desk.sending)
-	_town_panel.update_time(now_ms)
+## Closes the panel a tap on an own town or hold opened.
+func close_tap_panel() -> void:
+	_close_tap_panels()
 	_show_panels()
 
 
-func close_town_panel() -> void:
+func _close_tap_panels() -> void:
 	_town_panel.close()
-	_show_panels()
+	_hold_desk.panel.close()
 
 
 func _on_unit_chosen(unit_id: String) -> void:
@@ -820,7 +816,7 @@ func _show_removed() -> void:
 	_build_button.button_pressed = false
 	_build_button.disabled = true
 	_repair_strip.close()
-	close_town_panel()
+	close_tap_panel()
 	_update_send_button()
 
 
