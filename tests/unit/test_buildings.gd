@@ -28,6 +28,7 @@ func _golden() -> Dictionary:
 func _bare() -> Dictionary:
 	var body := _golden()
 	body["builds"] = []
+	body["fights"] = []
 	body["buildings"] = { "own": [], "others": [] }
 	return body
 

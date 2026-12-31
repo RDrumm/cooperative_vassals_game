@@ -142,6 +142,9 @@ draw from it (designer, 2026-12-25).
   `fights` (#572) lists the running fights in the seat's vision, those whose raider it is sent with `fighting`, as
   `{space, attacker, penalties: [{kind, points}], bonus}`: `kind` is `rough`, `town` or `hold`, and `points` and `bonus`
   are die points (1 is 10%).
+- Client (#572): `FightModifiers` parses those fields from the view (`GameView.fights`, by space) and from each round of
+  the combat log, and words them. A tap on a fight space, not one that chooses a destination, opens `FightStrip` over
+  the map, above the Wagon, repair and building strips; `FightsPanel` puts the same words under each round.
 - Accepted (designer, 2026-12-25): rounds fall off the batch times and raise the revision, so a player could guess
   that a fight runs somewhere, not where or whose. This qualifies what "As built (#415)" says of the revision.
 

@@ -15,6 +15,8 @@ class Round:
 	var struck_seat: int = -1
 	var struck_destroyed: bool = false
 	var raider_destroyed: bool = false
+	## What applied to the round's hit chances (#572).
+	var modifiers: FightModifiers
 
 
 class Fight:
@@ -99,6 +101,9 @@ static func _parse_round(value: Variant) -> Round:
 	fought.soldiers = int(data["soldiers"])
 	fought.hits = int(data["hits"])
 	fought.raider_destroyed = data["raiderDestroyed"]
+	fought.modifiers = FightModifiers.parse(data)
+	if fought.modifiers == null:
+		return null
 	var struck_value: Variant = data["struck"]
 	if struck_value != null:
 		if not struck_value is Dictionary:

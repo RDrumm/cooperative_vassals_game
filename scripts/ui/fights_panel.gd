@@ -40,7 +40,7 @@ static func round_text(seat: int, fought: FightLog.Round) -> String:
 		text += " The raider hit %s's Soldier, which %s." % [owner_name, _fate(fought)]
 	if fought.raider_destroyed:
 		text += " The raider was destroyed."
-	return text
+	return "%s\n%s" % [text, fought.modifiers.text()]
 
 
 static func _fate(fought: FightLog.Round) -> String:
