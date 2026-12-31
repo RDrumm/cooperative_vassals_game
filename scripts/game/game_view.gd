@@ -247,7 +247,7 @@ var holds: Dictionary[int, String] = { }
 ## Each town's space and the seat that owns it, or `UNCLAIMED`.
 var towns: Dictionary[String, int] = { }
 ## Each town's space and the seat that may claim it, which for a starting town is its owner.
-## Nothing in the game reads it yet: it is kept for claiming (OQ-27).
+## The map marks an unclaimed town with it, and only that seat may claim the town (#505).
 var town_reserved: Dictionary[String, int] = { }
 ## Each hex where a road built to the map edge ends, and the hex that road comes from.
 var road_exits: Dictionary[String, String] = { }
@@ -744,6 +744,19 @@ static func _parse_own_towns(view: GameView, value: Variant, choices: Variant) -
 			return false
 		view.own_towns.append(town)
 	return true
+
+
+## Whether the town on `space` is unclaimed and reserved for the viewing seat.
+func is_claimable(space: String) -> bool:
+	return towns.get(space) == UNCLAIMED and town_reserved.get(space) == seat
+
+
+## Whether one of the viewing seat's own Wagons is on its way to `space`.
+func has_own_wagon_to(space: String) -> bool:
+	return wagons.any(
+		func(wagon: Wagon) -> bool:
+			return wagon.seat == seat and wagon.travel.destination == space
+	)
 
 
 ## The viewing seat's town on `space`, or null.

@@ -3,11 +3,13 @@ extends PanelContainer
 ## What a tap shows over the map about buildings (#506): for a space that could take one, what it
 ## would cost and make, with the button that adds it to the build queue once the route is drawn; for
 ## an own site, what has arrived and (while the server sends it) how far it is; for an own
-## building, what it makes and when its next Wagon leaves. It only shows what it is given and
-## reports what the player pressed; `BuildDesk` sends it.
+## building, what it makes and when its next Wagon leaves; for an outer town reserved for the seat,
+## what claiming it costs, with the button that sends the supply Wagon (#505). It only shows what it
+## is given and reports what the player pressed; `BuildDesk` sends it.
 
 signal build_pressed(space: String, kind: String)
 signal remove_pressed(space: String)
+signal send_pressed(space: String)
 signal close_pressed
 
 const BUILD_TEXT := "Build %s"
@@ -17,13 +19,21 @@ const ROUTE_TEXT := "Dashed on the map: white, materials from your hold; yellow,
 const NO_TOWN_TEXT := "No town in reach: its goods would go nowhere."
 const UNSEEN_TEXT := "Progress: out of sight."
 const NOT_THERE_TEXT := "Your Builder has not arrived."
+const CLAIM_TITLE := "Claim this town"
+const SEND_TEXT := "Send Wagon"
+const CARRIES_TEXT := "A supply Wagon takes it from your hold; the town is yours when it arrives."
+const ON_ITS_WAY_TEXT := "Your Wagon is on its way."
+const CLAIM_ROUTE_TEXT := "Dashed on the map: the Wagon's way from your hold."
 
 ## The space shown, or "" while closed.
 var space: String = ""
-## "offer" for a space that could be built on, "own" for a site or building.
+## "offer" for a space that could be built on, "own" for a site or building, "claim" for an outer
+## town to claim.
 var mode: String = ""
 ## The preview shown in an offer; null while it is asked for or when it was refused.
 var preview: BuildPreview = null
+## The preview shown for a town to claim; null while it is asked for or when it was refused.
+var claim: ClaimPreview = null
 
 var _kind := ""
 var _box: VBoxContainer
@@ -31,6 +41,10 @@ var _action: Button
 var _close: Button
 var _text := ""
 var _busy := false
+## The view at which `claim.on_its_way` was true; later views speak for themselves.
+var _told_in: GameView = null
+## Whether the claim shown has no Wagon on its way.
+var _offers_send := false
 
 
 func _init() -> void:
@@ -83,9 +97,29 @@ func show_preview(view: GameView, found: BuildPreview) -> void:
 	_show(lines)
 
 
+## Opens for the outer town on `at` while its claim is asked for.
+func show_claim_offer(at: String) -> void:
+	_open(at, "claim", "")
+	_show([LOADING_TEXT % CLAIM_TITLE])
+
+
+## Fills the claim with what the server said, and offers to send the Wagon unless one is on its way.
+func show_claim(view: GameView, found: ClaimPreview) -> void:
+	claim = found
+	_told_in = view if found.on_its_way else null
+	refresh(view, 0)
+
+
+## The server took the Wagon; `view` is the one seen when it was sent, which does not show it.
+func mark_sent(view: GameView) -> void:
+	if mode == "claim" and claim != null:
+		_told_in = view
+		refresh(view, 0)
+
+
 ## Says why the server will not have it there.
 func show_refusal(message: String) -> void:
-	_show([_title(_kind), message])
+	_show([CLAIM_TITLE if mode == "claim" else _title(_kind), message])
 
 
 ## Opens for the own site or building on `at`; closes when the view has none there.
@@ -103,12 +137,26 @@ func refresh(view: GameView, now_ms: int) -> void:
 		if BuildingState.offer_for(view, space) != _kind:
 			close()
 		return
+	if mode == "claim":
+		if not view.is_claimable(space):
+			close()
+		elif claim != null:
+			_show(claim_lines(claim, _on_its_way(view)))
+		return
 	var building := view.buildings.own_on(space)
 	if building == null:
 		close()
 		return
 	_kind = building.kind
 	_show(own_lines(building, now_ms))
+
+
+## What is said about a town that can be claimed: texts, and `[heading, goods]` pairs.
+static func claim_lines(found: ClaimPreview, on_its_way: bool) -> Array:
+	var lines: Array = [CLAIM_TITLE, ["Costs", found.cost]]
+	lines.append(ON_ITS_WAY_TEXT if on_its_way else CARRIES_TEXT)
+	lines.append(CLAIM_ROUTE_TEXT)
+	return lines
 
 
 ## What is said about an own site or building: texts, and `[heading, goods]` pairs.
@@ -158,6 +206,8 @@ func close() -> void:
 	_kind = ""
 	_text = ""
 	preview = null
+	claim = null
+	_told_in = null
 	visible = false
 
 
@@ -179,6 +229,8 @@ func _open(at: String, shown: String, kind: String) -> void:
 	mode = shown
 	_kind = kind
 	preview = null
+	claim = null
+	_told_in = null
 	_text = ""
 	visible = true
 
@@ -188,11 +240,20 @@ static func _title(kind: String) -> String:
 	return name.left(1).to_upper() + name.substr(1)
 
 
+func _on_its_way(view: GameView) -> bool:
+	_offers_send = not (view.has_own_wagon_to(space) or view == _told_in)
+	return not _offers_send
+
+
 ## Rewrites the lines when they changed, so that a count-down does not rebuild them every frame.
 func _show(lines: Array) -> void:
-	_action.visible = mode == "own" or preview != null
-	_action.text = REMOVE_TEXT if mode == "own" else BUILD_TEXT % BuildingState.kind_name(_kind)
 	_action.theme_type_variation = &"" if mode == "own" else GameTheme.MAIN_BUTTON
+	if mode == "claim":
+		_action.visible = claim != null and _offers_send
+		_action.text = SEND_TEXT
+	else:
+		_action.visible = mode == "own" or preview != null
+		_action.text = REMOVE_TEXT if mode == "own" else BUILD_TEXT % BuildingState.kind_name(_kind)
 	_action.disabled = _busy
 	var words: PackedStringArray = []
 	for line: Variant in lines:
@@ -234,5 +295,8 @@ static func _label(line_text: String, wraps: bool) -> Label:
 func _on_action() -> void:
 	if mode == "own":
 		remove_pressed.emit(space)
+	elif mode == "claim":
+		if claim != null and _offers_send:
+			send_pressed.emit(space)
 	elif preview != null:
 		build_pressed.emit(space, _kind)

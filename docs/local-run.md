@@ -228,10 +228,11 @@ towns.
 `bash tools/local/dev.sh up` starts a clean game (it deletes the local test games). In window 1:
 
 1. Seat 0 has 20 wood at the start and a claim costs 30 wood and 10 food: `bash tools/local/dev.sh qa supply 0 wood 50`.
-2. The map marks which outer towns are reserved for whom. Tap one of yours: the cost, the route and the button that
-   sends the Wagon. Another player's cannot be claimed.
-3. Send it. The wood and food leave "Supply" at once, and the panel says a Wagon is on its way.
-4. `dev.sh qa advance 6h`: the town is yours, with a town's panel and one more Builder. Window 2 sees it claimed too.
+2. An unclaimed outer town has grey roofs, no flag and the number of the seat it is reserved for. Tap one of yours
+   (your number): the cost, the dashed route and "Send Wagon". A tap on another player's opens nothing.
+3. Press "Send Wagon". The wood and food leave "Supply" at once, and the panel says your Wagon is on its way.
+4. `dev.sh qa advance 6h`: the town has your flag, a tap opens its town panel and "Build" lists one more Builder.
+   Window 2 sees it claimed too, with your seat number.
 
 ## The Milestone 1 click-through
 

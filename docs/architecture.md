@@ -667,6 +667,12 @@ section 5.
 - View: `map.places.towns[].seat` is the owner from `towns`, for every seat at once. Nothing else is new: the claim's
   Wagon is a Wagon, and `onItsWay` is only in the preview of the reserved seat.
 - Ruleset version 32: `claim_cost_wood`, `claim_cost_food`.
+- Client: `ClaimCommands` (`GameService.claims`) asks for the preview and sends. An unanswered send keeps its key until
+  a view shows an own Wagon bound for the town, the town claimed or a newly lost Wagon, or the player leaves the game.
+  A tap on an own reserved town opens the `BuildingStrip` with the cost, "Send Wagon" and the route dashed on the map.
+  The strip offers no send while the view has an own Wagon bound there.
+- Map: an unclaimed town has grey roofs, no flag and the number of the seat it is reserved for, the viewer's own too.
+  A claimed town has its owner's roofs and flag, and another seat's also its number, starting towns included.
 
 ## 5. Timed messages
 

@@ -2,7 +2,8 @@ class_name BuildDesk
 extends RefCounted
 ## What the game screen does for the build queue (#530) and buildings (#506): sends the commands of
 ## the queue, the `RepairStrip` and the `BuildingStrip`, asks for the route of a building before it
-## is offered, and keeps the strip and the map's buildings up to date.
+## is offered, and keeps the strip and the map's buildings up to date. The same strip claims an
+## outer town (#505).
 
 const SENT_TEXT := "Build queue changed."
 const LOST_TEXT := "Change not sent: %s Press the button again."
@@ -11,6 +12,7 @@ const BUILDING_ADDED_TEXT := "%s added to the queue."
 const SITE_REMOVED_TEXT := "Job and its build site removed."
 const REMOVED_TEXT := "Removed."
 const ALREADY_QUEUED_TEXT := "Already in the queue."
+const WAGON_SENT_TEXT := "Wagon sent to claim the town."
 
 ## True while a command is on its way.
 var sending: bool = false
@@ -28,6 +30,7 @@ func _init(screen: GameScreen) -> void:
 	strip.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	strip.build_pressed.connect(build)
 	strip.remove_pressed.connect(remove_building)
+	strip.send_pressed.connect(send_claim)
 	strip.close_pressed.connect(close)
 
 
@@ -36,6 +39,7 @@ func show_view(view: GameView) -> void:
 	var service := _screen.service
 	service.settle_builds(_screen.entry.game_id, view)
 	service.buildings.settle(_screen.entry.game_id, view)
+	service.claims.settle(_screen.entry.game_id, view)
 	var paused := BuildPanel.paused_count(view)
 	var text := GameScreen.BUILD_TEXT
 	_screen._build_button.text = text if paused == 0 else "%s (%d paused)" % [text, paused]
@@ -50,17 +54,21 @@ func show_view(view: GameView) -> void:
 func update_time(now_ms: int) -> void:
 	if strip.visible and _screen._poller.view != null:
 		strip.refresh(_screen._poller.view, now_ms)
-	map_buildings.preview = strip.preview
+	_show_routes()
 
 
-## A tap on `space`: an own site or building shows its state; a space that could take one asks the
-## server for its cost and routes first. Any other tap closes.
+## A tap on `space`: an own site or building shows its state; a space that could take one, or an
+## outer town reserved for the seat, asks the server for its cost and routes first. Any other tap
+## closes.
 func open_for(space: String, now_ms: int) -> void:
 	var view := _screen._poller.view
 	if view != null and view.buildings.own_on(space) != null:
 		close()
 		strip.set_busy(sending)
 		strip.show_own(view, space, now_ms)
+		return
+	if view != null and view.is_claimable(space):
+		_open_claim(space)
 		return
 	var kind := BuildingState.offer_for(view, space)
 	if kind.is_empty():
@@ -72,17 +80,13 @@ func open_for(space: String, now_ms: int) -> void:
 	var request := _preview_request
 	var commands := _screen.service.buildings
 	var answer := await commands.preview(_screen.entry.game_id, space, kind)
-	if not is_instance_valid(_screen) or not _screen.is_inside_tree():
-		return
-	if request != _preview_request or not strip.visible:
+	if not _still_wanted(request, answer):
 		return
 	var result: ApiResult = answer["result"]
-	if not ConnectionBanner.is_connection_failure(result):
-		_screen._banner.observe(result)
 	if result.ok:
 		var found: BuildPreview = answer["preview"]
 		strip.show_preview(_screen._poller.view, found)
-		map_buildings.preview = found
+		_show_routes()
 	else:
 		strip.show_refusal(result.error_message)
 
@@ -90,7 +94,52 @@ func open_for(space: String, now_ms: int) -> void:
 func close() -> void:
 	_preview_request += 1
 	strip.close()
-	map_buildings.preview = null
+	_show_routes()
+
+
+## Sends the supply Wagon that claims the town on `space`. The strip stays, saying it is on its way.
+func send_claim(space: String) -> void:
+	var view := _screen._poller.view
+	var command := _screen.service.claims.send.bind(_screen.entry.game_id, space, view)
+	if await _send(command, WAGON_SENT_TEXT) and strip.space == space:
+		strip.mark_sent(view)
+
+
+func _open_claim(space: String) -> void:
+	close()
+	strip.set_busy(sending)
+	strip.show_claim_offer(space)
+	var request := _preview_request
+	var answer := await _screen.service.claims.preview(_screen.entry.game_id, space)
+	if not _still_wanted(request, answer):
+		return
+	var result: ApiResult = answer["result"]
+	if result.ok:
+		var found: ClaimPreview = answer["preview"]
+		strip.show_claim(_screen._poller.view, found)
+		_show_routes()
+	else:
+		strip.show_refusal(result.error_message)
+
+
+## Whether the strip still waits for this answer; also lets the banner see it.
+func _still_wanted(request: int, answer: Dictionary) -> bool:
+	if not is_instance_valid(_screen) or not _screen.is_inside_tree():
+		return false
+	if request != _preview_request or not strip.visible:
+		return false
+	var result: ApiResult = answer["result"]
+	if not ConnectionBanner.is_connection_failure(result):
+		_screen._banner.observe(result)
+	return true
+
+
+func _show_routes() -> void:
+	map_buildings.preview = strip.preview
+	var route: Array[String] = []
+	if strip.claim != null:
+		route = strip.claim.route
+	map_buildings.claim_route = route
 
 
 ## Adds the repair of a damaged space to the build queue. The strip that asked closes once the job

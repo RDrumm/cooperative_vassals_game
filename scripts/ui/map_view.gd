@@ -5,15 +5,15 @@ extends Control
 ## picture, which lies under this control; the holds, towns, units and raiders are `MapSprites`.
 ## Names and intel are drawn only for the hexes on screen and only when they are big enough to read.
 ## Everything of a player is in that player's colour (`GamePalette`), and what is another seat's
-## also carries its seat number. Fights, wounds, damaged spaces and stopped walkers are marked as
-## `MapWarArt` draws them (#421), and a badge marks each space the seat's own Builders are repairing
-## (#451). The selected moving unit has a line along every hex it will cross, inside and outside
-## vision (`RouteFinder`), and so has each Wagon the open `WagonInfo` shows (#549). An order not
-## yet sent has a dashed line along the route it would give. Idle bearers are dots in the own hold,
-## lost ones rings in the same row, and travelling bearers are letters in the space they are in,
-## labelled with where they are going, as are Wagons, drawn as carts (#503). A lighter progress
-## marker moves along the edge from the server clock; it is a testing aid switched off with
-## `show_progress`.
+## also carries its seat number. An unclaimed town carries the number of the player it is reserved
+## for (#505). Fights, wounds, damaged spaces and stopped walkers are marked as `MapWarArt` draws
+## them (#421), and a badge marks each space the seat's own Builders are repairing (#451). The
+## selected moving unit has a line along every hex it will cross, inside and outside vision
+## (`RouteFinder`), and so has each Wagon the open `WagonInfo` shows (#549). An order not yet sent
+## has a dashed line along the route it would give. Idle bearers are dots in the own hold, lost ones
+## rings in the same row, and travelling bearers are letters in the space they are in, labelled with
+## where they are going, as are Wagons, drawn as carts (#503). A lighter progress marker moves along
+## the edge from the server clock; it is a testing aid switched off with `show_progress`.
 ##
 ## Input: a drag pans, the mouse wheel and a two-finger pinch zoom (a touchpad pinch too), and a tap
 ## (a press and release that did not drag) on a hex emits `space_tapped`, at any zoom. A mouse
@@ -55,6 +55,8 @@ const WAGON_OFFSET := Vector2(-0.52, -0.36)
 ## phone when zoomed out.
 const WAGON_MIN_PIXEL := 1.0
 const ROUTE_WIDTH := 3.0
+## Where a town's seat number stands, in hex sizes from the hex's centre: its lower right.
+const TOWN_NUMBER_OFFSET := Vector2(0.45, 0.52)
 ## The preview's dash, in hex sizes, and its shortest and longest in pixels.
 const PREVIEW_DASH := 0.25
 const PREVIEW_DASH_MIN := 3.0
@@ -113,6 +115,8 @@ var _place_pictures: Array[MapSprites.Picture] = []
 var _place_fogged: Array[bool] = []
 var _place_names: Dictionary[String, String] = { }
 var _place_name_fogged: Dictionary[String, bool] = { }
+## The towns that carry a seat number, by space.
+var _town_numbers: Dictionary[String, int] = { }
 ## The deposits as unit points, their pictures and whether each is outside the vision.
 var _deposit_points := PackedVector2Array()
 var _deposit_pictures: Array[MapSprites.Picture] = []
@@ -338,6 +342,7 @@ func _rebuild_places() -> void:
 	_place_pictures = []
 	_place_names = { }
 	_place_name_fogged = { }
+	_town_numbers = { }
 	if view == null:
 		return
 	var spots: Array[Array] = [[view.market, MapSprites.market()]]
@@ -356,6 +361,8 @@ func _rebuild_places() -> void:
 			if not place_name.is_empty():
 				_place_names[space] = place_name
 				_place_name_fogged[space] = fogged
+			if view.towns.has(space) and MapMarkers.town_number(view, space) >= 0:
+				_town_numbers[space] = MapMarkers.town_number(view, space)
 
 
 func _rebuild_deposits() -> void:
@@ -397,6 +404,7 @@ func _draw() -> void:
 	_draw_damage(radius)
 	_draw_deposits(radius)
 	_draw_places(radius)
+	_draw_town_numbers(radius)
 	if radius >= DETAIL_MIN_SIZE:
 		_draw_details(visible, radius, server_ms)
 	_draw_destination(radius)
@@ -502,6 +510,20 @@ func _draw_deposits(radius: float) -> void:
 ## mostly seen from far away and these are what to find on it: where a place is is public.
 func _draw_places(radius: float) -> void:
 	_draw_pictures(_place_points, _place_pictures, _place_fogged, radius)
+
+
+## Each town's seat number beside its houses, while hexes are big enough to read it.
+func _draw_town_numbers(radius: float) -> void:
+	if radius < DETAIL_MIN_SIZE:
+		return
+	for space in _town_numbers:
+		var at := MapLayout.center_of(space, camera) + TOWN_NUMBER_OFFSET * radius
+		_draw_town_number(at, _town_numbers[space])
+
+
+## A method, so that a test can see what is drawn.
+func _draw_town_number(at: Vector2, seat: int) -> void:
+	_draw_text_sized(at, str(seat), TEXT_MIN_SIZE + 2, 4, GamePalette.TEXT)
 
 
 ## Each picture on screen at its point, dimmed where it is outside the vision.

@@ -378,6 +378,7 @@ func test_roads_and_places_follow_the_view() -> void:
 	var view := _view(0, [])
 	view.market = "0,0"
 	view.towns = { "-2,0": 0, "9,9": 0, "-1,0": GameView.UNCLAIMED }
+	view.town_reserved = { "-2,0": 0, "9,9": 0, "-1,0": 1 }
 	var road := GameView.Edge.new()
 	road.from_space = "-3,0"
 	road.to_space = "-2,0"
