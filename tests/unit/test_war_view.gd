@@ -440,7 +440,7 @@ func test_view_war_fields() -> void:
 	var raider := view.enemies[0]
 	assert_eq([raider.health, raider.max_health, raider.fighting], [1, 1, true])
 	assert_eq(view.own_bearers[2].returns_at, 86405000)
-	assert_eq(view.losses.size(), 6, "seat 1's loss is not sent to seat 0")
+	assert_eq(view.losses.size(), 7, "seat 1's loss is not sent to seat 0")
 	var bearer := view.losses[1]
 	assert_eq([bearer.kind, bearer.space, bearer.lost_at], ["bearer", "", 2500])
 	var first := view.losses[2]

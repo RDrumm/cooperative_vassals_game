@@ -140,6 +140,20 @@ hold or in the King's land, and the game also adds its own every 6 game hours.
    the Builder arrives: the strip names the loss and "Build (1 paused)" shows; press "Resume" a day later. For a bearer, send a message to seat 1, find the space it is in with
    `dev.sh qa reveal` and put a raider on it: a grey ring beside your waiting bearers shows it, with the time until it is back.
 
+### Raids on towns, buildings and build sites (#507)
+
+A game made before #507 cannot be loaded (ruleset version 33).
+
+1. **Damage your town.** Place a raider on or beside one of your towns, with no Soldier near either, and run
+   `dev.sh qa raid <raider>`. A raid picks one space in reach at random, so repeat it until the answer's `hit` names
+   the town. The town gets a crack badge, its panel says "Damaged: refining slowed", and if it stored goods a strip
+   says "Raid on your town" with what was taken; "Show" goes there. Window 2 shows the badge and nothing of the theft.
+2. **Raid it again** until the badge is an orange cross on a dark disc: the panel says "Damaged: no refining".
+3. **Repair it.** Tap the town and press "Repair". With its road damaged too, the Builder takes 4 hours for the town
+   and then 4 for the road.
+4. **A building or build site.** Do the same beside your farm (it sends half, then nothing) and beside a site with
+   materials (they are taken, the site is not damaged, and the hold sends them again).
+
 ## Supplies at the hold (#502)
 
 `bash tools/local/dev.sh up`, then open the game in both windows.

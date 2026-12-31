@@ -131,6 +131,14 @@
     "damaged": [
       "-2,0",
       "0,1"
+    ],
+    "damagedPlaces": [
+      {
+        "space": "-2,0",
+        "kind": "town",
+        "level": 1,
+        "maxLevel": 2
+      }
     ]
   },
   "units": {
@@ -603,6 +611,23 @@
           "food"
         ]
       }
+    },
+    {
+      "unitId": "30000000-0000-4000-8000-0000000000f7",
+      "kind": "raid",
+      "space": "-2,0",
+      "lostAt": 4700,
+      "cargo": [
+        {
+          "good": "gold",
+          "amount": 1
+        },
+        {
+          "good": "food",
+          "amount": 2
+        }
+      ],
+      "from": "town"
     }
   ],
   "supply": [

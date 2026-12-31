@@ -10,6 +10,9 @@ extends RefCounted
 ## row of discs, the place's picture and the name. With two rows of discs it moves up.
 const REPAIR_OFFSET := Vector2(-0.66, -0.38)
 const CROWDED_REPAIR_OFFSET := Vector2(-0.5, -0.58)
+## Where a damaged town's or building's badge sits, in hex sizes from the hex's centre: its lower
+## left, clear of the repair badge and the Wagon above it, the seat number and the intel line.
+const DAMAGED_PLACE_OFFSET := Vector2(-0.62, 0.3)
 ## Above this full health, one bar stands for the health instead of a box per point.
 const MAX_BOXES := 5
 ## The least the baseline of the lost bearers' return times lies below the hex's centre, in hex
@@ -117,7 +120,38 @@ static func repair(on: CanvasItem, at: Vector2, size: float) -> void:
 	on.draw_line(at + head - across, at + head + across, dark, maxf(2.5, size * 0.46))
 
 
-## A damaged space: a broken orange outline. `corners` are the hex's pixel corners;
+## A damaged town or building (#507): a crack in an orange disc, or, once it is fully damaged, an
+## orange cross in a dark one. `color` is `GamePalette.DAMAGE`, dimmed when the space is outside the
+## vision.
+static func damaged_place(
+		on: CanvasItem,
+		at: Vector2,
+		size: float,
+		stopped: bool,
+		color: Color,
+) -> void:
+	var dark := GamePalette.DAMAGE_DARK
+	var width := maxf(1.5, size * 0.26)
+	on.draw_circle(at, size + 1.5, color if stopped else GamePalette.INK)
+	on.draw_circle(at, size, dark if stopped else color)
+	if stopped:
+		var arm := Vector2(0.45, 0.45) * size
+		var across := Vector2(0.45, -0.45) * size
+		on.draw_line(at - arm, at + arm, color, width)
+		on.draw_line(at - across, at + across, color, width)
+		return
+	var crack := PackedVector2Array(
+		[
+			at + Vector2(0.15, -0.8) * size,
+			at + Vector2(-0.25, -0.2) * size,
+			at + Vector2(0.25, 0.2) * size,
+			at + Vector2(-0.15, 0.8) * size,
+		],
+	)
+	on.draw_polyline(crack, dark, width)
+
+
+## A damaged road's space: a broken orange outline. `corners` are the hex's pixel corners;
 ## `color` is `GamePalette.DAMAGE`, dimmed when the space is outside the vision.
 static func damaged_space(
 		on: CanvasItem,

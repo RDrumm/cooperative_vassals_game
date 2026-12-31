@@ -10,8 +10,9 @@
  * numbers.
  *
  * Nothing about the world outside a seat's vision is shown to it, apart from:
- * - every space and road, with its terrain and current condition, and which spaces are damaged (`map.damaged`, #421;
- *   design: infrastructure damage is public): the space only, not when or by what;
+ * - every space and road, with its terrain and current condition, which roads are damaged (`map.damaged`, #421) and
+ *   which towns and buildings, and how far (`map.damagedPlaces`, #507; design: infrastructure damage is public): not
+ *   when or by what. What a raid took is in the owner's `losses` alone;
  * - its own units, wherever they are;
  * - its own bearers waiting at its hold, and its own destroyed ones (#419, designer 2026-12-25): a `lost` entry with
  *   when it is due back, or no time while a raider is on the hold, and nothing about where it died or what it carried.
@@ -240,9 +241,11 @@ export interface WagonState {
 export interface LossState {
   seat: number;
   unitId: string;
-  kind: UnitKind | "bearer" | "builder" | "wagon";
-  /** What a lost Wagon carried. */
+  kind: UnitKind | "bearer" | "builder" | "wagon" | "raid";
+  /** What a lost Wagon carried, or what a raid took. */
   cargo?: readonly GoodAmount[];
+  /** What a raid took from (#507). */
+  robbed?: "town" | "site";
   /** The goods that ran short, for a unit disbanded for its upkeep (#509). */
   missing?: readonly Good[];
   /** Null for a bearer or Builder its seat could not see die. */
@@ -318,6 +321,7 @@ export type ViewConfig = Pick<
   | "rough_intel_time_percent"
   | "intel_drain_seconds"
   | "soldier_health"
+  | "raid_damage_steps"
   | "raider_health"
   | keyof UpkeepConfig
   | `supply_cap_${Good}`
@@ -394,8 +398,10 @@ export interface WorldSnapshot {
   nextTownWagonAt: number | null;
   /** When the next upkeep is, in game time; null when the game has none. */
   nextUpkeepAt: number | null;
-  /** The damaged spaces (`space_damage`). */
+  /** The spaces with a damaged road (`space_damage`). */
   damaged: ReadonlySet<SpaceId>;
+  /** The damaged towns and buildings, with the raids each has taken (#507). */
+  damagedPlaces: readonly { space: SpaceId; kind: "town" | "building"; level: number }[];
   /** The road conditions that differ from the map's, raid damage included. */
   roads: readonly RoadCondition[];
   messages: readonly MessageView[];
@@ -569,9 +575,11 @@ export interface OtherWagonView {
 /** A unit, bearer or Wagon the viewing seat lost. */
 export interface LossView {
   unitId: string;
-  kind: UnitKind | "bearer" | "builder" | "wagon";
-  /** Sent for a Wagon only. */
+  kind: UnitKind | "bearer" | "builder" | "wagon" | "raid";
+  /** Sent for a Wagon, what it carried, and for a raid, what was taken. */
   cargo?: GoodAmount[];
+  /** Sent for a raid only: what it took from (#507). */
+  from?: "town" | "site";
   /** Sent only for a unit disbanded for its upkeep, with the goods that ran short (#509). */
   disbanded?: { missing: Good[] };
   space: SpaceId | null;
@@ -629,8 +637,13 @@ export interface SeatView {
     /** The kind of deposit on each space that has one; like terrain, every seat sees all of them (#395). */
     deposits: Readonly<Record<SpaceId, DepositKind>>;
     edges: readonly Edge[];
-    /** The damaged spaces, in map order; the same for every seat. */
+    /** The spaces with a damaged road, in map order; the same for every seat. */
     damaged: SpaceId[];
+    /**
+     * The damaged towns and buildings, in map order, the same for every seat (#507): `level` of `maxLevel`, at which it
+     * stops.
+     */
+    damagedPlaces: { space: SpaceId; kind: "town" | "building"; level: number; maxLevel: number }[];
     /** The market, the capital and every seat's holds and towns: public like terrain and roads (2026-12-16). */
     places: MapPlaces;
   };
@@ -700,7 +713,8 @@ function buildingViews(snapshot: WorldSnapshot, seat: number, vision: ReadonlySe
     }
     const entry = { space, kind, built, onMap: building.revealed, access };
     if (built) {
-      own.push({ ...entry, makes: buildingOutput(config, kind), nextWagonAt: snapshot.nextTownWagonAt });
+      const level = snapshot.damagedPlaces.find((place) => place.kind === "building" && place.space === space)?.level;
+      own.push({ ...entry, makes: buildingOutput(config, kind, level ?? 0), nextWagonAt: snapshot.nextTownWagonAt });
       continue;
     }
     let progress: SiteProgress | null = null;
@@ -975,6 +989,12 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
       edges: currentEdges(snapshot.map, snapshot.roads),
       places: placesOf(snapshot),
       damaged: snapshot.map.spaces.filter((space) => snapshot.damaged.has(space)),
+      // Field by field, as for enemies.
+      damagedPlaces: snapshot.map.spaces.flatMap((at) =>
+        snapshot.damagedPlaces
+          .filter(({ space }) => space === at)
+          .map(({ space, kind, level }) => ({ space, kind, level, maxLevel: snapshot.config.raid_damage_steps })),
+      ),
     },
     units: {
       own: snapshot.units.filter((unit) => unit.seat === seat).map((unit) => ownUnitView(unit, sources)),
@@ -1026,12 +1046,13 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
     // Filtered again, though only the seat's own rows are read, and field by field.
     losses: snapshot.losses
       .filter((loss) => loss.seat === seat)
-      .map(({ unitId, kind, space, lostAt, cargo, missing }) => ({
+      .map(({ unitId, kind, space, lostAt, cargo, missing, robbed }) => ({
         unitId,
         kind,
         space,
         lostAt,
-        ...(kind === "wagon" ? { cargo: inGoodsOrder(cargo ?? []) } : {}),
+        ...(kind === "wagon" || kind === "raid" ? { cargo: inGoodsOrder(cargo ?? []) } : {}),
+        ...(robbed === undefined ? {} : { from: robbed }),
         ...(missing === undefined ? {} : { disbanded: { missing: [...missing] } }),
       })),
     // Filtered again, as for losses. A good with no row is at zero.
@@ -1161,7 +1182,7 @@ export async function loadBuilders(db: pg.Pool | pg.PoolClient, gameId: string):
        b.paused_at, b.waiting_outside, b.lost_until, b.repairing,
        d.counted_at + (d.work_left_ms + d.workers - 1) / d.workers AS repair_done_at
      FROM builders b LEFT JOIN space_damage d
-       ON d.game_id = b.game_id AND d.space = b.repairing AND d.kind = 'road' AND d.workers > 0
+       ON d.game_id = b.game_id AND d.space = b.repairing AND d.kind = b.repairing_kind AND d.workers > 0
      WHERE b.game_id = $1 ORDER BY b.seat, b.slot`,
     [gameId],
   );
@@ -1383,8 +1404,9 @@ export async function loadView(
       lost_at: string;
       cargo: GoodAmount[] | null;
       missing: Good[] | null;
+      robbed: "town" | "site" | null;
     }>(
-      `SELECT seat, unit_id, kind, space, lost_at, cargo, missing FROM losses
+      `SELECT seat, unit_id, kind, space, lost_at, cargo, missing, robbed FROM losses
        WHERE game_id = $1 AND seat = $2 ORDER BY lost_at, unit_id`,
       [gameId, seat],
     );
@@ -1439,6 +1461,10 @@ export async function loadView(
     const map = await loadMap(client, gameId);
     // Raid damage is in these and in the damaged spaces, and nothing else of it is sent: not when, nor what did it.
     const damaged = await loadDamagedSpaces(client, gameId);
+    const damagedPlaces = await client.query<{ space: SpaceId; kind: "town" | "building"; level: number }>(
+      "SELECT space, kind, level FROM space_damage WHERE game_id = $1 AND kind <> 'road' ORDER BY space, kind",
+      [gameId],
+    );
     const roads = await loadRoadConditions(client, gameId, map, game.config);
     const frozenSeats = await loadFrozenSeats(client, gameId);
     const kickVotes = await loadKickVotes(client, gameId, seat);
@@ -1473,6 +1499,7 @@ export async function loadView(
           lostAt: Number(row.lost_at),
           ...(row.cargo === null ? {} : { cargo: row.cargo }),
           ...(row.missing === null ? {} : { missing: row.missing }),
+          ...(row.robbed === null ? {} : { robbed: row.robbed }),
         })),
         supply: supplyRows.rows,
         nextUpkeepAt: upkeepClock.rows[0] === undefined ? null : Number(upkeepClock.rows[0].due_at),
@@ -1489,6 +1516,7 @@ export async function loadView(
         townOwners: townOwnerRows.rows,
         nextTownWagonAt: townClock.rows[0] === undefined ? null : Number(townClock.rows[0].due_at),
         damaged,
+        damagedPlaces: damagedPlaces.rows,
         roads,
         messages,
         frozenSeats,

@@ -39,6 +39,7 @@ func _view(revision: int, extra: Dictionary = { }) -> ApiResult:
 			"deposits": { },
 			"edges": [],
 			"damaged": [],
+			"damagedPlaces": [],
 			"places": { "market": "", "capital": [], "holds": [], "towns": [], "roadExits": [] },
 		},
 		"units": {

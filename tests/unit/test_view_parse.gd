@@ -53,6 +53,8 @@ func _numbers() -> Array[Array]:
 	paths.append(["units", "others", 0, "seat"])
 	paths.append(["units", "allies", 0, "seat"])
 	paths.append(["map", "edges", 0, "road", "condition"])
+	for key: String in ["level", "maxLevel"]:
+		paths.append(["map", "damagedPlaces", 0, key])
 	paths.append(["map", "places", "holds", 0, "seat"])
 	paths.append(["map", "places", "towns", 0, "reservedFor"])
 	paths.append(["intel", 0, "level"])
@@ -87,6 +89,8 @@ func _strings() -> Array[Array]:
 	paths.append(["intel", 0, "space"])
 	paths.append(["map", "terrain", "0,0"])
 	paths.append(["map", "places", "market"])
+	for key: String in ["space", "kind"]:
+		paths.append(["map", "damagedPlaces", 0, key])
 	paths.append(["map", "places", "holds", 0, "space"])
 	paths.append(["map", "places", "towns", 0, "space"])
 	paths.append(["map", "places", "roadExits", 0, "space"])
@@ -130,6 +134,7 @@ func _arrays() -> Array[Array]:
 		["units", "enemies"],
 		["vision"],
 		["map", "damaged"],
+		["map", "damagedPlaces"],
 		["losses"],
 		["supply"],
 		["upkeep", "cost"],
@@ -354,6 +359,7 @@ func test_copies_each_checked_field() -> void:
 			{ "from": "s2", "to": "s1", "road": null },
 		],
 		"damaged": ["s2"],
+		"damagedPlaces": [{ "space": "s1", "kind": "building", "level": 64, "maxLevel": 65 }],
 		"places": {
 			"market": "s2",
 			"capital": ["s2", "s1"],

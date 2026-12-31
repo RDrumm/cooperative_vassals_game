@@ -65,7 +65,21 @@ async function command<T>(
   return done.value;
 }
 
-/** The spaces a raid has damaged (`raids.ts`) and nobody has repaired yet. */
+/** The raids the town or building on a space has taken and not had repaired (#507). */
+export async function damageLevel(
+  db: pg.Pool | pg.PoolClient,
+  gameId: string,
+  space: SpaceId,
+  kind: "town" | "building",
+): Promise<number> {
+  const found = await db.query<{ level: number }>(
+    "SELECT level FROM space_damage WHERE game_id = $1 AND space = $2 AND kind = $3",
+    [gameId, space, kind],
+  );
+  return found.rows[0]?.level ?? 0;
+}
+
+/** The spaces whose road a raid has damaged (`damage.ts`) and nobody has repaired yet. */
 export async function loadDamagedSpaces(db: pg.Pool | pg.PoolClient, gameId: string): Promise<Set<SpaceId>> {
   const result = await db.query<{ space: SpaceId }>(
     "SELECT space FROM space_damage WHERE game_id = $1 AND kind = 'road' ORDER BY space",

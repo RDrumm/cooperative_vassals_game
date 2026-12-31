@@ -10,6 +10,7 @@ import { TOWN_LIMIT, addGoods } from "./goods.ts";
 import type { Good, GoodAmount } from "./goods.ts";
 import type { SpaceId } from "./game-map.ts";
 import type { Ruleset } from "./ruleset.ts";
+import { damageLevel } from "./units.ts";
 import type { Moment } from "./units.ts";
 
 /** The raw goods, one refining line each, in the order a view lists them, and what each is refined into. */
@@ -104,7 +105,54 @@ export async function emptyLine(client: pg.PoolClient, gameId: string, space: Sp
   }
 }
 
-/** Refills a line and, when it is idle and has a piece in storage, starts it on that piece. A disabled line does neither. */
+/** The speed of a town's refining at a damage level: 1 is whole, 0 fully damaged. */
+const townSpeed = (config: Ruleset, level: number): number =>
+  Math.max(0, config.raid_damage_steps - level) / config.raid_damage_steps;
+
+/**
+ * Keeps the pieces a town is refining through a change of its damage (#507): what each still needs stretches or shrinks
+ * with the speed, and at no speed it stands still. A repair to full speed starts the lines that could not start.
+ */
+export async function paceTown(
+  client: pg.PoolClient,
+  moment: Moment,
+  space: SpaceId,
+  before: number,
+  after: number,
+): Promise<void> {
+  const { gameId, config, now, schedule } = moment;
+  const pieces = await client.query<{ good: RawGood; done_at: string | null; left_ms: string | null }>(
+    `SELECT good, done_at, left_ms FROM town_lines
+     WHERE game_id = $1 AND space = $2 AND (done_at IS NOT NULL OR left_ms IS NOT NULL) ORDER BY good`,
+    [gameId, space],
+  );
+  const speed = townSpeed(config, after);
+  for (const piece of pieces.rows) {
+    // At full speed.
+    const left =
+      piece.done_at === null ? Number(piece.left_ms) : (Number(piece.done_at) - now) * townSpeed(config, before);
+    const doneAt = speed === 0 ? null : now + Math.ceil(left / speed);
+    await client.query(
+      "UPDATE town_lines SET done_at = $4, left_ms = $5 WHERE game_id = $1 AND space = $2 AND good = $3",
+      [gameId, space, piece.good, doneAt, doneAt === null ? Math.ceil(left) : null],
+    );
+    await client.query(
+      `DELETE FROM events WHERE game_id = $1 AND kind = $2 AND payload->>'space' = $3 AND payload->>'good' = $4`,
+      [gameId, TOWN_REFINED, space, piece.good],
+    );
+    if (doneAt !== null) {
+      await schedule(TOWN_REFINED, doneAt, { space, good: piece.good });
+    }
+  }
+  // A repair lets the lines start that could not; after a raid the caller feeds them, once it has taken its share.
+  if (after < before) {
+    for (const good of RAW_GOODS) {
+      await feedLine(client, moment, space, good);
+    }
+  }
+}
+
+/** Refills a line and, when it is idle and has a piece in storage, starts it on that piece. A disabled line does neither, and a fully damaged town starts nothing. */
 export async function feedLine(client: pg.PoolClient, moment: Moment, space: SpaceId, good: RawGood): Promise<void> {
   const { gameId, config, now, schedule } = moment;
   const off = await client.query(
@@ -115,12 +163,14 @@ export async function feedLine(client: pg.PoolClient, moment: Moment, space: Spa
     return;
   }
   await refill(moment, client, space, good);
-  if ((await townAmount(client, gameId, "refinery", space, good)) === 0) {
+  const speed = townSpeed(config, await damageLevel(client, gameId, space, "town"));
+  if (speed === 0 || (await townAmount(client, gameId, "refinery", space, good)) === 0) {
     return;
   }
-  const doneAt = now + config.town_refine_hours * HOUR_MS;
+  const doneAt = now + Math.ceil((config.town_refine_hours * HOUR_MS) / speed);
   const started = await client.query(
-    "UPDATE town_lines SET done_at = $4 WHERE game_id = $1 AND space = $2 AND good = $3 AND done_at IS NULL",
+    `UPDATE town_lines SET done_at = $4
+     WHERE game_id = $1 AND space = $2 AND good = $3 AND done_at IS NULL AND left_ms IS NULL`,
     [gameId, space, good, doneAt],
   );
   if (started.rowCount === 0) {

@@ -19,6 +19,7 @@ import { syncFights } from "./combat.ts";
 import { scheduleEvent } from "./game.ts";
 import type { SpaceId } from "./game-map.ts";
 import { builderPace, nextHop } from "./movement.ts";
+import { repairStand } from "./repairs.ts";
 import { BUILDER_ARRIVE, isDeadly, loseBuilder } from "./noncombatants.ts";
 import { NO_PLAYER, holdsSeat, requireNotFrozen } from "./seat-access.ts";
 import type { SeatActor } from "./seat-access.ts";
@@ -286,7 +287,7 @@ async function appendJob(
   return { value: { jobId }, changed: true };
 }
 
-/** Adds the repair of a damaged road space to the end of the queue. */
+/** Adds the repair of a space to the end of the queue: a damaged road, or the seat's own damaged town or building. */
 export function addRepair(deps: WorldDeps, input: AddJobInput): Promise<{ jobId: string }> {
   return queueCommand(deps, input, async ({ client, game, map }, moment) => {
     const { key, jobId } = await earlierJob(client, input);
@@ -295,13 +296,18 @@ export function addRepair(deps: WorldDeps, input: AddJobInput): Promise<{ jobId:
     }
     requireSpace(map, input.space);
     const damaged = await client.query(
-      "SELECT 1 FROM space_damage WHERE game_id = $1 AND space = $2 AND kind = 'road'",
-      [game.id, input.space],
+      `SELECT 1 FROM space_damage d WHERE d.game_id = $1 AND d.space = $2 AND (d.kind = 'road'
+         OR (d.kind = 'town' AND EXISTS (
+           SELECT 1 FROM towns t WHERE t.game_id = d.game_id AND t.space = d.space AND t.seat = $3))
+         OR (d.kind = 'building' AND EXISTS (
+           SELECT 1 FROM buildings b WHERE b.game_id = d.game_id AND b.space = d.space AND b.built AND b.seat = $3)))`,
+      [game.id, input.space, input.seat],
     );
     if (damaged.rowCount === 0) {
       throw new AppError(409, "not_damaged", "Nothing there needs repairing.");
     }
-    if (!map.reachable(map.holdForSeat(input.seat), input.space)) {
+    const stand = await repairStand(client, game.id, input.seat, input.space);
+    if (!map.reachable(map.holdForSeat(input.seat), stand)) {
       throw new AppError(400, "unreachable_space", "There is no way from your hold to that space.");
     }
     const queued = await client.query(

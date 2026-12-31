@@ -25,7 +25,7 @@ import type { Ruleset } from "./ruleset.ts";
 import { syncRepairs } from "./repairs.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
 import { receiveAtTown } from "./town-store.ts";
-import { loadRoadConditions, requireSpace } from "./units.ts";
+import { damageLevel, loadRoadConditions, requireSpace } from "./units.ts";
 import type { Moment } from "./units.ts";
 import { sendWagon, turnHome } from "./wagons.ts";
 
@@ -55,8 +55,14 @@ export function buildCost(config: Pick<Ruleset, `build_cost_${BuildingKind}_wood
   return [{ good: "wood", amount: config[`build_cost_${kind}_wood`] }];
 }
 
-export function buildingOutput(config: Pick<Ruleset, "building_output_amount">, kind: BuildingKind): GoodAmount {
-  return { good: KINDS[kind].makes, amount: config.building_output_amount };
+/** What a building sends each time, `level` raids damaged (#507): a share as large as what is left of it, rounded up. */
+export function buildingOutput(
+  config: Pick<Ruleset, "building_output_amount" | "raid_damage_steps">,
+  kind: BuildingKind,
+  level = 0,
+): GoodAmount {
+  const whole = Math.max(0, config.raid_damage_steps - level);
+  return { good: KINDS[kind].makes, amount: Math.ceil((config.building_output_amount * whole) / config.raid_damage_steps) };
 }
 
 export const buildMs = (config: Pick<Ruleset, "building_build_hours">): number => config.building_build_hours * HOUR_MS;
@@ -417,11 +423,18 @@ export async function siteFor(
  */
 export async function demolish(client: pg.PoolClient, moment: Moment, siteId: string): Promise<void> {
   const { gameId, config, map } = moment;
-  const found = await client.query<Site>("SELECT id, seat, kind, access FROM buildings WHERE game_id = $1 AND id = $2", [
-    gameId,
-    siteId,
-  ]);
-  const site = found.rows[0] as Site;
+  const found = await client.query<Site & { space: SpaceId; built: boolean }>(
+    "SELECT id, seat, kind, access, space, built FROM buildings WHERE game_id = $1 AND id = $2",
+    [gameId, siteId],
+  );
+  const site = found.rows[0] as Site & { space: SpaceId; built: boolean };
+  // Its damage goes with it; another seat's unfinished site on the space leaves a building's alone.
+  if (site.built) {
+    await client.query("DELETE FROM space_damage WHERE game_id = $1 AND space = $2 AND kind = 'building'", [
+      gameId,
+      site.space,
+    ]);
+  }
   await cancelSiteEvents(client, gameId, SITE_SUPPLY, site.id);
   await cancelSiteEvents(client, gameId, BUILD_DONE, site.id);
   const coming = await client.query<{ id: string }>("SELECT id FROM wagons WHERE game_id = $1 AND site_id = $2 ORDER BY id", [
@@ -545,7 +558,11 @@ export async function sendProduce(client: pg.PoolClient, moment: Moment): Promis
     if (town === null) {
       continue;
     }
-    const cargo = [buildingOutput(config, site.kind)];
+    const made = buildingOutput(config, site.kind, await damageLevel(client, gameId, site.space, "building"));
+    if (made.amount === 0) {
+      continue;
+    }
+    const cargo = [made];
     // A fishery's bank can be the town itself.
     if (town === site.access) {
       await receiveAtTown(client, moment, town, cargo);

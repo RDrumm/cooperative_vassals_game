@@ -140,7 +140,7 @@ draw from it (designer, 2026-12-25).
 - A new raider queues one `raider_raid` event every `raid_interval_hours` (ruleset version 17, a multiple of
   `raider_batch_hours`) up to and including its leaving time, ahead of the `raider_leave` event, so the last raid runs
   first. Removing the raider drops them. A raid by a fighting raider does nothing.
-- One draw picks the target among the neighbouring spaces with a road, outside the King's land and not damaged. Protectors
+- One draw picks the target space (which spaces and what is hit: "As built (#507)"). Protectors
   of the raider's own space, then of the target, are looked at (#441). A second draw picks the protecting space when
   none that the raider can reach is the one protected: each such space is as likely as another, however many Soldiers
   stand there (designer, 2026-12-25).
@@ -183,8 +183,8 @@ draw from it (designer, 2026-12-25).
   longest ago, else (equal times) the first in the map's order. The choice is made again on every change, so damage on
   its own space takes a Builder over at once. It also drops finished jobs and sends Builders off (#530, below).
 - The progress is on the `space_damage` row: `work_left_ms` (one Builder's time), `workers` and `counted_at`. It is
-  rewritten only when the number of Builders on the space changes, and one `repair_done` event per space is queued for
-  when the work runs out. That event deletes the row. No draws.
+  rewritten only when the number of Builders on the damaged thing changes, and one `repair_done` event per damaged thing
+  (road, town or building, #507) is queued for when the work runs out. That event deletes the row. No draws.
 - `repair_hours` is ruleset config (version 19).
 - View: a seat's own Builder has `repair` (`space` and `doneAt`, or null), only while it is in the seat's vision
   (#554). `doneAt` counts every Builder on the space, seen or not (accepted, designer, 2026-12-25). No other seat is
@@ -673,6 +673,40 @@ section 5.
   The strip offers no send while the view has an own Wagon bound there.
 - Map: an unclaimed town has grey roofs, no flag and the number of the seat it is reserved for, the viewer's own too.
   A claimed town has its owner's roofs and flag, and another seat's also its number, starting towns included.
+
+**As built (#507, raid damage to towns, buildings and build sites).** `server/src/world/damage.ts`; rules in
+`docs/design.md` MH-06 and MH-15.
+
+- `damageSpace(client, moment, space)` damages or robs everything on a space and needs no raider, for camps later.
+  Protection is the caller's job (`raids.ts`), which also protects a fishery's space when its bank is (`buildings.access`).
+- A raid draws one space among the raider's own and the 6 around it that has something to do: an undamaged road, a
+  claimed town or finished building not yet fully damaged, or a town or site storing goods. Never the King's land.
+- Migration 0039: `space_damage` gains the kinds `town` and `building` and a `level` (raids taken,
+  `raid_damage_steps` at most), with repair progress per thing; `builders.repairing_kind`; `town_lines.left_ms`, a
+  frozen piece's remaining time at full speed; `losses` rows of kind `raid` with `cargo` and `robbed`. Ruleset
+  version 33: `raid_damage_steps`, `raid_take_percent`.
+- The portion a raid takes, `raid_take_percent` (25), is a placeholder.
+  Remove when: the designer sets it at playtest.
+- A raid takes each good's share once over a town's pool and line storage, from the pool first.
+- A started repair job with no Builder on it is dropped when its space cannot be reached from the hold, which happens
+  when a fishery is removed.
+- A Builder takes its job's space, then where it stands, then the space it was on, then the neighbour damaged longest
+  ago; on a space the town or building before the road, `repair_hours` each.
+- View: `map.damaged` is the damaged roads only, so road drawing and routes keep their meaning;
+  `map.damagedPlaces` (`space`, `kind` town or building, `level`, `maxLevel`) is the same for every seat, also in the
+  trimmed `?map=` reply. A `losses` entry of kind `raid` (owner only) has a random `unitId`, `from` town or site,
+  `space` (a fishery site: the water space), `lostAt` and `cargo`. A finished own building's `makes` is what the next
+  Wagon brings. An own town's line in a fully damaged town has `working` false and no `doneAt`.
+- `POST /games/:id/builds` without `building` accepts a damaged road space or one with the seat's own damaged town or
+  building (for a fishery the water space; the Builder stops at the bank); otherwise 409 `not_damaged`.
+- QA raid: `raid.hit` lists `{kind, seat, level, taken}` for each thing hit.
+- Client: `DamageState` reads the damage and says what the seat may repair. `MapView` badges every damaged town and
+  building (a crack; a cross on a dark disc once fully damaged). `RepairStrip` opens for those and damaged roads,
+  `TownPanel` and `BuildingStrip` say what the damage costs, and `LossNotice` shows a raid with "Show". A raid gets no
+  gravestone.
+- Accepted or noted: a fishery's protecting Soldier can stand beside the bank, so a raider may move 3 spaces to fight
+  it; an unseen fishery site holding goods also makes its bank protect the water space; the revision moves on a raid
+  that only takes goods, though no other seat sees a change.
 
 ## 5. Timed messages
 
@@ -1176,8 +1210,9 @@ moves to that time plus the grace period, so an overdue seat is kicked in the sa
 **As built (#466).** Raid now. `POST /qa/games/:id/units/:unit/raid` (no body fields, CLI `raid <game> <raider>`),
 behind the same token, rate limit and sandbox check, is a `qa` event (`qa_raid`) that runs the raider's own raid code
 (`raids.ts`), so a fighting raider does nothing and protection starts a battle (#441). It is an extra raid: the queued
-raid times stay. The answer's `raid` holds `target`, `damaged`, `movedTo` and `fighting`. Nothing happens when the
-raider fights, is unprotected with no road space to damage, or is protected and cannot reach a protecting Soldier.
+raid times stay. The answer's `raid` holds `target`, `damaged`, `movedTo`, `fighting` and `hit` (#507). Nothing happens
+when the raider fights, is unprotected with nothing in reach to raid, or is protected and cannot reach a protecting
+Soldier.
 An id that is no raider of the game is 404 `raider_not_found`, with nothing changed or logged.
 
 **As built (#502).** Set a supply. `POST /qa/games/:id/seats/:seat/supply` (`good`, `amount`; CLI

@@ -103,7 +103,7 @@ async function onRemoveUnit(context: EventContext): Promise<Json> {
 const raiderNotFound = (): AppError => new AppError(404, "raider_not_found", "That raider is not in this game.");
 
 /** What a QA raid did. `fighting` tells a raid skipped for a fight from one that found nothing to do. */
-export type QaRaidOutcome = Pick<RaidOutcome, "target" | "damaged" | "movedTo"> & { fighting: boolean };
+export type QaRaidOutcome = Pick<RaidOutcome, "target" | "damaged" | "movedTo" | "hit"> & { fighting: boolean };
 
 /** A raid at once (#466), by the same rules as a raider's own; its queued raids stay as they were. */
 async function onRaidNow(context: EventContext): Promise<Json> {
@@ -474,8 +474,8 @@ export async function qaRaid(
     "SELECT outcome FROM event_log WHERE game_id = $1 AND kind = $2 AND payload->>'raidId' = $3",
     [gameId, QA_EVENT_RAID, raidId],
   );
-  const { target, damaged, movedTo, fighting } = (logged.rows[0] as { outcome: QaRaidOutcome }).outcome;
-  return { ...result, unitId: id, raid: { target, damaged, movedTo, fighting } };
+  const { target, damaged, movedTo, hit, fighting } = (logged.rows[0] as { outcome: QaRaidOutcome }).outcome;
+  return { ...result, unitId: id, raid: { target, damaged, movedTo, hit, fighting } };
 }
 
 /** Puts goods into one of a seat's towns, as a Wagon would deliver them. */

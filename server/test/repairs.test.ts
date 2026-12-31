@@ -176,13 +176,16 @@ describe("road repair", () => {
   /** Guards a real raid during a repair: damage beside the job is taken up without another tap. */
   it("takes up a raid that damages a space beside its job", async () => {
     const id = await t.game({ raid_interval_hours: 24 });
-    // A raider on `a2` can raid only `a1`.
+    // With `a2`, its own space, damaged already, a raider there can raid only `a1`.
     await t.raider(id, "a2");
+    await t.damage(id, "a2");
     await t.pass(id, DAY - HOUR);
     await t.damage(id, "A_hold");
     await t.add(id, "A_hold");
     await t.pass(id, HOUR);
-    assert.deepEqual(await t.damaged(id), ["a1", "A_hold"]);
+    // `a1` is also a town, so the raid damages it and the road.
+    // Sorted here: the database's order of "A_hold" and "a1" depends on its locale.
+    assert.deepEqual((await t.damaged(id)).sort(), ["A_hold", "a1", "a1", "a2"]);
     await t.pass(id, 3 * HOUR);
     assert.deepEqual((await t.builder(id)).repair, { space: "a1", doneAt: DAY + 3 * HOUR + REPAIR });
   });

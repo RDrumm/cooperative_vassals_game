@@ -416,7 +416,8 @@ func _draw() -> void:
 	_draw_bearers(camera, radius, server_ms)
 	_draw_wagons(camera, radius, server_ms)
 	_draw_lost_times(radius, server_ms)
-	# After the discs and dots, so that none covers it.
+	# After the discs and dots, so that none covers them.
+	_draw_damaged_places(radius)
 	_draw_repairs(radius)
 	# After the repair badges, so that a crowded hex's badge does not cover a stopped unit's mark.
 	_draw_unit_pauses(radius)
@@ -441,7 +442,7 @@ func _visible_indices() -> PackedInt32Array:
 	return _visible_cache
 
 
-## The outline of every damaged space on screen.
+## The outline of every space on screen with a damaged road.
 func _draw_damage(radius: float) -> void:
 	var rect := Rect2(Vector2.ZERO, size).grow(radius * 2.0)
 	for space in view.damaged:
@@ -455,6 +456,23 @@ func _draw_damage(radius: float) -> void:
 func _draw_damaged_space(space: String, center: Vector2, radius: float) -> void:
 	var color := GamePalette.shade(GamePalette.DAMAGE, not view.vision.has(space))
 	MapWarArt.damaged_space(self, MapLayout.corners(space, camera), center, radius, color)
+
+
+## A badge on every damaged town and building on screen, whoever owns it, at any zoom (#507).
+func _draw_damaged_places(radius: float) -> void:
+	var rect := Rect2(Vector2.ZERO, size).grow(radius * 2.0)
+	for place in view.damaged_places:
+		if not MapLayout.has_space(place.space):
+			continue
+		var center := MapLayout.center_of(place.space, camera)
+		if rect.has_point(center):
+			var at := center + MapWarArt.DAMAGED_PLACE_OFFSET * radius
+			_draw_damaged_place(place.space, at, maxf(radius * 0.17, 5.0), place.is_stopped())
+
+
+func _draw_damaged_place(space: String, at: Vector2, badge: float, stopped: bool) -> void:
+	var color := GamePalette.shade(GamePalette.DAMAGE, not view.vision.has(space))
+	MapWarArt.damaged_place(self, at, badge, stopped, color)
 
 
 ## A badge on every space the seat's own Builders are repairing, at any zoom. The server names a

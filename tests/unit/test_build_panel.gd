@@ -167,8 +167,8 @@ func test_panel_lists_builders_and_jobs() -> void:
 		panel.job_lines(),
 		[
 			"1. Repair road: 0,1\nBuilder 1 repairing, 1 h left",
-			"2. Repair road: your town\nPaused: Builder lost",
-			"3. Repair road: Seat 2's hold\nWaiting",
+			"2. Repair town and road: your town\nPaused: Builder lost",
+			"3. Repair: Seat 2's hold\nWaiting",
 			"4. Build lumber camp: 1,-1\nWaiting",
 		] as Array[String],
 	)
@@ -290,7 +290,7 @@ func test_tapping_a_damaged_space_asks() -> void:
 	assert_false(strip.visible)
 	screen._on_space_tapped("-2,0")
 	assert_true(strip.visible)
-	assert_string_starts_with(strip.text(), "Damaged road: ")
+	assert_string_starts_with(strip.text(), "Damaged town and road: ")
 	strip.repair_button().pressed.emit()
 	await wait_process_frames(2)
 	assert_eq(_posts(api), [], "already queued")

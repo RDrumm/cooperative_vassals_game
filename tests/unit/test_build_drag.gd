@@ -50,7 +50,7 @@ func _panel(view: GameView) -> BuildPanel:
 func _ids(panel: BuildPanel) -> Array[String]:
 	var ids: Array[String] = []
 	for line in panel.job_lines():
-		var space := line.get_slice("Repair road: ", 1).get_slice("\n", 0)
+		var space := line.get_slice(": ", 1).get_slice("\n", 0)
 		ids.append(space)
 	return ids
 
