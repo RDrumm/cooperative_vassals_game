@@ -522,7 +522,9 @@ describe("raiders against Builders", () => {
     await t.damage(id, space);
     const jobId = await t.add(id, space);
     await t.pass(id, hops * HOP_B);
-    assert.equal((await t.builder(id)).state, "working");
+    // Asked of the database: out of vision its owner is told only that it is away (#554).
+    const stored = await t.db.pool.query("SELECT state FROM builders WHERE game_id = $1 AND seat = 0 AND slot = 0", [id]);
+    assert.deepEqual(stored.rows, [{ state: "working" }]);
     return jobId;
   }
 

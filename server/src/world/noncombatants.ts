@@ -91,15 +91,15 @@ async function visionNow(client: pg.PoolClient, moment: Moment, seat: number): P
 }
 
 /**
- * A unit dying in the same instant as a bearer gives its owner no sight of the bearer's place (#444). The bearer may
- * have died first, in an earlier event of that millisecond, so whatever records a unit's loss calls this once the unit
- * is deleted: the places of the seat's bearers lost just now that it no longer sees are forgotten.
+ * A unit dying in the same instant as a bearer or Builder gives its owner no sight of its place (#444, #554). That one
+ * may have died first, in an earlier event of that millisecond, so whatever records a unit's loss calls this once the
+ * unit is deleted: the places of the seat's bearers and Builders lost just now that it no longer sees are forgotten.
  */
-export async function forgetUnseenBearerPlaces(client: pg.PoolClient, moment: Moment, seat: number): Promise<void> {
+export async function forgetUnseenLossPlaces(client: pg.PoolClient, moment: Moment, seat: number): Promise<void> {
   const seen = await visionNow(client, moment, seat);
   await client.query(
     `UPDATE losses SET space = NULL
-     WHERE game_id = $1 AND seat = $2 AND kind = 'bearer' AND lost_at = $3 AND NOT space = ANY($4)`,
+     WHERE game_id = $1 AND seat = $2 AND kind IN ('bearer', 'builder') AND lost_at = $3 AND NOT space = ANY($4)`,
     [moment.gameId, seat, moment.now, [...seen]],
   );
 }
@@ -153,7 +153,10 @@ async function cancelBuilderArrival(client: pg.PoolClient, gameId: string, seat:
   );
 }
 
-/** Destroys a Builder: its job is paused, it is due back after the respawn time, and its owner is told. */
+/**
+ * Destroys a Builder: its job is paused, it is due back after the respawn time, and its owner is told. As for a bearer,
+ * the space is named only when the owner can see it at this moment (#554).
+ */
 export async function loseBuilder(
   client: pg.PoolClient,
   moment: Moment,
@@ -161,6 +164,7 @@ export async function loseBuilder(
 ): Promise<void> {
   const { seat, slot, space } = builder;
   const returnsAt = moment.now + moment.config.respawn_hours * HOUR_MS;
+  const seen = (await visionNow(client, moment, seat)).has(space);
   await cancelBuilderArrival(client, moment.gameId, seat, slot);
   await client.query(
     `UPDATE build_jobs SET started = true, paused = true
@@ -177,7 +181,7 @@ export async function loseBuilder(
   await client.query(
     `INSERT INTO losses (game_id, seat, unit_id, kind, space, lost_at)
      VALUES ($1, $2, gen_random_uuid(), 'builder', $3, $4)`,
-    [moment.gameId, seat, space, moment.now],
+    [moment.gameId, seat, seen ? space : null, moment.now],
   );
   await moment.schedule(RESPAWN, returnsAt, {});
 }

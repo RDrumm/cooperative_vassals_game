@@ -19,9 +19,12 @@
  *   sent a destroyed bearer;
  * - which spaces are in its own vision (`vision`), so the client can draw fog; it follows from its hold and own units
  *   alone;
- * - its own build queue (`builds`) and its own Builders (`units.builders`, #530), wherever they are, with what each is
- *   repairing and when that is done, counting every Builder on the space, those the seat cannot see included (#420;
- *   accepted by the designer, 2026-12-25). No other seat is sent a job, a Builder's slot or what it does;
+ * - its own build queue (`builds`, #530), and one entry in `units.builders` for each own Builder. No other seat is sent
+ *   a job, a Builder's slot or what it does;
+ * - an own Builder as it learns of its own bearers (#554): while the space it is in is in vision, where it is, its step
+ *   and what it is repairing and when that is done, counting every Builder on the space, those the seat cannot see
+ *   included (#420; accepted by the designer, 2026-12-25). Out of vision only `away` and its job: no space, step, fight
+ *   or repair. A destroyed one is `lost`, with when it is due back;
  * - another seat's Builder (`units.otherBuilders`) only as a bearer is (designer, 2026-12-30): while the space it is in
  *   is in vision and it is away from its own hold, with its seat, the space, and while walking its step and where it is
  *   going. Intel never matters, and Builders give no vision;
@@ -68,8 +71,9 @@
  * A Soldier's entry, own or another seat's, also carries its health, whether it is fighting and where a fight has held
  * it from going. A raider's entry carries its health and the fight only while it fights. Beside each health is
  * `maxHealth`, the game's rule for that kind, the same for everyone (#421). A seat's `losses` are its own
- * destroyed units, bearers and Wagons (a Wagon's with what it carried); they are in no other seat's view and say nothing about what destroyed them. A bearer's
- * `space` is null when the seat could not see it die (#444; decided once, then).
+ * destroyed units, bearers, Builders and Wagons (a Wagon's with what it carried); they are in no other seat's view and
+ * say nothing about what destroyed them. A bearer's or Builder's `space` is null when the seat could not see it die
+ * (#444, #554; decided once, then).
  */
 import type pg from "pg";
 import { GameClock } from "./clock.ts";
@@ -203,7 +207,7 @@ export interface LossState {
   kind: UnitKind | "bearer" | "builder" | "wagon";
   /** What a lost Wagon carried. */
   cargo?: readonly GoodAmount[];
-  /** Null for a bearer its seat could not see die. */
+  /** Null for a bearer or Builder its seat could not see die. */
   space: SpaceId | null;
   lostAt: number;
 }
@@ -394,14 +398,15 @@ export interface AllyUnitView extends OwnUnitView {
 
 export interface OwnBuilderView {
   slot: number;
-  state: BuilderState["state"];
-  /** The job it is on; null when free or going home. */
+  /** `away`: alive and out of the seat's vision (#554). */
+  state: BuilderState["state"] | "away";
+  /** The job it is on; null when free, going home or lost. */
   jobId: string | null;
-  /** Where it is (its hold while at home), null while lost. */
+  /** Where it is (its hold while at home); null while away or lost. */
   space: SpaceId | null;
-  /** Null unless it is walking. */
+  /** Null unless it is walking in vision. */
   travel: Travel | null;
-  /** What it is repairing, null when nothing. */
+  /** What it is repairing and when that is done; null when nothing, and while away or lost. */
   repair: Repair | null;
   /** Sent for a `lost` Builder only: when it is due back, null while a raider is on the hold. */
   returnsAt?: number | null;
@@ -614,7 +619,11 @@ export function builderTravel(builder: BuilderState, serverTime: number): Travel
   return { from: space, to: nextSpace, ...stepTimes(departedAt, arrivesAt, builder, serverTime), destination };
 }
 
-/** The seat's Builders and, of the others', those a bearer in their place would be seen as, field by field. */
+/**
+ * The seat's Builders and, of the others', those a bearer in their place would be seen as, field by field. An own one is
+ * sent live only while the space it is in is in vision, as a bearer is; out of it, only that it is away and its job
+ * (#554).
+ */
 function builderViews(
   snapshot: WorldSnapshot,
   seat: number,
@@ -629,8 +638,14 @@ function builderViews(
     const travel = builderTravel(builder, snapshot.serverTime);
     if (builder.seat === seat) {
       const space = state === "at_hold" ? hold : builder.space;
-      const entry: OwnBuilderView = { slot, state, jobId, space, travel, repair };
-      builders.push(state === "lost" ? { ...entry, returnsAt: raiderAtHold ? null : builder.lostUntil } : entry);
+      const unknown = { slot, jobId, space: null, travel: null, repair: null };
+      if (state === "lost") {
+        builders.push({ ...unknown, state, returnsAt: raiderAtHold ? null : builder.lostUntil });
+      } else if (space !== null && vision.has(space)) {
+        builders.push({ slot, state, jobId, space, travel, repair });
+      } else {
+        builders.push({ ...unknown, state: "away" });
+      }
     } else if (builder.space !== null && vision.has(builder.space)) {
       // Not at its own hold: a bearer is not shown waiting there.
       if (travel !== null || builder.space !== snapshot.map.holdForSeat(builder.seat)) {

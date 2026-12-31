@@ -15,7 +15,8 @@ import { BuilderWorld, DAY, HOP, HOUR, MIN, ONE_EACH, REPAIR } from "./builder-h
 import { SPACES } from "./fixtures/map.ts";
 
 describe("road repair", () => {
-  const t = new BuilderWorld();
+  // These rules are read from the owner's own Builders, so every space is in vision (#554).
+  const t = new BuilderWorld({ vision_radius_hops: 9 });
   beforeEach(() => t.open());
   afterEach(() => t.close());
 
