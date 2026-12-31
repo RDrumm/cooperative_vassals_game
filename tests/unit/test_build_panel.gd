@@ -116,6 +116,7 @@ func test_view_builders_and_queue() -> void:
 		rows.append([job.kind, job.space, job.started, job.paused])
 	var expected := [["repair", "0,1", true, false], ["repair", "-2,0", true, true]]
 	expected.append(["repair", "0,2", false, false])
+	expected.append(["build", "1,-1", false, false])
 	assert_eq(rows, expected)
 	assert_eq(working.job_id, view.builds[0].id)
 
@@ -168,6 +169,7 @@ func test_panel_lists_builders_and_jobs() -> void:
 			"1. Repair road: 0,1\nBuilder 1 repairing, 1 h left",
 			"2. Repair road: your town\nPaused: Builder lost",
 			"3. Repair road: Seat 2's hold\nWaiting",
+			"4. Build lumber camp: 1,-1\nWaiting",
 		] as Array[String],
 	)
 	panel.update_times(65000)
@@ -324,7 +326,7 @@ func test_repair_closes_the_strip_only_when_done() -> void:
 	assert_false((_child(screen, BuildPanel) as BuildPanel).visible)
 	api.clear_queue()
 	api.queue(ApiResult.network_failure())
-	await screen.add_repair("-2,0")
+	await screen._build_desk.add_repair("-2,0")
 	assert_true(strip.visible, "failed: try again")
 	strip.close_for("9,9")
 	assert_true(strip.visible, "asks about another space")
@@ -347,10 +349,10 @@ func test_commands_post_to_the_job() -> void:
 	for attempt in 4:
 		api.queue(ApiResult.success(200, { }))
 		api.queue(ApiResult.success(200, _golden()))
-	await screen.move_job(J3, J2)
-	await screen.move_job(J3, "")
-	await screen.remove_job(J1)
-	await screen.resume_job(J2)
+	await screen._build_desk.move_job(J3, J2)
+	await screen._build_desk.move_job(J3, "")
+	await screen._build_desk.remove_job(J1)
+	await screen._build_desk.resume_job(J2)
 	var base := "/games/g1/builds/"
 	assert_eq(
 		_posts(api),

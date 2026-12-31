@@ -612,6 +612,11 @@ section 5.
   the map). `builds` entries of a build job carry `building`.
 - Ruleset version 31: `build_cost_<kind>_wood`, `building_build_hours`, `building_output_amount`,
   `site_wagon_interval_hours`, and `builder_seconds_per_hop` 900.
+- Client: `GameView.buildings` is a `BuildingState` (also reads the build jobs, and says which building a space could
+  take, from the ground and, for a farm, an own town beside it; the server's preview is what decides). `BuildDesk` sends
+  the queue's and the buildings' commands through `BuildingCommands`. `BuildingStrip` is what a tap opens over the map:
+  an offer with its preview, or an own site or building with Remove. `MapBuildings` draws `buildings.others` and the own
+  ones that are `onMap`, in their owner's colour and another seat's with its number, and dashes a preview's routes.
 
 **As built (#509, upkeep).** `server/src/world/upkeep.ts`; rules in `docs/design.md` MH-17.
 

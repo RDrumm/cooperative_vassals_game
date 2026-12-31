@@ -210,15 +210,16 @@ towns.
 
 ## Build sites and resource buildings (#506)
 
-The app has no screen for this yet in the server part. With a player's token (`dev.sh qa` cannot add a job):
+`bash tools/local/dev.sh up` starts a clean game (it deletes the local test games). In a window:
 
-1. A new game shows one farm for every seat in `dev.sh qa view 0` under `buildings`, each next to a starting town.
-2. `GET /games/:id/builds/preview?space=<q,r>&building=farm` shows the cost and the routes; `POST /games/:id/builds`
-   with `space`, `building` and `idempotencyKey` adds the job.
-3. `dev.sh qa advance 1h` lets the Builder and the Wagon arrive; `dev.sh qa view 0` shows `arrived` and, while the site
-   is in vision, `progress`. Another seat's view shows the site with its owner only.
-4. `dev.sh qa advance 6h` finishes it; at the next 3-hour moment its Wagon leaves for the nearest town.
-5. `POST /games/:id/buildings/<q,r>/remove` removes it.
+1. Each seat has one finished farm next to a starting town. Tap it: what it makes and when its next Wagon leaves.
+2. Tap a deposit near your hold (or open ground next to your town, for a farm). The strip shows cost and output, and the
+   Wagons' routes are dashed on the map. A place out of range or contested says why. Press "Build".
+3. "Build" in the header lists the job. `bash tools/local/dev.sh qa advance 1h` lets the Builder and the Wagon arrive.
+   Tap the site: what has arrived and, while it is in your vision, the progress. Another window shows the site in your
+   colour once the Builder is there, if it has the space on its map.
+4. `qa advance 6h` finishes it. At the next 3-hour moment its Wagon leaves for the nearest town.
+5. "Remove" on its strip takes it away. Removing a started job from the queue removes its site too.
 
 ## The Milestone 1 click-through
 

@@ -11,7 +11,9 @@ extends Control
 ## the own hold its `HoldPanel`, where units are trained (#508).
 ## The "Build" button shows the `BuildPanel`: the seat's Builders and build queue (#530). A tap on a
 ## damaged space, while no destination is being chosen, opens the `RepairStrip` under the other
-## strips; the tap does the rest of what it did.
+## strips; the tap does the rest of what it did. A tap on a space that could take a resource
+## building, or on an own one, opens the `BuildingStrip` under that (#506). `BuildDesk` sends what
+## both strips and the queue ask for.
 ## The inbox, Seats, Fights, Supply and Build share one space, at most one of them open (#473):
 ## opening one closes the others, and a closed one does not come back by itself.
 ## When a poll finds the game gone and the game list says this account was removed, polling stops
@@ -60,10 +62,6 @@ const SEATS_TEXT := "Seats"
 const FIGHTS_TEXT := "Fights"
 const SUPPLY_TEXT := "Supply"
 const BUILD_TEXT := "Build"
-const BUILD_SENT_TEXT := "Build queue changed."
-const BUILD_LOST_TEXT := "Change not sent: %s Press the button again."
-const REPAIR_ADDED_TEXT := "Repair added to the queue."
-const ALREADY_QUEUED_TEXT := "Already in the queue."
 const CODE_TEXT := "ID %s"
 const CODE_FONT_SIZE := 11
 ## The map's share of the height left over, against 1 for the message lists.
@@ -121,7 +119,7 @@ var _hold_desk: HoldDesk
 var _build_button: Button
 var _build_panel: BuildPanel
 var _repair_strip: RepairStrip
-var _building: bool = false
+var _build_desk: BuildDesk
 ## Counts the openings of the Fights view, so an answer to an earlier one is dropped.
 var _fights_request: int = 0
 var _inbox_box: VBoxContainer
@@ -190,6 +188,7 @@ func _process(delta: float) -> void:
 			_town_panel.update_time(now)
 		if _build_panel.visible:
 			_build_panel.update_times(now)
+		_build_desk.update_time(now)
 		if _wagon_info.visible:
 			_wagon_info.refresh(_poller.view, now)
 
@@ -299,10 +298,12 @@ func _build() -> void:
 	_map.add_child(_wagon_info)
 	_repair_strip = RepairStrip.new()
 	_repair_strip.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_repair_strip.repair_pressed.connect(add_repair)
 	_map.add_child(_repair_strip)
+	_build_desk = BuildDesk.new(self)
+	_repair_strip.repair_pressed.connect(_build_desk.add_repair)
+	_map.add_child(_build_desk.strip)
 	# Each lies under whatever of those above it is showing.
-	for above: Control in [_loss_notice, _loss_info, _wagon_info]:
+	for above: Control in [_loss_notice, _loss_info, _wagon_info, _repair_strip]:
 		above.resized.connect(_place_strips)
 		above.visibility_changed.connect(_place_strips)
 
@@ -356,9 +357,9 @@ func _build() -> void:
 	lists.add_child(_hold_desk.panel)
 	_build_panel = BuildPanel.new()
 	_build_panel.visible = false
-	_build_panel.move_requested.connect(move_job)
-	_build_panel.remove_pressed.connect(remove_job)
-	_build_panel.resume_pressed.connect(resume_job)
+	_build_panel.move_requested.connect(_build_desk.move_job)
+	_build_panel.remove_pressed.connect(_build_desk.remove_job)
+	_build_panel.resume_pressed.connect(_build_desk.resume_job)
 	_build_panel.space_pressed.connect(_map.show_space)
 	lists.add_child(_build_panel)
 
@@ -642,7 +643,7 @@ func _on_view_changed(view: GameView) -> void:
 	_supply_panel.show_view(view)
 	_upkeep.show_view(view, _poller.game_now_ms(view))
 	_hold_desk.show_view(view)
-	_update_builds(view)
+	_build_desk.show_view(view)
 	service.towns.settle(entry.game_id, view)
 	if _town_panel.visible:
 		_town_panel.show_view(view)
@@ -686,6 +687,9 @@ func _place_strips() -> void:
 	if _wagon_info.visible:
 		top += _wagon_info.size.y
 	_repair_strip.offset_top = top
+	if _repair_strip.visible:
+		top += _repair_strip.size.y
+	_build_desk.strip.offset_top = top
 
 
 func _on_loss_mark_removed(unit_ids: Array[String]) -> void:
@@ -705,10 +709,12 @@ func _on_space_tapped(space: String, unit_id: String = "") -> void:
 	if was_selecting:
 		_wagon_info.close()
 		_repair_strip.close()
+		_build_desk.close()
 	else:
 		var now := _poller.clock.now_ms(ServerClock.device_now_ms())
 		_wagon_info.open(_poller.view, space, now)
 		_repair_strip.open(_poller.view, space)
+		_build_desk.open_for(space, now)
 		_place_strips()
 		_town_desk.open_for(space, now)
 	if not was_selecting and _orders.is_selecting() and _status_label.text == ORDER_SENT_TEXT:
@@ -822,6 +828,7 @@ func _show_removed() -> void:
 	_build_button.button_pressed = false
 	_build_button.disabled = true
 	_repair_strip.close()
+	_build_desk.close()
 	close_tap_panel()
 	_update_send_button()
 
@@ -833,80 +840,6 @@ func _update_seats(view: GameView) -> void:
 	_notice_label.text = SeatsPanel.notice_text(view)
 	_notice_label.visible = not _notice_label.text.is_empty()
 	_seats_panel.show_view(view, entry.recipient_seats(), _voting)
-
-
-## The queue as `view` has it: the panel, the header button's count of paused jobs and the strip.
-func _update_builds(view: GameView) -> void:
-	service.settle_builds(entry.game_id, view)
-	var paused := BuildPanel.paused_count(view)
-	_build_button.text = BUILD_TEXT if paused == 0 else "%s (%d paused)" % [BUILD_TEXT, paused]
-	_build_panel.show_view(view, _poller.game_now_ms(view))
-	if _repair_strip.visible:
-		_repair_strip.refresh(view)
-
-
-## Adds the repair of a damaged space to the build queue. The strip that asked closes once the job
-## is in the queue; after a failed send it stays for another try.
-func add_repair(space: String) -> void:
-	if _poller.view == null:
-		return
-	for job in _poller.view.builds:
-		if job.kind == "repair" and job.space == space:
-			_poll_error_shown = false
-			_status_label.text = ALREADY_QUEUED_TEXT
-			_repair_strip.close_for(space)
-			return
-	if await _send_build(service.add_repair.bind(entry.game_id, space), REPAIR_ADDED_TEXT):
-		_repair_strip.close_for(space)
-
-
-func move_job(job_id: String, before: String) -> void:
-	await _send_build(service.move_job.bind(entry.game_id, job_id, before))
-
-
-func remove_job(job_id: String) -> void:
-	await _send_build(service.remove_job.bind(entry.game_id, job_id))
-
-
-func resume_job(job_id: String) -> void:
-	await _send_build(service.resume_job.bind(entry.game_id, job_id))
-
-
-## Runs one build queue command; `sent_text` is the status line once the server has accepted it.
-## A refused one is followed by a fresh view too, since the queue may have changed under it.
-## True when the queue now holds what was asked for.
-func _send_build(command: Callable, sent_text: String = BUILD_SENT_TEXT) -> bool:
-	if _building or _removed:
-		return false
-	_building = true
-	_build_panel.set_busy(true)
-	_status_label.text = "Sending..."
-	var result: ApiResult = await command.call()
-	if not is_inside_tree():
-		return false
-	_building = false
-	_build_panel.set_busy(false)
-	if _removed:
-		return false
-	# A dragged job is shown in its new place at once; a failed move puts it back.
-	if not result.ok:
-		_build_panel.reset_order()
-	# The status line now holds the command's outcome, so an accepted poll must not clear it.
-	_poll_error_shown = false
-	var lost := ConnectionBanner.is_connection_failure(result)
-	if not lost:
-		_banner.observe(result)
-	if result.ok:
-		_status_label.text = sent_text
-	elif lost:
-		_status_label.text = BUILD_LOST_TEXT % result.error_message
-	elif result.error_code == "already_queued":
-		_status_label.text = ALREADY_QUEUED_TEXT
-	else:
-		_status_label.text = result.error_message
-	if not lost:
-		refresh_now()
-	return result.ok or result.error_code == "already_queued"
 
 
 ## Starts a vote to kick `target_seat`.

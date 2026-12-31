@@ -69,6 +69,43 @@ const DEPOSIT_ROWS: Dictionary[String, Array] = {
 }
 
 
+## A building's hut, a site's frame with a flag, and a farm's sheaves (#506).
+const HUT_ROWS: Array[String] = [
+	"    cc    ",
+	"   cbbc   ",
+	"  cbbbbc  ",
+	" cbbbbbbc ",
+	"aaaaaaaaaa",
+	" wwwwwwww ",
+	" wkkwwkkw ",
+	" wwwwwwww ",
+	" wwwddwww ",
+	" wwwddwww ",
+	"dddddddddd",
+]
+const FRAME_ROWS: Array[String] = [
+	"w         ",
+	"wcbb      ",
+	"wbbbb     ",
+	"wbb       ",
+	"wwwwwwwwww",
+	"d d    d d",
+	"d  d  d  d",
+	"d   dd   d",
+	"d  d  d  d",
+	"d d    d d",
+	"wwwwwwwwww",
+]
+const FARM_ROWS: Array[String] = [
+	" y  y  y  ",
+	"yyyyyyyyy ",
+	" y  y  y  ",
+	" o  o  o  ",
+	" o  o  o  ",
+	"ooooooooo ",
+]
+
+
 ## A picture and the pixel of it that lies on the point it is drawn at.
 class Picture:
 	extends RefCounted
@@ -154,6 +191,13 @@ static func town(seat: int) -> Picture:
 static func unit(kind: String, seat: int) -> Picture:
 	var known := kind if UNIT_KINDS.has(kind) else UNIT_KINDS[0]
 	return _picture("%s %d" % [known, _colour_index(seat)], _make_unit.bind(known, seat))
+
+
+## A finished resource building (#506), a hut with a roof in the colours of the player in `seat`
+## beside what it makes; a site is a wooden frame with that player's flag beside the same.
+static func building(kind: String, seat: int, built: bool) -> Picture:
+	var name := "building %s %d %s" % [kind, _colour_index(seat), built]
+	return _picture(name, _make_building.bind(kind, seat, built))
 
 
 ## A Wagon: a crate on two wheels under a cover in the colours of the player in `seat`.
@@ -369,6 +413,30 @@ static func _make_wagon(seat: int) -> Picture:
 	_stamp(image, wheel, Vector2i(2, 11), colors)
 	_stamp(image, wheel, Vector2i(10, 11), colors)
 	return Picture.new(_outlined(image), Vector2(9, 9))
+
+
+## Which deposit's pixels say what a building makes; a farm has `FARM_ROWS`.
+static func _make_building(kind: String, seat: int, built: bool) -> Picture:
+	var shades := GamePalette.player(seat)
+	var colors: Dictionary[String, Color] = {
+		"a": shades[1],
+		"b": shades[2],
+		"c": shades[3],
+		"k": GamePalette.OUTLINE,
+		"w": GamePalette.TIMBER["m"],
+		"d": GamePalette.TIMBER["d"],
+	}
+	var image := Image.create_empty(24, 14, false, Image.FORMAT_RGBA8)
+	_stamp(image, HUT_ROWS if built else FRAME_ROWS, Vector2i(0, 1), colors)
+	var mark: String = BuildingState.MARK_KINDS.find_key(kind) if kind != "farm" else ""
+	if mark.is_empty():
+		_stamp(image, FARM_ROWS, Vector2i(12, 4), GamePalette.GOLD)
+	else:
+		var goods := _make_deposit(mark).texture.get_image()
+		goods.clear_mipmaps()
+		goods.convert(Image.FORMAT_RGBA8)
+		image.blend_rect(goods, Rect2i(Vector2i.ZERO, goods.get_size()), Vector2i(10, 4))
+	return Picture.new(_outlined(image), Vector2(13, 8))
 
 
 static func _make_raider() -> Picture:
