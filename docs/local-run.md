@@ -155,11 +155,13 @@ hold or in the King's land, and the game also adds its own every 6 game hours.
 `dev.sh qa view 0` and `dev.sh qa reveal` show the space ids of seat 0's hold and towns.
 
 1. `dev.sh qa wagon 0 <hold> <town> wood=5 food=3`: window 1 shows a cart in seat 0's colour. Tap it to see
-   where it goes, what it carries and how long until it arrives.
+   where it goes, what it carries and how long until it arrives. While that popup is open, a line in your colour
+   runs from the cart to its destination (#549); it goes when you close the popup or tap elsewhere.
 2. `dev.sh qa advance 2h`: it arrives and is gone. Send one from a town to the hold to see the supply go up.
 3. Send another, then `dev.sh qa spawn enemy <a space on its way>` and advance: window 1 shows "Wagon lost" with the
    cargo and a gravestone.
 4. Window 2 sees seat 0's Wagon only while it is inside window 2's vision, with seat number, destination and cargo.
+   Tap it: its path is drawn in seat 0's colour, and goes when the Wagon leaves window 2's sight.
 
 ## Towns (#504)
 

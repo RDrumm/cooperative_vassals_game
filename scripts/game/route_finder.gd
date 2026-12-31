@@ -5,7 +5,9 @@ extends RefCounted
 ## by the order of the view's spaces. A step into or out of Mountains, River or Lake needs a road.
 ## The server does not send the route (designer, 2026-12-04, #233), so the travel-time numbers are
 ## copied here; `tests/contract/path_cases.json`, written by the server, checks the copy and the
-## paths.
+## paths. Wagons walk at another pace (the server's `wagonPace`) and take the same paths: a hop's
+## time is exactly proportional to the seconds per hop (road conditions are whole numbers), so which
+## way is fastest, ties included, does not depend on it (`server/test/contract.test.ts` checks it).
 
 ## The server's `unit_seconds_per_hop`: game seconds for an open hop without a road.
 const UNIT_SECONDS_PER_HOP := 600
@@ -102,13 +104,25 @@ static func fastest_path(view: GameView, from: String, destination: String) -> A
 ## The spaces a moving unit will be in, from the one it is in to its destination; empty for a unit
 ## that is not moving. The hop under way is the server's; the rest is planned from where it ends.
 static func unit_route(view: GameView, unit: GameView.Unit) -> Array[String]:
-	var route: Array[String] = []
 	if unit.travel == null:
-		return route
-	route.append(unit.travel.from_space)
-	var rest := fastest_path(view, unit.travel.to_space, unit.travel.destination)
+		return []
+	return _travel_route(view, unit.travel)
+
+
+## The same for a Wagon, from the space the map draws it in at `now_ms`: once the hop under way is
+## over, the space it left is dropped, also before the next view says so.
+static func wagon_route(view: GameView, wagon: GameView.Wagon, now_ms: int) -> Array[String]:
+	var route := _travel_route(view, wagon.travel)
+	if MapLayout.space_of(wagon.travel, now_ms) != wagon.travel.from_space:
+		route.remove_at(0)
+	return route
+
+
+static func _travel_route(view: GameView, travel: GameView.Travel) -> Array[String]:
+	var route: Array[String] = [travel.from_space]
+	var rest := fastest_path(view, travel.to_space, travel.destination)
 	if rest.is_empty():
-		rest.append(unit.travel.to_space)
+		rest.append(travel.to_space)
 	route.append_array(rest)
 	return route
 

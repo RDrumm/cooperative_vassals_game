@@ -3,7 +3,7 @@ extends PanelContainer
 ## What a tap on a hex with Wagons shows (#503): whose each Wagon is, where it goes, what it
 ## carries (pictures with amounts, #504) and, for your own, how long until it arrives. It keeps
 ## following the Wagons it was opened for, and closes by its cross or when none of them is in the
-## view any more.
+## view any more. The map draws the path of each Wagon shown here (`MapView.add_wagon_info`, #549).
 
 var _box: VBoxContainer
 var _text := ""
@@ -54,6 +54,11 @@ static func ids_in(view: GameView, space: String, now_ms: int) -> Array[String]:
 		if MapLayout.space_of(wagon.travel, now_ms) == space:
 			ids.append(wagon.id)
 	return ids
+
+
+## The ids of the Wagons it is showing; empty while closed.
+func shown_ids() -> Array[String]:
+	return _ids
 
 
 ## Opens for the Wagons in `space`, or closes when there is none there.
