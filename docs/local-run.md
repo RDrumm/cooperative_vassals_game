@@ -190,6 +190,19 @@ towns.
    and both buttons are off.
 6. `dev.sh qa view 1` never shows seat 0's queue.
 
+## Upkeep (#509)
+
+`bash tools/local/dev.sh up`. The screens come with the client part; `dev.sh qa view 0` shows what the server sends.
+
+1. `upkeep` lists when the next one is, what your units cost then, what your supply lacks (`short`, empty at first) and
+   what Wagons should bring before then (`arriving`).
+2. `dev.sh qa supply 0 food 0`: `short` now names food. `dev.sh qa wagon 0 <town> <hold> food=20` puts it under
+   `arriving` too, if the Wagon gets there in time; `short` stays.
+3. With food at 0 and no Wagon, `dev.sh qa advance 1d`: one of your units is gone and `losses` names it, with
+   `disbanded.missing`. Window 2's view has nothing of it.
+4. Give the food back and `dev.sh qa advance 1d`: the upkeep leaves the supply, and a wounded Soldier that was paid has
+   1 health more.
+
 ## The Milestone 1 click-through
 
 1. `bash tools/local/dev.sh up --players 3`. Each window shows "Your games" with one game; open it. The game screen
