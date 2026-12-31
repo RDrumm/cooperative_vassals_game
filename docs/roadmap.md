@@ -153,6 +153,9 @@ milestone together.
 | 10B | Tutorial | New players can learn the whole game by playing it |
 | 11 | Playtest readiness | Onboarding, balance pass, operations |
 
+*Order of work (decided 2026-12-31):* after 7A come raider camps (7B), trading (7C), a first test with other people, then
+sieges (Milestone 8). When the game goes online for that test is open.
+
 After milestone 8 the whole game is playable in a sandbox with QA time control ("a month in minutes"). Milestone 8B
 gives it its final look and UI layout, and milestone 8C its sound. Milestone 10 lets real groups start games on their
 own, and milestone 10B teaches new players. Milestone 11 makes outside playtests safe. **Nothing is hosted until
@@ -421,8 +424,8 @@ and reach the hold. Lose a Wagon to a raider, and have a building raided. Train 
 watch a unit disband.
 
 **Out of scope.** The market, recurring trades, special buildings and advanced goods (Milestone 7C); raider camps
-(Milestone 7B); the hold's food store and sieges (Milestone 8); enemy warriors (Milestone 8; what they do outside a
-siege is settled in Milestone 7B, where a first version may be built); final numbers.
+(Milestone 7B); the hold's food store and sieges (Milestone 8); enemy warriors (first with the raider camps in
+Milestone 7B); final numbers.
 
 ---
 
@@ -430,20 +433,33 @@ siege is settled in Milestone 7B, where a first version may be built); final num
 
 **Slice.** Raider camps (MH-06) come into the game, and players have to work together against them.
 
-**Design questions first.** OQ-29 (raider camps), which includes:
-- How raiders move.
-- How enemy warriors act outside sieges.
-- What warriors do to a town.
-- How the bonus for fighting together works.
-- Whether several units can take one order.
-- How a camp is destroyed.
+**Design questions (answered 2026-12-31; see #571 and `docs/design.md` MH-06, MH-15 and MH-16).** All numbers are
+config placeholders, to be tuned by playing. None of the rules is built yet. MH-06, MH-16 and OQ-25 also list
+assumptions the designer has not decided.
 
-Already decided (2026-12-31): a camp is nearly hopeless for one player and needs Soldiers of at least two players.
+**Still open.** How raiders move (OQ-29). Each task issue lists what to ask the designer before building it.
 
-**Tasks.** Issues are cut once the designer has answered the questions. Camps moved here from Milestone 8 (decided
-2026-12-31). A first version of enemy warriors may be built here.
+**Tasks (#570).** Camps moved here from Milestone 8 (decided 2026-12-31).
 
-**You click through.** Written when the issues are cut.
+1. *Must* – M7B-DOC1: record the camp and combat decisions (docs only; first) (#571).
+2. *Must* – M7B-T1-M1: new fight rules, attack penalties and a bonus for fighting together (#572).
+3. *Must* – M7B-T2-M1: camps form, grow and leave ruins (#573).
+4. *Must* – M7B-T3-M1: see scouted camps on the map (#574).
+5. *Must* – M7B-T4-M1: fight and destroy a camp (#575).
+6. *Must* – M7B-T5-M1: warriors march out and occupy towns (#576).
+7. *Must* – M7B-T6-M1: a letter can carry a place on the map (#577).
+
+Order: #571 first. #572 and #577 need only that. #573 also waits for #507. #574 comes after #573, #575 after #572 and
+#573, and #576 after #575, #505 and #507.
+
+Marching warriors can destroy a hold (decided 2026-12-31, MH-18), built with hold destruction in Milestone 8. Until then
+the warriors of #576 go around holds.
+
+**You click through.** Scout a camp and send its place to an ally in a letter. Attack it alone and lose, then together
+and win, and see the ruins. Leave another camp alone until its warriors march, find a town occupied, and free it.
+
+**Out of scope.** Trading (Milestone 7C); sieges and holds under attack (Milestone 8); armies and timed orders (OQ-25);
+rewards for destroying a camp; letters with their own bearers; final numbers.
 
 ---
 
@@ -457,10 +473,13 @@ makes each advanced good.
 - Where special buildings stand and how they get their goods (OQ-09).
 - Whether gold buys off-map goods at the market (OQ-07).
 - How the market shows distance (OQ-20).
+- Whether the empty side of a one-sided offer sends a Wagon (OQ-20).
 
 Also still open: what a bearer does when the offer is gone (OQ-20). Already decided (2026-12-27): each player is dealt
 one special building at random at the start, with no other bonus for now, and each round of a recurring trade runs once
-a day from when it was accepted and is skipped if a side is short.
+a day from when it was accepted and is skipped if a side is short. Decided 2026-12-31: trade stays at the market, with no
+haggling by letter and no sending goods to a chosen player for now, and a market offer may be one-sided: only giving,
+or only asking.
 
 **Tasks (outline; issues are cut once the questions are answered).** The visual style (#391) comes before any new
 screen. *Must* – market offers, accept by bearer and cancellation, with trade Wagons (MH-20, MH-22); *Must* – recurring
@@ -482,10 +501,11 @@ gathered Soldiers at the known time.
 
 **Design questions first.** OQ-18 (hold details), OQ-14 (siege shifts), OQ-28 (whether the enemy pool returns, and if
 not what scales sieges and the final battle) and OQ-02 (other win and loss conditions). What enemy warriors do outside a
-siege is settled with the raider camps in Milestone 7B, so a first version of warriors may be built there.
+siege was settled with the raider camps (2026-12-31, MH-06 and MH-15), and they are first built in Milestone 7B.
 
 **Tasks (outline).** *Must* – siege and final battle scaling (enemy pool undecided, OQ-28); siege schedule, target and
-warriors; hold benefits and food store; hold destruction; final battle and results; *Must* – QA: force a siege, jump
+warriors; hold benefits and food store; hold destruction (also by marching camp warriors,
+which go around holds until then, MH-18); final battle and results; *Must* – QA: force a siege, jump
 to the final battle; *Should* – a results summary screen; *Later* – extra loss conditions.
 
 **You click through.** Run a whole sandbox game at high speed, once winning and once losing.
