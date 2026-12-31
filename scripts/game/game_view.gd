@@ -59,15 +59,15 @@ class Unit:
 	var fighting: bool = false
 
 
-## One of the seat's own Builders (#530), sent wherever it is.
+## One of the seat's own Builders (#530). Out of the seat's vision only its job is known (#554).
 class Builder:
 	extends RefCounted
 	var slot: int = 0
-	## "at_hold", "travelling", "working" or "lost".
+	## "at_hold", "travelling", "working", "away" (alive, out of vision) or "lost".
 	var state: String = ""
 	## The job it left for, or "" when it has none.
 	var job_id: String = ""
-	## The space it is in (the one it left while travelling); "" while it is lost.
+	## The space it is in (the one it left while travelling); "" while it is away or lost.
 	var space: String = ""
 	## Null while it is not on the road.
 	var travel: Travel = null
@@ -134,7 +134,7 @@ class Loss:
 	extends RefCounted
 	var unit_id: String = ""
 	var kind: String = ""
-	## Empty for a bearer the seat could not see die.
+	## Empty for a bearer or Builder the seat could not see die.
 	var space: String = ""
 	var lost_at: int = 0
 	## What a lost Wagon carried.
@@ -667,7 +667,8 @@ static func _parse_losses(view: GameView, value: Variant) -> bool:
 			if not data.get(key) is String:
 				return false
 		var space: Variant = data.get("space")
-		var unknown := space == null and data.has("space") and str(data["kind"]) == "bearer"
+		var placeless: bool = str(data["kind"]) in ["bearer", "builder"]
+		var unknown := space == null and data.has("space") and placeless
 		if not (space is String or unknown):
 			return false
 		if not is_num(data.get("lostAt")):

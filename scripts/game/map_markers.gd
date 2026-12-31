@@ -200,8 +200,8 @@ static func _unit_marker(faction: Faction, unit: GameView.Unit, label: String) -
 	return marker
 
 
-## A disc for every own Builder that is away (one at its hold or lost has none) and for every other
-## seat's Builder the view holds.
+## A disc for every own Builder the view places away from its hold (one at its hold, out of sight or
+## lost has none) and for every other seat's Builder the view holds.
 static func _add_builders(by_space: Dictionary[String, Array], view: GameView) -> void:
 	for builder in view.own_builders:
 		if builder.state == "at_hold" or builder.state == "lost" or builder.space.is_empty():

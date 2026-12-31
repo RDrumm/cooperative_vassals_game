@@ -88,7 +88,12 @@ func test_view_seat0_parses() -> void:
 	assert_false(view.messages[0].is_delivered())
 	assert_eq(view.messages[1].delivered_at, 900)
 	assert_eq([view.messages[0].bearer_killed, view.messages[2].bearer_killed], [false, true])
-	assert_eq([view.losses[0].kind, view.losses[0].space], ["bearer", ""])
+	# Neither the Builder nor the bearer it could not see die has a place (#444, #554).
+	assert_eq([view.losses[0].kind, view.losses[0].space], ["builder", ""])
+	assert_eq([view.losses[1].kind, view.losses[1].space], ["bearer", ""])
+	var away := view.own_builders[3]
+	var got := [away.state, away.space, away.travel, away.repair_space]
+	assert_eq(got, ["away", "", null, ""])
 
 
 ## Seat 0's terrain, roads, vision, own units (idle and moving), allies, enemy and intel are read.

@@ -78,7 +78,7 @@ interface Truth {
   wagons: { id: string; seat: number; space: SpaceId }[];
   enemies: { id: string; space: SpaceId }[];
   /** Every Builder; `space` is null at its hold and while lost, `moving` while it is between spaces. */
-  builders: { seat: number; slot: number; space: SpaceId | null; moving: boolean }[];
+  builders: { seat: number; slot: number; state: string; space: SpaceId | null; moving: boolean; repairing: SpaceId | null }[];
   /** Every queued job and the seat whose queue it is in. */
   builds: { seat: number; id: string }[];
   /** The spaces with a running fight. */
@@ -129,10 +129,13 @@ interface Tally {
   hiddenBuilders: number;
   shownBuilders: number;
   hiddenJobs: number;
+  /** The seat's own Builders out of the hold and alive: out of its vision, and in it. */
+  awayBuilders: number;
+  liveBuilders: number;
 }
 
 function emptyTally(): Tally {
-  return { hiddenMessages: 0, hiddenUnits: 0, unseenEnemies: 0, foreignIntel: 0, hiddenBearers: 0, lostBearers: 0, shownBearers: 0, hiddenDeliveries: 0, shownFrozen: 0, fightShown: 0, fightHidden: 0, hiddenLosses: 0, hiddenWagons: 0, shownWagons: 0, hiddenBuilders: 0, shownBuilders: 0, hiddenJobs: 0 };
+  return { hiddenMessages: 0, hiddenUnits: 0, unseenEnemies: 0, foreignIntel: 0, hiddenBearers: 0, lostBearers: 0, shownBearers: 0, hiddenDeliveries: 0, shownFrozen: 0, fightShown: 0, fightHidden: 0, hiddenLosses: 0, hiddenWagons: 0, shownWagons: 0, hiddenBuilders: 0, shownBuilders: 0, hiddenJobs: 0, awayBuilders: 0, liveBuilders: 0 };
 }
 
 function addTally(into: Tally, more: Tally): void {
@@ -210,13 +213,30 @@ function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string)
   for (const other of view.wagons.others) {
     assert.deepEqual(Object.keys(other).sort(), ["cargo", "id", "seat", "travel"], `${label}: foreign wagon fields`);
   }
-  // Builders and their queue (#530): a seat's own in full, another's Builder only in vision as a bearer would be, with no
-  // job; another seat's queue in no form.
+  // Builders and their queue (#530): a seat's own live only in its vision and otherwise only "away" (#554), another's
+  // Builder only in vision as a bearer would be, with no job; another seat's queue in no form.
   assert.deepEqual(
     view.units.builders.map((own) => own.slot).sort(),
     truth.builders.filter((builder) => builder.seat === seat).map((builder) => builder.slot).sort(),
     `${label}: own Builders`,
   );
+  for (const builder of truth.builders.filter((one) => one.seat === seat)) {
+    const own = view.units.builders.find((one) => one.slot === builder.slot);
+    assert.ok(own !== undefined);
+    const atHold = builder.state === "at_hold";
+    const out = !atHold && builder.state !== "lost";
+    const seen = out && builder.space !== null && vision.has(builder.space);
+    const expected = seen
+      ? { state: builder.state, space: builder.space, moving: builder.moving, repairing: builder.repairing }
+      : { state: out ? "away" : builder.state, space: atHold ? SEAT_HOLDS[seat] : null, moving: false, repairing: null };
+    assert.deepEqual(
+      { state: own.state, space: own.space, moving: own.travel !== null, repairing: own.repair?.space ?? null },
+      expected,
+      `${label}: own Builder ${String(builder.slot)}`,
+    );
+    tally.liveBuilders += seen ? 1 : 0;
+    tally.awayBuilders += out && !seen ? 1 : 0;
+  }
   const shownBuilders = truth.builders.filter((builder) => builder.seat !== seat && builder.space !== null && vision.has(builder.space)
     && (builder.moving || builder.space !== SEAT_HOLDS[builder.seat]));
   assert.deepEqual(
@@ -687,7 +707,8 @@ describe("property: no view holds what the table hides", () => {
         units: units.map((unit) => ({ id: unit.id, seat: unit.seat, space: unit.space as SpaceId })),
         wagons: wagons.map((wagon) => ({ id: wagon.id, seat: wagon.seat, space: wagon.space })),
         builders: builders.map((builder) => ({
-          seat: builder.seat, slot: builder.slot, space: builder.space as SpaceId | null, moving: builder.state === "travelling",
+          seat: builder.seat, slot: builder.slot, state: builder.state, space: builder.space as SpaceId | null,
+          moving: builder.state === "travelling", repairing: (builder.repair?.space ?? null) as SpaceId | null,
         })),
         builds: builds.map((job) => ({ seat: job.seat, id: job.id })),
         enemies, fights: new Set(fights), damaged, losses, intelSpaces,
@@ -748,7 +769,7 @@ describe("property: no view holds what the table hides", () => {
     }
     assert.ok(shownCodes > 0 && hiddenCodes > 0, "control: codes were both shown and hidden");
     assert.ok(shownTowns > 20, "control: towns were shown");
-    for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers", "lostBearers", "shownFrozen", "fightShown", "fightHidden", "hiddenLosses", "hiddenWagons", "shownWagons", "hiddenBuilders", "shownBuilders", "hiddenJobs"] as const) {
+    for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers", "lostBearers", "shownFrozen", "fightShown", "fightHidden", "hiddenLosses", "hiddenWagons", "shownWagons", "hiddenBuilders", "shownBuilders", "hiddenJobs", "awayBuilders", "liveBuilders"] as const) {
       assert.ok(tally[key] > 20, `control: the worlds hide and show every kind of thing (${key} is ${String(tally[key])})`);
     }
   });
@@ -807,8 +828,9 @@ describe("property: no view holds what the table hides", () => {
           seat: row.seat, slot: row.slot, away: row.route !== null, lost: row.state === "lost",
           space: row.route === null || row.from_index === null ? SEAT_HOLDS[row.seat] as SpaceId : row.route[row.from_index] as SpaceId,
         })),
-        builders: (await db.pool.query<{ seat: number; slot: number; space: SpaceId | null; moving: boolean }>(
-          "SELECT seat, slot, space, state = 'travelling' AS moving FROM builders WHERE game_id = $1", [gameId])).rows,
+        builders: (await db.pool.query<Truth["builders"][number]>(
+          "SELECT seat, slot, state, space, state = 'travelling' AS moving, repairing FROM builders WHERE game_id = $1",
+          [gameId])).rows,
         builds: (await db.pool.query<{ seat: number; id: string }>(
           "SELECT seat, id FROM build_jobs WHERE game_id = $1", [gameId])).rows,
         units: units.rows, enemies: enemies.rows, fights: new Set(fights.rows.map((row) => row.space)), losses: losses.rows,

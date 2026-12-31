@@ -17,7 +17,7 @@ import { removeEnemy } from "./enemies.ts";
 import { closeReports, recordRound } from "./fight-log.ts";
 import type { FoughtRound } from "./fight-log.ts";
 import { FULL_INTEL, intelGround, intelLevelAt } from "./intel.ts";
-import { forgetUnseenBearerPlaces, syncNonCombatants } from "./noncombatants.ts";
+import { forgetUnseenLossPlaces, syncNonCombatants } from "./noncombatants.ts";
 import { syncRepairs } from "./repairs.ts";
 import type { SpaceId } from "./game-map.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
@@ -235,7 +235,7 @@ async function destroySoldier(
     "INSERT INTO losses (game_id, seat, unit_id, kind, space, lost_at) VALUES ($1, $2, $3, 'soldier', $4, $5)",
     [gameId, soldier.seat, soldier.id, space, now],
   );
-  await forgetUnseenBearerPlaces(client, moment, soldier.seat);
+  await forgetUnseenLossPlaces(client, moment, soldier.seat);
 }
 
 export const combatHandlers: EventHandlers = {
