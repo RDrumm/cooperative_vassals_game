@@ -229,8 +229,8 @@ describe("route table", () => {
         assert.equal(other.headers["content-type"], outsider.headers["content-type"]);
       }
       const member = await call(row, bearer(token));
-      // A job route answers its holder 404 too for a job that is not theirs, but not the non-member's 404.
-      if (row.path.includes(":jobId")) {
+      // A job or building route answers its holder 404 too for one that is not theirs, but not the non-member's 404.
+      if (row.path.includes(":jobId") || row.path.includes("/buildings/")) {
         assert.notDeepEqual(member.json(), outsider.json(), `${row.method} ${row.path}: control, the seat holder is let in`);
       } else {
         assert.notEqual(member.statusCode, 404, `${row.method} ${row.path}: control, the seat holder is let in`);

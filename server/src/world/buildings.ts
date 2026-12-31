@@ -507,16 +507,6 @@ export async function syncSites(client: pg.PoolClient, moment: Moment): Promise<
       continue;
     }
     const counting = site.able && done < cap;
-    // Already counting, towards the same moment: nothing to change.
-    if (counting && since !== null) {
-      const queued = await client.query<{ due_at: string }>(
-        "SELECT due_at FROM events WHERE game_id = $1 AND kind = $2 AND payload->>'siteId' = $3",
-        [gameId, BUILD_DONE, site.id],
-      );
-      if (Number(queued.rows[0]?.due_at) === since + cap - before) {
-        continue;
-      }
-    }
     if (!counting && since === null) {
       continue;
     }

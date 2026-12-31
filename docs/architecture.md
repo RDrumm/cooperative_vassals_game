@@ -583,6 +583,36 @@ pressing again cannot pay twice, until a view shows a job of that kind that was 
 from at least that kind's training time after the first send (the unit may have finished unseen), or the player cancels
 a unit or leaves the game. The open panel leaves the map about a third of the height they share.
 
+**As built (#506, build sites and resource buildings).** `server/src/world/buildings.ts`; rules in `docs/design.md`
+section 5.
+
+- Migration 0037: `buildings` (one row from site to building: `seat`, `kind`, `space`, `access`, `built`, `revealed`,
+  `work_done_ms`, `counted_at`), `build_jobs.kind` `build` with `building`, `wagons.site_id`, and the `stores` place
+  `site` (place id: the row's id). One row a space among the `revealed` ones; a site nobody has seen refuses only its
+  owner.
+- `POST /games/:id/builds` with `building` adds a build job (without, a repair). `GET
+  /games/:id/builds/preview?space=&building=` answers with the checks of an add, the cost, the fishery's bank and both
+  routes, and changes nothing. `POST /games/:id/buildings/:space/remove` removes an own site or building. All three
+  take the seat from the account and refuse a frozen seat.
+- The site is made when its job's Builder first sets off, and `access` is fixed then. `supplySite` sends what the hold
+  has of what is missing (cost less arrived less on the way), leaving what higher sites with a Builder still miss. A
+  `site_supply` event repeats it every `site_wagon_interval_hours` while a Builder holds the job. A site with no
+  Builder reserves nothing: it gets no Wagons, so holding goods for it could leave every Builder waiting below it.
+- `syncSites`, run by `syncRepairs`, credits the work done, shows a site its Builder has reached, finishes it and queues
+  `build_done` for when the materials' share of the time is reached. Whatever takes goods from a site (#507) must run
+  it first.
+- Wagons may also go to the seat's own site (`siteId`) and leave its own site or building (`fromSiteId`), only where
+  that one's Wagons stop. `turnHome` turns a site's Wagons back when it is removed.
+- A finished building stores nothing: `sendProduce`, in the towns' clock, sends `building_output_amount` to the
+  nearest own town.
+- `createGame` places one finished farm for every seat on a generated map (`placeStartingFarm`); the generator is
+  unchanged.
+- View: `buildings.own` (`space`, `kind`, `built`, `onMap`, `access`; a site: `cost`, `arrived`, `progress`, null out of
+  vision; a building: `makes`, `nextWagonAt`) and `buildings.others` (`seat`, `space`, `kind`, `built`; only those on
+  the map). `builds` entries of a build job carry `building`.
+- Ruleset version 31: `build_cost_<kind>_wood`, `building_build_hours`, `building_output_amount`,
+  `site_wagon_interval_hours`, and `builder_seconds_per_hop` 900.
+
 **As built (#509, upkeep).** `server/src/world/upkeep.ts`; rules in `docs/design.md` MH-17.
 
 - One `upkeep` event a game, every `upkeep_interval_hours` from creation, goes through every seat, empty and frozen ones

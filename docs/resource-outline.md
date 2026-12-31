@@ -47,7 +47,8 @@ need a special building that only some players have [You].
 8. A marked spot is "near" within 3 steps of travel (config) of that player's hold, starting or reserved outer towns, around
    water and mountains without a road. It is also within exactly one player's building range, 3 spaces in a straight line
    [You].
-9. Every player starts with one farm [You], placed near a starting town [S].
+9. Every player starts with one farm [You], right next to a starting town. The server places it when the game is made, on
+   the first suitable space in the map's order; the generator only keeps room for it (rule 6) [You, 2026-12-31].
 
 ## How resources move
 
@@ -80,6 +81,8 @@ Intervals, rates, caps and the portion a raid takes are placeholders in the rule
 
 - For a resource building, a Wagon brings the materials from the hold to a build site, and a Builder standing there
   builds over time. The build site exists on the map like a building and can be raided [You].
+- A finished resource building sends a set amount of its raw good to the nearest town at each of the towns' 3-hour
+  moments and stores nothing. It costs wood only [You, 2026-12-31].
 - Each player is dealt one special building at random at the start, with no other bonus for now [You].
 - Advanced buildings have an on/off toggle for now; basic refining needs no action [You].
 - Basic Soldiers need no weapons: they cost food, wood and gold [You]. Scouts cost food and gold [You].
