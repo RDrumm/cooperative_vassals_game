@@ -120,6 +120,17 @@ export interface Ruleset {
   town_request_amount: number;
   /** The request setting a new town's lines start with: game hours between deliveries, 0 for never. */
   town_request_start_hours: number;
+  /** The most units a seat's training queue holds, the one in training included (MH-21). */
+  training_queue_limit: number;
+  /** What training one unit takes from the supply when it is queued, and the game hours it then takes. */
+  training_soldier_food: number;
+  training_soldier_wood: number;
+  training_soldier_gold: number;
+  training_soldier_hours: number;
+  training_scout_food: number;
+  training_scout_wood: number;
+  training_scout_gold: number;
+  training_scout_hours: number;
   /** The map (`mapgen.ts`): hex steps wanted between neighbouring holds. */
   map_hold_spacing_hexes: number;
   /** Hex steps from the market to the rim of the capital. */
@@ -243,7 +254,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 28,
+  version: 29,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   // Placeholder (#530). Remove when: the designer sets the Builders' speed at playtest.
@@ -319,6 +330,18 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   town_request_amount: 3,
   // Not a placeholder: 12 a day, which is 3 pieces every 6 hours (designer, 2026-12-30).
   town_request_start_hours: 6,
+  // Not a placeholder: a queue of at most 10, the unit in training included (designer, 2026-12-30, #508).
+  training_queue_limit: 10,
+  // Placeholders (#508). Remove when: the designer sets the training costs and times at playtest (OQ-21). The goods a
+  // unit costs are the designer's: food, wood and gold for a Soldier (2026-12-23), food and gold for a Scout (2026-12-30).
+  training_soldier_food: 10,
+  training_soldier_wood: 5,
+  training_soldier_gold: 10,
+  training_soldier_hours: 4,
+  training_scout_food: 5,
+  training_scout_wood: 0,
+  training_scout_gold: 5,
+  training_scout_hours: 2,
   ...MAP_LAYOUTS[DEFAULT_PLAYER_COUNT],
   // Not placeholders: 2 towns and one unit of each kind are the designer's (2026-12-14).
   map_towns_per_domain: 2,
@@ -394,6 +417,12 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
   hold_gold_per_step: [0, 1_000_000],
   town_gold_per_step: [0, 1_000_000],
   town_request_start_hours: [0, 24],
+  training_soldier_food: [0, 1_000_000],
+  training_soldier_wood: [0, 1_000_000],
+  training_soldier_gold: [0, 1_000_000],
+  training_scout_food: [0, 1_000_000],
+  training_scout_wood: [0, 1_000_000],
+  training_scout_gold: [0, 1_000_000],
   supply_start_grain: [0, 1_000_000],
   supply_start_fish: [0, 1_000_000],
   supply_start_logs: [0, 1_000_000],

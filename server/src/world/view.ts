@@ -26,6 +26,8 @@
  *   is in vision and it is away from its own hold, with its seat, the space, and while walking its step and where it is
  *   going. Intel never matters, and Builders give no vision;
  * - its own intel levels;
+ * - its own training queue (`training.queue`, #508), with when the unit in training is done; no other seat's is in a
+ *   view. What training costs and takes is the game's numbers, the same for every seat;
  * - its own supply (`supply`, #502): every good with its amount and cap. No other seat's is in a view;
  * - its own Wagons (`wagons.own`, #503, MH-22), wherever they are, with their cargo and when they should arrive: the
  *   fastest way under the roads as they are now, which takes no raider or fight ahead into account. Another seat's
@@ -83,6 +85,8 @@ import { GOODS, inGoodsOrder, supplyCap } from "./goods.ts";
 import { RAW_GOODS, REFINES } from "./town-store.ts";
 import type { RawGood } from "./town-store.ts";
 import { TOWN_CLOCK, requestChoices } from "./towns.ts";
+import { trainingCost, trainingMs } from "./training.ts";
+import type { TrainingConfig } from "./training.ts";
 import type { RequestChoice } from "./towns.ts";
 import type { Good, GoodAmount } from "./goods.ts";
 import { gameTransaction } from "./game-gate.ts";
@@ -102,7 +106,7 @@ import type { RoadCondition } from "./movement.ts";
 import type { Ruleset } from "./ruleset.ts";
 import { runCommand, settle } from "./settle.ts";
 import type { WorldDeps } from "./settle.ts";
-import { loadDamagedSpaces, loadRoadConditions } from "./units.ts";
+import { UNIT_KINDS, loadDamagedSpaces, loadRoadConditions } from "./units.ts";
 import type { UnitKind } from "./units.ts";
 import { visionOf } from "./vision.ts";
 
@@ -283,7 +287,29 @@ export type ViewConfig = Pick<
   | "road_time_percent"
   | "town_line_storage"
   | "town_request_amount"
->;
+> &
+  TrainingConfig;
+
+/** One unit of a seat's training queue as stored. */
+export interface TrainingState {
+  seat: number;
+  id: string;
+  kind: UnitKind;
+  /** When it is done, for the one in training; null while it waits. */
+  finishesAt: number | null;
+}
+
+/** One unit of the viewing seat's training queue. */
+export type TrainingJobView = Omit<TrainingState, "seat">;
+
+export interface TrainingView {
+  /** The most units the queue holds, the one in training included. */
+  limit: number;
+  /** What each kind of unit costs, paid when it is queued, and how long it trains. */
+  units: { kind: UnitKind; durationMs: number; cost: GoodAmount[] }[];
+  /** The viewing seat's queue: the one in training first, then the waiting ones in order. */
+  queue: TrainingJobView[];
+}
 
 /** Everything `buildView` needs; it may hold other seats' secrets, which is why the function filters. */
 export interface WorldSnapshot {
@@ -303,6 +329,8 @@ export interface WorldSnapshot {
   builders: readonly BuilderState[];
   /** The viewing seat's build queue, in order. */
   builds: readonly JobState[];
+  /** The viewing seat's training queue, in order. */
+  training: readonly TrainingState[];
   /** Every seat's Wagons under way. */
   wagons: readonly WagonState[];
   enemies: readonly EnemyState[];
@@ -515,6 +543,8 @@ export interface SeatView {
   };
   /** The viewing seat's build queue, in order (#530). */
   builds: BuildView[];
+  /** Training at the viewing seat's hold (#508). */
+  training: TrainingView;
   wagons: {
     own: OwnWagonView[];
     /** Other seats' Wagons. */
@@ -769,6 +799,18 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
     builds: snapshot.builds
       .filter((job) => job.seat === seat)
       .map(({ id, kind, space, started, paused }) => ({ id, kind, space, started, paused })),
+    training: {
+      limit: snapshot.config.training_queue_limit,
+      units: UNIT_KINDS.map((kind) => ({
+        kind,
+        durationMs: trainingMs(snapshot.config, kind),
+        cost: trainingCost(snapshot.config, kind),
+      })),
+      // Filtered again, as for builds.
+      queue: snapshot.training
+        .filter((job) => job.seat === seat)
+        .map(({ id, kind, finishesAt }) => ({ id, kind, finishesAt })),
+    },
     wagons: wagonViews(snapshot, seat, vision),
     vision: snapshot.map.spaces.filter((space) => vision.has(space)),
     intel,
@@ -948,6 +990,20 @@ export async function loadBuilds(db: pg.Pool | pg.PoolClient, gameId: string, se
     [gameId, seat ?? null],
   );
   return result.rows;
+}
+
+/** One seat's training queue, in order. */
+async function loadTraining(db: pg.Pool | pg.PoolClient, gameId: string, seat: number): Promise<TrainingState[]> {
+  const result = await db.query<{ seat: number; id: string; kind: UnitKind; finishes_at: string | null }>(
+    "SELECT seat, id, kind, finishes_at FROM training_jobs WHERE game_id = $1 AND seat = $2 ORDER BY position",
+    [gameId, seat],
+  );
+  return result.rows.map((row) => ({
+    seat: row.seat,
+    id: row.id,
+    kind: row.kind,
+    finishesAt: toNumber(row.finishes_at),
+  }));
 }
 
 /** Every unit of the game, as `unitStateOf` reads it, with the order number for the QA reveal. */
@@ -1155,6 +1211,8 @@ export async function loadView(
         builders: await loadBuilders(client, gameId),
         // Only the viewing seat's queue is read at all; `buildView` filters by seat again.
         builds: await loadBuilds(client, gameId, seat),
+        // Only the viewing seat's queue is read at all; `buildView` filters by seat again.
+        training: await loadTraining(client, gameId, seat),
         wagons: await loadWagons(client, gameId),
         enemies: enemyRows.rows,
         intel: intelRows.rows.map(intelStateOf),

@@ -190,7 +190,7 @@ export interface QueueActor {
 }
 
 /** Runs one change of the actor's own queue: the seat checks come first, then `body`. */
-async function queueCommand<T>(
+export async function queueCommand<T>(
   deps: WorldDeps,
   actor: QueueActor,
   body: (context: CommandContext, moment: Moment) => Promise<{ value: T; changed: boolean }>,
