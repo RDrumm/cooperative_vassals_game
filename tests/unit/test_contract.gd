@@ -34,6 +34,16 @@ func _golden(file_name: String) -> Dictionary:
 	return body
 
 
+## The golden claim preview (#505) is read: its town, cost and route, and that no Wagon is on
+## its way.
+func _assert_claim_preview() -> void:
+	var preview := ClaimPreview.parse(_golden("claim_preview.json"))
+	assert_not_null(preview)
+	assert_eq([preview.space, preview.on_its_way], ["c1", false])
+	assert_eq(SupplyPanel.cargo_text(preview.cost), "Food 10, Wood 30")
+	assert_eq(preview.route, ["A_hold", "a1", "a2", "hub", "c1"] as Array[String])
+
+
 ## The golden views carry each seat's own upkeep (#509): when it is, what it costs, what the supply
 ## lacks and what Wagons bring in time, and seat 0's disbanded Scout with the goods that ran short.
 ## Seat 1 is sent its own numbers and no disbanding of another seat.
@@ -214,6 +224,7 @@ func test_view_seat_fields() -> void:
 	assert_not_null(other)
 	assert_eq([other.is_host, other.invite_code], [false, ""])
 	_assert_upkeep()
+	_assert_claim_preview()
 
 
 ## Every freeze reason in the golden views has its own text in the seats panel (#328):

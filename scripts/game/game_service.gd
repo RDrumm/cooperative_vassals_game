@@ -10,6 +10,8 @@ var towns: TownCommands
 var training: TrainingCommands
 ## The calls about sites and resource buildings.
 var buildings: BuildingCommands
+## The calls about claiming outer towns.
+var claims: ClaimCommands
 var _session: Session
 ## Keys of commands whose outcome is unknown, by command signature.
 var _pending_keys: Dictionary = { }
@@ -27,6 +29,7 @@ func _init(p_session: Session) -> void:
 	towns = TownCommands.new(_send_keyed, _pending_keys)
 	training = TrainingCommands.new(_send_keyed, _pending_keys, _session)
 	buildings = BuildingCommands.new(_send_keyed, _pending_keys, _session)
+	claims = ClaimCommands.new(_send_keyed, _pending_keys, _session)
 
 
 ## The games this account has a seat in and the ids of the games it was removed from:

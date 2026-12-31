@@ -65,8 +65,7 @@ Intervals, rates, caps and the portion a raid takes are placeholders in the rule
 - Towns send their Wagons, and requested goods leave the hold, every 3 game hours, the same times for all [You]. A
   line can be disabled: its stored goods join the town's surplus and nothing is added to its storage [You].
 - Supply Wagons from the hold also claim outer towns and bring building materials [You]. The claim uses up its
-  materials; they never enter the town's store [You]. Sending one needs no bearer
-  (assumed, not decided by the designer).
+  materials; they never enter the town's store [You]. Sending one needs no bearer [You].
 - Raids take a portion of what a town, building or build site stores. The hold's supply is safe [You].
 - A building shows the route its Wagons will take. Wagons leave a path that is very slightly faster than the ground
   under it, so later routes tend to share it [You, as an idea].

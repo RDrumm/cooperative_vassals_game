@@ -234,6 +234,7 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       { seat: 0, space: "-2,0", good: "food", amount: 4 },
       { seat: 0, space: "-2,0", good: "gold", amount: 2 },
     ],
+    townOwners: HEX_ID_WORLD.places.towns.flatMap(({ space, seat }) => (seat === null ? [] : [{ space, seat }])),
     nextTownWagonAt: 9000,
     // Neither seat has food, so both are warned; seat 0's Wagon brings some in time.
     nextUpkeepAt: 86_400_000,
@@ -615,6 +616,19 @@ describe("golden contract fixtures", () => {
       wall.advance(12_345);
       const view = (await get(`/games/${gameId}/view`)) as { revision: number };
       checkGolden("view_unchanged.json", await get(`/games/${gameId}/view?since=${String(view.revision)}`));
+    });
+
+    /** Guards the reply the client reads when it taps an outer town reserved for it (#505): cost, route and Wagon. */
+    it("matches the golden claim preview", async () => {
+      const map = {
+        ...FIXTURE_MAP,
+        domains: FIXTURE_MAP.domains.map((domain) => (domain.seat === 0 ? { ...domain, outerTowns: ["c1"] } : domain)),
+      };
+      const account = await db.pool.query<{ account_id: string }>("SELECT account_id FROM seats WHERE game_id = $1 AND index = 0", [gameId]);
+      const claiming = await createGame(db.pool, wall, {
+        map, seed: 1, accountIds: [(account.rows[0] as { account_id: string }).account_id],
+      });
+      checkGolden("claim_preview.json", await get(`/games/${claiming}/towns/c1/claim`));
     });
 
     /** Guards the HTTP status and the single error body shape `{ error: { code, message } }`, here the identical 404 for an unknown game. */

@@ -384,8 +384,7 @@ towns are claimed with a supply Wagon; towns refine, have stores without a limit
 buildings and build sites and take a portion of what they store; an unpaid upkeep disbands one unit at once. All costs,
 amounts, rates, caps, intervals and the stolen portion are placeholders in the ruleset config.
 
-*Assumed, not decided by the designer:* sending a
-supply Wagon from the hold needs no bearer.
+Sending a supply Wagon from the hold needs no bearer (designer, 2026-12-27).
 
 **Still open.** Each task issue lists what to ask the designer before building it. Random starting buildings (OQ-26) are
 undecided, and no task here adds any.

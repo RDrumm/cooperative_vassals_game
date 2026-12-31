@@ -383,6 +383,8 @@ export interface WorldSnapshot {
   fights: readonly SpaceId[];
   /** The viewing seat's destroyed units. */
   losses: readonly LossState[];
+  /** Who owns each town now, the claimed outer towns included (#505). */
+  townOwners: readonly { space: SpaceId; seat: number }[];
   /** What the viewing seat's hold holds. */
   supply: readonly SupplyState[];
   /** The refining lines of the viewing seat's towns, and what waits there for a Wagon. */
@@ -740,6 +742,18 @@ function upkeepView(snapshot: WorldSnapshot, seat: number, ownWagons: readonly O
   return { nextAt, cost, short, arriving };
 }
 
+/**
+ * The public places, each town with the seat that owns it now: a claim is told to every seat at once, wherever its
+ * vision is (designer, #505). The reservation is the map's.
+ */
+function placesOf({ map, townOwners }: WorldSnapshot): MapPlaces {
+  const owners = new Map(townOwners.map((town) => [town.space, town.seat]));
+  return {
+    ...map.places,
+    towns: map.places.towns.map((town) => ({ ...town, seat: owners.get(town.space) ?? town.seat })),
+  };
+}
+
 /** The viewing seat's towns. Filtered again, though only the seat's own rows are read, and field by field. */
 function townViews(snapshot: WorldSnapshot, seat: number): TownView[] {
   const lines = snapshot.townLines.filter((line) => line.seat === seat);
@@ -959,7 +973,7 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
       terrain: snapshot.map.terrain,
       deposits: snapshot.map.deposits,
       edges: currentEdges(snapshot.map, snapshot.roads),
-      places: snapshot.map.places,
+      places: placesOf(snapshot),
       damaged: snapshot.map.spaces.filter((space) => snapshot.damaged.has(space)),
     },
     units: {
@@ -1404,6 +1418,11 @@ export async function loadView(
        WHERE t.game_id = $1 AND t.seat = $2 GROUP BY t.seat, t.space, s.good`,
       [gameId, seat],
     );
+    // Every seat's, and only who owns which: nothing of what a town holds.
+    const townOwnerRows = await client.query<{ space: SpaceId; seat: number }>(
+      "SELECT space, seat FROM towns WHERE game_id = $1",
+      [gameId],
+    );
     const townClock = await client.query<{ due_at: string }>(
       "SELECT due_at FROM events WHERE game_id = $1 AND kind = $2 ORDER BY due_at LIMIT 1",
       [gameId, TOWN_CLOCK],
@@ -1467,6 +1486,7 @@ export async function loadView(
           doneAt: row.done_at === null ? null : Number(row.done_at),
         })),
         townGoods: townGoodRows.rows,
+        townOwners: townOwnerRows.rows,
         nextTownWagonAt: townClock.rows[0] === undefined ? null : Number(townClock.rows[0].due_at),
         damaged,
         roads,

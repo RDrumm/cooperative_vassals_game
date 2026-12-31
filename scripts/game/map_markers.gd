@@ -60,7 +60,7 @@ static func place_name(view: GameView, space: String) -> String:
 	if view.towns.has(space):
 		var owner_seat: int = view.towns[space]
 		if owner_seat == GameView.UNCLAIMED:
-			return "an unclaimed town"
+			return _unclaimed_name(view, space)
 		if owner_seat == view.seat:
 			return "your town"
 		return "%s's town" % GameEntry.seat_label(owner_seat)
@@ -69,6 +69,21 @@ static func place_name(view: GameView, space: String) -> String:
 	if view.capital.has(space):
 		return "the capital"
 	return ""
+
+
+static func _unclaimed_name(view: GameView, space: String) -> String:
+	var reserved: int = view.town_reserved[space]
+	var whose := "your" if reserved == view.seat else "%s's" % GameEntry.seat_label(reserved)
+	return "%s unclaimed town" % whose
+
+
+## The seat number written on a town: the one it is reserved for while it is unclaimed (the viewer's
+## own too, #505), else its owner's if that is another player; -1 for none.
+static func town_number(view: GameView, space: String) -> int:
+	var owner_seat: int = view.towns[space]
+	if owner_seat == GameView.UNCLAIMED:
+		return view.town_reserved[space]
+	return -1 if owner_seat == view.seat else owner_seat
 
 
 ## A space for the order row: its place name, or its hex id when it has none.

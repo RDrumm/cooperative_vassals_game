@@ -202,11 +202,12 @@ func test_place_names() -> void:
 	view.seat = 1
 	view.holds = { 0: "-3,0", 1: "3,-3" }
 	view.towns = { "1,1": 1, "2,2": 0, "4,4": GameView.UNCLAIMED }
+	view.town_reserved = { "1,1": 1, "2,2": 0, "4,4": 0 }
 	view.market = "0,0"
 	view.capital.assign(["0,1"])
 	var expected := {
 		"3,-3": "your hold", "-3,0": "Seat 0's hold", "1,1": "your town", "2,2": "Seat 0's town",
-		"4,4": "an unclaimed town", "0,0": "the market", "0,1": "the capital", "9,9": "",
+		"4,4": "Seat 0's unclaimed town", "0,0": "the market", "0,1": "the capital", "9,9": "",
 	}
 	for space: String in expected:
 		assert_eq(MapMarkers.place_name(view, space), expected[space], space)

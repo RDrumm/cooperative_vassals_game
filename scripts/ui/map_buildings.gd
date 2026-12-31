@@ -3,7 +3,8 @@ extends RefCounted
 ## The sites and resource buildings on the map (#506), drawn on `MapView` under the units
 ## (`under_units`): the view's own ones that are on the map and every other one it is sent, each in
 ## its owner's colour, another seat's also with its seat number. While a building is being chosen
-## its Wagons' routes are dashed: the materials' from the hold and the goods' to the town.
+## its Wagons' routes are dashed: the materials' from the hold and the goods' to the town. So is the
+## way of the Wagon that would claim an outer town (#505).
 
 ## Where a building stands, in hex sizes from the hex's centre: below the row of discs.
 const OFFSET := Vector2(0.0, 0.36)
@@ -15,6 +16,8 @@ const ROUTE_WIDTH := 3.0
 var map: MapView
 ## The route of the building the player is being offered; null for none.
 var preview: BuildPreview = null
+## The way of the claim the player is being offered, hold to town; empty for none.
+var claim_route: Array[String] = []
 
 
 ## One site or building to draw.
@@ -79,6 +82,7 @@ func _draw_all() -> void:
 	if preview != null:
 		_draw_route(preview.materials_route, GamePalette.DESTINATION, radius)
 		_draw_route(preview.product_route, GamePalette.FULL_INTEL, radius)
+	_draw_route(claim_route, GamePalette.DESTINATION, radius)
 
 
 ## A method, so that a test can see what is drawn.

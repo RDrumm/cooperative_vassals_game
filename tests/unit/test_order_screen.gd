@@ -139,7 +139,7 @@ func test_select_destination_and_cancel() -> void:
 	assert_false(bar.send_button().visible)
 	assert_eq(bar.unit_buttons().size(), 0, "one unit there needs no choice")
 	_tap(screen, "2,-2")
-	assert_eq(bar.prompt_text(), "Send Sct to an unclaimed town?")
+	assert_eq(bar.prompt_text(), "Send Sct to Seat 1's unclaimed town?")
 	assert_true(bar.send_button().visible)
 	assert_false(bar.send_button().disabled)
 	assert_eq(_map(screen).order.destination, "2,-2", "the map outlines it")
@@ -169,7 +169,7 @@ func test_map_taps_do_nothing_while_the_keyboard_is_open() -> void:
 	keyboard["px"] = 700
 	_tap(screen, "0,1")
 	assert_true(bar.visible, "order row kept")
-	assert_eq(bar.prompt_text(), "Send Sct to an unclaimed town?")
+	assert_eq(bar.prompt_text(), "Send Sct to Seat 1's unclaimed town?")
 	assert_eq(_map(screen).order.destination, "2,-2")
 
 
@@ -239,7 +239,7 @@ func test_row_is_locked_while_sending() -> void:
 	assert_true(bar.cancel_button().disabled)
 	_tap(screen, "0,1")
 	screen.send_order()
-	assert_eq(bar.prompt_text(), "Send Sct to an unclaimed town?")
+	assert_eq(bar.prompt_text(), "Send Sct to Seat 1's unclaimed town?")
 	assert_eq(api.calls.size(), 2, "one view, one order")
 	api.answer(1, ApiResult.success(200, { }))
 

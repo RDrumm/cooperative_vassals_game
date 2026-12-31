@@ -223,6 +223,17 @@ towns.
 4. `qa advance 6h` finishes it. At the next 3-hour moment its Wagon leaves for the nearest town.
 5. "Remove" on its strip takes it away. Removing a started job from the queue removes its site too.
 
+## Claiming an outer town (#505)
+
+`bash tools/local/dev.sh up` starts a clean game (it deletes the local test games). In window 1:
+
+1. Seat 0 has 20 wood at the start and a claim costs 30 wood and 10 food: `bash tools/local/dev.sh qa supply 0 wood 50`.
+2. An unclaimed outer town has grey roofs, no flag and the number of the seat it is reserved for. Tap one of yours
+   (your number): the cost, the dashed route and "Send Wagon". A tap on another player's opens nothing.
+3. Press "Send Wagon". The wood and food leave "Supply" at once, and the panel says your Wagon is on its way.
+4. `dev.sh qa advance 6h`: the town has your flag, a tap opens its town panel and "Build" lists one more Builder.
+   Window 2 sees it claimed too, with your seat number.
+
 ## The Milestone 1 click-through
 
 1. `bash tools/local/dev.sh up --players 3`. Each window shows "Your games" with one game; open it. The game screen

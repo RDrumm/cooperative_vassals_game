@@ -13,7 +13,8 @@ extends Control
 ## damaged space, while no destination is being chosen, opens the `RepairStrip` under the other
 ## strips; the tap does the rest of what it did. A tap on a space that could take a resource
 ## building, or on an own one, opens the `BuildingStrip` under that (#506). `BuildDesk` sends what
-## both strips and the queue ask for.
+## both strips and the queue ask for. A tap on an outer town reserved for the seat opens the
+## `BuildingStrip` too, to claim it (#505).
 ## The inbox, Seats, Fights, Supply and Build share one space, at most one of them open (#473):
 ## opening one closes the others, and a closed one does not come back by itself.
 ## When a poll finds the game gone and the game list says this account was removed, polling stops
@@ -163,6 +164,7 @@ func _exit_tree() -> void:
 	service.forget_vote_starts(entry.game_id)
 	service.towns.forget(entry.game_id)
 	service.training.forget(entry.game_id)
+	service.claims.forget(entry.game_id)
 
 
 ## The service outlives this screen, so an abandoned order's key must be dropped there: reused

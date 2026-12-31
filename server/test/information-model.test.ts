@@ -22,6 +22,8 @@
  *      pins the field list and that unseen enemies change nothing)
  *  13. Final battle time: everyone, from the start -> no test: not built, no view field. Add the test with it.
  *  14. Whether a player is online or inactive: deferred in the table -> no test.
+ *  15. Which towns are claimed, and by whom: everyone, at once, whatever their vision -> the property suite over generated
+ *      worlds (and `town-claim.test.ts`); a town's goods stay its owner's (there too).
  *
  * The property suite (Must 2) checks the same rules over seeded worlds: pure `buildView` over many random snapshots
  * and the real HTTP view over a few random games. No view may hold a foreign slot, message id or body, a hidden unit,
@@ -47,6 +49,7 @@ import { createSandboxGame, qaSetIntel, qaSpawnUnit } from "../src/world/qa.ts";
 import { Rng } from "../src/world/rng.ts";
 import { DEFAULT_RULESET } from "../src/world/ruleset.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
+import { WorldMap } from "../src/world/game-map.ts";
 import { setRoadCondition, setUnitDestination, spawnUnit, UNIT_KINDS } from "../src/world/units.ts";
 import type { UnitKind } from "../src/world/units.ts";
 import { buildView } from "../src/world/view.ts";
@@ -59,6 +62,12 @@ import type { TestDatabase } from "./helpers.ts";
 /** The default bearer base hop time; terrain and roads then scale each real hop. */
 const BEARER_HOP_MS = 600_000;
 const SECRET = "the-hidden-body";
+/** The outer town reserved for each seat of the generated worlds. */
+const TOWN_SPACES = ["a2", "b1", "c1"] as const;
+const TOWNS_WORLD = new WorldMap({
+  ...FIXTURE_MAP,
+  domains: FIXTURE_MAP.domains.map((domain, seat) => ({ ...domain, outerTowns: [TOWN_SPACES[seat] as SpaceId] })),
+});
 /** Every field a view may carry. A new field fails the tests until the designer's table says who may see it. */
 const VIEW_KEYS = ["buildings", "builds", "clockPaused", "clockSpeed", "frozenSeats", "intel", "inviteCode", "isHost", "kickVotes", "losses", "map", "messages", "refreshIntervalMs", "requestChoices", "revision", "seat", "serverTime", "supply", "towns", "training", "units", "upkeep", "vision", "wagons"];
 const UNITS_KEYS = ["allies", "bearers", "builders", "enemies", "otherBuilders", "others", "own"];
@@ -511,7 +520,7 @@ describe("information-model table", () => {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD, bearers: [bearer],
       units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null },
         { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null }],
-      builders: [], builds: [], buildings: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], nextTownWagonAt: null, nextUpkeepAt: null, damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+      builders: [], builds: [], buildings: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], townOwners: [], nextTownWagonAt: null, nextUpkeepAt: null, damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
     };
     assert.equal(buildView(snapshot, 0).units.others[0]?.travel.destination, "hub");
     assert.equal(buildView(snapshot, 1).units.bearers[0]?.travel?.destination, "c1");
@@ -523,7 +532,7 @@ describe("information-model table", () => {
       ({ id, fromSeat: 0, toSeat: 1, body: "b", sentAt: 1, deliveredAt, bearerKilled: true });
     const snapshot: WorldSnapshot = {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD, bearers: [],
-      units: [], builders: [], builds: [], buildings: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], nextTownWagonAt: null, nextUpkeepAt: null, damaged: new Set(), roads: [], messages: [killed("m1", null), killed("m2", 3)], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+      units: [], builders: [], builds: [], buildings: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], townOwners: [], nextTownWagonAt: null, nextUpkeepAt: null, damaged: new Set(), roads: [], messages: [killed("m1", null), killed("m2", 3)], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
     };
     assert.deepEqual(buildView(snapshot, 0).messages.map((one) => [one.id, one.bearerKilled]), [["m1", true], ["m2", undefined]]);
     assert.deepEqual(buildView(snapshot, 1).messages.map((one) => [one.id, "bearerKilled" in one]), [["m2", false]]);
@@ -678,8 +687,10 @@ describe("property: no view holds what the table hides", () => {
       .map((seat) => ({ seat, reason: pick(["inactivity", "vote", "qa"] as const) }));
     const damaged = new Set(SPACES.filter(() => rng.nextInt(5) === 0));
     // A town of each of two seats, or none, with every amount telling whose it is.
-    const townSpaces = ["a2", "b1", "c1"] as const;
-    const townLines = [0, 1, 2].filter(() => rng.nextInt(3) > 0).flatMap((seat) => RAW_GOODS.map((good) => ({
+    const townSpaces = TOWN_SPACES;
+    const owners = [0, 1, 2].filter(() => rng.nextInt(3) > 0);
+    const townOwners = owners.map((seat) => ({ space: townSpaces[seat] as SpaceId, seat }));
+    const townLines = owners.flatMap((seat) => RAW_GOODS.map((good) => ({
       seat, space: townSpaces[seat] as SpaceId, good, stored: 7000 + seat, requestHours: 6, disabled: false, doneAt: null,
     })));
     // And a row of another seat at each town's space, which no real town has: the view goes by the seat too.
@@ -720,8 +731,8 @@ describe("property: no view holds what the table hides", () => {
       };
     }));
     const snapshot: WorldSnapshot = {
-      serverTime: 60, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD,
-      bearers, units, builders, builds, buildings, training, wagons, enemies, intel, fights, losses, supply, townLines, townGoods, nextTownWagonAt: 90, nextUpkeepAt: null, damaged, roads: [], messages, frozenSeats, kickVotes: [],
+      serverTime: 60, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: TOWNS_WORLD,
+      bearers, units, builders, builds, buildings, training, wagons, enemies, intel, fights, losses, supply, townLines, townGoods, townOwners, nextTownWagonAt: 90, nextUpkeepAt: null, damaged, roads: [], messages, frozenSeats, kickVotes: [],
       // Any seat as host, or none; with a host, a code or (no server key) none.
       invite: pick([null, 0, 1, 2].map((hostSeat) => ({
         hostSeat,
@@ -762,6 +773,8 @@ describe("property: no view holds what the table hides", () => {
     let shownCodes = 0;
     let hiddenCodes = 0;
     let shownTowns = 0;
+    let claimed = 0;
+    let unclaimed = 0;
     for (let seed = 1; seed <= 300; seed += 1) {
       const { snapshot, truth } = generate(seed);
       for (let seat = 0; seat < 3; seat += 1) {
@@ -802,6 +815,15 @@ describe("property: no view holds what the table hides", () => {
           }
         }
         shownTowns += seen.towns.length;
+        // Every seat is told the same owners, its vision aside, and of a town nothing but owner, space and reservation.
+        const owners = new Map(snapshot.townOwners.map((town) => [town.space, town.seat]));
+        assert.deepEqual(
+          seen.map.places.towns,
+          TOWN_SPACES.map((space, reservedFor) => ({ space, seat: owners.get(space) ?? null, reservedFor })),
+          `${label}: who has claimed which town`,
+        );
+        claimed += owners.size;
+        unclaimed += TOWN_SPACES.length - owners.size;
         // Another seat's intel rows, levels included, change nothing in this seat's intel.
         const alone = buildView({ ...snapshot, intel: snapshot.intel.filter((row) => row.seat === seat) }, seat);
         assert.deepEqual(seen.intel, alone.intel, `world ${String(seed)}, seat ${String(seat)}: intel levels are the seat's own`);
@@ -809,6 +831,7 @@ describe("property: no view holds what the table hides", () => {
     }
     assert.ok(shownCodes > 0 && hiddenCodes > 0, "control: codes were both shown and hidden");
     assert.ok(shownTowns > 20, "control: towns were shown");
+    assert.ok(claimed > 20 && unclaimed > 20, "control: towns were both claimed and not");
     for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers", "lostBearers", "shownFrozen", "fightShown", "fightHidden", "hiddenLosses", "hiddenWagons", "shownWagons", "hiddenBuilders", "shownBuilders", "hiddenJobs", "awayBuilders", "liveBuilders", "hiddenSites", "shownSites", "farSites", "nearSites"] as const) {
       assert.ok(tally[key] > 20, `control: the worlds hide and show every kind of thing (${key} is ${String(tally[key])})`);
     }
