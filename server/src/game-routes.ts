@@ -11,6 +11,7 @@ import { setTownLineDisabled, setTownRequest } from "./world/towns.ts";
 import type { TownReply } from "./world/towns.ts";
 import { loadFightLog } from "./world/fight-log.ts";
 import type { FightLog } from "./world/fight-log.ts";
+import { addTraining, cancelTraining } from "./world/training.ts";
 import { loadView } from "./world/view.ts";
 import { startKickVote, voteYes, withdrawYes } from "./world/vote-commands.ts";
 import type { VoteReply } from "./world/vote-commands.ts";
@@ -265,6 +266,31 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
       },
     );
   }
+
+  // Training at the hold (#508). The seat comes from the account, as for the build queue.
+  scope.post<{ Params: { id: string } }>("/games/:id/training", async (request, reply): Promise<{ jobId: string }> => {
+    const gameId = request.params.id;
+    const { accountId, fromSeat } = await member(request.account?.id, gameId);
+    const input: unknown = request.body;
+    const fields = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+    const { kind, idempotencyKey } = fields;
+    if (typeof kind !== "string" || typeof idempotencyKey !== "string") {
+      throw new AppError(400, "bad_request", "kind and idempotencyKey (both text) are required.");
+    }
+    void reply.header("cache-control", "no-store");
+    return addTraining(world, { gameId, seat: fromSeat, accountId, kind, idempotencyKey });
+  });
+
+  scope.post<{ Params: { id: string; jobId: string } }>(
+    "/games/:id/training/:jobId/cancel",
+    async (request, reply): Promise<Record<string, never>> => {
+      const { id: gameId, jobId } = request.params;
+      const { accountId, fromSeat } = await member(request.account?.id, gameId);
+      void reply.header("cache-control", "no-store");
+      await cancelTraining(world, { gameId, seat: fromSeat, accountId, jobId });
+      return {};
+    },
+  );
 
   scope.get<{ Params: { id: string } }>("/games/:id/fights", async (request, reply): Promise<FightLog> => {
     const account = request.account;

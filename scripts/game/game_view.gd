@@ -262,6 +262,8 @@ var supply: Array[Supply] = []
 var own_towns: Array[TownState.Town] = []
 ## The most a day first.
 var request_choices: Array[TownState.Choice] = []
+## The hold's training (#508): costs and the seat's own queue.
+var training := TrainingState.new()
 var intel: Array[Intel] = []
 ## The seat's own Wagons first, then other seats'.
 var wagons: Array[Wagon] = []
@@ -543,6 +545,9 @@ static func parse(body: Dictionary, known: GameView = null) -> GameView:
 	if not _parse_supply(view, body.get("supply")):
 		return null
 	if not _parse_own_towns(view, body.get("towns"), body.get("requestChoices")):
+		return null
+	view.training = TrainingState.parse(body.get("training"))
+	if view.training == null:
 		return null
 	return view
 

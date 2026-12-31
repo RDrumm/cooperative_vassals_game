@@ -92,6 +92,9 @@ const W1 = "90000000-0000-4000-8000-000000000001";
 const W2 = "90000000-0000-4000-8000-000000000002";
 const W3 = "90000000-0000-4000-8000-000000000003";
 const L5 = "90000000-0000-4000-8000-0000000000f5";
+const T1 = "b0000000-0000-4000-8000-000000000001";
+const T2 = "b0000000-0000-4000-8000-000000000002";
+const T3 = "b0000000-0000-4000-8000-000000000003";
 
 function idleUnit(seat: number, id: string, kind: UnitState["kind"], space: UnitState["space"]): UnitState {
   return { seat, id, kind, space, destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null };
@@ -154,6 +157,12 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       { seat: 0, id: J2, kind: "repair", space: "-2,0", started: true, paused: true },
       { seat: 0, id: J3, kind: "repair", space: "0,2", started: false, paused: false },
       { seat: 1, id: J4, kind: "repair", space: "0,1", started: true, paused: false },
+    ],
+    // Seat 0 has a Soldier in training and a Scout waiting; seat 1's job is in no view of seat 0.
+    training: [
+      { seat: 0, id: T1, kind: "soldier", finishesAt: 14_405_000 },
+      { seat: 0, id: T2, kind: "scout", finishesAt: null },
+      { seat: 1, id: T3, kind: "scout", finishesAt: 7_205_000 },
     ],
     wagons: [
       {

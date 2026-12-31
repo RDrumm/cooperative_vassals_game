@@ -86,7 +86,7 @@ describe("intel levels (pure)", () => {
     } = DEFAULT_RULESET;
     assert.deepEqual(
       [version, unit_vision_radius_hops, intel_rise_seconds, rough_intel_time_percent, intel_drain_seconds],
-      [28, 1, 3600, 200, 7200],
+      [29, 1, 3600, 200, 7200],
     );
     for (const key of [
       "unit_vision_radius_hops", "intel_rise_seconds", "rough_intel_time_percent", "intel_drain_seconds",
