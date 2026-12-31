@@ -1,6 +1,6 @@
 # Roadmap – Co-op Siege Game (working title)
 
-Last updated: 2026-12-30 | Status: draft for approval (step 4). Milestone 0 (tooling and workflow) is done.
+Last updated: 2026-12-31 | Status: draft for approval (step 4). Milestone 0 (tooling and workflow) is done.
 Design: `docs/design.md`. Architecture: `docs/architecture.md`. Reuse: `docs/reuse-inventory.md`.
 
 ## How milestones work
@@ -143,7 +143,8 @@ milestone together.
 | 5 | The real map | Map generation for 4 and 8 players |
 | 6 | Raiders, combat and repair | Core enemy loop |
 | 7A | Your own realm | Production, Wagons, towns and upkeep that raids can hurt |
-| 7B | Trading | Interdependence and trade |
+| 7B | Raider camps | How players deal with raiders, which much of the game's feel depends on |
+| 7C | Trading | Interdependence and trade |
 | 8 | Sieges, holds and the final battle | The whole game can be won or lost |
 | 8B | Visuals and UI | A final look and a UI that works on phone and PC |
 | 8C | Sound | Music and sound effects, with sources we may use |
@@ -373,7 +374,7 @@ Watch a raid take away nearly all of a road's speed-up so a bearer is slower, th
 ## Milestone 7A – Your own realm
 
 **Slice.** A player's own realm works: buildings and towns produce and refine goods, Wagons carry them to the hold,
-raids hurt that, and goods pay for training and upkeep. Trading comes in Milestone 7B.
+raids hurt that, and goods pay for training and upkeep. Raider camps come in Milestone 7B and trading in Milestone 7C.
 
 **Design questions (answered 2026-12-27; see #501, `docs/design.md` MH-25 and `docs/resource-outline.md`).** Outer
 towns are claimed with a supply Wagon; towns refine, have stores without a limit and supply the hold; raids hit towns,
@@ -420,12 +421,34 @@ Shoulds, only on the designer's word: the invite key in `dev.sh up` (#494), a QA
 and reach the hold. Lose a Wagon to a raider, and have a building raided. Train a Soldier, then let upkeep fail and
 watch a unit disband.
 
-**Out of scope.** The market, recurring trades, special buildings and advanced goods (Milestone 7B); the hold's food
-store, sieges and warriors (Milestone 8); final numbers.
+**Out of scope.** The market, recurring trades, special buildings and advanced goods (Milestone 7C); raider camps
+(Milestone 7B); the hold's food store and sieges (Milestone 8); enemy warriors (Milestone 8; what they do outside a
+siege is settled in Milestone 7B, where a first version may be built); final numbers.
 
 ---
 
-## Milestone 7B – Trading
+## Milestone 7B – Raider camps
+
+**Slice.** Raider camps (MH-06) come into the game, and players have to work together against them.
+
+**Design questions first.** OQ-29 (raider camps), which includes:
+- How raiders move.
+- How enemy warriors act outside sieges.
+- What warriors do to a town.
+- How the bonus for fighting together works.
+- Whether several units can take one order.
+- How a camp is destroyed.
+
+Already decided (2026-12-31): a camp is nearly hopeless for one player and needs Soldiers of at least two players.
+
+**Tasks.** Issues are cut once the designer has answered the questions. Camps moved here from Milestone 8 (decided
+2026-12-31). A first version of enemy warriors may be built here.
+
+**You click through.** Written when the issues are cut.
+
+---
+
+## Milestone 7C – Trading
 
 **Slice.** Players trade through the market with bearers and Wagons, including recurring trades, and one player in four
 makes each advanced good.
@@ -459,12 +482,12 @@ to a random target, holds bolster defenders, a destroyed hold ends the game, and
 gathered Soldiers at the known time.
 
 **Design questions first.** OQ-18 (hold details), OQ-14 (siege shifts), OQ-28 (whether the enemy pool returns, and if
-not what scales sieges and the final battle), OQ-29 (raider camps) and OQ-02 (other win and loss conditions).
+not what scales sieges and the final battle) and OQ-02 (other win and loss conditions). What enemy warriors do outside a
+siege is settled with the raider camps in Milestone 7B, so a first version of warriors may be built there.
 
 **Tasks (outline).** *Must* – siege and final battle scaling (enemy pool undecided, OQ-28); siege schedule, target and
 warriors; hold benefits and food store; hold destruction; final battle and results; *Must* – QA: force a siege, jump
 to the final battle; *Should* – a results summary screen; *Later* – extra loss conditions.
-Added 2026-12-24: raider camps (MH-06; rules not settled, tag set when the issues are cut).
 
 **You click through.** Run a whole sandbox game at high speed, once winning and once losing.
 
@@ -577,7 +600,7 @@ closed, and the milestone close-out does not apply to it. The designer picks fro
 Yearly council (WL-01), diplomats (WL-02), random events (WL-03), difficulty scaling (WL-07), layered asymmetry (WL-08), cavalry
 (SG-01), magic (SG-02), scheduled starts (SG-04), 12-player games (SG-05), QA debug panel in the client, bots (stretch goal, very low
 priority), iOS. (WL-04 to WL-06 were partly
-replaced or taken up by the resource outline and belong to Milestones 7A and 7B.)
+replaced or taken up by the resource outline and belong to Milestones 7A and 7C.)
 
 ## Rules for implementation sessions
 
