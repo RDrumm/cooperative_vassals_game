@@ -70,6 +70,7 @@ func _view_result(revision: int, server_time: int = 1000) -> ApiResult:
 			"upkeep": { "nextAt": null, "cost": [], "short": [], "arriving": [] },
 			"wagons": { "own": [], "others": [] },
 			"builds": [],
+			"buildings": { "own": [], "others": [] },
 			"vision": [],
 			"intel": [],
 			"frozenSeats": [], "kickVotes": [], "isHost": false, "inviteCode": null,

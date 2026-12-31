@@ -91,8 +91,10 @@ class OtherBuilder:
 class BuildJob:
 	extends RefCounted
 	var id: String = ""
-	## "repair"; #506 adds building.
+	## "repair" or "build" (#506).
 	var kind: String = ""
+	## What a "build" job builds, such as "lumber_camp"; "" for a repair.
+	var building: String = ""
 	var space: String = ""
 	## A started job is locked in its place.
 	var started: bool = false
@@ -273,6 +275,8 @@ var wagons: Array[Wagon] = []
 var own_builders: Array[Builder] = []
 var other_builders: Array[OtherBuilder] = []
 var builds: Array[BuildJob] = []
+## The sites and resource buildings (#506).
+var buildings := BuildingState.new()
 var own_bearers: Array[OwnBearer] = []
 var others: Array[OtherBearer] = []
 var messages: Array[Message] = []
@@ -532,7 +536,10 @@ static func parse(body: Dictionary, known: GameView = null) -> GameView:
 		if other.travel == null:
 			return null
 		view.others.append(other)
-	if not (_parse_builders(view, units) and _parse_builds(view, body.get("builds"))):
+	if not _parse_builders(view, units):
+		return null
+	view.buildings = BuildingState.parse(body.get("buildings"))
+	if view.buildings == null or not BuildingState.parse_jobs(body.get("builds"), view.builds):
 		return null
 	if not _parse_wagons(view, body.get("wagons")):
 		return null
@@ -619,33 +626,6 @@ static func _parse_builder(raw: Variant) -> Builder:
 			return null
 		builder.returns_at = int(returns)
 	return builder
-
-
-## The seat's own `builds`, every job with its id, kind, space, started and paused.
-static func _parse_builds(view: GameView, value: Variant) -> bool:
-	if not value is Array:
-		return false
-	var list: Array = value
-	for raw: Variant in list:
-		if not raw is Dictionary:
-			return false
-		var data: Dictionary = raw
-		if not (data.get("id") is String and data.get("kind") is String):
-			return false
-		if not (data.get("space") is String and data.get("started") is bool):
-			return false
-		if not data.get("paused") is bool:
-			return false
-		var job := BuildJob.new()
-		job.id = str(data["id"])
-		job.kind = str(data["kind"])
-		job.space = str(data["space"])
-		var started: bool = data["started"]
-		var paused: bool = data["paused"]
-		job.started = started
-		job.paused = paused
-		view.builds.append(job)
-	return true
 
 
 static func _parse_damaged(view: GameView, value: Variant) -> bool:

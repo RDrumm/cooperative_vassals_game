@@ -75,6 +75,7 @@ func _view(revision: int) -> ApiResult:
 			"upkeep": { "nextAt": null, "cost": [], "short": [], "arriving": [] },
 			"wagons": { "own": [], "others": [] },
 			"builds": [],
+			"buildings": { "own": [], "others": [] },
 			"vision": [],
 			"intel": [],
 			"frozenSeats": [], "kickVotes": [], "isHost": false, "inviteCode": null,

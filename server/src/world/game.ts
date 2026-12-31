@@ -1,6 +1,7 @@
 /** Creating games and reading their rows. Every read of the ruleset comes from the game's own stored snapshot. */
 import type pg from "pg";
 import { addBuilder } from "./builders.ts";
+import { placeStartingFarm } from "./buildings.ts";
 import { startHoldGold, stockHold } from "./goods.ts";
 import { createTown } from "./town-store.ts";
 import { startTowns } from "./towns.ts";
@@ -87,6 +88,8 @@ export interface CreateGameOptions {
   holdGold?: boolean;
   /** For tests only, as `upkeep`: whether a hand-made map queues the towns' moments and gold (#504). */
   townClock?: boolean;
+  /** For tests only, as `upkeep`: whether a hand-made map gets the starting farms (#506). */
+  startingFarm?: boolean;
   /** Overrides applied on top of the default ruleset for the game's size; the result is validated. */
   ruleset?: Partial<Ruleset>;
 }
@@ -225,6 +228,12 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
     for (const { seat, space } of map.places.towns) {
       if (seat !== null && seat < seatCount) {
         await createTown(client, config, id, seat, space);
+      }
+    }
+    // And a farm next to a starting town, empty seats too (#506).
+    if (options.startingFarm ?? fixture === undefined) {
+      for (let index = 0; index < seatCount; index += 1) {
+        await placeStartingFarm(client, config, map, id, index);
       }
     }
     // Every seat starts with its domain's units, empty seats too (designer, 2026-12-15).

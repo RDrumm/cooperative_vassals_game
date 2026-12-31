@@ -210,6 +210,19 @@ towns.
 5. `dev.sh qa view 0` shows what the server sends: `upkeep` (`nextAt`, `cost`, `short`, `arriving`) and, in `losses`,
    `disbanded.missing`.
 
+## Build sites and resource buildings (#506)
+
+`bash tools/local/dev.sh up` starts a clean game (it deletes the local test games). In a window:
+
+1. Each seat has one finished farm next to a starting town. Tap it: what it makes and when its next Wagon leaves.
+2. Tap a deposit near your hold (or open ground next to your town, for a farm). The strip shows cost and output, and the
+   Wagons' routes are dashed on the map. A place out of range or contested says why. Press "Build".
+3. "Build" in the header lists the job. `bash tools/local/dev.sh qa advance 1h` lets the Builder and the Wagon arrive.
+   Tap the site: what has arrived and, while it is in your vision, the progress. Another window shows the site in your
+   colour once the Builder is there, if it has the space on its map.
+4. `qa advance 6h` finishes it. At the next 3-hour moment its Wagon leaves for the nearest town.
+5. "Remove" on its strip takes it away. Removing a started job from the queue removes its site too.
+
 ## The Milestone 1 click-through
 
 1. `bash tools/local/dev.sh up --players 3`. Each window shows "Your games" with one game; open it. The game screen

@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import type pg from "pg";
 import type { DepositKind } from "./deposits.ts";
-import { DIRECTIONS, canCross, groundUnder, isPassable, parseSpaceId, spaceId } from "./mapgen.ts";
+import { DIRECTIONS, canCross, groundUnder, hexDistance, isPassable, parseSpaceId, spaceId } from "./mapgen.ts";
 import type { GameMap, Hex, MapTerrain } from "./mapgen.ts";
 
 export type SpaceId = string;
@@ -111,6 +111,11 @@ export class WorldMap {
       this.roadsByEnds.set(`${edge.from} ${edge.to}`, edge);
       this.roadsByEnds.set(`${edge.to} ${edge.from}`, edge);
     }
+  }
+
+  /** Steps between two spaces in a straight line, whatever lies between: what the building range counts. */
+  distance(a: SpaceId, b: SpaceId): number {
+    return hexDistance(this.hexOf(a), this.hexOf(b));
   }
 
   has(space: string): boolean {

@@ -3,7 +3,8 @@ import type { FastifyInstance } from "fastify";
 import type pg from "pg";
 import { AppError, gameNotFound } from "./errors.ts";
 import { sendMessage } from "./world/bearers.ts";
-import { addRepair, moveJob, removeJob, resumeJob } from "./world/builders.ts";
+import { addBuild, addRepair, moveJob, previewBuild, removeBuilding, removeJob, resumeJob } from "./world/builders.ts";
+import type { BuildPreview } from "./world/buildings.ts";
 import type { SentMessage } from "./world/bearers.ts";
 import { sendOrder } from "./world/orders.ts";
 import type { SentOrder } from "./world/orders.ts";
@@ -229,13 +230,42 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
     const { accountId, fromSeat } = await member(request.account?.id, gameId);
     const input: unknown = request.body;
     const fields = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
-    const { space, idempotencyKey } = fields;
+    const { space, idempotencyKey, building } = fields;
     if (typeof space !== "string" || typeof idempotencyKey !== "string") {
       throw new AppError(400, "bad_request", "space and idempotencyKey (both text) are required.");
     }
     void reply.header("cache-control", "no-store");
-    return addRepair(world, { gameId, seat: fromSeat, accountId, space, idempotencyKey });
+    const job = { gameId, seat: fromSeat, accountId, space, idempotencyKey };
+    // Without `building`, a repair.
+    return building === undefined ? addRepair(world, job) : addBuild(world, { ...job, building });
   });
+
+  // The route a building's Wagons would take, before it is built (#506). The seat comes from the account.
+  scope.get<{ Params: { id: string }; Querystring: { space?: unknown; building?: unknown } }>(
+    "/games/:id/builds/preview",
+    async (request, reply): Promise<BuildPreview> => {
+      const gameId = request.params.id;
+      const { accountId, fromSeat } = await member(request.account?.id, gameId);
+      const { space, building } = request.query;
+      if (typeof space !== "string" || typeof building !== "string") {
+        throw new AppError(400, "bad_request", "space and building (both text) are required.");
+      }
+      void reply.header("cache-control", "no-store");
+      return previewBuild(world, { gameId, seat: fromSeat, accountId, space, building });
+    },
+  );
+
+  // Removing an own site or building (#506). The space is a part of the path, as a town's is.
+  scope.post<{ Params: { id: string; space: string } }>(
+    "/games/:id/buildings/:space/remove",
+    async (request, reply): Promise<Record<string, never>> => {
+      const { id: gameId, space } = request.params;
+      const { accountId, fromSeat } = await member(request.account?.id, gameId);
+      void reply.header("cache-control", "no-store");
+      await removeBuilding(world, { gameId, seat: fromSeat, accountId, space });
+      return {};
+    },
+  );
 
   scope.post<{ Params: { id: string; jobId: string } }>(
     "/games/:id/builds/:jobId/move",

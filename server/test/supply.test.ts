@@ -176,7 +176,7 @@ describe("the supply at the hold", () => {
   it("drops another seat's rows even when the snapshot holds them", () => {
     const snapshot: WorldSnapshot = {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET,
-      map: FIXTURE_WORLD, bearers: [], units: [], builders: [], builds: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], damaged: new Set(),
+      map: FIXTURE_WORLD, bearers: [], units: [], builders: [], builds: [], buildings: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], damaged: new Set(),
       roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
       supply: [{ seat: 1, good: "gold", amount: 55 }, { seat: 0, good: "wood", amount: 3 }], townLines: [], townGoods: [], nextTownWagonAt: null, nextUpkeepAt: null,
     };

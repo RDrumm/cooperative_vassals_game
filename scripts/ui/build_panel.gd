@@ -12,7 +12,10 @@ signal resume_pressed(job_id: String)
 signal move_requested(job_id: String, before: String)
 signal space_pressed(space: String)
 
-const EMPTY_TEXT := "No jobs. Tap a damaged road on the map to add a repair."
+const EMPTY_TEXT := (
+	"No jobs. Tap a damaged road on the map to add a repair, or a resource or a space by your "
+	+ "town to build."
+)
 const HANDLE_TEXT := "≡"
 
 var _view: GameView
@@ -70,9 +73,21 @@ static func builder_text(view: GameView, builder: GameView.Builder, now_ms: int)
 
 static func _work_text(view: GameView, builder: GameView.Builder, now_ms: int) -> String:
 	if builder.repair_space.is_empty():
-		return "stopped by a fight"
+		var job := _building_job(view, builder.job_id)
+		if job == null:
+			return "stopped by a fight"
+		var site := MapMarkers.space_label(view, job.space)
+		return "at the %s site, %s" % [BuildingState.kind_name(job.building), site]
 	var left := ServerClock.format_left(builder.repair_done_at - now_ms)
 	return "repairing %s, %s left" % [MapMarkers.space_label(view, builder.repair_space), left]
+
+
+## The building job `job_id`, or null.
+static func _building_job(view: GameView, job_id: String) -> GameView.BuildJob:
+	for job in view.builds:
+		if job.id == job_id and job.kind == "build":
+			return job
+	return null
 
 
 ## The state line of a job: who is on it and how far, "Waiting" or why it is paused.
@@ -90,16 +105,22 @@ static func job_state(view: GameView, job: GameView.BuildJob, now_ms: int) -> St
 		if builder.state == "travelling":
 			return "%s on the way" % who
 		if builder.repair_space.is_empty():
+			if job.kind == "build":
+				return "%s at the site" % who
 			return "%s stopped by a fight" % who
 		var left := ServerClock.format_left(builder.repair_done_at - now_ms)
 		return "%s repairing, %s left" % [who, left]
 	return "Waiting"
 
 
-## "1. Repair road: your town", with the state line under it.
+## "1. Repair road: your town" or "2. Build quarry: 3,1", with the state line under it.
 static func job_text(view: GameView, job: GameView.BuildJob, number: int, now_ms: int) -> String:
-	return "%d. Repair road: %s\n%s" % [
+	var what := "Repair road"
+	if job.kind == "build":
+		what = "Build %s" % BuildingState.kind_name(job.building)
+	return "%d. %s: %s\n%s" % [
 		number,
+		what,
 		MapMarkers.space_label(view, job.space),
 		job_state(view, job, now_ms),
 	]
