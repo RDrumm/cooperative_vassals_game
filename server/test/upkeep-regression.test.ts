@@ -116,12 +116,14 @@ describe("what upkeep must not change", () => {
         await qaSpawnUnit(world, id, { kind: "enemy", space: "a1" });
       }
       await qaSendWagon(world, id, { seat: 0, from: "b2", to: "A_hold", cargo: [{ good: "food", amount: 3 }] });
-      const { revision: _revision, wagons, units, ...rest } = await view(id, 0);
+      // Without the revision and the random ids, which differ between any two games.
+      const full = await view(id, 0);
       seen.push({
-        ...rest,
-        wagons: wagons.own.map(({ id: _id, ...wagon }) => wagon),
-        units: units.own.map(({ id: _id, ...unit }) => unit).sort((a, b) => a.space.localeCompare(b.space)),
-        enemies: units.enemies,
+        ...full,
+        revision: null,
+        wagons: full.wagons.own.map((wagon) => ({ ...wagon, id: null })),
+        units: full.units.own.map((unit) => ({ ...unit, id: null })).sort((a, b) => a.space.localeCompare(b.space)),
+        enemies: full.units.enemies,
       });
     }
     assert.deepEqual(seen[1], seen[0]);

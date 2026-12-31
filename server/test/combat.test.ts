@@ -36,14 +36,14 @@ const SOLDIERS_WIN: Partial<Ruleset> = { soldier_hit_percent: 100, raider_hit_pe
 const RAIDER_WINS: Partial<Ruleset> = { soldier_hit_percent: 0, raider_hit_percent: 100 };
 
 describe("fight settings", () => {
-  /** Guards the designer's numbers (health 2 and 1, 5 and 1 in 10, one hour, healing once a day) and the ten-sided dice: a chance that is no whole number of sides is refused. */
+  /** Guards the designer's numbers (health 2 and 1, 5 and 1 in 10, one hour, upkeep once a day) and the ten-sided dice: a chance that is no whole number of sides is refused. */
   it("are the designer's, in steps of 10 percent", () => {
     const set = DEFAULT_RULESET;
     assert.deepEqual(
       [set.soldier_health, set.raider_health, set.soldier_hit_percent, set.raider_hit_percent],
       [2, 1, 50, 10],
     );
-    assert.deepEqual([set.fight_round_hours, set.heal_interval_hours], [1, 24]);
+    assert.deepEqual([set.fight_round_hours, set.upkeep_interval_hours], [1, 24]);
     for (const key of ["soldier_hit_percent", "raider_hit_percent"] as const) {
       assert.throws(() => resolveRuleset({ [key]: 45 }), RulesetError, key);
       assert.throws(() => resolveRuleset({ [key]: 110 }), RulesetError, key);
@@ -73,7 +73,7 @@ describe("fights", () => {
       seed: 1,
       sandbox: true,
       randomRaiders,
-      dailyHealing: true,
+      upkeep: true,
       rulesKey,
       ruleset: { ...FLAT_GROUND, ...ruleset },
     });
@@ -369,8 +369,8 @@ describe("fights", () => {
     assert.equal((await mine(id, soldierId))?.fighting, true);
   });
 
-  /** Guards healing: 1 health at the daily moment and not before, and none for a Soldier in a fight. */
-  it("heal once a day, but not in a fight", async () => {
+  /** Guards healing: 1 health at the upkeep and not before, and none for a Soldier in a fight. */
+  it("heal at the upkeep, but not in a fight", async () => {
     const id = await game({ ...NO_HITS, soldier_health: 5 });
     const resting = await soldier(id, 0, "A_hold");
     const { soldierId } = await fight(id);
@@ -384,8 +384,8 @@ describe("fights", () => {
     assert.equal((await mine(id, resting))?.health, 5);
   });
 
-  /** Guards that the daily moment comes round with nobody wounded and no fight, so the revision it moves says nothing, and a Soldier wounded later still heals. */
-  it("heal every day, also after days with nobody to heal", async () => {
+  /** Guards that the upkeep comes round with nobody wounded and no fight, so the revision it moves says nothing, and a Soldier wounded later still heals. */
+  it("heal at every upkeep, also after days with nobody to heal", async () => {
     const id = await game();
     const unitId = await soldier(id, 0, "A_hold");
     let revision = (await view(id, 0)).revision;

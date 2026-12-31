@@ -16,11 +16,12 @@ import type {
 } from "../src/world/view.ts";
 
 const NOW = 50_000_000;
+const HOUR = 3_600_000;
 
 function snapshot(parts: Partial<WorldSnapshot> = {}, config: Partial<ViewConfig> = {}): WorldSnapshot {
   return {
     serverTime: NOW, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: { ...DEFAULT_RULESET, ...config }, map: FIXTURE_WORLD,
-    bearers: [], units: [], builders: [], builds: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], nextTownWagonAt: null, damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null }, ...parts,
+    bearers: [], units: [], builders: [], builds: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], nextTownWagonAt: null, nextUpkeepAt: null, damaged: new Set(), roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null }, ...parts,
   };
 }
 
@@ -264,6 +265,33 @@ describe("fights and losses", () => {
     ];
     const view = buildView(snapshot({ losses }), 0);
     assert.deepEqual(view.losses, [{ unitId: "mine", kind: "soldier", space: "a2", lostAt: 5 }]);
+  });
+
+  /** Guards the upkeep warning's sources: other seats' units, supply and Wagons, and a raider on the way, change nothing in it. */
+  it("works the upkeep out from the viewer's own alone", () => {
+    const wagon = (seat: number, id: string): WorldSnapshot["wagons"][number] => ({
+      seat, id, space: "a2", destination: "A_hold", nextSpace: "a1", departedAt: NOW - 10, arrivesAt: NOW + 10,
+      pausedAt: null, waitingOutside: false, cargo: [{ good: "food" as const, amount: 3 }],
+    });
+    const own = {
+      units: [unit(0, "mine", "a1")], supply: [{ seat: 0, good: "gold" as const, amount: 9 }],
+      wagons: [wagon(0, "w0")], nextUpkeepAt: NOW + HOUR,
+    };
+    const crowded = {
+      ...own,
+      units: [...own.units, unit(1, "ally", "a1")],
+      supply: [...own.supply, { seat: 1, good: "food" as const, amount: 50 }],
+      wagons: [...own.wagons, wagon(1, "w1")],
+      enemies: [{ id: "raider", space: "a1", damage: 0 }],
+    };
+    const expected = {
+      nextAt: NOW + HOUR,
+      cost: [{ good: "gold", amount: 1 }, { good: "food", amount: 2 }],
+      short: [{ good: "food", amount: 2 }],
+      arriving: [{ good: "food", amount: 3 }],
+    };
+    assert.deepEqual(buildView(snapshot(own), 0).upkeep, expected);
+    assert.deepEqual(buildView(snapshot(crowded), 0).upkeep, expected);
   });
 
   /** Guards that a fight shows the raider of its own space only: a raider elsewhere in the viewer's vision stays hidden. */

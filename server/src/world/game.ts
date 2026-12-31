@@ -1,7 +1,6 @@
 /** Creating games and reading their rows. Every read of the ruleset comes from the game's own stored snapshot. */
 import type pg from "pg";
 import { addBuilder } from "./builders.ts";
-import { startHealing } from "./combat.ts";
 import { startHoldGold, stockHold } from "./goods.ts";
 import { createTown } from "./town-store.ts";
 import { startTowns } from "./towns.ts";
@@ -23,6 +22,7 @@ import {
   resolveRuleset,
 } from "./ruleset.ts";
 import type { Ruleset } from "./ruleset.ts";
+import { startUpkeep } from "./upkeep.ts";
 import type { ClockState, WallClock } from "./clock.ts";
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -79,13 +79,13 @@ export interface CreateGameOptions {
    */
   randomRaiders?: boolean;
   /**
-   * For tests only: whether a hand-made map (tests only) queues the daily healing (#416). Every game on a generated map
-   * heals; on a hand-made one only a test that asks, so a test of another rule has no standing event in its queue.
+   * For tests only: whether a hand-made map (tests only) queues the upkeep (#509). Every game on a generated map
+   * has it; on a hand-made one only a test that asks, so a test of another rule has no standing event in its queue.
    */
-  dailyHealing?: boolean;
-  /** For tests only, as `dailyHealing`: whether a hand-made map queues the gold of the holds' population (#502). */
+  upkeep?: boolean;
+  /** For tests only, as `upkeep`: whether a hand-made map queues the gold of the holds' population (#502). */
   holdGold?: boolean;
-  /** For tests only, as `dailyHealing`: whether a hand-made map queues the towns' moments and gold (#504). */
+  /** For tests only, as `upkeep`: whether a hand-made map queues the towns' moments and gold (#504). */
   townClock?: boolean;
   /** Overrides applied on top of the default ruleset for the game's size; the result is validated. */
   ruleset?: Partial<Ruleset>;
@@ -244,8 +244,8 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
     if (randomRaiders) {
       await startRaiders(client, config, id);
     }
-    if (options.dailyHealing ?? fixture === undefined) {
-      await startHealing(client, config, id);
+    if (options.upkeep ?? fixture === undefined) {
+      await startUpkeep(client, config, id);
     }
     if (options.holdGold ?? fixture === undefined) {
       await startHoldGold(client, config, id);
