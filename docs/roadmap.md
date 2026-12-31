@@ -453,6 +453,9 @@ assumptions the designer has not decided.
 Order: #571 first. #572 and #577 need only that. #573 also waits for #507. #574 comes after #573, #575 after #572 and
 #573, and #576 after #575, #505 and #507.
 
+Marching warriors can destroy a hold (decided 2026-12-31, MH-18), built with hold destruction in Milestone 8. Until then
+the warriors of #576 go around holds.
+
 **You click through.** Scout a camp and send its place to an ally in a letter. Attack it alone and lose, then together
 and win, and see the ruins. Leave another camp alone until its warriors march, find a town occupied, and free it.
 
@@ -471,6 +474,7 @@ makes each advanced good.
 - Where special buildings stand and how they get their goods (OQ-09).
 - Whether gold buys off-map goods at the market (OQ-07).
 - How the market shows distance (OQ-20).
+- Whether the empty side of a one-sided offer sends a Wagon (OQ-20).
 
 Also still open: what a bearer does when the offer is gone (OQ-20). Already decided (2026-12-27): each player is dealt
 one special building at random at the start, with no other bonus for now, and each round of a recurring trade runs once
@@ -501,7 +505,8 @@ not what scales sieges and the final battle) and OQ-02 (other win and loss condi
 siege was settled with the raider camps (2026-12-31, MH-06 and MH-15), and they are first built in Milestone 7B.
 
 **Tasks (outline).** *Must* – siege and final battle scaling (enemy pool undecided, OQ-28); siege schedule, target and
-warriors; hold benefits and food store; hold destruction; final battle and results; *Must* – QA: force a siege, jump
+warriors; hold benefits and food store; hold destruction (also by marching camp warriors,
+which go around holds until then, MH-18); final battle and results; *Must* – QA: force a siege, jump
 to the final battle; *Should* – a results summary screen; *Later* – extra loss conditions.
 
 **You click through.** Run a whole sandbox game at high speed, once winning and once losing.
