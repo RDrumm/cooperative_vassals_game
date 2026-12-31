@@ -181,6 +181,8 @@ class Message:
 	var delivered_at: int = -1
 	## True on a sent message whose bearer was destroyed before the delivery was learned of (#444).
 	var bearer_killed: bool = false
+	## The space the letter carries (#577), or "" for none.
+	var place: String = ""
 
 	func is_delivered() -> bool:
 		return delivered_at >= 0
@@ -979,9 +981,12 @@ static func _parse_message(raw: Variant) -> Message:
 		return null
 	# Sent only as `true`, and only on a sent message whose bearer was destroyed.
 	var killed: Variant = data.get("bearerKilled", false)
-	if not killed is bool:
+	# Left out without a place.
+	var place: Variant = data.get("place", "")
+	if not (killed is bool and place is String):
 		return null
 	var message := Message.new()
+	message.place = place
 	message.bearer_killed = killed
 	message.id = str(data["id"])
 	message.body = str(data["body"])

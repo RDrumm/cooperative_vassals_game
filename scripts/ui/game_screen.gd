@@ -20,6 +20,8 @@ extends Control
 ## When a poll finds the game gone and the game list says this account was removed, polling stops
 ## and the screen says so.
 ## The composer is built once and never rebuilt by a refresh, so a refresh cannot overwrite a draft.
+## A letter may carry a place (#577, `PlaceDesk`): while one is picked, the next tap on a space goes
+## to the letter, not to an order.
 ## Orders (#202): tapping the map fills the `OrderDraft`, and the `OrderBar` above the composer
 ## confirms it. After the server accepts an order the status line says only that it was sent.
 ## While the on-screen keyboard is open the map ignores taps (#235); a selection stays as it was.
@@ -136,6 +138,7 @@ var _removal_ruled_out: bool = false
 var _recipient_button: OptionButton
 var _text_edit: LineEdit
 var _send_button: Button
+var _place_desk: PlaceDesk
 var _received_box: VBoxContainer
 var _sent_box: VBoxContainer
 
@@ -373,6 +376,9 @@ func _build() -> void:
 	_build_order_overlay()
 	_loss_marks = MapLossMarks.new(_map, loss_removed)
 
+	_place_desk = PlaceDesk.new(self, _draft)
+	root.add_child(_place_desk.row)
+
 	var bottom := PanelContainer.new()
 	bottom.theme_type_variation = GameTheme.BAR
 	root.add_child(bottom)
@@ -388,6 +394,7 @@ func _build() -> void:
 	_text_edit.text_changed.connect(_on_text_changed)
 	_text_edit.text_submitted.connect(_on_text_submitted)
 	composer.add_child(TouchLayout.touch_sized(_text_edit))
+	composer.add_child(_place_desk.add_button)
 	_send_button = Button.new()
 	_send_button.text = "Send"
 	_send_button.theme_type_variation = GameTheme.MAIN_BUTTON
@@ -428,10 +435,12 @@ func _place_order_bar() -> void:
 	_update_order_overlay()
 
 
-## The panel shows when the row is in it, except while the on-screen keyboard is open: the map is
-## short then, and the row would cover most of it.
+## The panel shows when the row is in it, except while the on-screen keyboard is open (the map is
+## short then, and the row would cover most of it) or a letter's place is being picked (the next tap
+## is not an order's).
 func _update_order_overlay() -> void:
-	_order_overlay.visible = _has_row_over_map() and not _keyboard_open
+	var hidden := _keyboard_open or _draft.picking_place
+	_order_overlay.visible = _has_row_over_map() and not hidden
 	_update_covered_bottom()
 
 
@@ -617,14 +626,17 @@ func send() -> void:
 		return
 	_send_button.disabled = true
 	_status_label.text = "Sending..."
-	var result := await service.send_message(entry.game_id, _draft.recipient, _draft.text)
+	# Sent as it stands, so a place still being picked is given up.
+	_place_desk.stop_picking()
+	var place := _draft.place
+	var result := await service.send_message(entry.game_id, _draft.recipient, _draft.text, place)
 	if not is_inside_tree():
 		return
 	var lost := ConnectionBanner.is_connection_failure(result)
 	if not lost:
 		_banner.observe(result)
 	if result.ok:
-		_draft.clear_text()
+		_place_desk.clear_sent()
 		_text_edit.text = ""
 		_status_label.text = ""
 		refresh_now()
@@ -703,6 +715,9 @@ func _on_space_tapped(space: String, unit_id: String = "") -> void:
 	var keyboard_px: int = read_keyboard_height.call()
 	if keyboard_px > 0 or _removed:
 		return
+	if _place_desk.is_picking():
+		_place_desk.pick(space)
+		return
 	var was_selecting := _orders.is_selecting()
 	_orders.tap(_poller.view, space, unit_id)
 	# A tap that chooses a destination opens nothing; any other tap off a stone closes.
@@ -736,6 +751,9 @@ func _close_tap_panels() -> void:
 
 
 func _on_unit_chosen(unit_id: String) -> void:
+	# The player is back at the order, so the next tap is its destination.
+	if _place_desk.is_picking():
+		_place_desk.remove()
 	_orders.choose(unit_id)
 	_update_order_bar()
 
@@ -818,6 +836,7 @@ func _show_removed() -> void:
 	_orders.clear()
 	_update_order_bar()
 	_status_label.text = ""
+	_place_desk.remove()
 	_notice_label.text = REMOVED_TEXT
 	_notice_label.visible = true
 	_upkeep.clear()
@@ -926,6 +945,8 @@ func _rebuild_list(
 		else:
 			line.text = "From %s: %s" % [GameEntry.seat_label(message.from_seat), message.body]
 		box.add_child(line)
+		if not is_sent and not message.place.is_empty():
+			box.add_child(_place_desk.show_button(message.place))
 
 
 ## Asks the server for a fresh view now (also used after a send).

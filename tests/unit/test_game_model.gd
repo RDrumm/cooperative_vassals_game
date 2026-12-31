@@ -303,7 +303,7 @@ func test_message_draft_survives_refresh() -> void:
 	draft.text = "   "
 	assert_false(draft.can_send(), "blank text cannot be sent")
 	draft.text = "x"
-	draft.clear_text()
+	draft.clear_sent()
 	assert_eq(draft.text, "")
 
 
