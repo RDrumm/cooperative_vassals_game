@@ -1,7 +1,8 @@
 extends GutTest
 ## Covers how the app shows Wagons (#503): what the parser reads of own and other Wagons and of a
 ## lost one's cargo, what the map draws, what a tap on a Wagon shows and that it follows the view,
-## and that a lost Wagon gets the loss notice and a gravestone that both say what it carried.
+## the path drawn for each own Wagon the popup shows (#549), and that a lost Wagon gets the loss
+## notice and a gravestone that both say what it carried.
 
 const GOLDEN := "res://tests/contract/view_seat0.json"
 const STORE_PATH := "user://test_wagons.json"
@@ -215,3 +216,128 @@ func test_tap_on_the_game_screen_opens_the_info() -> void:
 	assert_ne(screen._wagon_info.text(), before)
 	screen._on_space_tapped("-3,0")
 	assert_false(screen._wagon_info.visible)
+
+
+## A map of a straight line of hexes, with own Wagons "w1" and "w2" walking from "-3,0" to "0,0" and
+## another seat's "w3" beside them, under a popup open on "-3,0".
+func _wagon_map() -> MapView:
+	var view := GameView.new()
+	view.spaces.assign(["-3,0", "-2,0", "-1,0", "0,0"])
+	for id: String in ["w1", "w2", "w3"]:
+		var wagon := GameView.Wagon.new()
+		wagon.id = id
+		wagon.seat = 2 if id == "w3" else view.seat
+		wagon.travel = GameView.Travel.new()
+		wagon.travel.from_space = "-3,0"
+		wagon.travel.to_space = "-2,0"
+		wagon.travel.arrives_at = 1000
+		wagon.travel.destination = "0,0"
+		view.wagons.append(wagon)
+	var map: MapView = autofree(MapView.new())
+	map.size = Vector2(360, 300)
+	map.view = view
+	var info := WagonInfo.new()
+	map.add_wagon_info(info)
+	info.open(view, "-3,0", 0)
+	return map
+
+
+func _lines(map: MapView, now_ms: int = 0) -> Array[PackedVector2Array]:
+	return map.wagon_route_points(map.camera, map.camera.hex_size, now_ms)
+
+
+## Every own Wagon the popup shows has a line from its cart through each hex to the destination,
+## also outside vision; another seat's has none, and closing the popup takes the lines away.
+func test_shown_own_wagons_have_a_path() -> void:
+	var map := _wagon_map()
+	var lines := _lines(map)
+	assert_eq(lines.size(), 2, "the two own ones, not the other seat's")
+	var radius := map.camera.hex_size
+	var cart := MapLayout.center_of("-3,0", map.camera) + MapView.WAGON_OFFSET * radius
+	assert_eq(lines[0].size(), 4)
+	assert_eq(lines[0][0], cart)
+	for index: int in [1, 2, 3]:
+		var space: String = ["-2,0", "-1,0", "0,0"][index - 1]
+		assert_eq(lines[0][index], MapLayout.center_of(space, map.camera), space)
+	map._wagon_info.close()
+	assert_eq(_lines(map).size(), 0)
+
+
+## The line starts where the cart is drawn once the step is over, follows a new view, stays for a
+## Wagon waiting for a fight and goes when the Wagon is no longer there.
+func test_wagon_path_follows_the_wagon() -> void:
+	var map := _wagon_map()
+	assert_eq(_lines(map)[0].size(), 4)
+	var moved := _lines(map, 1000)[0]
+	assert_eq(moved.size(), 3, "the space it left is dropped")
+	var radius := map.camera.hex_size
+	var cart := MapLayout.center_of("-2,0", map.camera) + MapView.WAGON_OFFSET * radius
+	assert_eq(moved[0], cart)
+	var next := _wagon_map().view
+	next.wagons[0].travel.destination = "-1,0"
+	next.wagons[0].travel.waiting = true
+	next.wagons.remove_at(1)
+	map.view = next
+	var lines := _lines(map, 5000)
+	assert_eq(lines.size(), 1, "w2 is gone")
+	assert_eq(lines[0].size(), 3, "a waiting Wagon is still in the space it left")
+	assert_eq(lines[0][-1], MapLayout.center_of("-1,0", map.camera))
+
+
+## A Wagon on its last step is at its destination when that step ends: no line is left.
+func test_wagon_path_ends_at_the_destination() -> void:
+	var map := _wagon_map()
+	for wagon in map.view.wagons:
+		wagon.travel.destination = "-2,0"
+	assert_eq(_lines(map)[0].size(), 2)
+	assert_eq(_lines(map, 1000).size(), 0)
+
+
+## The path goes round by the roads as the view has them: a damaged road on the direct way sends it
+## along the better one.
+func test_wagon_route_uses_the_view_road_conditions() -> void:
+	var view := GameView.new()
+	view.spaces.assign(["0,0", "1,0", "2,0", "0,1", "1,1"])
+	view.terrain = { "2,0": "forest" }
+	for pair: Array in [["1,0", "2,0"], ["1,0", "1,1"], ["1,1", "2,0"]]:
+		var edge := GameView.Edge.new()
+		edge.from_space = pair[0]
+		edge.to_space = pair[1]
+		edge.road_condition = 100.0
+		view.edges.append(edge)
+	var wagon := GameView.Wagon.new()
+	wagon.travel = GameView.Travel.new()
+	wagon.travel.from_space = "0,0"
+	wagon.travel.to_space = "1,0"
+	wagon.travel.arrives_at = 1000
+	wagon.travel.destination = "2,0"
+	assert_eq(Array(RouteFinder.wagon_route(view, wagon, 0)), ["0,0", "1,0", "2,0"])
+	view.edges[0].road_condition = 10.0
+	assert_eq(Array(RouteFinder.wagon_route(view, wagon, 0)), ["0,0", "1,0", "1,1", "2,0"])
+
+
+## On the game screen the tapped Wagon's path is painted, and tapping elsewhere takes it away.
+func test_game_screen_draws_the_tapped_wagons_path() -> void:
+	var store := SessionStore.new(ServerConfig.DEFAULT_URL, STORE_PATH)
+	store.write("acc-1", "tok-1")
+	var api := FakeApiClient.new()
+	api.queue(ApiResult.success(200, _body()))
+	var session := Session.new(api, store)
+	session.load_saved()
+	var entry := GameEntry.new()
+	entry.game_id = "g1"
+	entry.seat_count = 3
+	var screen := GameScreen.new()
+	screen.service = GameService.new(session)
+	screen.entry = entry
+	add_child_autofree(screen)
+	screen.set_process(false)
+	screen.refresh_now()
+	var map := screen._map
+	var radius := map.camera.hex_size
+	assert_eq(map.wagon_route_points(map.camera, radius, NOW).size(), 0)
+	screen._on_space_tapped("-1,0")
+	assert_eq(map.wagon_route_points(map.camera, radius, NOW).size(), 1)
+	screen._on_space_tapped("-3,0")
+	assert_eq(map.wagon_route_points(map.camera, radius, NOW).size(), 0)
+

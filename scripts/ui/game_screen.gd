@@ -296,7 +296,7 @@ func _build() -> void:
 	_map.add_child(_loss_info)
 	_wagon_info = WagonInfo.new()
 	_wagon_info.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_map.add_child(_wagon_info)
+	_map.add_wagon_info(_wagon_info)
 	_repair_strip = RepairStrip.new()
 	_repair_strip.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_repair_strip.repair_pressed.connect(add_repair)

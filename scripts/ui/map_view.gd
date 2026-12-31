@@ -6,13 +6,14 @@ extends Control
 ## Names and intel are drawn only for the hexes on screen and only when they are big enough to read.
 ## Everything of a player is in that player's colour (`GamePalette`), and what is another seat's
 ## also carries its seat number. Fights, wounds, damaged spaces and stopped walkers are marked as
-## `MapWarArt` draws them (#421), a badge marks each space the seat's own Builders are repairing
-## (#451), the selected moving unit has a line along every hex it will cross, inside and outside
-## vision (`RouteFinder`), an order not yet sent has a dashed line along the route it would give,
-## idle bearers are dots in the own hold, lost ones rings in the same row, and travelling bearers
-## are letters in the space they are in, labelled with where they are going, as are Wagons, drawn
-## as carts (#503). A lighter progress marker moves along the edge from the server clock; it is a
-## testing aid switched off with `show_progress`.
+## `MapWarArt` draws them (#421), and a badge marks each space the seat's own Builders are repairing
+## (#451). The selected moving unit has a line along every hex it will cross, inside and outside
+## vision (`RouteFinder`), and so has each own Wagon the open `WagonInfo` shows (#549). An order not
+## yet sent has a dashed line along the route it would give. Idle bearers are dots in the own hold,
+## lost ones rings in the same row, and travelling bearers are letters in the space they are in,
+## labelled with where they are going, as are Wagons, drawn as carts (#503). A lighter progress
+## marker moves along the edge from the server clock; it is a testing aid switched off with
+## `show_progress`.
 ##
 ## Input: a drag pans, the mouse wheel and a two-finger pinch zoom (a touchpad pinch too), and a tap
 ## (a press and release that did not drag) on a hex emits `space_tapped`, at any zoom. A mouse
@@ -97,6 +98,9 @@ var _route_key: Array = []
 ## The route of the order not yet sent, and the view, unit and destination it was worked out for.
 var _preview: Array[String] = []
 var _preview_key: Array = []
+## The open Wagon popup, and the routes worked out for its Wagons in this view, by id and space.
+var _wagon_info: WagonInfo = null
+var _wagon_routes: Dictionary[String, Array] = { }
 
 ## The hex id of every space in the view that has one, with its unit centre, for culling.
 var _hex_spaces: Array[String] = []
@@ -372,6 +376,7 @@ func _rebuild() -> void:
 	_rebuild_deposits()
 	ground.show_view(view)
 	_visible_key = []
+	_wagon_routes = { }
 	_hex_spaces = []
 	_hex_centers = PackedVector2Array()
 	if view == null:
@@ -604,7 +609,7 @@ func selected_route_points(on: MapCamera, radius: float) -> PackedVector2Array:
 	if key != _route_key:
 		_route_key = key
 		_route = RouteFinder.unit_route(view, unit)
-	return _route_points(_route, unit, on, radius)
+	return _route_points(_route, _disc_offset(unit, radius), on)
 
 
 ## The pixel points of the route the order not yet sent would give the selected unit: from its disc
@@ -620,21 +625,22 @@ func preview_route_points(on: MapCamera, radius: float) -> PackedVector2Array:
 	if key != _preview_key:
 		_preview_key = key
 		_preview = RouteFinder.fastest_path(view, unit.space, order.destination)
-	return _route_points(_preview, unit, on, radius)
+	return _route_points(_preview, _disc_offset(unit, radius), on)
 
 
-## The pixel points of a route that starts at a unit's disc and goes through the centre of each hex.
-func _route_points(
-		route: Array[String],
-		unit: GameView.Unit,
-		on: MapCamera,
-		radius: float,
-) -> PackedVector2Array:
-	var points := PackedVector2Array()
+## Where a unit's disc is from the middle of its hex, in pixels.
+func _disc_offset(unit: GameView.Unit, radius: float) -> Vector2:
 	var offset := Vector2.ZERO
 	for marker in MapMarkers.for_view(view):
 		if marker.unit == unit:
 			offset = marker.offset * radius
+	return offset
+
+
+## The pixel points of a route that starts `offset` from the middle of its first hex, at the
+## walker's picture, and goes through the centre of each hex after it.
+func _route_points(route: Array[String], offset: Vector2, on: MapCamera) -> PackedVector2Array:
+	var points := PackedVector2Array()
 	for index in route.size():
 		var space := route[index]
 		if not MapLayout.has_space(space):
@@ -642,6 +648,34 @@ func _route_points(
 		var center := MapLayout.center_of(space, on)
 		points.append(center + offset if index == 0 else center)
 	return points
+
+
+## Puts the Wagon popup over the map; the own Wagons it shows get their paths drawn.
+func add_wagon_info(info: WagonInfo) -> void:
+	_wagon_info = info
+	add_child(info)
+
+
+## The pixel points of the path of each own Wagon the open popup shows: from the cart through the
+## centre of each hex it will cross to its destination. Needs `view`.
+func wagon_route_points(on: MapCamera, radius: float, server_ms: int) -> Array[PackedVector2Array]:
+	var lines: Array[PackedVector2Array] = []
+	if _wagon_info == null:
+		return lines
+	var ids := _wagon_info.shown_ids()
+	for wagon in view.wagons:
+		# Another seat's Wagon gets no line (#549).
+		if wagon.seat != view.seat or not ids.has(wagon.id):
+			continue
+		var key := "%s %s" % [wagon.id, MapLayout.space_of(wagon.travel, server_ms)]
+		if not _wagon_routes.has(key):
+			_wagon_routes[key] = RouteFinder.wagon_route(view, wagon, server_ms)
+		var route: Array[String] = []
+		route.assign(_wagon_routes[key])
+		var points := _route_points(route, WAGON_OFFSET * radius, on)
+		if points.size() >= 2:
+			lines.append(points)
+	return lines
 
 
 ## The route lines first, so they never cover a disc. The dashed preview goes over the solid line,
@@ -653,6 +687,9 @@ func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 		# Outlined, so it reads on water as well as on land.
 		_paint_line(route, GamePalette.LINE, ROUTE_WIDTH + 2.0)
 		_paint_line(route, GamePalette.player_color(view.seat), ROUTE_WIDTH)
+	for line in wagon_route_points(on, radius, server_ms):
+		_paint_line(line, GamePalette.LINE, ROUTE_WIDTH + 2.0)
+		_paint_line(line, GamePalette.player_color(view.seat), ROUTE_WIDTH)
 	var preview := preview_route_points(on, radius)
 	if preview.size() >= 2:
 		var dash := clampf(radius * PREVIEW_DASH, PREVIEW_DASH_MIN, PREVIEW_DASH_MAX)
