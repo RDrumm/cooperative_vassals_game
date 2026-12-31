@@ -154,7 +154,7 @@ hold or in the King's land, and the game also adds its own every 6 game hours.
 `dev.sh qa view 0` and `dev.sh qa reveal` show the space ids of seat 0's hold and towns.
 
 1. `dev.sh qa wagon 0 <hold> <town> wood=5 food=3`: window 1 shows a cart in seat 0's colour. Tap it to see
-   where it goes, what it carries and when it arrives.
+   where it goes, what it carries and how long until it arrives.
 2. `dev.sh qa advance 2h`: it arrives and is gone. Send one from a town to the hold to see the supply go up.
 3. Send another, then `dev.sh qa spawn enemy <a space on its way>` and advance: window 1 shows "Wagon lost" with the
    cargo and a gravestone.
@@ -192,9 +192,9 @@ towns.
 ## The Milestone 1 click-through
 
 1. `bash tools/local/dev.sh up --players 3`. Each window shows "Your games" with one game; open it. The game screen
-   shows the game's name, "Seat N", a small "ID <first 8 characters>", the game time, the hex map (your hold outlined,
-   fog outside your vision) and the composer (recipient, message, Send). The inbox starts closed: press Inbox in each
-   window to see the Received and Sent lists. The view refreshes every 5 seconds.
+   shows the game's name, "Seat N", a small "ID <first 8 characters>", the game time, the hex map (fog outside your
+   vision) and the composer (recipient, message, Send). The inbox starts closed: press Inbox in each window to see the
+   Received and Sent lists. The view refreshes every 5 seconds.
 2. In window 1 pick the recipient seat for window 2, type a message, press Send. A bearer leaves seat 0's hold on the
    map, and the Sent list shows "dispatched". Window 2's Received list stays empty until the bearer arrives.
 3. `bash tools/local/dev.sh qa advance 10m` (or `speed 60`) until the bearer arrives: the message shows in window 2's

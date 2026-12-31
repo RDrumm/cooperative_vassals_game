@@ -179,7 +179,12 @@ if grep -niE '(echo|printf).*(seat[[:space:]]*[$%]|player\$)' tools/local/dev.sh
 fi
 
 # Only the QA commands that take a game id get one filled in.
-for cmd in pause resume speed refresh advance view deliver spawn remove raid order intel reveal kick opened frozen supply wagon; do
+# Read from the QA CLI's help, so a new command that takes a game cannot be left out (#556).
+game_commands="$(sed -n 's/^  \([a-z][a-z-]*\) <game>.*/\1/p' server/src/qa-cli.ts | sort -u)"
+for cmd in pause wagon town; do
+	grep -qx "$cmd" <<<"$game_commands" || { echo "FAIL: the QA help was not read: no $cmd in it"; fail=1; }
+done
+for cmd in $game_commands; do
 	qa_command_needs_game "$cmd"
 	expect "qa $cmd takes the current game" 0 $?
 done

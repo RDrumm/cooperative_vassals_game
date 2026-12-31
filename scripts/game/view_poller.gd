@@ -66,6 +66,13 @@ func current_interval() -> float:
 	return _default_interval
 
 
+## Game time now, or `shown`'s own before the clock has a reading.
+func game_now_ms(shown: GameView) -> int:
+	if clock.synced:
+		return clock.now_ms(int(_device_now.call()))
+	return shown.server_time
+
+
 ## Called every frame with the frame time; refreshes when the interval has passed.
 func tick(delta: float) -> void:
 	if not _active:

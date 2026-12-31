@@ -1,7 +1,8 @@
 extends GutTest
 ## Covers Builders and the build queue on the client (#530): how the view's Builders and jobs are
-## parsed, what the "Build" panel says, dragging, removing and resuming jobs, the strip a tap on a
-## damaged space opens, and the requests the game screen sends.
+## parsed, what the "Build" panel says, removing and resuming jobs (dragging is in
+## `test_build_drag.gd`), the strip a tap on a damaged space opens, and the requests the game
+## screen sends.
 
 const STORE_PATH := "user://test_build_panel.json"
 const GOLDEN := "res://tests/contract/view_seat0.json"
@@ -155,22 +156,26 @@ func test_panel_lists_builders_and_jobs() -> void:
 	assert_eq(
 		panel.builder_lines(),
 		[
-			"Builder 1: repairing 0,1, 1:00:00 left",
+			"Builder 1: repairing 0,1, 1 h left",
 			"Builder 2: on the way home",
-			"Builder 3: lost, back at game time 24:00:05",
+			"Builder 3: lost, back in 24 h",
 		] as Array[String],
 	)
 	assert_eq(
 		panel.job_lines(),
 		[
-			"1. Repair road: 0,1\nBuilder 1 repairing, 1:00:00 left",
+			"1. Repair road: 0,1\nBuilder 1 repairing, 1 h left",
 			"2. Repair road: your town\nPaused: Builder lost",
 			"3. Repair road: Seat 2's hold\nWaiting",
 		] as Array[String],
 	)
-	panel.update_times(6000)
-	assert_eq(panel.builder_lines()[0], "Builder 1: repairing 0,1, 0:59:59 left")
-	assert_string_contains(panel.job_lines()[0], "0:59:59 left")
+	panel.update_times(65000)
+	assert_eq(panel.builder_lines()[0], "Builder 1: repairing 0,1, 59 min left")
+	assert_string_contains(panel.job_lines()[0], "59 min left")
+	assert_eq(panel.builder_lines()[2], "Builder 3: lost, back in 23 h 59 min")
+	panel.update_times(90000000)
+	assert_eq(panel.builder_lines()[0], "Builder 1: repairing 0,1, 1 min left", "never 0 min")
+	assert_eq(panel.builder_lines()[2], "Builder 3: lost, back in 1 min", "never 0 min")
 
 
 ## A Builder at its hold, stopped by a fight or on the way to its job says so, as does its job.
@@ -216,63 +221,6 @@ func test_panel_buttons_follow_the_job() -> void:
 	panel.set_busy(true)
 	assert_true(panel.job_button(J1, "remove").disabled)
 	assert_false(panel.job_button(J1, "open").disabled)
-
-
-## Letting a waiting job go above another waiting one asks to put it in front, below the last one to
-## put it at the end; a started job is never passed, and no change asks nothing.
-func test_dragging_asks_for_a_move() -> void:
-	var panel := await _panel(_queue())
-	watch_signals(panel)
-	panel.drop("c", _middle(panel, "c"))
-	assert_signal_not_emitted(panel, "move_requested", "back where it was")
-	panel.drop("d", _middle(panel, "a") - 500.0)
-	assert_signal_emitted_with_parameters(panel, "move_requested", ["d", "b"])
-	await wait_process_frames(2)
-	panel.drop("b", _middle(panel, "d") + 500.0)
-	assert_signal_emitted_with_parameters(panel, "move_requested", ["b", ""])
-
-
-## A view that arrives during a drag does not rebuild the list under the finger.
-func test_a_drag_holds_the_list() -> void:
-	var view := _queue()
-	var panel := await _panel(view)
-	var handle := panel.job_button("b", "drag")
-	var press := InputEventMouseButton.new()
-	press.button_index = MOUSE_BUTTON_LEFT
-	press.pressed = true
-	handle.gui_input.emit(press)
-	var shorter := _queue()
-	shorter.builds.pop_back()
-	panel.show_view(shorter, 0)
-	assert_eq(panel.job_button("b", "drag"), handle)
-	var release := InputEventMouseButton.new()
-	release.button_index = MOUSE_BUTTON_LEFT
-	release.global_position = Vector2(0, _middle(panel, "b"))
-	handle.gui_input.emit(release)
-	await wait_process_frames(2)
-	assert_eq(panel.job_lines().size(), 3, "the newer view is shown after the drop")
-
-
-## A job that arrives during a drag has no row yet: the drop still asks for its move.
-func test_a_job_arriving_mid_drag_does_not_break_the_drop() -> void:
-	var panel := await _panel(_queue())
-	watch_signals(panel)
-	var handle := panel.job_button("b", "drag")
-	var press := InputEventMouseButton.new()
-	press.button_index = MOUSE_BUTTON_LEFT
-	press.pressed = true
-	handle.gui_input.emit(press)
-	var longer := _queue()
-	var added := GameView.BuildJob.new()
-	added.id = "e"
-	added.kind = "repair"
-	added.space = "5,0"
-	longer.builds.append(added)
-	panel.show_view(longer, 0)
-	panel.drop("b", 10000.0)
-	assert_signal_emitted_with_parameters(panel, "move_requested", ["b", ""])
-	await wait_process_frames(2)
-	assert_eq(panel.job_lines().size(), 5)
 
 
 ## An empty queue says how to add to it.
@@ -332,6 +280,29 @@ func test_tapping_a_damaged_space_asks() -> void:
 	strip.repair_button().pressed.emit()
 	await wait_process_frames(2)
 	assert_eq(_posts(api), [["/games/g1/builds", { "space": "-2,0" }]])
+	assert_false(strip.visible, "the job is added: nothing more to do")
+
+
+## Repair works with the build panel closed. The strip closes too when the job is already queued,
+## stays for another try after a failed send, and is not closed for a space tapped since.
+func test_repair_closes_the_strip_only_when_done() -> void:
+	var api := FakeApiClient.new()
+	var screen := await _open(api)
+	var strip: RepairStrip = _child(screen, RepairStrip)
+	screen._on_space_tapped("-2,0")
+	strip.repair_button().pressed.emit()
+	assert_false(strip.visible, "already queued")
+	screen._poller.view.builds.clear()
+	# The first tap selected the unit there; the next would only choose its destination.
+	screen._on_order_cancelled()
+	screen._on_space_tapped("-2,0")
+	assert_false((_child(screen, BuildPanel) as BuildPanel).visible)
+	api.clear_queue()
+	api.queue(ApiResult.network_failure())
+	await screen.add_repair("-2,0")
+	assert_true(strip.visible, "failed: try again")
+	strip.close_for("9,9")
+	assert_true(strip.visible, "asks about another space")
 
 
 ## While a unit's destination is being chosen a tap only sets it.

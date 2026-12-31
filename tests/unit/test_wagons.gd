@@ -85,20 +85,51 @@ func test_lost_wagon_notice_and_stone_say_what_it_carried() -> void:
 	assert_string_contains(info, "Wagon with Logs 2, Wood 9")
 
 
-## The text of an own Wagon has destination, cargo and arrival time; another seat's names the seat
-## and gives no arrival time; a stopped one says that it waits.
+## The text of an own Wagon has destination, cargo and the time left until it arrives; another
+## seat's names the seat and gives no time; a stopped one says that it waits and counts nothing
+## down.
 func test_wagon_text() -> void:
 	var view := _view()
-	var own := WagonInfo.wagon_text(view, view.wagons[0])
+	var own := WagonInfo.wagon_text(view, view.wagons[0], NOW)
 	assert_string_starts_with(own, "Your Wagon to ")
 	assert_string_contains(own, "Grain 40, Food 7")
-	assert_string_contains(own, ServerClock.format_game_time(1351000))
-	var other := WagonInfo.wagon_text(view, view.wagons[1])
+	assert_string_contains(own, "Arrives in 23 min")
+	var other := WagonInfo.wagon_text(view, view.wagons[1], NOW)
 	assert_string_starts_with(other, "%s's Wagon to " % GameEntry.seat_label(2))
 	assert_string_contains(other, "Gold 12")
 	assert_false(other.contains("Arrives"), other)
 	view.wagons[0].travel.waiting = true
-	assert_string_contains(WagonInfo.wagon_text(view, view.wagons[0]), "Waiting for a fight")
+	var waiting := WagonInfo.wagon_text(view, view.wagons[0], NOW)
+	assert_string_contains(waiting, "Waiting for a fight")
+	assert_false(waiting.contains("Arrives"), waiting)
+
+
+## A time still to go is shown in whole minutes rounded up, so it never reads "0 min".
+func test_format_left() -> void:
+	var rows := {
+		-1000: "1 min",
+		0: "1 min",
+		1: "1 min",
+		60_000: "1 min",
+		60_001: "2 min",
+		3_600_000: "1 h",
+		4_800_000: "1 h 20 min",
+	}
+	for ms: int in rows:
+		assert_eq(ServerClock.format_left(ms), rows[ms], "%d ms" % ms)
+
+
+## The open popup counts the time left down between views, and never reads zero.
+func test_the_popup_counts_down() -> void:
+	var view := _view()
+	var info := WagonInfo.new()
+	add_child_autofree(info)
+	info.open(view, "-1,0", NOW)
+	assert_string_contains(info.text(), "Arrives in 23 min")
+	info.refresh(view, NOW + 600000)
+	assert_string_contains(info.text(), "Arrives in 13 min")
+	info.refresh(view, 2000000)
+	assert_string_contains(info.text(), "Arrives in 1 min")
 
 
 ## A tap's space names the Wagons drawn there: the space left until the step's end, then the next.
@@ -119,10 +150,10 @@ func test_info_follows_the_view_and_closes() -> void:
 	assert_true(info.visible)
 	view.wagons[0].travel.from_space = "-2,0"
 	view.wagons[0].cargo[0].amount = 1
-	info.refresh(view)
+	info.refresh(view, NOW)
 	assert_string_contains(info.text(), "Grain 1,")
 	view.wagons.remove_at(0)
-	info.refresh(view)
+	info.refresh(view, NOW)
 	assert_false(info.visible)
 	info.open(view, "5,5", NOW)
 	assert_false(info.visible, "nothing there")
@@ -176,5 +207,11 @@ func test_tap_on_the_game_screen_opens_the_info() -> void:
 	screen._wagon_info.close_button().pressed.emit()
 	assert_false(screen._wagon_info.visible)
 	screen._on_space_tapped("-1,0")
+	# The screen counts the open popup down as the game clock runs.
+	var before := screen._wagon_info.text()
+	var later := screen._poller.clock.now_ms(ServerClock.device_now_ms()) + 600000
+	screen._poller.clock.observe(later, ServerClock.device_now_ms(), 1.0, true)
+	screen._process(0.0)
+	assert_ne(screen._wagon_info.text(), before)
 	screen._on_space_tapped("-3,0")
 	assert_false(screen._wagon_info.visible)

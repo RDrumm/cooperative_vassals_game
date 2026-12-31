@@ -1,12 +1,23 @@
 extends GutTest
-## Covers MapView without drawing: the idle bearer dots in the own hold and which space gets the
-## own-hold outline, the opening view centred on the own hold, tap, drag, mouse wheel and pinch
+## Covers MapView without drawing: the idle bearer dots in the own hold, that the hold gets no
+## outline, the opening view centred on the own hold, tap, drag, mouse wheel and pinch
 ## input (a tap on a hex still works while zoomed or panned and a drag is never a tap), the ground
 ## colours of every terrain, and that a generated 12-player map paints its ground.
 
 const SIZE := Vector2(360, 300)
 ## Hexes of a small map: a row from the hold of seat 0 ("-3,0") to the hold of seat 1 ("3,-3").
 const SPACES: Array[String] = ["-3,0", "-2,0", "-1,0", "0,0", "1,-1", "2,-2", "3,-3", "0,1", "0,2"]
+
+
+## A MapView that notes the spaces it outlines.
+class OutlineMap:
+	extends MapView
+
+	var outlined: Array[String] = []
+
+	func _draw_outline(space: String, color: Color, width: float) -> void:
+		outlined.append(space)
+		super(space, color, width)
 
 
 func _bearer(state: String) -> GameView.OwnBearer:
@@ -96,19 +107,21 @@ func test_bearers_are_drawn_only_between_hex_ids() -> void:
 	assert_false(MapView.draws_bearer(travel))
 
 
-## The outline goes on the hold of the view's own seat, so each seat gets a different one.
-func test_each_seat_has_its_own_hold_outlined() -> void:
-	var holds: Array[String] = ["-3,0", "3,-3", "0,2"]
-	for seat in holds.size():
-		var map := _map(seat, [])
-		assert_eq(map.outlined_own_hold(), holds[seat], "seat %d" % seat)
-
-
-## Nothing is outlined when the view does not contain the own hold, even if it has other holds.
-func test_no_outline_without_the_own_hold_in_view() -> void:
-	var map := _map(1, [])
-	map.view.spaces.erase("3,-3")
-	assert_eq(map.outlined_own_hold(), "")
+## The own hold is not outlined: its player colour and the "My hold" button tell it apart.
+func test_the_own_hold_is_not_outlined() -> void:
+	var map := OutlineMap.new()
+	map.size = SIZE
+	map.order = OrderDraft.new()
+	map.view = _view(0, [])
+	map.clock = ServerClock.new()
+	add_child_autofree(map)
+	await wait_process_frames(2)
+	assert_eq(map.outlined, [] as Array[String])
+	map.order.destination = "0,0"
+	map.queue_redraw()
+	await wait_process_frames(2)
+	assert_has(map.outlined, "0,0", "the destination still is")
+	assert_does_not_have(map.outlined, "-3,0", "the own hold")
 
 
 ## The game opens centred on the seat's own hold: the hold's hex is in the middle of the area, and

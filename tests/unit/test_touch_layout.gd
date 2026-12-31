@@ -382,6 +382,9 @@ func test_town_panel_fits_a_340_wide_phone() -> void:
 	var view := GameView.parse(
 		JSON.parse_string(FileAccess.get_file_as_string("res://tests/contract/view_seat0.json")),
 	)
+	# Full storage makes the widest amounts.
+	for line in view.own_towns[0].lines:
+		line.stored = line.capacity
 	var panel := TownPanel.new()
 	var frame := _frame()
 	GameTheme.apply(frame, GamePalette.menu_of(0))
