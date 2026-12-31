@@ -275,6 +275,33 @@ func test_a_cancelled_drag_lets_go() -> void:
 	assert_signal_not_emitted(panel, "move_requested")
 
 
+## A view from before the move, arriving while it is sent, does not put the dropped row back; one in
+## which either job has started or gone is shown as it is. After the send the view's order shows.
+func test_a_view_during_the_send_keeps_the_row() -> void:
+	var panel := await _panel(_queue())
+	panel.drop("d", 0.0)
+	panel.set_busy(true)
+	panel.show_view(_queue(), 0)
+	assert_eq(_ids(panel), ["1,0", "4,0", "2,0", "3,0"] as Array[String], "still dropped")
+	for case: Array in [["d", true], ["d", false], ["b", true], ["b", false]]:
+		var newer := _queue()
+		for job: GameView.BuildJob in newer.builds.duplicate():
+			if job.id != case[0]:
+				continue
+			if case[1]:
+				job.started = true
+			else:
+				newer.builds.erase(job)
+		var expected: Array[String] = []
+		for job in newer.builds:
+			expected.append(job.space)
+		panel.show_view(newer, 0)
+		assert_eq(_ids(panel), expected, str(case))
+	panel.set_busy(false)
+	panel.show_view(_queue(), 0)
+	assert_eq(_ids(panel), ["1,0", "2,0", "3,0", "4,0"] as Array[String], "sent")
+
+
 ## A move the server refuses puts the queue back in the view's order.
 func test_a_refused_move_puts_the_row_back() -> void:
 	var api := FakeApiClient.new()

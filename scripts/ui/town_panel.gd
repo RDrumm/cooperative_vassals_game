@@ -159,6 +159,8 @@ func _add_row(view: GameView, line: TownState.Line) -> void:
 			_grid.add_child(label)
 	var made := Row.new()
 	var goods := HBoxContainer.new()
+	# Narrow gaps here and beside the amount: full storage must still fit a narrow phone.
+	goods.add_theme_constant_override("separation", 2)
 	goods.add_child(GoodIcons.picture(line.good))
 	var arrow := Label.new()
 	arrow.text = "->"
@@ -177,6 +179,7 @@ func _add_row(view: GameView, line: TownState.Line) -> void:
 	TouchLayout.touch_sized_popup(made.request.get_popup())
 	_grid.add_child(TouchLayout.touch_sized(made.request))
 	var storage := HBoxContainer.new()
+	storage.add_theme_constant_override("separation", 0)
 	made.stored_icon = GoodIcons.picture(line.good)
 	storage.add_child(made.stored_icon)
 	made.stored = Label.new()

@@ -27,6 +27,9 @@ var _order: Array[String] = []
 var _start: Array[String] = []
 ## The waiting job the dragged one is shown in front of, or "" for the end.
 var _before: String = ""
+## The job whose move is being sent, or "", and the job it was put in front of.
+var _sent: String = ""
+var _sent_before: String = ""
 var _builder_labels: Array[Label] = []
 var _job_buttons: Dictionary[String, Button] = { }
 var _rows: Dictionary[String, Control] = { }
@@ -119,6 +122,8 @@ func update_times(now_ms: int) -> void:
 ## While a command is under way no other can be given.
 func set_busy(busy: bool) -> void:
 	_busy = busy
+	if not busy:
+		_sent = ""
 	for button: Node in find_children("*", "Button", true, false):
 		if button.has_meta("command"):
 			(button as Button).disabled = busy
@@ -169,6 +174,8 @@ func drop(job_id: String, y: float) -> void:
 		return
 	if not before.is_empty() and not _is_waiting(before):
 		return
+	_sent = job_id
+	_sent_before = before
 	_show_order(_moved(_order, job_id, before))
 	move_requested.emit(job_id, before)
 
@@ -181,6 +188,7 @@ func cancel_drag() -> void:
 
 ## Shows the queue in the view's own order again, unless a job is being held.
 func reset_order() -> void:
+	_sent = ""
 	if _dragged.is_empty():
 		_rebuild()
 
@@ -275,6 +283,16 @@ func _rebuild() -> void:
 		_add_label(EMPTY_TEXT)
 	for index in _view.builds.size():
 		_add_job(index)
+	_keep_sent_move()
+
+
+## While a move is being sent, a view from before it does not put the row back. A view in which
+## either job has started or gone is shown as it is.
+func _keep_sent_move() -> void:
+	if _sent.is_empty() or not _is_waiting(_sent):
+		return
+	if _sent_before.is_empty() or _is_waiting(_sent_before):
+		_show_order(_moved(_order, _sent, _sent_before))
 
 
 func _add_label(text_now: String) -> Label:

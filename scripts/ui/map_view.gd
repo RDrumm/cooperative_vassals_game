@@ -5,14 +5,14 @@ extends Control
 ## picture, which lies under this control; the holds, towns, units and raiders are `MapSprites`.
 ## Names and intel are drawn only for the hexes on screen and only when they are big enough to read.
 ## Everything of a player is in that player's colour (`GamePalette`), and what is another seat's
-## also carries its seat number. The viewer's own hold is outlined; fights, wounds, damaged spaces
-## and stopped walkers are marked as `MapWarArt` draws them (#421), a badge marks each space the
-## seat's own Builders are repairing (#451), the selected moving unit has a line along every hex it
-## will cross, inside and outside vision (`RouteFinder`), an order not yet sent has a dashed line
-## along the route it would give, idle bearers are dots in the own hold, lost ones rings in the same
-## row, and travelling bearers are letters in the space they are in, labelled with where they are
-## going, as are Wagons, drawn as carts (#503). A lighter progress marker moves along the edge from
-## the server clock; it is a testing aid switched off with `show_progress`.
+## also carries its seat number. Fights, wounds, damaged spaces and stopped walkers are marked as
+## `MapWarArt` draws them (#421), a badge marks each space the seat's own Builders are repairing
+## (#451), the selected moving unit has a line along every hex it will cross, inside and outside
+## vision (`RouteFinder`), an order not yet sent has a dashed line along the route it would give,
+## idle bearers are dots in the own hold, lost ones rings in the same row, and travelling bearers
+## are letters in the space they are in, labelled with where they are going, as are Wagons, drawn
+## as carts (#503). A lighter progress marker moves along the edge from the server clock; it is a
+## testing aid switched off with `show_progress`.
 ##
 ## Input: a drag pans, the mouse wheel and a two-finger pinch zoom (a touchpad pinch too), and a tap
 ## (a press and release that did not drag) on a hex emits `space_tapped`, at any zoom. A mouse
