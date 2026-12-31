@@ -85,7 +85,10 @@ export function canBeHit(config: Moment["config"], thing: Thing): boolean {
   return thing.level < steps || thing.stores;
 }
 
-/** Takes the raid's portion out of a place's stores and says what went, a good at a time. */
+/**
+ * Takes the raid's portion out of a place's stores and says what went, a good at a time. A town's good is rounded once
+ * over its pool and line storage together (designer, 2026-12-31), and comes out of the pool first.
+ */
 async function takeFrom(
   client: pg.PoolClient,
   { gameId, config }: Moment,
@@ -93,9 +96,14 @@ async function takeFrom(
   placeId: string,
 ): Promise<GoodAmount[]> {
   const taken = await client.query<{ good: Good; amount: number }>(
-    `WITH portion AS (
-       SELECT place_kind, good, ((amount::bigint * $4 + 99) / 100)::integer AS amount FROM stores
-       WHERE game_id = $1 AND place_kind = ANY($2::text[]) AND place_id = $3 AND amount > 0
+    `WITH held AS (
+       SELECT place_kind, good, amount, sum(amount) OVER (PARTITION BY good) AS total,
+         sum(amount) OVER (PARTITION BY good ORDER BY place_kind = 'refinery') - amount AS ahead
+       FROM stores WHERE game_id = $1 AND place_kind = ANY($2::text[]) AND place_id = $3 AND amount > 0
+     ), portion AS (
+       SELECT place_kind, good,
+         LEAST(amount, GREATEST((total * $4 + 99) / 100 - ahead, 0))::integer AS amount
+       FROM held
      ), gone AS (
        UPDATE stores s SET amount = s.amount - p.amount FROM portion p
        WHERE s.game_id = $1 AND s.place_kind = p.place_kind AND s.place_id = $3 AND s.good = p.good

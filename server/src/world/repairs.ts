@@ -138,7 +138,8 @@ interface JobRow {
 /**
  * Deletes the repairs with nothing left to do: a waiting one once nothing on its space is damaged that its seat may
  * repair, a started one once nothing in its reach is (a Builder on the way goes on for the neighbours, designer,
- * 2026-12-30).
+ * 2026-12-30). A started one also goes when no Builder is on it and its space cannot be reached any more: a removed
+ * fishery leaves open water, where no Builder can be sent.
  */
 async function dropDoneJobs(client: pg.PoolClient, moment: Moment, damaged: Damaged): Promise<void> {
   const jobs = await client.query<JobRow>(
@@ -157,7 +158,8 @@ async function dropDoneJobs(client: pg.PoolClient, moment: Moment, damaged: Dama
       continue;
     }
     const at = stand ?? (await repairStand(client, moment.gameId, seat, space));
-    if (choose(moment.map, damaged, { seat, at, jobSpace: space, current: null }) === null) {
+    const stranded = !moment.map.reachable(moment.map.holdForSeat(seat), at);
+    if (stranded || choose(moment.map, damaged, { seat, at, jobSpace: space, current: null }) === null) {
       done.push(id);
     }
   }

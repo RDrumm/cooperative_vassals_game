@@ -8,13 +8,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
-import { addRepair, removeBuilding } from "../src/world/builders.ts";
+import { addRepair, removeBuilding, resumeJob } from "../src/world/builders.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { damageSpace } from "../src/world/damage.ts";
 import type { Hit } from "../src/world/damage.ts";
 import { createGame, scheduleEvent } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
-import { qaRaid, qaSetIntel, qaSpawnUnit, qaStockTown } from "../src/world/qa.ts";
+import { qaRaid, qaRemoveUnit, qaSetIntel, qaSpawnUnit, qaStockTown } from "../src/world/qa.ts";
 import { resolveRuleset, RulesetError } from "../src/world/ruleset.ts";
 import type { Ruleset } from "../src/world/ruleset.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
@@ -192,6 +192,43 @@ describe("raid damage to towns, buildings and sites", () => {
     assert.equal((await view(id)).losses.length, 3);
   });
 
+  /**
+   * Guards the one rounding of a town's good over its pool and line storage: 10 in the line and 1 in the pool lose 3,
+   * the pool's first, not 1 and 3.
+   */
+  it("rounds a town's share once over the pool and the line storage", async () => {
+    const id = await game();
+    await put(id, "town", "1,0", "stone", 1);
+    await put(id, "refinery", "1,0", "stone", 10);
+    const hits = await hit(id, "1,0");
+    assert.deepEqual(hits.find((one) => one.kind === "town")?.taken, [{ good: "stone", amount: 3 }]);
+    assert.equal(await held(id, "town", "1,0", "stone"), 0);
+    // 8 are left, one of which the line has just started on.
+    assert.equal(await held(id, "refinery", "1,0", "stone"), 7);
+  });
+
+  /** Guards damage being for refining only: a fully damaged town still makes gold and its Wagon leaves with it. */
+  it("still makes gold and sends the Wagons of a fully damaged town", async () => {
+    const id = await game({ raid_take_percent: 0 }, 7, true);
+    await hit(id, "1,0");
+    await hit(id, "1,0");
+    // The population's gold comes at its own moments, so take the Wagons one by one until one carries some.
+    let gold: number[] = [];
+    for (let turn = 0; turn < 4 && gold.length === 0; turn += 1) {
+      await db.pool.query("DELETE FROM wagons WHERE game_id = $1", [id]);
+      const seen = await view(id);
+      await pass(id, (seen.towns[0]?.nextWagonAt as number) - seen.serverTime);
+      const sent = await db.pool.query<{ amount: number }>(
+        `SELECT s.amount FROM wagons w JOIN stores s ON s.game_id = w.game_id AND s.place_id = w.id::text
+         WHERE w.game_id = $1 AND w.space = '1,0' AND w.seat = 0 AND s.good = 'gold'`,
+        [id],
+      );
+      gold = sent.rows.map((row) => row.amount);
+    }
+    assert.deepEqual(gold, [resolveRuleset({}).town_gold_per_step]);
+    assert.ok((await levels(id)).includes("1,0 town 2"), "still fully damaged");
+  });
+
   /** Guards the unclaimed town: a town no seat owns has no damage, only the road on its space. */
   it("hits only the road of an unclaimed town", async () => {
     const id = await game();
@@ -351,6 +388,14 @@ describe("raid damage to towns, buildings and sites", () => {
     assert.deepEqual(order, ["2,0 road 1", "1,0 town 1", "1,0 road 1", "3,0 road 1"]);
   });
 
+  /** Guards the owner check of the repair command where no road is damaged: another seat's town is nothing to it. */
+  it("refuses another seat the repair of a damaged town with a whole road", async () => {
+    const id = await game();
+    await db.pool.query("INSERT INTO space_damage (game_id, space, kind, damaged_at) VALUES ($1, '1,0', 'town', 0)", [id]);
+    await assert.rejects(repair(id, "1,0", 1), code("not_damaged"));
+    await repair(id, "1,0");
+  });
+
   /** Guards another seat's Builder: it takes the road of a damaged town's space and leaves the town to its owner. */
   it("lets another seat repair the road but not the town", async () => {
     const id = await game();
@@ -385,6 +430,73 @@ describe("raid damage to towns, buildings and sites", () => {
     assert.deepEqual(await levels(id), ["3,0 road 1"]);
     await pass(id, 4 * HOUR);
     assert.deepEqual(await levels(id), []);
+  });
+
+  const act = (id: string, jobId: string): Parameters<typeof resumeJob>[1] =>
+    ({ gameId: id, seat: 0, accountId: NO_PLAYER, jobId });
+  const remove = (id: string, space: string): Promise<void> =>
+    removeBuilding(world, { gameId: id, seat: 0, accountId: NO_PLAYER, space });
+
+  /**
+   * A damaged fishery with its repair queued, and the bank's road damaged too, so that something stays in reach of the
+   * water once the fishery is gone.
+   */
+  async function queuedFishery(): Promise<{ id: string; jobId: string }> {
+    const id = await game({ respawn_hours: 24 });
+    await building(id, "3,-1", { kind: "fishery", access: "3,0" });
+    await hit(id, "3,-1");
+    await hit(id, "3,0");
+    return { id, jobId: (await repair(id, "3,-1")).jobId };
+  }
+
+  /** Destroys the Builder on its way: a raider stands where it steps next. */
+  async function loseBuilder(id: string): Promise<void> {
+    const { unitId } = await qaSpawnUnit(world, id, { kind: "enemy", space: "2,0" });
+    await pass(id, 3 * HOP);
+    assert.equal((await view(id)).units.builders[0]?.state, "lost");
+    await qaRemoveUnit(world, id, unitId);
+  }
+
+  /** The Builder is back and the game goes on for every seat, with nothing left queued. */
+  async function goesOn(id: string): Promise<void> {
+    await pass(id, 30 * HOUR);
+    assert.equal((await view(id)).units.builders[0]?.state, "at_hold");
+    assert.deepEqual((await view(id)).builds, []);
+    await view(id, 1);
+  }
+
+  /**
+   * Guards a removed fishery's repair, resumed while no Builder is free and before the removal: the job goes with the
+   * fishery, since no Builder can be sent onto the water, and the game goes on.
+   */
+  it("drops a resumed fishery repair when the fishery is removed", async () => {
+    const { id, jobId } = await queuedFishery();
+    await loseBuilder(id);
+    await resumeJob(world, act(id, jobId));
+    await remove(id, "3,-1");
+    await goesOn(id);
+  });
+
+  /** Guards the other order: the removal drops the paused job, so there is nothing to resume. */
+  it("drops a paused fishery repair when the fishery is removed", async () => {
+    const { id, jobId } = await queuedFishery();
+    await loseBuilder(id);
+    await remove(id, "3,-1");
+    await assert.rejects(resumeJob(world, act(id, jobId)), code("job_not_found"));
+    await goesOn(id);
+  });
+
+  /**
+   * Guards a fishery removed while its Builder is on the way: the Builder goes on to the bank, and once it is lost the
+   * job goes instead of waiting for a Builder that cannot be sent onto the water.
+   */
+  it("drops the repair of a removed fishery when its Builder is then lost", async () => {
+    const { id, jobId } = await queuedFishery();
+    await remove(id, "3,-1");
+    assert.equal((await view(id)).builds.length, 1);
+    await loseBuilder(id);
+    await assert.rejects(resumeJob(world, act(id, jobId)), code("job_not_found"));
+    await goesOn(id);
   });
 
   /**

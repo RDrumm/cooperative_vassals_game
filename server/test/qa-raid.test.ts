@@ -253,7 +253,7 @@ describe("QA raid command", () => {
   /** Guards the CLI: `raid` is in the help, calls the route and prints its JSON, and bad arguments are a usage error. */
   it("has a CLI command", async () => {
     const id = await game();
-    const enemy = await raider(id, "a2");
+    const enemy = await raider(id, "c1");
     const fetchViaInject: FetchLike = async (url, init) => {
       const response = await app.inject({
         method: init.method as "GET" | "POST",
@@ -276,7 +276,7 @@ describe("QA raid command", () => {
     assert.equal(await run(["raid", id, enemy]), 0, err);
     const printed = JSON.parse(out) as { unitId: string; raid: { damaged: boolean } };
     assert.deepEqual([printed.unitId, printed.raid.damaged], [enemy, true]);
-    assert.deepEqual(await damaged(id), ["a1"]);
+    assert.deepEqual(await damaged(id), ["c1"]);
     assert.equal(await run(["raid", id]), 2);
     assert.equal(await run(["raid", id, enemy, "extra"]), 2);
   });

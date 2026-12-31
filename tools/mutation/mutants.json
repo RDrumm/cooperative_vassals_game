@@ -624,10 +624,13 @@
   {"id": "507-anyone-repairs", "area": "raids", "file": "server/src/world/repairs.ts", "find": "damage.owner === null || damage.owner === seat", "replace": "damage.owner === null || damage.owner !== null", "tests": ["server/test/raid-damage.test.ts"]},
   {"id": "507-road-first", "area": "raids", "file": "server/src/world/repairs.ts", "find": "d.kind = 'road', d.kind", "replace": "d.kind <> 'road', d.kind", "tests": ["server/test/raid-damage.test.ts"]},
   {"id": "507-space-not-finished", "area": "raids", "file": "server/src/world/repairs.ts", "find": "[jobSpace, at, current]", "replace": "[jobSpace, at]", "tests": ["server/test/raid-damage.test.ts"]},
-  {"id": "507-take-rounded-down", "area": "raids", "file": "server/src/world/damage.ts", "find": "+ 99) / 100", "replace": ") / 100", "tests": ["server/test/raid-damage.test.ts"]},
+  {"id": "507-take-rounded-down", "area": "raids", "file": "server/src/world/damage.ts", "find": "(total * $4 + 99) / 100", "replace": "(total * $4) / 100", "tests": ["server/test/raid-damage.test.ts"]},
   {"id": "507-kings-land-robbed", "area": "raids", "file": "server/src/world/damage.ts", "find": "if (inKingsLand(map, space)) {", "replace": "if (false) {", "tests": ["server/test/raid-damage.test.ts"]},
   {"id": "507-hidden-site-safe", "area": "raids", "file": "server/src/world/damage.ts", "find": "(b.revealed OR EXISTS (", "replace": "(b.revealed OR false AND EXISTS (", "tests": ["server/test/raid-damage.test.ts"]},
   {"id": "507-refining-not-paced", "area": "raids", "file": "server/src/world/town-store.ts", "find": "(Number(piece.done_at) - now) * townSpeed(config, before)", "replace": "(Number(piece.done_at) - now)", "tests": ["server/test/raid-damage.test.ts"]},
   {"id": "507-building-whole", "area": "raids", "file": "server/src/world/buildings.ts", "find": "const whole = Math.max(0, config.raid_damage_steps - level);", "replace": "const whole = config.raid_damage_steps;", "tests": ["server/test/raid-damage.test.ts"]},
+  {"id": "507-anyone-queues-town", "area": "raids", "file": "server/src/world/builders.ts", "find": "t.space = d.space AND t.seat = $3", "replace": "t.space = d.space AND (t.seat = $3 OR true)", "tests": ["server/test/raid-damage.test.ts"]},
+  {"id": "507-stranded-repair-kept", "area": "raids", "file": "server/src/world/repairs.ts", "find": "stranded || choose", "replace": "choose", "tests": ["server/test/raid-damage.test.ts"]},
+  {"id": "507-rounded-per-store", "area": "raids", "file": "server/src/world/damage.ts", "find": "(total * $4 + 99) / 100 - ahead", "replace": "(amount * $4 + 99) / 100", "tests": ["server/test/raid-damage.test.ts"]},
   {"id": "507-removed-keeps-damage", "area": "raids", "file": "server/src/world/buildings.ts", "find": "if (site.built) {", "replace": "if (false) {", "tests": ["server/test/raid-damage.test.ts"]}
 ]

@@ -184,7 +184,8 @@ describe("road repair", () => {
     await t.add(id, "A_hold");
     await t.pass(id, HOUR);
     // `a1` is also a town, so the raid damages it and the road.
-    assert.deepEqual(await t.damaged(id), ["A_hold", "a1", "a1", "a2"]);
+    // Sorted here: the database's order of "A_hold" and "a1" depends on its locale.
+    assert.deepEqual((await t.damaged(id)).sort(), ["A_hold", "a1", "a1", "a2"]);
     await t.pass(id, 3 * HOUR);
     assert.deepEqual((await t.builder(id)).repair, { space: "a1", doneAt: DAY + 3 * HOUR + REPAIR });
   });

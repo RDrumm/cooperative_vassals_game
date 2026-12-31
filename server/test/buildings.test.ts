@@ -14,6 +14,7 @@ import { buildApp } from "../src/app.ts";
 import { AppError } from "../src/errors.ts";
 import { addBuild, previewBuild, removeBuilding, removeJob, resumeJob } from "../src/world/builders.ts";
 import type { BuildingKind } from "../src/world/buildings.ts";
+import { damageSpace } from "../src/world/damage.ts";
 import { createGame, scheduleEvent } from "../src/world/game.ts";
 import type { CreateGameOptions } from "../src/world/game.ts";
 import { WorldMap } from "../src/world/game-map.ts";
@@ -163,6 +164,22 @@ describe("build sites and resource buildings", () => {
     assert.deepEqual(await t.jobs(id), []);
     await t.pass(id, 2 * HOP);
     assert.equal((await t.builder(id)).state, "at_hold");
+  });
+
+  /** Guards a robbed site (#507): what a raid took is missing again, so the next 3-hour check sends it from the hold. */
+  it("sends a site again what a raid took", async () => {
+    const id = await game();
+    await add(id, "1,1", "farm");
+    await t.pass(id, 2 * HOP);
+    await runCommand(t.world, id, async ({ client, game: found, map, now }) => {
+      const schedule = (kind: string, dueAt: number, payload: Record<string, string | number>): Promise<void> =>
+        scheduleEvent(client, id, kind, dueAt, payload);
+      await damageSpace(client, { gameId: id, config: found.config, map, now, schedule }, "1,1");
+      return { value: undefined, changed: true };
+    });
+    assert.deepEqual([await arrived(id, "1,1"), wood(await t.view(id))], [7, 30]);
+    await t.pass(id, 3 * HOUR);
+    assert.deepEqual([await arrived(id, "1,1"), wood(await t.view(id))], [10, 27]);
   });
 
   /** Guards Must 2 and 3: the Builder goes with nothing, builds only the share that is there, and each 3-hour check brings more. */

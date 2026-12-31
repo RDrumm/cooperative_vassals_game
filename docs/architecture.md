@@ -183,8 +183,8 @@ draw from it (designer, 2026-12-25).
   longest ago, else (equal times) the first in the map's order. The choice is made again on every change, so damage on
   its own space takes a Builder over at once. It also drops finished jobs and sends Builders off (#530, below).
 - The progress is on the `space_damage` row: `work_left_ms` (one Builder's time), `workers` and `counted_at`. It is
-  rewritten only when the number of Builders on the space changes, and one `repair_done` event per space is queued for
-  when the work runs out. That event deletes the row. No draws.
+  rewritten only when the number of Builders on the damaged thing changes, and one `repair_done` event per damaged thing
+  (road, town or building, #507) is queued for when the work runs out. That event deletes the row. No draws.
 - `repair_hours` is ruleset config (version 19).
 - View: a seat's own Builder has `repair` (`space` and `doneAt`, or null), only while it is in the seat's vision
   (#554). `doneAt` counts every Builder on the space, seen or not (accepted, designer, 2026-12-25). No other seat is
@@ -687,6 +687,9 @@ section 5.
   version 33: `raid_damage_steps`, `raid_take_percent`.
 - The portion a raid takes, `raid_take_percent` (25), is a placeholder.
   Remove when: the designer sets it at playtest.
+- A raid takes each good's share once over a town's pool and line storage, from the pool first.
+- A started repair job with no Builder on it is dropped when its space cannot be reached from the hold, which happens
+  when a fishery is removed.
 - A Builder takes its job's space, then where it stands, then the space it was on, then the neighbour damaged longest
   ago; on a space the town or building before the road, `repair_hours` each.
 - View: `map.damaged` is the damaged roads only, so road drawing and routes keep their meaning;
@@ -1207,8 +1210,9 @@ moves to that time plus the grace period, so an overdue seat is kicked in the sa
 **As built (#466).** Raid now. `POST /qa/games/:id/units/:unit/raid` (no body fields, CLI `raid <game> <raider>`),
 behind the same token, rate limit and sandbox check, is a `qa` event (`qa_raid`) that runs the raider's own raid code
 (`raids.ts`), so a fighting raider does nothing and protection starts a battle (#441). It is an extra raid: the queued
-raid times stay. The answer's `raid` holds `target`, `damaged`, `movedTo` and `fighting`. Nothing happens when the
-raider fights, is unprotected with no road space to damage, or is protected and cannot reach a protecting Soldier.
+raid times stay. The answer's `raid` holds `target`, `damaged`, `movedTo`, `fighting` and `hit` (#507). Nothing happens
+when the raider fights, is unprotected with nothing in reach to raid, or is protected and cannot reach a protecting
+Soldier.
 An id that is no raider of the game is 404 `raider_not_found`, with nothing changed or logged.
 
 **As built (#502).** Set a supply. `POST /qa/games/:id/seats/:seat/supply` (`good`, `amount`; CLI
