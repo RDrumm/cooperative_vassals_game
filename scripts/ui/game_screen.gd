@@ -338,7 +338,7 @@ func _build() -> void:
 	_supply_panel = SupplyPanel.new()
 	_supply_panel.visible = false
 	lists.add_child(_supply_panel)
-	_upkeep = UpkeepDesk.new(_notice_label, _supply_panel, _poller.clock)
+	_upkeep = UpkeepDesk.new(_supply_button, _supply_panel, _poller.clock)
 	_town_panel = TownPanel.new()
 	_town_desk = TownDesk.new(self)
 	_town_panel.request_chosen.connect(_town_desk.set_request)
@@ -812,7 +812,7 @@ func _show_removed() -> void:
 	_status_label.text = ""
 	_notice_label.text = REMOVED_TEXT
 	_notice_label.visible = true
-	_upkeep.warning.hide()
+	_upkeep.clear()
 	_seats_button.button_pressed = false
 	_seats_button.disabled = true
 	_fights_button.button_pressed = false

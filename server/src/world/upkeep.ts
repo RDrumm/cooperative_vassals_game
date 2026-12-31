@@ -16,6 +16,7 @@ import type pg from "pg";
 import { loadSeats, scheduleEvent } from "./game.ts";
 import { GOODS } from "./goods.ts";
 import type { Good, GoodAmount } from "./goods.ts";
+import { forgetUnseenLossPlaces } from "./noncombatants.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
 import { removeUnit } from "./units.ts";
@@ -102,6 +103,8 @@ async function disband(
     [moment.gameId, seat, unit.id, unit.kind, unit.space, moment.now, JSON.stringify(missing)],
   );
   await removeUnit(client, moment, unit.id);
+  // As for a death: it gives no sight of a bearer or Builder lost in this same instant (#444, #554).
+  await forgetUnseenLossPlaces(client, moment, seat);
 }
 
 /** One seat's upkeep: the shortfall, if any, then the payments and the healing. */

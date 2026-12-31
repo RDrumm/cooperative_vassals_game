@@ -1,33 +1,41 @@
 class_name UpkeepDesk
 extends RefCounted
-## What the game screen shows of the seat's upkeep (#509): a warning strip under the status lines
-## whenever the supply alone does not cover the next one, with any panel open or none, and the
-## `UpkeepSummary` above the goods of the "Supply" view. The warning says only what the view says
-## of the seat's own supply and Wagons, so it never hints at a raider.
+## What the game screen shows of the seat's upkeep (#509): a mark on the "Supply" button while the
+## supply alone does not cover the next one, and in that view, above the goods, the warning in red
+## and the `UpkeepSummary`. The warning says only what the view says of the seat's own supply and
+## Wagons, so it never hints at a raider.
 
 const SHORT_TEXT := "Next upkeep: the supply lacks %s."
 const ARRIVING_TEXT := " Wagons due in time bring %s."
+## Follows whatever else the button says.
+const MARK := " (!)"
 
 var warning := PanelContainer.new()
 var summary: UpkeepSummary
 
 var _label := Label.new()
+var _button: Button
+var _supply: SupplyPanel
+var _marked := false
 
 
-## Puts the warning after `below` and the summary above `supply`, with which it opens and closes.
-func _init(below: Control, supply: SupplyPanel, clock: ServerClock) -> void:
+## `button` opens and closes `supply`; the warning and the summary go above it and follow it.
+func _init(button: Button, supply: SupplyPanel, clock: ServerClock) -> void:
+	_button = button
+	_supply = supply
 	warning.visible = false
 	warning.theme_type_variation = GameTheme.WARNING
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_label.theme_type_variation = GameTheme.WARNING_LABEL
 	warning.add_child(_label)
-	below.add_sibling(warning)
-	var panel := UpkeepSummary.new(clock)
-	summary = panel
-	panel.visible = supply.visible
-	supply.add_sibling(panel)
-	supply.get_parent().move_child(panel, supply.get_index())
-	supply.visibility_changed.connect(func() -> void: panel.visible = supply.visible)
+	summary = UpkeepSummary.new(clock)
+	var at := supply.get_index()
+	for part: Control in [warning, summary]:
+		supply.add_sibling(part)
+		supply.get_parent().move_child(part, at)
+		at += 1
+	supply.visibility_changed.connect(_follow_supply)
+	_follow_supply()
 
 
 ## The warning for `upkeep`, or "" when the supply covers it.
@@ -41,13 +49,32 @@ static func warning_text(upkeep: UpkeepState) -> String:
 
 
 func show_view(view: GameView, now_ms: int) -> void:
-	_label.text = warning_text(view.upkeep)
-	warning.visible = not _label.text.is_empty()
+	_show_warning(warning_text(view.upkeep))
 	summary.show_view(view, now_ms)
 
 
+## Takes the mark and the warning away, for a screen that may show no more of the game.
+func clear() -> void:
+	_show_warning("")
+
+
+## The warning as the player can open it, or "" when there is none.
 func warning_shown() -> String:
-	return _label.text if warning.visible else ""
+	return _label.text
+
+
+func _show_warning(text: String) -> void:
+	_label.text = text
+	var mark := not text.is_empty()
+	if mark != _marked:
+		_marked = mark
+		_button.text = _button.text + MARK if mark else _button.text.trim_suffix(MARK)
+	_follow_supply()
+
+
+func _follow_supply() -> void:
+	warning.visible = _supply.visible and not _label.text.is_empty()
+	summary.visible = _supply.visible
 
 
 ## "1 Gold, 3 Food".

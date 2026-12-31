@@ -1,6 +1,6 @@
 extends GutTest
 ## Covers upkeep on the client (#509): how the view's `upkeep` and a loss's `disbanded` are parsed,
-## the warning under the status lines, the next upkeep in the "Supply" view, and the notice and
+## the mark on the "Supply" button, the warning and next upkeep in that view, and the notice and
 ## gravestone of a disbanded unit, also when it was disbanded while the app was closed.
 
 const STORE_PATH := "user://test_upkeep.json"
@@ -129,21 +129,40 @@ func test_the_warning_says_what_is_short_and_what_is_due() -> void:
 		assert_eq(UpkeepDesk.warning_text(upkeep), case[1])
 
 
-## The warning shows on the game screen with no panel open and stays with one open; a view that
-## covers the upkeep takes it away, and a removed account sees none.
-func test_the_warning_shows_with_any_panel_or_none() -> void:
-	var screen := await _screen(_body([], _upkeep({ "food": 4 }, { "food": 4 })))
-	var expected := "Next upkeep: the supply lacks 4 Food."
-	assert_eq(screen._upkeep.warning_shown(), expected)
-	assert_true(screen._upkeep.warning.is_visible_in_tree())
-	screen._supply_button.button_pressed = true
+## While the supply is short the "Supply" button carries a mark and no warning shows by itself;
+## "Supply" opens with the warning above the cost. A covering view takes both away, and a removed
+## account sees neither.
+func test_a_short_supply_marks_the_button_and_warns_inside() -> void:
+	var short := _upkeep({ "food": 4 }, { "food": 4 })
+	var screen := await _screen(_body([], short))
+	var button := screen._supply_button
+	var warning := screen._upkeep.warning
+	assert_eq(button.text, "Supply (!)")
+	assert_false(warning.is_visible_in_tree())
+	button.button_pressed = true
 	await wait_process_frames(2)
-	assert_true(screen._upkeep.warning.is_visible_in_tree())
+	assert_true(warning.is_visible_in_tree())
+	assert_eq(screen._upkeep.warning_shown(), "Next upkeep: the supply lacks 4 Food.")
+	assert_lt(warning.get_index(), screen._upkeep.summary.get_index())
+	screen._on_view_changed(GameView.parse(_body([], short)))
+	assert_eq(button.text, "Supply (!)", "one mark however many views")
 	screen._on_view_changed(GameView.parse(_body([], _upkeep({ "food": 4 }, { }))))
-	assert_false(screen._upkeep.warning.visible)
-	screen._on_view_changed(GameView.parse(_body([], _upkeep({ "food": 4 }, { "food": 1 }))))
+	assert_eq(button.text, "Supply")
+	assert_false(warning.visible)
+	screen._on_view_changed(GameView.parse(_body([], short)))
 	screen._show_removed()
-	assert_false(screen._upkeep.warning.visible)
+	assert_eq(button.text, "Supply")
+	assert_false(warning.visible)
+
+
+## The mark follows whatever else the button says and leaves it there.
+func test_the_mark_keeps_what_the_button_says() -> void:
+	var screen := await _screen(_body([], _upkeep({ }, { })))
+	screen._supply_button.text = "Supply (2 new)"
+	screen._upkeep.show_view(GameView.parse(_body([], _upkeep({ "food": 4 }, { "food": 4 }))), 5000)
+	assert_eq(screen._supply_button.text, "Supply (2 new) (!)")
+	screen._upkeep.clear()
+	assert_eq(screen._supply_button.text, "Supply (2 new)")
 
 
 ## "Supply" opens with the time to the next upkeep and its cost above the goods, both closing with

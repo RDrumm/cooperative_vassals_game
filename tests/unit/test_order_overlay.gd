@@ -27,17 +27,9 @@ func after_each() -> void:
 
 
 ## A screen of a phone's size that has the golden view, with the inbox collapsed.
-## The golden view with the upkeep covered: its warning (#509) would take height these tests
-## measure the map with.
-func _golden() -> Dictionary:
-	var body: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(GOLDEN))
-	body["upkeep"]["short"] = []
-	return body
-
-
 func _open(size := SIZE) -> void:
 	var api := FakeApiClient.new()
-	api.queue(ApiResult.success(200, _golden()))
+	api.queue(ApiResult.success(200, JSON.parse_string(FileAccess.get_file_as_string(GOLDEN))))
 	var session := Session.new(api, _store)
 	session.load_saved()
 	var entry := GameEntry.new()

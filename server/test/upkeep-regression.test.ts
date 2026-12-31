@@ -1,7 +1,6 @@
 /**
  * Regression tests written before upkeep (#509): what a seat was not sent about other seats and about a raider it cannot
- * see, and who could not heal, stays that way. They pass before and after upkeep exists, so they name both clock
- * options and only fields that exist in both.
+ * see, and who could not heal, stays that way.
  */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -24,9 +23,6 @@ import type { TestDatabase } from "./helpers.ts";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-
-/** The once-a-day moment by either name; spread into the options, so the one this code does not know is ignored. */
-const DAILY = { dailyHealing: true, upkeep: true };
 
 const towns = [["a2", "b2"], ["b1"], []];
 const MAP: StoredMap = {
@@ -60,7 +56,7 @@ describe("what upkeep must not change", () => {
 
   const game = (): Promise<string> =>
     createGame(db.pool, wall, {
-      ...DAILY, map: MAP, seed: 1, sandbox: true, randomRaiders: false, rulesKey: Buffer.alloc(32, 7), ruleset: RULES,
+      upkeep: true, map: MAP, seed: 1, sandbox: true, randomRaiders: false, rulesKey: Buffer.alloc(32, 7), ruleset: RULES,
     });
 
   async function pass(id: string, ms: number): Promise<void> {
@@ -74,7 +70,7 @@ describe("what upkeep must not change", () => {
     return seen;
   }
 
-  /** Guards healing at the daily moment: none for a wounded Soldier in a fight, one health for a resting one. */
+  /** Guards healing at upkeep: none for a wounded Soldier in a fight, one health for a resting one. */
   it("heals no wounded Soldier that is fighting", async () => {
     const id = await game();
     const fighting = await spawnUnit(world, { gameId: id, seat: 0, kind: "soldier", space: "a2" });
@@ -88,7 +84,7 @@ describe("what upkeep must not change", () => {
     assert.equal(own.find((unit) => unit.id === resting)?.health, 4);
   });
 
-  /** Guards what stays a seat's own across the daily moment: its supply, its losses and when its Wagon arrives. */
+  /** Guards what stays a seat's own across an upkeep: its supply, its losses and when its Wagon arrives. */
   it("sends no seat another's supply, losses or Wagon arrival", async () => {
     const id = await game();
     await qaSetSupply(world, id, 0, "metal", 77);
@@ -106,11 +102,13 @@ describe("what upkeep must not change", () => {
     assert.deepEqual(Object.keys(seen ?? {}).sort(), ["cargo", "id", "seat", "travel"]);
   });
 
-  /** Guards the unseen raider: a seat whose Wagon is heading into one is sent the same as a seat whose way is clear. */
+  /** Guards the unseen raider: a seat short of food whose Wagon is heading into one is sent the same, the upkeep warning and what is due with it, as a seat whose way is clear. */
   it("sends nothing different for a raider the seat cannot see on its Wagon's way", async () => {
     const seen: unknown[] = [];
     for (const raider of [false, true]) {
       const id = await game();
+      await spawnUnit(world, { gameId: id, seat: 0, kind: "soldier", space: "A_hold" });
+      await qaSetSupply(world, id, 0, "food", 0);
       await pass(id, DAY - HOUR);
       if (raider) {
         await qaSpawnUnit(world, id, { kind: "enemy", space: "a1" });
@@ -118,6 +116,8 @@ describe("what upkeep must not change", () => {
       await qaSendWagon(world, id, { seat: 0, from: "b2", to: "A_hold", cargo: [{ good: "food", amount: 3 }] });
       // Without the revision and the random ids, which differ between any two games.
       const full = await view(id, 0);
+      assert.notDeepEqual(full.upkeep.short, []);
+      assert.notDeepEqual(full.upkeep.arriving, []);
       seen.push({
         ...full,
         revision: null,

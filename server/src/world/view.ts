@@ -35,7 +35,8 @@
  *   not cover, and what of those goods its own Wagons should bring to its hold before then, by the arrival times in
  *   `wagons.own`. It is worked out from nothing but the seat's own units, supply and Wagons and the game's numbers, so
  *   it never lets on that a raider is on the way. A unit disbanded for it is in the seat's `losses` with what ran short
- *   (`disbanded`);
+ *   (`disbanded`). Accepted (designer, 2026-12-31): a seat that sees another's wounded Soldier can tell from its
+ *   health after an upkeep that its owner did not pay for it, and one that sees a disbanded unit sees it vanish;
  * - its own supply (`supply`, #502): every good with its amount and cap. No other seat's is in a view;
  * - its own Wagons (`wagons.own`, #503, MH-22), wherever they are, with their cargo and when they should arrive: the
  *   fastest way under the roads as they are now, which takes no raider or fight ahead into account. Another seat's

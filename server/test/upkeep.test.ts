@@ -5,8 +5,10 @@
  * hits in a fight, so one runs until a test ends it.
  */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
+import { sendMessage } from "../src/world/bearers.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
 import type { StoredMap } from "../src/world/game-map.ts";
@@ -353,6 +355,63 @@ describe("upkeep", () => {
     await qaRemoveUnit(world, id, raiderId);
     await settle(world, id);
     assert.deepEqual(await unitIds(id), [soldierId]);
+  });
+
+  /** Seat 0 or 1 sends a message to the other, whose bearer takes 10 minutes a hop along the road. */
+  async function send(id: string, fromSeat: number): Promise<void> {
+    await sendMessage(world, { gameId: id, fromSeat, toSeat: 1 - fromSeat, body: "hi", accountId: NO_PLAYER, idempotencyKey: randomUUID() });
+  }
+
+  const bearerPlaces = async (id: string, seat: number): Promise<(string | null)[]> =>
+    (await view(id, seat)).losses.filter((loss) => loss.kind === "bearer").map((loss) => loss.space);
+
+  /** Guards that a disbanded Soldier gives no sight of a bearer that died in the same instant, before it went. */
+  it("tells no place of a bearer only the disbanded unit saw die", async () => {
+    const id = await game({ vision_radius_hops: 1 });
+    const { soldierId, raiderId } = await fighter(id, "b1");
+    await supply(id, 0, 0);
+    await pass(id, DAY);
+    await send(id, 0);
+    await pass(id, 40 * MIN);
+    // In one instant: the bearer walking through `b2` dies, then the fight ends and the owed Soldier goes.
+    await qaSpawnUnit(world, id, { kind: "enemy", space: "b2" });
+    await qaRemoveUnit(world, id, raiderId);
+    await settle(world, id);
+    assert.deepEqual((await disbanded(id)).map((loss) => loss.unitId), [soldierId]);
+    assert.deepEqual(await bearerPlaces(id, 0), [null]);
+  });
+
+  /** Guards the same between seats in one upkeep: seat 0's Soldier goes and leaves seat 1's bearer to the raider, then seat 1's Scout, its only sight of the place, goes. */
+  it("tells no place when one upkeep disbands the protector and then the only sight", async () => {
+    const id = await game({ vision_radius_hops: 1 });
+    await unit(id, "soldier", "b2");
+    await pass(id, DAY - 25 * MIN);
+    await send(id, 1);
+    await pass(id, 20 * MIN);
+    await qaSpawnUnit(world, id, { kind: "enemy", space: "b2" });
+    await unit(id, "scout", "hub", 1);
+    await supply(id, 0, 0);
+    await supply(id, 0, 0, 1);
+    assert.deepEqual(await bearerPlaces(id, 1), []);
+    await pass(id, 5 * MIN);
+    assert.equal((await disbanded(id)).length, 1);
+    assert.equal((await disbanded(id, 1)).length, 1);
+    assert.deepEqual(await bearerPlaces(id, 1), [null]);
+  });
+
+  /** Guards that an owed disbanding moves the shared revision no further than the fight's end it comes with: by 1. */
+  it("moves the revision by one when an owed disbanding follows a fight", async () => {
+    const id = await game({ soldier_hit_percent: 100 });
+    await pass(id, DAY - 30 * MIN);
+    await fighter(id, "a2");
+    await supply(id, 0, 0);
+    await pass(id, 30 * MIN);
+    assert.equal(await debts(id), 1);
+    const before = (await view(id)).revision;
+    // The first round, an hour after the fight began, destroys the raider.
+    await pass(id, 30 * MIN);
+    assert.equal((await disbanded(id)).length, 1);
+    assert.equal((await view(id)).revision, before + 1);
   });
 
   /** Guards Must 4: the next upkeep, its cost and what the supply alone lacks of each good, and nothing lacking when it covers it. */

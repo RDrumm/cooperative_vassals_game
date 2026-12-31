@@ -197,8 +197,8 @@ towns.
 
 1. Press "Supply": above the goods is "Next upkeep in ..." with what your units cost then. No warning shows while the
    supply covers it.
-2. `dev.sh qa supply 0 food 0`: within one refresh a warning under the status line says how much food the supply lacks,
-   with any panel open or none. `dev.sh qa wagon 0 <town> <hold> food=20` adds what Wagons due in time bring, if the
+2. `dev.sh qa supply 0 food 0`: within one refresh the button reads "Supply (!)", and inside, a red box above the cost
+   says how much food the supply lacks. `dev.sh qa wagon 0 <town> <hold> food=20` adds what Wagons due in time bring, if the
    Wagon gets there before the upkeep; the warning stays.
 3. With food at 0 and no Wagon, `dev.sh qa advance 1d`: one of your units is gone, a strip over the map says which was
    disbanded, where, why and when, and a gravestone marks the space. A tap on the stone says it too. Close window 1

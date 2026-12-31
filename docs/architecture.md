@@ -603,10 +603,14 @@ a unit or leaves the game. The open panel leaves the map about a third of the he
 - Ruleset version 30: `upkeep_interval_hours` and `upkeep_{soldier,scout}_{food,gold}`, all placeholders.
   `heal_interval_hours` is gone. No push notification.
 - Client: `GameView.upkeep` is an `UpkeepState`, and a `Loss` has `missing`, filled only for a disbanded unit.
-  `UpkeepDesk` adds the warning strip under the status lines and the `UpkeepSummary` above the goods of "Supply",
-  which counts down between views. A disbanded unit has the loss notice and, like a lost one, a gravestone (Scouts
+  `UpkeepDesk` marks the "Supply" button "(!)" while `short` is not empty, and puts the warning in red and the
+  `UpkeepSummary`, which counts down between views, above the goods of "Supply". No banner (designer, 2026-12-31). A disbanded unit has the loss notice and, like a lost one, a gravestone (Scouts
   too, designer 2026-12-30); both say "disbanded" and what ran short. The notice stays until its cross is pressed, so
   it also tells of a disbanding made while the app was closed.
+- A disbanded unit gives its owner no sight of a bearer or Builder lost in the same instant, as a death gives none.
+- Accepted (designer, 2026-12-31): a seat that sees another's wounded Soldier can tell from its health after an upkeep
+  that its owner did not pay for it, and one that sees a disbanded unit sees it vanish. Health stays visible (#416);
+  no amounts, goods or reason are sent.
 
 ## 5. Timed messages
 
