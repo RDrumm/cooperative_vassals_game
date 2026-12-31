@@ -293,21 +293,25 @@ describe("upkeep", () => {
 
   /** Guards the owed disbanding: nobody goes while all fight; the Soldier goes as its fight ends, though goods have come and another unit is free. */
   it("disbands a fighting Soldier when its fight is over", async () => {
-    const id = await game();
-    const { soldierId, raiderId } = await fighter(id, "a2");
-    await supply(id, 0, 0);
-    await pass(id, DAY);
-    assert.deepEqual([await unitIds(id), await debts(id)], [[soldierId], 1]);
-    await supply(id, 50, 50);
-    const later = await unit(id, "soldier");
-    await pass(id, HOUR);
-    assert.deepEqual(await disbanded(id), []);
-    await qaRemoveUnit(world, id, raiderId);
-    await settle(world, id);
-    assert.deepEqual(await disbanded(id), [
-      { unitId: soldierId, kind: "soldier", space: "a2", lostAt: DAY + HOUR, disbanded: { missing: ["gold", "food"] } },
-    ]);
-    assert.deepEqual([await unitIds(id), await debts(id)], [[later], 0]);
+    // Over several keys, so a draw that could also pick the free unit would show.
+    for (const key of KEYS) {
+      const id = await game({}, key);
+      const { soldierId, raiderId } = await fighter(id, "a2");
+      await supply(id, 0, 0);
+      await pass(id, DAY);
+      assert.deepEqual([await unitIds(id), await debts(id)], [[soldierId], 1]);
+      await supply(id, 50, 50);
+      const later = await unit(id, "soldier");
+      await pass(id, HOUR);
+      assert.deepEqual(await disbanded(id), []);
+      await qaRemoveUnit(world, id, raiderId);
+      await settle(world, id);
+      assert.deepEqual(await disbanded(id), [
+        { unitId: soldierId, kind: "soldier", space: "a2", lostAt: DAY + HOUR, disbanded: { missing: ["gold", "food"] } },
+      ]);
+      assert.deepEqual([await unitIds(id), await debts(id)], [[later], 0]);
+    
+    }
   });
 
   /** Guards that of several owed Soldiers only the first out of its fight goes. */
