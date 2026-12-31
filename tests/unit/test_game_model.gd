@@ -41,6 +41,7 @@ func _view_body() -> Dictionary:
 		"towns": [],
 		"requestChoices": [],
 		"training": { "limit": 10, "units": [], "queue": [] },
+		"upkeep": { "nextAt": null, "cost": [], "short": [], "arriving": [] },
 		"wagons": { "own": [], "others": [] },
 		"builds": [],
 		"vision": ["-3,0", "-2,0"],

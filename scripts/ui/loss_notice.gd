@@ -5,13 +5,15 @@ extends PanelContainer
 ## of the newest loss not yet seen, with how many are waiting, "Show" and a cross. A bearer or
 ## Builder the player could not see die names no space and has no "Show". It only reports presses;
 ## "Show" makes the game screen move the map and the cross makes it mark the loss seen. A loss stays
-## until the cross is pressed, also over a restart (`SeenIds`).
+## until the cross is pressed, also over a restart (`SeenIds`). A Soldier or Scout disbanded for
+## its upkeep (#509) says so, with the goods that ran short.
 
 signal show_pressed(loss: GameView.Loss)
 signal dismiss_pressed(loss: GameView.Loss)
 
 const KIND_TEXTS: Dictionary[String, String] = {
 	"soldier": "Soldier",
+	"scout": "Scout",
 	"builder": "Builder",
 	"bearer": "Bearer",
 	"wagon": "Wagon",
@@ -67,7 +69,18 @@ static func notice_text(view: GameView, loss: GameView.Loss, waiting: int) -> St
 		carried = "\nwith " + SupplyPanel.cargo_text(loss.cargo)
 	var when := ServerClock.format_game_time(loss.lost_at)
 	var text := "%s lost%s%s\ngame time %s" % [unit, place, carried, when]
+	if not loss.missing.is_empty():
+		var why := "not enough %s for upkeep" % missing_text(loss)
+		text = "%s disbanded%s\n%s\ngame time %s" % [unit, place, why, when]
 	return text if waiting <= 1 else "%s  (1 of %d)" % [text, waiting]
+
+
+## "Gold and Food", the goods a disbanded unit's upkeep lacked.
+static func missing_text(loss: GameView.Loss) -> String:
+	var names: PackedStringArray = []
+	for good in loss.missing:
+		names.append(SupplyPanel.good_name(good))
+	return " and ".join(names)
 
 
 ## Shows the newest unseen loss, or hides the strip when there is none.

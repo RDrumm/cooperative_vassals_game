@@ -602,6 +602,11 @@ a unit or leaves the game. The open panel leaves the map about a third of the he
   Wagons, so it says nothing about raiders. Income of the hold's population and Wagons not yet sent are not counted.
 - Ruleset version 30: `upkeep_interval_hours` and `upkeep_{soldier,scout}_{food,gold}`, all placeholders.
   `heal_interval_hours` is gone. No push notification.
+- Client: `GameView.upkeep` is an `UpkeepState`, and a `Loss` has `missing`, filled only for a disbanded unit.
+  `UpkeepDesk` adds the warning strip under the status lines and the `UpkeepSummary` above the goods of "Supply",
+  which counts down between views. A disbanded unit has the loss notice and, like a lost one, a gravestone (Scouts
+  too, designer 2026-12-30); both say "disbanded" and what ran short. The notice stays until its cross is pressed, so
+  it also tells of a disbanding made while the app was closed.
 
 ## 5. Timed messages
 

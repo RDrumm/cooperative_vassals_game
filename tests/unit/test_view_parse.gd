@@ -58,6 +58,8 @@ func _numbers() -> Array[Array]:
 	paths.append(["intel", 0, "level"])
 	paths.append(["frozenSeats", 0, "seat"])
 	paths.append(["losses", 0, "lostAt"])
+	for list: String in ["cost", "short", "arriving"]:
+		paths.append(["upkeep", list, 0, "amount"])
 	for key: String in ["amount", "cap"]:
 		paths.append(["supply", 0, key])
 	paths.append(["wagons", "own", 0, "arrivesAt"])
@@ -96,6 +98,8 @@ func _strings() -> Array[Array]:
 	# Soldier's and must name one.
 	paths.append(["losses", 2, "space"])
 	paths.append(["supply", 0, "good"])
+	for list: String in ["cost", "short", "arriving"]:
+		paths.append(["upkeep", list, 0, "good"])
 	for list: String in ["own", "others"]:
 		paths.append(["wagons", list, 0, "id"])
 		paths.append(["wagons", list, 0, "travel", "destination"])
@@ -106,7 +110,7 @@ func _strings() -> Array[Array]:
 
 func _dictionaries() -> Array[Array]:
 	var map_parts: Array[Array] = [["map"], ["map", "terrain"], ["map", "deposits"], ["map", "places"]]
-	map_parts.append_array([["units"], ["wagons"], OTHER_TRAVEL])
+	map_parts.append_array([["units"], ["wagons"], ["upkeep"], OTHER_TRAVEL])
 	return map_parts
 
 
@@ -128,6 +132,9 @@ func _arrays() -> Array[Array]:
 		["map", "damaged"],
 		["losses"],
 		["supply"],
+		["upkeep", "cost"],
+		["upkeep", "short"],
+		["upkeep", "arriving"],
 		["wagons", "own"],
 		["wagons", "others"],
 		["wagons", "own", 0, "cargo"],
@@ -151,6 +158,8 @@ func _required_cases() -> Array[Array]:
 		cases.append([path, [null, "x", 5, true, { }]])
 	# Required but nullable: null means undelivered.
 	cases.append([["messages", 0, "deliveredAt"], ["1", true, [], { }]])
+	# Null means the game has no upkeep.
+	cases.append([["upkeep", "nextAt"], ["1", true, [], { }]])
 	# Null means a Scout holds the level full.
 	cases.append([["intel", 0, "changesAt"], ["1", true, [], { }]])
 	# Null means the unit is not moving.

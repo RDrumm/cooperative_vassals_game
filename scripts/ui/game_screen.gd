@@ -114,6 +114,7 @@ var _fights_button: Button
 var _fights_panel: FightsPanel
 var _supply_button: Button
 var _supply_panel: SupplyPanel
+var _upkeep: UpkeepDesk
 var _town_panel: TownPanel
 var _town_desk: TownDesk
 var _hold_desk: HoldDesk
@@ -337,6 +338,7 @@ func _build() -> void:
 	_supply_panel = SupplyPanel.new()
 	_supply_panel.visible = false
 	lists.add_child(_supply_panel)
+	_upkeep = UpkeepDesk.new(_notice_label, _supply_panel, _poller.clock)
 	_town_panel = TownPanel.new()
 	_town_desk = TownDesk.new(self)
 	_town_panel.request_chosen.connect(_town_desk.set_request)
@@ -638,6 +640,7 @@ func _on_view_changed(view: GameView) -> void:
 	service.settle_vote_starts(entry.game_id, view)
 	_update_seats(view)
 	_supply_panel.show_view(view)
+	_upkeep.show_view(view, _poller.game_now_ms(view))
 	_hold_desk.show_view(view)
 	_update_builds(view)
 	service.towns.settle(entry.game_id, view)
@@ -809,6 +812,7 @@ func _show_removed() -> void:
 	_status_label.text = ""
 	_notice_label.text = REMOVED_TEXT
 	_notice_label.visible = true
+	_upkeep.warning.hide()
 	_seats_button.button_pressed = false
 	_seats_button.disabled = true
 	_fights_button.button_pressed = false

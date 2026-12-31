@@ -75,6 +75,7 @@ func _game_screen(frame: Control, supply: Array[Dictionary] = []) -> GameScreen:
 		"towns": [],
 		"requestChoices": [],
 		"training": { "limit": 10, "units": [], "queue": [] },
+		"upkeep": { "nextAt": null, "cost": [], "short": [], "arriving": [] },
 		"wagons": { "own": [], "others": [] },
 		"builds": [],
 		"vision": [],
@@ -376,6 +377,30 @@ func test_open_supply_fits_phone() -> void:
 	_assert_fits_phone(frame, "game screen with Supply open")
 
 
+## With the upkeep warning (#509) showing, its whole line wraps inside a 360x740 phone and the game
+## screen still fits, the composer on it.
+func test_the_upkeep_warning_fits_a_phone() -> void:
+	var frame := _frame()
+	GameTheme.apply(frame, GamePalette.menu_of(0))
+	var api := FakeApiClient.new()
+	var golden := FileAccess.get_file_as_string("res://tests/contract/view_seat0.json")
+	api.queue(ApiResult.success(200, JSON.parse_string(golden)))
+	var entry := GameEntry.new()
+	entry.game_id = "g1"
+	entry.seat = 0
+	entry.seat_count = 3
+	var screen := GameScreen.new()
+	screen.service = _service(api)
+	screen.entry = entry
+	frame.add_child(screen)
+	await wait_process_frames(4)
+	var warning := screen._upkeep.warning
+	assert_true(warning.is_visible_in_tree(), "the golden view is short of food")
+	assert_lte(warning.get_global_rect().end.x, PHONE.x + SLACK)
+	_assert_fits_phone(frame, "game screen with the upkeep warning")
+	assert_almost_eq(_strip_of(_message_box(screen)).end.y, PHONE.y, 1.0, "composer at the bottom")
+
+
 ## The town's panel (#504), five full lines with their dropdowns and buttons and goods leaving, is
 ## no wider than the narrowest phone the game is laid out for.
 func test_town_panel_fits_a_340_wide_phone() -> void:
@@ -407,7 +432,10 @@ func test_the_whole_town_panel_shows_in_the_game_screen() -> void:
 	GameTheme.apply(frame, GamePalette.menu_of(0))
 	var api := FakeApiClient.new()
 	var golden := FileAccess.get_file_as_string("res://tests/contract/view_seat0.json")
-	api.queue(ApiResult.success(200, JSON.parse_string(golden)))
+	var body: Dictionary = JSON.parse_string(golden)
+	# With the upkeep warning (#509) there is less room, and the panel scrolls.
+	body["upkeep"]["short"] = []
+	api.queue(ApiResult.success(200, body))
 	var entry := GameEntry.new()
 	entry.game_id = "g1"
 	entry.seat = 0

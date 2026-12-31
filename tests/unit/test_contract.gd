@@ -34,6 +34,33 @@ func _golden(file_name: String) -> Dictionary:
 	return body
 
 
+## The golden views carry each seat's own upkeep (#509): when it is, what it costs, what the supply
+## lacks and what Wagons bring in time, and seat 0's disbanded Scout with the goods that ran short.
+## Seat 1 is sent its own numbers and no disbanding of another seat.
+func _assert_upkeep() -> void:
+	var seen := GameView.parse(_golden("view_seat0.json"))
+	assert_not_null(seen)
+	var upkeep := seen.upkeep
+	assert_eq(upkeep.next_at, 86400000)
+	assert_eq(SupplyPanel.cargo_text(upkeep.cost), "Gold 3, Food 4")
+	assert_eq(SupplyPanel.cargo_text(upkeep.short), "Food 4")
+	assert_eq(SupplyPanel.cargo_text(upkeep.arriving), "Food 7")
+	var disbanded := seen.losses.filter(
+		func(loss: GameView.Loss) -> bool: return not loss.missing.is_empty()
+	)
+	assert_eq(disbanded.size(), 1)
+	var scout: GameView.Loss = disbanded[0]
+	assert_eq([scout.kind, scout.space, scout.lost_at], ["scout", "3,-3", 4600])
+	assert_eq(scout.missing, ["food"] as Array[String])
+	var second := GameView.parse(_golden("view_seat1.json"))
+	assert_not_null(second)
+	assert_eq(SupplyPanel.cargo_text(second.upkeep.cost), "Gold 2, Food 3")
+	assert_eq(SupplyPanel.cargo_text(second.upkeep.short), "Food 3")
+	assert_true(second.upkeep.arriving.is_empty())
+	for loss in second.losses:
+		assert_true(loss.missing.is_empty())
+
+
 ## The code points in golden [first, last] ranges, without U+0000, which a String cannot hold.
 func _code_points(ranges: Array) -> Array[int]:
 	var codes: Array[int] = []
@@ -171,7 +198,8 @@ func test_view_seat1_parses() -> void:
 
 
 ## The seat fields of the golden views are read (#304): the host's code, the other frozen seats and
-## the open votes with only the viewer's own yes; the seat that is not host gets no code.
+## the open votes with only the viewer's own yes; the seat that is not host gets no code. Each view
+## also carries its own upkeep (#509).
 func test_view_seat_fields() -> void:
 	var host := GameView.parse(_golden("view_seat0.json"))
 	assert_not_null(host)
@@ -185,6 +213,7 @@ func test_view_seat_fields() -> void:
 	var other := GameView.parse(_golden("view_seat1.json"))
 	assert_not_null(other)
 	assert_eq([other.is_host, other.invite_code], [false, ""])
+	_assert_upkeep()
 
 
 ## Every freeze reason in the golden views has its own text in the seats panel (#328):
