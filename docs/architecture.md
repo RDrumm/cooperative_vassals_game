@@ -97,8 +97,8 @@ draw from it (designer, 2026-12-25).
 
 **As built (#415, raiders).** `server/src/world/enemies.ts`; rules in `docs/design.md` MH-06.
 
-- One `enemies` table for every enemy (designer, 2026-12-25): `kind` (`raider`; warriors join with the raider camps in
-  Milestone 7B, not yet built), `space`,
+- One `enemies` table for every enemy (designer, 2026-12-25): `kind` (`raider`; warriors join when camps march,
+  #576), `space`,
   `appeared_at`, `leaves_at`. Ids are random and not drawn from the rules generator. One raider to a space.
 - A `raider_batch` event, first queued at creation and then by itself, places one raider per seat
   (`raiders_per_player_per_batch`) every `raider_batch_hours`. Each takes one draw: an open space, in map order. A
@@ -112,6 +112,27 @@ draw from it (designer, 2026-12-25).
 - QA `spawn ... enemy` ignores cover but refuses the King's land, a hold, ground no unit can enter and a space with a raider.
   `remove` also cancels the leaving. `POST /qa/games` takes `raiders: false` (CLI `--no-raiders`); only a sandbox game
   can have random raiders off. A hand-made test map has them off unless a test asks.
+
+**As built (#573, raider camps and ruins).** `server/src/world/camps.ts`, migration 0042, ruleset version 35 (so games
+made before cannot be loaded); rules in `docs/design.md` MH-06.
+
+- One `camps` table for camps and ruins: `space`, `trolls`, `warriors`, `ruined`. Ids are random. No view, reveal, push
+  or fight report reads it, and no player command depends on it.
+- Everything happens inside the `raider_batch` event, so there is no new event time and the revision moves only when it
+  did before. After the batch's raiders are placed and their fights started, the camps due are formed. How many are due
+  follows from the game time alone (`campsDue`): one every `camp_interval_hours` per `camp_interval_players` seats.
+- A camp takes a raider's place: the raider and its queued raids and leaving are deleted. It must be in no fight, on no
+  space any seat has at full intel, and where a camp may form: not in `raiderBan`, farther than `camp_range_hexes` (straight
+  line) from every hold, owned town and camp, and than `ruin_range_hexes` from ruins. One weighted draw, rough ground
+  `camp_rough_weight`.
+- A pick within range of a camp or ruins is redirected with one more draw to an open space outside every range, or
+  dropped when there is none. Near a camp it also gives a unit to the nearest camp with room (a draw only for a tie),
+  a troll while it has fewer than `camp_trolls`, up to `camp_max_units`. With no camp or ruins the draws are the same as
+  before.
+- QA, sandbox games only: `GET` and `POST /qa/games/:id/camps` and `POST /qa/games/:id/camps/:camp/ruin` (CLI `camps`,
+  `camp`, `ruin`). A QA camp keeps the same distances and is refused on a raider; a QA raider is refused within range of
+  a camp or ruins. Making and ruining are logged events, and like other QA actions move the revision when run.
+- Players can still infer a camp from where raiders no longer appear, or from a raid that does not happen.
 
 **As built (#416, fights).** `server/src/world/combat.ts`; rules in `docs/design.md` MH-16.
 

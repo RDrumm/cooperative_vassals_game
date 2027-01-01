@@ -157,6 +157,20 @@ A game made before #507 cannot be loaded (ruleset version 33).
 4. **A building or build site.** Do the same beside your farm (it sends half, then nothing) and beside a site with
    materials (they are taken, the site is not damaged, and the hold sends them again).
 
+## Raider camps (#573)
+
+Players are shown nothing of camps yet (#574), so this is all read from the QA answers. A game made before #573 cannot
+be loaded (ruleset version 35): run `bash tools/local/dev.sh up` again.
+
+1. `dev.sh qa reveal` lists the spaces, holds and towns. Make a camp more than 3 spaces from every hold, owned town, camp
+   and ruins, and from any raider's space: `dev.sh qa camp <q,r>`, or with units, `dev.sh qa camp <q,r> 2 3` (trolls,
+   then warriors). Nothing changes in either window.
+2. `dev.sh qa camps` lists the camps and ruins with their ids and units.
+3. `dev.sh qa advance 3d`, then `dev.sh qa camps`: raiders turned away from the camp have given it units. `dev.sh qa
+   reveal` shows no new raider within 3 of it. With 4 seats, camps also form by themselves, one every 2 days.
+4. `dev.sh qa ruin <camp>`: it is listed as ruins, without units. `dev.sh qa spawn enemy <a space within 3 of it>` is
+   refused.
+
 ## Supplies at the hold (#502)
 
 `bash tools/local/dev.sh up`, then open the game in both windows.
