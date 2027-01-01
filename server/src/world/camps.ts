@@ -28,7 +28,7 @@ export interface Camp {
   ruined: boolean;
 }
 
-/** The camps and ruins of a game, in a stable order. */
+/** The camps and ruins of a game, by space as the database sorts it; a draw among them sorts them by the map. */
 export async function loadCamps(db: pg.Pool | pg.PoolClient, gameId: string): Promise<Camp[]> {
   const found = await db.query<Camp>(
     "SELECT id, space, trolls, warriors, ruined FROM camps WHERE game_id = $1 ORDER BY space",
@@ -96,7 +96,10 @@ export async function feedCamp(
       map.distance(camp.space, space) <= config.camp_range_hexes,
   );
   const least = Math.min(...inRange.map((camp) => map.distance(camp.space, space)));
-  const nearest = inRange.filter((camp) => map.distance(camp.space, space) === least);
+  // In the map's order, so the same draw picks the same camp, however the database sorts.
+  const nearest = inRange
+    .filter((camp) => map.distance(camp.space, space) === least)
+    .sort((a, b) => map.indexOf(a.space) - map.indexOf(b.space));
   const camp = nearest[nearest.length > 1 ? rng.nextInt(nearest.length) : 0];
   if (camp === undefined) {
     return;

@@ -132,7 +132,8 @@ made before cannot be loaded); rules in `docs/design.md` MH-06.
 - QA, sandbox games only: `GET` and `POST /qa/games/:id/camps` and `POST /qa/games/:id/camps/:camp/ruin` (CLI `camps`,
   `camp`, `ruin`). A QA camp keeps the same distances and is refused on a raider; a QA raider is refused within range of
   a camp or ruins. Making and ruining are logged events, and like other QA actions move the revision when run.
-- Players can still infer a camp from where raiders no longer appear, or from a raid that does not happen.
+- Players can still infer a camp from where raiders no longer appear, or from a raid that does not happen (accepted by
+  the designer, 2026-12-31).
 
 **As built (#416, fights).** `server/src/world/combat.ts`; rules in `docs/design.md` MH-16.
 

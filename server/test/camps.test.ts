@@ -19,6 +19,7 @@ import { loadMap } from "../src/world/game-map.ts";
 import type { StoredMap } from "../src/world/game-map.ts";
 import type { Hex } from "../src/world/mapgen.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
+import { FULL_INTEL } from "../src/world/intel.ts";
 import { qaCamps, qaMakeCamp, qaRuinCamp, qaSetIntel, qaSpawnUnit } from "../src/world/qa.ts";
 import { loadRevealView } from "../src/world/qa-reveal.ts";
 import type { RandomSource } from "../src/world/rng.ts";
@@ -176,12 +177,15 @@ describe("camps in a game", () => {
     return rng.bounds;
   }
 
+  // Sorted here and below, as databases differ in how they sort names.
   const raiders = async (id: string): Promise<string[]> =>
-    (await db.pool.query<{ space: string }>("SELECT space FROM enemies WHERE game_id = $1 ORDER BY space", [id])).rows.map(
-      (row) => row.space,
-    );
+    (await db.pool.query<{ space: string }>("SELECT space FROM enemies WHERE game_id = $1", [id])).rows
+      .map((row) => row.space)
+      .sort();
   const camps = async (id: string): Promise<[string, number, number, boolean][]> =>
-    (await loadCamps(db.pool, id)).map((camp) => [camp.space, camp.trolls, camp.warriors, camp.ruined]);
+    (await loadCamps(db.pool, id))
+      .sort((a, b) => a.space.localeCompare(b.space))
+      .map((camp) => [camp.space, camp.trolls, camp.warriors, camp.ruined]);
   const spawn = async (id: string, ...spaces: string[]): Promise<void> => {
     for (const space of spaces) {
       await spawnEnemy(world, { gameId: id, space });
@@ -316,6 +320,17 @@ describe("camps in a game", () => {
     assert.deepEqual(await raiders(id), ["s01"]);
   });
 
+  /** Guards that a tie between camps is drawn in the map's order, not in the order the database sorts their names. */
+  it("draw a tie between camps in the map's order", async () => {
+    const map = storedMapOf(Object.fromEntries(Object.entries(lineHexes(16)).reverse()), {}, [], ["h"]);
+    const id = await game({ map, ruleset: NO_CAMPS });
+    await make(id, "s05");
+    await make(id, "s11");
+    // The map lists s11 before s05, so the second of the two is s05. s08 is 3 from both.
+    await batch(id, [8, 1, 0]);
+    assert.deepEqual(await camps(id), [["s05", 1, 0, false], ["s11", 0, 0, false]]);
+  });
+
   /** Guards "one raider adds at most one unit": the second pick never lands in a range, and with none outside no raider appears. */
   it("place the turned-away raider outside every range or nowhere", async () => {
     const id = await game({ map: line(7), ruleset: { ...NO_CAMPS, raiders_per_player_per_batch: 3 } });
@@ -382,7 +397,39 @@ describe("camps in a game", () => {
     assert.ok(!before.includes(campId) && !/camp|ruin|troll/i.test(before));
   });
 
-  /** Guards Must 7 against a twin game with no camps: forming moves no revision, sends nothing and queues no new kind of event. */
+  /**
+   * Guards Must 7 where a leak would show: a seat with vision and full intel on camps the batch formed is sent the same
+   * as when those camps are deleted from the same game.
+   */
+  it("are not shown to a seat that scouts them", async () => {
+    const map = discMap(9, ["-9,0", "9,-9", "0,9"]);
+    const id = await game({ map, randomRaiders: true, ruleset: { raid_interval_hours: 96 } });
+    wall.advance(24 * BATCH);
+    await settle(world, id);
+    const formed = await loadCamps(db.pool, id);
+    assert.equal(formed.length, 2);
+    for (const { space } of formed) {
+      await qaSpawnUnit(world, id, { kind: "scout", seat: 0, space });
+      await qaSetIntel(world, id, 0, space, 100);
+    }
+    const seen = async (): Promise<unknown[]> => {
+      const view = await loadView(world, id, 0, NO_PLAYER);
+      assert.ok(view !== null);
+      for (const { space } of formed) {
+        assert.equal(view.intel.find((entry) => entry.space === space)?.level, FULL_INTEL, space);
+      }
+      const reveal = await loadRevealView(world, id);
+      return [{ ...view, revision: 0, serverTime: 0 }, { ...reveal, revision: 0, serverTime: 0 }];
+    };
+    const withCamps = await seen();
+    await db.pool.query("DELETE FROM camps WHERE game_id = $1", [id]);
+    assert.deepEqual(await seen(), withCamps);
+  });
+
+  /**
+   * Guards Must 7 against a twin game with no camps, both settled hourly: forming moves no revision, sends nothing and
+   * queues no event of a new kind or between the batch times.
+   */
   it("move no revision when they form", async () => {
     const map = discMap(9, ["-9,0", "9,-9", "0,9"]);
     const options = { map, randomRaiders: true, rulesKey: Buffer.alloc(32, 3) };
@@ -391,11 +438,17 @@ describe("camps in a game", () => {
       await game({ ...options, ruleset: raidsOff }),
       await game({ ...options, ruleset: { ...raidsOff, ...NO_CAMPS } }),
     ];
-    for (let number = 1; number <= 24; number += 1) {
-      wall.advance(BATCH);
+    for (let hour = 1; hour <= 24 * 6; hour += 1) {
+      wall.advance(HOUR);
       const [a, b] = [await settle(world, with_), await settle(world, without)];
-      assert.equal(a.revision, b.revision, `batch ${String(number)}`);
+      assert.equal(a.revision, b.revision, `hour ${String(hour)}`);
     }
+    const offBatch = await db.pool.query(
+      `SELECT kind, due_at FROM (SELECT game_id, kind, due_at FROM events UNION ALL SELECT game_id, kind, due_at FROM event_log) e
+       WHERE game_id = $1 AND due_at % $2 <> 0`,
+      [with_, BATCH],
+    );
+    assert.deepEqual(offBatch.rows, []);
     assert.equal((await loadCamps(db.pool, with_)).length, 2);
     assert.equal((await loadCamps(db.pool, without)).length, 0);
     const kinds = async (id: string): Promise<unknown[]> =>

@@ -1,7 +1,7 @@
 /**
  * What raider camps (#573) must not change, on a map with room for them and over runs long enough for camps to form:
  * the raiders drawn before the first camp, where raiders may appear, cover, and that a seat's view and the revision
- * show nothing of it. Written against the code before camps and unchanged since.
+ * show nothing of it. It uses nothing that came with camps, so it also runs against the code before them.
  */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -55,10 +55,11 @@ describe("what raider camps leave unchanged", () => {
     wall.advance(BATCH);
     await settle(world, id);
     const rows = await db.pool.query<{ space: string }>(
-      "SELECT space FROM enemies WHERE game_id = $1 AND appeared_at = $2 ORDER BY space",
+      "SELECT space FROM enemies WHERE game_id = $1 AND appeared_at = $2",
       [id, number * BATCH],
     );
-    return rows.rows.map((row) => row.space);
+    // Sorted here, as databases differ in how they sort these names.
+    return rows.rows.map((row) => row.space).sort();
   }
 
   /** Guards the draws of a game with no camp yet: the same key puts the raiders on the same spaces as before camps. */
@@ -68,7 +69,7 @@ describe("what raider camps leave unchanged", () => {
     for (let number = 1; number <= 8; number += 1) {
       drawn.push((await batch(id, number)).join(" "));
     }
-    assert.deepEqual(drawn, PINNED);
+    assert.deepEqual(drawn, PINNED.map((spaces) => spaces.split(" ").sort().join(" ")));
   });
 
   /** Guards where a raider may be, and cover, through the redirecting of picks: never a hold, the capital, a covered space or two to a space. */
@@ -87,7 +88,10 @@ describe("what raider camps leave unchanged", () => {
     }
   });
 
-  /** Guards Must 7: no seat's view changes, and the revision moves by the same at every batch, while camps may form and take raiders. */
+  /**
+   * Guards Must 7: no seat's view changes, and the revision moves only at batch times, by the same each time, while
+   * camps may form and take raiders. Settled hourly, so an event between batches would show.
+   */
   it("shows every seat nothing new over twelve days", async () => {
     const id = await game();
     const seen = async (seat: number): Promise<{ revision: number; content: unknown }> => {
@@ -96,19 +100,22 @@ describe("what raider camps leave unchanged", () => {
       return { revision: view.revision, content: { ...view, revision: 0, serverTime: 0 } };
     };
     const before = await Promise.all([0, 1, 2].map(seen));
-    const revisions: number[] = [];
-    for (let number = 1; number <= 48; number += 1) {
-      await batch(id, number);
+    const moved: number[] = [];
+    let revision = before[0]?.revision as number;
+    for (let hour = 1; hour <= 48 * 6; hour += 1) {
+      wall.advance(BATCH / 6);
+      const settled = await settle(world, id);
+      if (hour % 6 !== 0) {
+        assert.equal(settled.revision, revision, `hour ${String(hour)}`);
+        continue;
+      }
+      moved.push(settled.revision - revision);
+      revision = settled.revision;
       for (const seat of [0, 1, 2]) {
-        const now = await seen(seat);
-        assert.deepEqual(now.content, before[seat]?.content, `seat ${String(seat)}, batch ${String(number)}`);
-        if (seat === 0) {
-          revisions.push(now.revision);
-        }
+        assert.deepEqual((await seen(seat)).content, before[seat]?.content, `seat ${String(seat)}, hour ${String(hour)}`);
       }
     }
-    const steps = revisions.slice(1).map((revision, index) => revision - (revisions[index] as number));
-    assert.ok(steps.every((step) => step > 0 && step === steps[0]), steps.join());
+    assert.ok(moved.every((step) => step > 0 && step === moved[0]), moved.join());
   });
 });
 
