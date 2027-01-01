@@ -17,6 +17,14 @@ import { NO_PLAYER } from "../src/world/seat-access.ts";
  */
 export const FLAT_GROUND = { rough_terrain_time_percent: 100, road_time_percent: 100, unit_seconds_per_hop: 300 } as const;
 
+/** No penalty for attacking and no bonus, so the hit chances are the dice whoever attacks and wherever (#572). */
+export const NO_FIGHT_MODIFIERS = {
+  attack_rough_penalty_percent: 0,
+  attack_town_penalty_percent: 0,
+  attack_hold_penalty_percent: 0,
+  shared_fight_bonus_percent: 0,
+} as const;
+
 /** A fresh invite code key per test run; no key is ever committed. */
 export const TEST_INVITE_KEY = randomBytes(32);
 

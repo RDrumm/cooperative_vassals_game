@@ -19,6 +19,8 @@ extends Control
 ## opening one closes the others, and a closed one does not come back by itself.
 ## When a poll finds the game gone and the game list says this account was removed, polling stops
 ## and the screen says so.
+## A tap on a space with a running fight shows the `FightStrip` above the Wagons' and the other
+## strips (#572).
 ## The composer is built once and never rebuilt by a refresh, so a refresh cannot overwrite a draft.
 ## A letter may carry a place (#577, `PlaceDesk`): while one is picked, the next tap on a space goes
 ## to the letter, not to an order.
@@ -98,6 +100,7 @@ var _map: MapView
 var _loss_notice: LossNotice
 var _loss_marks: MapLossMarks
 var _loss_info: LossInfo
+var _fight_strip: FightStrip
 var _wagon_info: WagonInfo
 var _time_label: Label
 var _status_label: Label
@@ -298,6 +301,9 @@ func _build() -> void:
 	_loss_info.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_loss_info.remove_pressed.connect(_on_loss_mark_removed)
 	_map.add_child(_loss_info)
+	_fight_strip = FightStrip.new()
+	_fight_strip.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_map.add_child(_fight_strip)
 	_wagon_info = WagonInfo.new()
 	_wagon_info.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_map.add_wagon_info(_wagon_info)
@@ -308,7 +314,7 @@ func _build() -> void:
 	_repair_strip.repair_pressed.connect(_build_desk.add_repair)
 	_map.add_child(_build_desk.strip)
 	# Each lies under whatever of those above it is showing.
-	for above: Control in [_loss_notice, _loss_info, _wagon_info, _repair_strip]:
+	for above: Control in [_loss_notice, _loss_info, _fight_strip, _wagon_info, _repair_strip]:
 		above.resized.connect(_place_strips)
 		above.visibility_changed.connect(_place_strips)
 
@@ -353,8 +359,9 @@ func _build() -> void:
 	# Its height is known only once it is laid out, and changes with what it shows.
 	_town_panel.minimum_size_changed.connect(_town_desk.share_height, CONNECT_DEFERRED)
 	resized.connect(_town_desk.share_height, CONNECT_DEFERRED)
-	_repair_strip.item_rect_changed.connect(_town_desk.share_height, CONNECT_DEFERRED)
-	_repair_strip.visibility_changed.connect(_town_desk.share_height, CONNECT_DEFERRED)
+	for strip: Control in [_fight_strip, _repair_strip]:
+		strip.item_rect_changed.connect(_town_desk.share_height, CONNECT_DEFERRED)
+		strip.visibility_changed.connect(_town_desk.share_height, CONNECT_DEFERRED)
 	lists.add_child(_town_panel)
 	_hold_desk = HoldDesk.new(self)
 	_hold_desk.panel.close_pressed.connect(close_tap_panel)
@@ -657,6 +664,7 @@ func _on_view_changed(view: GameView) -> void:
 	_supply_panel.show_view(view)
 	_upkeep.show_view(view, _poller.game_now_ms(view))
 	_hold_desk.show_view(view)
+	_fight_strip.refresh(view)
 	_build_desk.show_view(view)
 	service.towns.settle(entry.game_id, view)
 	if _town_panel.visible:
@@ -697,6 +705,9 @@ func _place_strips() -> void:
 	for above: Control in [_loss_notice, _loss_info]:
 		if above.visible:
 			top += above.size.y
+	_fight_strip.offset_top = top
+	if _fight_strip.visible:
+		top += _fight_strip.size.y
 	_wagon_info.offset_top = top
 	if _wagon_info.visible:
 		top += _wagon_info.size.y
@@ -724,11 +735,13 @@ func _on_space_tapped(space: String, unit_id: String = "") -> void:
 	var stone := "" if was_selecting else _loss_marks.space_of_tap(_map.tapped_at)
 	_show_loss_info(stone)
 	if was_selecting:
+		_fight_strip.close()
 		_wagon_info.close()
 		_repair_strip.close()
 		_build_desk.close()
 	else:
 		var now := _poller.clock.now_ms(ServerClock.device_now_ms())
+		_fight_strip.open(_poller.view, space)
 		_wagon_info.open(_poller.view, space, now)
 		_repair_strip.open(_poller.view, space)
 		_build_desk.open_for(space, now)
@@ -848,6 +861,7 @@ func _show_removed() -> void:
 	_supply_button.disabled = true
 	_build_button.button_pressed = false
 	_build_button.disabled = true
+	_fight_strip.close()
 	_repair_strip.close()
 	_build_desk.close()
 	close_tap_panel()

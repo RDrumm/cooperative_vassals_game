@@ -20,7 +20,16 @@ func after_each() -> void:
 
 
 func _round(extra: Dictionary = { }) -> Dictionary:
-	var body := { "at": 3_600_000, "soldiers": 2, "hits": 1, "struck": null, "raiderDestroyed": false }
+	var body := {
+		"at": 3_600_000,
+		"soldiers": 2,
+		"hits": 1,
+		"struck": null,
+		"raiderDestroyed": false,
+		"attacker": "soldiers",
+		"penalties": [],
+		"bonus": 0,
+	}
 	body.merge(extra, true)
 	return body
 
@@ -79,6 +88,7 @@ func _view_result() -> ApiResult:
 			"upkeep": { "nextAt": null, "cost": [], "short": [], "arriving": [] },
 			"wagons": { "own": [], "others": [] },
 			"builds": [],
+			"fights": [],
 			"buildings": { "own": [], "others": [] },
 			"vision": [],
 			"intel": [],

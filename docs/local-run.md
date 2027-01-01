@@ -126,7 +126,10 @@ hold or in the King's land, and the game also adds its own every 6 game hours.
    full, so usually none has started: run `dev.sh qa intel 0 <q,r> 100` again now that the Soldier is there. A red ring
    with crossed swords marks the fight; select the Soldier to read its state.
    `dev.sh qa advance 1h` rolls one round. A Soldier usually wins unhurt. To see a wounded Soldier (two health boxes)
-   or the loss notice, place more raiders and fight again: a raider hits 1 time in 10.
+   or the loss notice, place more raiders and fight again: a raider hits 2 times in 10 and a Soldier 4 (#572).
+   Tap the fight space (with no unit selected): a strip says who is attacking and what applies, and "Fights" notes it
+   under each round once the fight is over. For a town penalty, put the fight on a town; for rough, on a forest or hill.
+   For "+2 together", send a Soldier of seat 1 into the same fight.
 4. **Let one raid a road.** Place a raider beside a road, with no Soldier on or next to that road space or the raider:
    `dev.sh qa spawn enemy <q,r>`, then `dev.sh qa raid <raider>` with the id it printed (or `dev.sh qa advance 1d`).
    A damaged space has a broken orange outline, and its roads have gaps and scorched spots.

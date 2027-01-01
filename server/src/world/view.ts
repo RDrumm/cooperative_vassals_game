@@ -128,6 +128,8 @@ import type { UnitKind } from "./units.ts";
 import { UPKEEP, upkeepTotal } from "./upkeep.ts";
 import type { UpkeepConfig } from "./upkeep.ts";
 import { visionOf } from "./vision.ts";
+import { fightModifiers } from "./fight-rules.ts";
+import type { FightModifiers, FightRules, FightSide } from "./fight-rules.ts";
 
 export interface BearerState {
   seat: number;
@@ -323,6 +325,7 @@ export type ViewConfig = Pick<
   | "soldier_health"
   | "raid_damage_steps"
   | "raider_health"
+  | keyof FightRules
   | keyof UpkeepConfig
   | `supply_cap_${Good}`
   | "wagon_seconds_per_hop"
@@ -383,8 +386,8 @@ export interface WorldSnapshot {
   wagons: readonly WagonState[];
   enemies: readonly EnemyState[];
   intel: readonly SeatIntelState[];
-  /** The spaces where a fight is running. */
-  fights: readonly SpaceId[];
+  /** The fights that are running. */
+  fights: readonly FightState[];
   /** The viewing seat's destroyed units. */
   losses: readonly LossState[];
   /** Who owns each town now, the claimed outer towns included (#505). */
@@ -616,6 +619,16 @@ export interface SupplyView {
   cap: number;
 }
 
+export interface FightState {
+  space: SpaceId;
+  attacker: FightSide;
+}
+
+/** A running fight and what applies to it (#572). */
+export interface RunningFightView extends FightModifiers {
+  space: SpaceId;
+}
+
 export interface SeatView {
   serverTime: number;
   /** The game clock's speed multiplier (1 is real time); the same for every seat. */
@@ -658,6 +671,8 @@ export interface SeatView {
     /** Other seats' bearers. */
     others: OtherBearerView[];
   };
+  /** The running fights in the seat's vision, in map order: those whose enemy it is sent with `fighting`. */
+  fights: RunningFightView[];
   /** The viewing seat's build queue, in order (#530). */
   builds: BuildView[];
   /** The seat's sites and buildings (#506), and the others' that are on the map. */
@@ -877,6 +892,18 @@ function builderViews(
   return { builders, otherBuilders };
 }
 
+/** What applies to each running fight the seat can see. */
+function fightViews(snapshot: WorldSnapshot, vision: ReadonlySet<SpaceId>): RunningFightView[] {
+  const { map, config, units, fights } = snapshot;
+  return fights
+    .filter(({ space }) => vision.has(space))
+    .sort((a, b) => map.indexOf(a.space) - map.indexOf(b.space))
+    .map(({ space, attacker }) => {
+      const seats = units.filter((unit) => unit.kind === "soldier" && unit.space === space).map((unit) => unit.seat);
+      return { space, ...fightModifiers(config, map, space, attacker, seats) };
+    });
+}
+
 /** An enemy's entry, field by field, so nothing else a stored enemy gains later is sent by accident. */
 export function enemyView({ id, space, damage }: EnemyState, { config, fights }: FightSources): EnemyView {
   if (!fights.has(space)) {
@@ -971,7 +998,7 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
   // Scout is there. It is kept because it is the designer's rule (2026-11-29), and it starts to matter if the reach
   // outgrows unit vision or intel can be full outside vision (QA "set intel", `qa.ts`).
   const full = new Set(intel.filter((entry) => entry.level === FULL_INTEL).map((entry) => entry.space));
-  const fights = new Set(snapshot.fights);
+  const fights = new Set(snapshot.fights.map((fight) => fight.space));
   const sources: FightSources = { serverTime: snapshot.serverTime, config: snapshot.config, fights };
   return {
     serverTime: snapshot.serverTime,
@@ -1008,6 +1035,7 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
       bearers,
       others,
     },
+    fights: fightViews(snapshot, vision),
     // Filtered again, though only the seat's own rows are read, and field by field.
     builds: snapshot.builds
       .filter((job) => job.seat === seat)
@@ -1310,12 +1338,12 @@ async function loadWagons(client: pg.PoolClient, gameId: string): Promise<WagonS
   }));
 }
 
-/** The spaces of a game where a fight is running. */
-export async function loadFights(db: pg.Pool | pg.PoolClient, gameId: string): Promise<SpaceId[]> {
-  const result = await db.query<{ space: SpaceId }>("SELECT space FROM fights WHERE game_id = $1 ORDER BY space", [
+/** The running fights of a game. */
+export async function loadFights(db: pg.Pool | pg.PoolClient, gameId: string): Promise<FightState[]> {
+  const result = await db.query<FightState>("SELECT space, attacker FROM fights WHERE game_id = $1 ORDER BY space", [
     gameId,
   ]);
-  return result.rows.map((row) => row.space);
+  return result.rows;
 }
 
 export function intelStateOf(row: IntelDbRow): SeatIntelState {

@@ -260,6 +260,8 @@ var vision: Array[String] = []
 var own_units: Array[Unit] = []
 var ally_units: Array[Unit] = []
 var enemies: Array[Enemy] = []
+## The running fights in vision, by space, with what applies to each (#572).
+var fights: Dictionary[String, FightModifiers] = { }
 ## The spaces with a damaged road, the same for every seat.
 var damaged: Array[String] = []
 ## The damaged towns and buildings, the same for every seat (#507).
@@ -502,6 +504,8 @@ static func parse(body: Dictionary, known: GameView = null) -> GameView:
 		if enemy == null:
 			return null
 		view.enemies.append(enemy)
+	if not FightModifiers.parse_list(body.get("fights"), view.fights):
+		return null
 	var intel_list: Array = intel_value
 	for raw_intel: Variant in intel_list:
 		var entry := _parse_intel(raw_intel)

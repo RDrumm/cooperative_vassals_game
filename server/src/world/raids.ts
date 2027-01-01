@@ -101,7 +101,7 @@ async function attack(client: pg.PoolClient, context: EventContext, enemyId: str
   const { gameId, config, map, now, schedule } = context;
   const moment = { gameId, config, map, now, schedule };
   await client.query("UPDATE enemies SET space = $3 WHERE game_id = $1 AND id = $2", [gameId, enemyId, space]);
-  await openFight(client, moment, space);
+  await openFight(client, moment, space, "enemies");
   // Holds the Soldiers that are passing through.
   await syncFights(client, moment);
 }

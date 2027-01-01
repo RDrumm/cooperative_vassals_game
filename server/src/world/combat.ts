@@ -1,6 +1,7 @@
 /**
  * Fights (design MH-16, #416). A fight is in one space, between every Soldier there, whoever owns it, and the raider
- * there. It starts when a Soldier's own seat has the space at full intel, or when a raider attacks a patrol
+ * there. Its hit chances depend on which side attacked and on whose Soldiers are in it (`fight-rules.ts`). It starts when
+ * a Soldier's own seat has the space at full intel, or when a raider attacks a patrol
  * (`raids.ts`, #418). From then on nobody leaves: a Soldier that was moving is held, and continues when the fight is
  * over, with the progress it had made on its step. It ends when the raider or every Soldier is gone. Bearers and
  * Builders are not in it; `syncFights` also runs their rules (`noncombatants.ts`), road repair (`repairs.ts`) and the
@@ -15,6 +16,8 @@
 import type pg from "pg";
 import { removeEnemy } from "./enemies.ts";
 import { closeReports, recordRound } from "./fight-log.ts";
+import { DIE_SIDES, fightModifiers, hitPoints } from "./fight-rules.ts";
+import type { FightSide } from "./fight-rules.ts";
 import type { FoughtRound } from "./fight-log.ts";
 import { FULL_INTEL, intelGround, intelLevelAt } from "./intel.ts";
 import { forgetUnseenLossPlaces, syncNonCombatants } from "./noncombatants.ts";
@@ -28,9 +31,6 @@ import { queueOwedUpkeep } from "./upkeep.ts";
 export const FIGHT_ROUND = "fight_round";
 
 const HOUR_MS = 3_600_000;
-
-/** A die has ten sides, so a hit chance is a number of them. */
-const DIE_SIDES = 10;
 
 /** Whether a fight is running in the space. */
 export async function hasFight(client: pg.PoolClient, gameId: string, space: SpaceId): Promise<boolean> {
@@ -64,7 +64,11 @@ async function endFights(client: pg.PoolClient, { gameId, now }: Moment): Promis
   }
 }
 
-/** Starts a fight wherever a raider and a Soldier share a space that the Soldier's own seat has at full intel. */
+/**
+ * Starts a fight wherever a raider and a Soldier share a space that the Soldier's own seat has at full intel. Whoever
+ * came into the space last attacks (designer, 2026-12-31): the Soldiers, unless the raider appeared after the last of
+ * them arrived.
+ */
 async function startFights(client: pg.PoolClient, { gameId, config, map, now, schedule }: Moment): Promise<void> {
   const met = await client.query<{ space: SpaceId; level: number; since: string; rising: boolean }>(
     `SELECT e.space, i.level, i.since, i.rising FROM enemies e
@@ -80,20 +84,28 @@ async function startFights(client: pg.PoolClient, { gameId, config, map, now, sc
     return intelLevelAt(config, intelGround(map, row.space), state, now) === FULL_INTEL;
   });
   for (const space of new Set(full.map((row) => row.space))) {
-    await openFight(client, { gameId, config, map, now, schedule }, space);
+    const last = await client.query<{ soldiers: boolean }>(
+      `SELECT max(u.arrived_at) >= max(e.appeared_at) AS soldiers FROM units u
+       JOIN enemies e ON e.game_id = u.game_id AND e.space = u.space
+       WHERE u.game_id = $1 AND u.space = $2 AND u.kind = 'soldier'`,
+      [gameId, space],
+    );
+    const attacker = last.rows[0]?.soldiers === true ? "soldiers" : "enemies";
+    await openFight(client, { gameId, config, map, now, schedule }, space, attacker);
   }
 }
 
 /**
  * Stores a fight in a space without one and queues its first round. Intel is not looked at: a raider that attacks a
- * patrol starts its fight this way (`raids.ts`). The caller has a raider and a Soldier there and calls `syncFights`.
+ * patrol starts its fight this way (`raids.ts`), as the attacker. The caller has a raider and a Soldier there and calls `syncFights`.
  */
 export async function openFight(
   client: pg.PoolClient,
   { gameId, config, now, schedule }: Moment,
   space: SpaceId,
+  attacker: FightSide,
 ): Promise<void> {
-  await client.query("INSERT INTO fights (game_id, space) VALUES ($1, $2)", [gameId, space]);
+  await client.query("INSERT INTO fights (game_id, space, attacker) VALUES ($1, $2, $3)", [gameId, space, attacker]);
   await schedule(FIGHT_ROUND, now + config.fight_round_hours * HOUR_MS, { space });
 }
 
@@ -148,8 +160,7 @@ export async function syncFights(client: pg.PoolClient, moment: Moment): Promise
   await queueOwedUpkeep(client, moment);
 }
 
-const rolls = (context: EventContext, percent: number): boolean =>
-  context.rng.nextInt(DIE_SIDES) < (percent * DIE_SIDES) / 100;
+const rolls = (context: EventContext, points: number): boolean => context.rng.nextInt(DIE_SIDES) < points;
 
 type RoundOutcome = { space: SpaceId; soldierHits: number; struck: string | null; destroyed: string[] };
 
@@ -172,9 +183,18 @@ async function onFightRound(context: EventContext): Promise<RoundOutcome> {
   const raider = found.rows[0];
   const outcome: RoundOutcome = { space, soldierHits: 0, struck: null, destroyed: [] };
   if (raider !== undefined && soldiers.rows.length > 0) {
-    const hits = soldiers.rows.map(() => rolls(context, config.soldier_hit_percent));
+    const fight = await client.query<{ id: string; attacker: FightSide }>(
+      "SELECT id, attacker FROM fights WHERE game_id = $1 AND space = $2",
+      [gameId, space],
+    );
+    const { id: fightId, attacker } = fight.rows[0] as { id: string; attacker: FightSide };
+    // Read each round: the bonus ends with the last Soldier of a second player.
+    const seats = soldiers.rows.map((soldier) => soldier.seat);
+    const modifiers = fightModifiers(config, map, space, attacker, seats);
+    const soldierPoints = hitPoints(config.soldier_hit_percent, "soldiers", modifiers);
+    const hits = soldiers.rows.map(() => rolls(context, soldierPoints));
     outcome.soldierHits = hits.filter(Boolean).length;
-    const target = rolls(context, config.raider_hit_percent)
+    const target = rolls(context, hitPoints(config.raider_hit_percent, "enemies", modifiers))
       ? soldiers.rows[rng.nextInt(soldiers.rows.length)]
       : undefined;
 
@@ -202,17 +222,14 @@ async function onFightRound(context: EventContext): Promise<RoundOutcome> {
       }
     }
     // Before the sync, which closes the entries of the seats this round left without a Soldier.
-    const fight = await client.query<{ id: string }>("SELECT id FROM fights WHERE game_id = $1 AND space = $2", [
-      gameId,
-      space,
-    ]);
     await recordRound(client, gameId, config, {
-      fightId: (fight.rows[0] as { id: string }).id,
+      fightId,
       space,
       at: now,
       soldiers: soldiers.rows.map((soldier, index) => ({ seat: soldier.seat, hit: hits[index] === true })),
       struck,
       raiderDestroyed,
+      modifiers,
     });
   }
   await syncFights(client, moment);

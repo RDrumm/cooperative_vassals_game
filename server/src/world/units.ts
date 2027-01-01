@@ -201,9 +201,9 @@ export async function createUnit(client: pg.PoolClient, moment: Moment, unit: Ne
     throw new AppError(400, "unreachable_space", "There is no way from the seat's hold to that space.");
   }
   const created = await client.query<{ id: string }>(
-    `INSERT INTO units (game_id, id, seat, kind, space) VALUES ($1, COALESCE($2::uuid, gen_random_uuid()), $3, $4, $5)
-     RETURNING id`,
-    [moment.gameId, unit.id ?? null, unit.seat, unit.kind, unit.space],
+    `INSERT INTO units (game_id, id, seat, kind, space, arrived_at)
+     VALUES ($1, COALESCE($2::uuid, gen_random_uuid()), $3, $4, $5, $6) RETURNING id`,
+    [moment.gameId, unit.id ?? null, unit.seat, unit.kind, unit.space, moment.now],
   );
   await afterUnitChange(client, moment);
   return (created.rows[0] as { id: string }).id;
@@ -483,6 +483,8 @@ export async function onUnitArrive(context: EventContext): Promise<ArrivalOutcom
   const at = unit.next_space;
   const { gameId, config, map, now, schedule } = context;
   const moment: Moment = { gameId, config, map, now, schedule };
+  // Which side of a fight came last (`combat.ts`). Stored before the step, which syncs the fights.
+  await context.client.query("UPDATE units SET arrived_at = $3 WHERE game_id = $1 AND id = $2", [gameId, unitId, now]);
   if (at === unit.destination) {
     await stopUnit(context.client, unitId, at, moment);
     return { unitId, at, result: "arrived" };

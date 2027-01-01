@@ -22,7 +22,7 @@ import { settle } from "../src/world/settle.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import { spawnUnit } from "../src/world/units.ts";
 import { FIXTURE_MAP } from "./fixtures/map.ts";
-import { FLAT_GROUND, createTestDatabase, testConfig } from "./helpers.ts";
+import { FLAT_GROUND, createTestDatabase, testConfig, NO_FIGHT_MODIFIERS } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
 const HOUR = 3_600_000;
@@ -56,7 +56,7 @@ describe("combat log", () => {
       sandbox: true,
       randomRaiders: false,
       rulesKey: Buffer.alloc(32, 7),
-      ruleset: { ...FLAT_GROUND, ...ruleset },
+      ruleset: { ...FLAT_GROUND, ...NO_FIGHT_MODIFIERS, ...ruleset },
       ...(accountIds === undefined ? {} : { accountIds }),
     });
 
@@ -98,7 +98,7 @@ describe("combat log", () => {
         raidersDestroyed: 1,
         soldiersLost: 0,
         soldiersWounded: 0,
-        rounds: [{ at: HOUR, soldiers: 2, hits: 2, struck: null, raiderDestroyed: true }],
+        rounds: [{ at: HOUR, soldiers: 2, hits: 2, struck: null, raiderDestroyed: true, attacker: "soldiers", penalties: [], bonus: 0 }],
       },
     );
   });

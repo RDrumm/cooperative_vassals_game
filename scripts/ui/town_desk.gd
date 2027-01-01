@@ -59,8 +59,9 @@ func set_line_disabled(space: String, good: String, disabled: bool) -> void:
 
 ## Splits the height between the map and what is below it. The inbox and the lists take a third; a
 ## town's panel takes what it needs to show whole, leaving a strip of map, and the hold's what it
-## needs while the map keeps about a third. A damaged one's tap also asks about its repair
-## over the map: the map then keeps that in reach and the panel scrolls.
+## needs while the map keeps about a third. A tap on a damaged one also asks about its repair over
+## the map, and one in a fight says what applies there: the map keeps those in reach and the panel
+## scrolls.
 func share_height() -> void:
 	var below := _screen._below
 	var bar := _screen._order_bar
@@ -75,9 +76,9 @@ func share_height() -> void:
 		panel = _screen._hold_desk.panel
 		map_needed = maxf(map_needed, height * HOLD_MAP_SHARE)
 	if panel != null and height > GameScreen.TOWN_MAP_STRIP:
-		var strip := _screen._repair_strip
-		if strip.visible:
-			map_needed = maxf(map_needed, strip.offset_top + strip.get_combined_minimum_size().y)
+		for strip: Control in [_screen._fight_strip, _screen._repair_strip]:
+			if strip.visible:
+				map_needed = maxf(map_needed, strip.offset_top + strip.get_combined_minimum_size().y)
 		var needed := panel.get_combined_minimum_size().y
 		if bar.get_parent() == below and bar.visible:
 			needed += bar.get_combined_minimum_size().y

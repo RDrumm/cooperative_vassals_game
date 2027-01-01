@@ -45,6 +45,7 @@ func _view_body() -> Dictionary:
 		"upkeep": { "nextAt": null, "cost": [], "short": [], "arriving": [] },
 		"wagons": { "own": [], "others": [] },
 		"builds": [],
+		"fights": [],
 		"buildings": { "own": [], "others": [] },
 		"vision": ["-3,0", "-2,0"],
 		"intel": [],

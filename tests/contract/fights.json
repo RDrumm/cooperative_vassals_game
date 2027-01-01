@@ -16,7 +16,10 @@
           "soldiers": 2,
           "hits": 1,
           "struck": null,
-          "raiderDestroyed": false
+          "raiderDestroyed": false,
+          "attacker": "soldiers",
+          "penalties": [],
+          "bonus": 0
         }
       ]
     },
@@ -37,7 +40,15 @@
             "seat": 0,
             "destroyed": false
           },
-          "raiderDestroyed": false
+          "raiderDestroyed": false,
+          "attacker": "enemies",
+          "penalties": [
+            {
+              "kind": "town",
+              "points": 1
+            }
+          ],
+          "bonus": 2
         },
         {
           "at": 7200000,
@@ -47,7 +58,15 @@
             "seat": 2,
             "destroyed": true
           },
-          "raiderDestroyed": false
+          "raiderDestroyed": false,
+          "attacker": "enemies",
+          "penalties": [
+            {
+              "kind": "town",
+              "points": 1
+            }
+          ],
+          "bonus": 2
         },
         {
           "at": 10800000,
@@ -57,7 +76,15 @@
             "seat": 0,
             "destroyed": true
           },
-          "raiderDestroyed": true
+          "raiderDestroyed": true,
+          "attacker": "enemies",
+          "penalties": [
+            {
+              "kind": "town",
+              "points": 1
+            }
+          ],
+          "bonus": 2
         }
       ]
     }

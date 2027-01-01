@@ -42,6 +42,7 @@ func _golden() -> Dictionary:
 func _body(reserved: int = 0, holder: Variant = null, wagon_to: bool = false) -> Dictionary:
 	var body := _golden()
 	body["builds"] = []
+	body["fights"] = []
 	body["buildings"] = { "own": [], "others": [] }
 	var map: Dictionary = body["map"]
 	var places: Dictionary = map["places"]

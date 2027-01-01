@@ -5,7 +5,8 @@
  * in it, holding only what that seat may know. A round without a Soldier of its own leaves no row, whatever the seat
  * could see, and intel changes nothing, since a running fight is visible without it. Its own rolls and hits are in the
  * row, never another seat's. Whom the raider hit is in it: the seat number and whether that Soldier fell, which the
- * view showed while it happened.
+ * view showed while it happened. So is what applied
+ * to the round's hit chances (`fight-rules.ts`), which the view showed too.
  *
  * A fight joins the seat's list when the seat's part is over (`closeReports`): its last Soldier there is gone, or the
  * fight ended. A seat that comes back into a fight it left starts a second entry. It stays `fight_log_hours` game hours
@@ -22,6 +23,7 @@ import { settle } from "./settle.ts";
 import type { WorldDeps } from "./settle.ts";
 import type { SpaceId } from "./game-map.ts";
 import type { Ruleset } from "./ruleset.ts";
+import type { FightModifiers } from "./fight-rules.ts";
 
 const HOUR_MS = 3_600_000;
 
@@ -35,6 +37,7 @@ export interface FoughtRound {
   /** The Soldier the raider hit, or null when it missed. */
   struck: { seat: number; unitId: string; destroyed: boolean } | null;
   raiderDestroyed: boolean;
+  modifiers: FightModifiers;
 }
 
 /** Stores each taking-part seat's own version of the round, and drops the rows that are past keeping. */
@@ -53,8 +56,8 @@ export async function recordRound(
     const own = round.soldiers.filter((soldier) => soldier.seat === seat);
     await client.query(
       `INSERT INTO fight_reports (game_id, seat, fight_id, space, round_at, soldiers, hits, struck_seat, struck_unit,
-         struck_destroyed, raider_destroyed)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+         struck_destroyed, raider_destroyed, applied)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [
         gameId,
         seat,
@@ -67,6 +70,7 @@ export async function recordRound(
         struck !== null && struck.seat === seat ? struck.unitId : null,
         struck?.destroyed ?? null,
         round.raiderDestroyed,
+        JSON.stringify(round.modifiers),
       ],
     );
   }
@@ -93,10 +97,11 @@ export interface FightReportRow {
   struck_unit: string | null;
   struck_destroyed: boolean | null;
   raider_destroyed: boolean;
+  applied: FightModifiers;
   ended_at: string;
 }
 
-export interface FightRoundView {
+export interface FightRoundView extends FightModifiers {
   at: number;
   /** How many of the seat's Soldiers rolled, and how many of those hit. */
   soldiers: number;
@@ -167,6 +172,9 @@ export function buildFightLog(serverTime: number, seat: number, rows: readonly F
         struck:
           row.struck_seat === null ? null : { seat: row.struck_seat, destroyed: row.struck_destroyed === true },
         raiderDestroyed: row.raider_destroyed,
+        attacker: row.applied.attacker,
+        penalties: row.applied.penalties.map(({ kind, points }) => ({ kind, points })),
+        bonus: row.applied.bonus,
       })),
     };
   });
@@ -195,7 +203,7 @@ export async function loadFightLog(
     const now = new GameClock(game.clock, deps.wall).now();
     const rows = await client.query<FightReportRow>(
       `SELECT fight_id, space, round_at, soldiers, hits, struck_seat, struck_unit, struck_destroyed, raider_destroyed,
-         ended_at
+         applied, ended_at
        FROM fight_reports WHERE game_id = $1 AND seat = $2 AND ended_at > $3 ORDER BY round_at, fight_id`,
       [gameId, seat, now - game.config.fight_log_hours * HOUR_MS],
     );

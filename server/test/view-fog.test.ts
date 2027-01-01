@@ -18,6 +18,8 @@ import type {
 const NOW = 50_000_000;
 const HOUR = 3_600_000;
 
+const fightsAt = (...spaces: SpaceId[]): WorldSnapshot["fights"] => spaces.map((space) => ({ space, attacker: "soldiers" }));
+
 function snapshot(parts: Partial<WorldSnapshot> = {}, config: Partial<ViewConfig> = {}): WorldSnapshot {
   return {
     serverTime: NOW, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: { ...DEFAULT_RULESET, ...config }, map: FIXTURE_WORLD,
@@ -297,18 +299,18 @@ describe("fights and losses", () => {
   /** Guards that a fight shows the raider of its own space only: a raider elsewhere in the viewer's vision stays hidden. */
   it("shows no other raider because a fight runs", () => {
     const enemies = [{ id: "fought", space: "a2", damage: 0 }, { id: "hidden", space: "a1", damage: 0 }];
-    const view = buildView(snapshot({ enemies, fights: ["a2"], units: [unit(0, "mine", "a1")] }), 0);
+    const view = buildView(snapshot({ enemies, fights: fightsAt("a2"), units: [unit(0, "mine", "a1")] }), 0);
     assert.deepEqual(view.units.enemies.map((enemy) => enemy.id), ["fought"]);
     assert.equal(JSON.stringify(view).includes("hidden"), false);
   });
 
   /** Guards a running fight's two-sided rule: its raider is listed with its health to a seat that can see the space, without intel, and not at all to one that cannot. */
   it("shows a fighting raider by vision alone", () => {
-    const near = buildView(snapshot({ enemies: [{ id: "e1", space: "a2", damage: 0 }], fights: ["a2"], units: [unit(0, "mine", "a1")] }), 0);
+    const near = buildView(snapshot({ enemies: [{ id: "e1", space: "a2", damage: 0 }], fights: fightsAt("a2"), units: [unit(0, "mine", "a1")] }), 0);
     assert.deepEqual(near.units.enemies, [{ id: "e1", space: "a2", health: 1, maxHealth: 1, fighting: true }]);
-    const far = buildView(snapshot({ enemies: [{ id: "e1", space: "b1", damage: 0 }], fights: ["b1"] }), 0);
+    const far = buildView(snapshot({ enemies: [{ id: "e1", space: "b1", damage: 0 }], fights: fightsAt("b1") }), 0);
     assert.deepEqual(far.units.enemies, []);
-    assert.deepEqual(far, buildView(snapshot({ fights: ["b1"] }), 0));
+    assert.deepEqual(far, buildView(snapshot({ fights: fightsAt("b1") }), 0));
   });
 });
 
@@ -362,7 +364,7 @@ describe("what the app is told to draw fights and damage (#421)", () => {
       {
         units: [unit(0, "mine", "a1"), unit(1, "ally", "a1"), unit(0, "sct", "a1", "scout")],
         enemies: [{ id: "raider", space: "a1", damage: 1 }],
-        fights: ["a1"],
+        fights: fightsAt("a1"),
       },
       { soldier_health: 7, raider_health: 4 },
     );
