@@ -20,11 +20,14 @@ import {
   parseGameId,
   qaAdvance,
   qaDeliverNow,
+  qaCamps,
   qaFrozenSeats,
+  qaMakeCamp,
   qaKickSeat,
   qaOrder,
   qaPause,
   qaRaid,
+  qaRuinCamp,
   qaRemoveUnit,
   qaResume,
   qaSetIntel,
@@ -275,6 +278,21 @@ export function registerQaRoutes(app: FastifyInstance, config: Config, world: Wo
       const destination = text(bodyObject(request)["destination"], "destination");
       return qaOrder(world, parseGameId(request.params.id), request.params.unit, destination);
     });
+    scope.get<{ Params: { id: string } }>("/qa/games/:id/camps", (request) =>
+      qaCamps(world, parseGameId(request.params.id)),
+    );
+    scope.post<{ Params: { id: string } }>("/qa/games/:id/camps", async (request, reply) => {
+      const body = bodyObject(request);
+      const units = (name: string): number => (body[name] === undefined ? 0 : wholeNumber(body[name], name, 0, 1000));
+      const camp = { space: text(body["space"], "space"), trolls: units("trolls"), warriors: units("warriors") };
+      // The game's own limits are checked where the game is loaded; this only bounds what is queued.
+      const made = await qaMakeCamp(world, parseGameId(request.params.id), camp);
+      void reply.code(201);
+      return made;
+    });
+    scope.post<{ Params: { id: string; camp: string } }>("/qa/games/:id/camps/:camp/ruin", (request) =>
+      qaRuinCamp(world, parseGameId(request.params.id), request.params.camp),
+    );
     scope.post<{ Params: { id: string } }>("/qa/games/:id/intel", (request) => {
       const body = bodyObject(request);
       const seat = wholeNumber(body["seat"], "seat", 0, 32_766);

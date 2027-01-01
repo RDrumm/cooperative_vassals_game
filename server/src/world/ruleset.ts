@@ -71,6 +71,22 @@ export interface Ruleset {
   raider_batch_hours: number;
   /** Raiders each seat of the game adds to every batch, empty and frozen seats included (MH-06). */
   raiders_per_player_per_batch: number;
+  /**
+   * One camp forms every `camp_interval_hours` for every `camp_interval_players` seats, spread evenly over the raider
+   * batches (MH-06, #573).
+   */
+  camp_interval_hours: number;
+  camp_interval_players: number;
+  /** No raider appears this near a camp (in a straight line), and no camp forms this near a hold, owned town or camp. */
+  camp_range_hexes: number;
+  /** As `camp_range_hexes`, around ruins: no raider appears and no camp forms. */
+  ruin_range_hexes: number;
+  /** The most units in a camp. */
+  camp_max_units: number;
+  /** A camp's new units are trolls until it has this many; the others are warriors. */
+  camp_trolls: number;
+  /** How many times likelier a raider on rough ground is to become a camp than one on open ground. */
+  camp_rough_weight: number;
   /** Game hours a raider stays; a whole number of batch intervals (MH-06). */
   raider_stay_hours: number;
   /**
@@ -285,7 +301,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 34,
+  version: 35,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   // The speed of a Wagon, as a Builder travels beside one (designer, 2026-12-31). Remove when: the designer sets the
@@ -328,6 +344,14 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   raider_stay_hours: 72,
   // Not a placeholder: once a day (designer, 2026-12-24).
   raid_interval_hours: 24,
+  // Placeholders (#573). Remove when: the designer sets the camp numbers at playtest.
+  camp_interval_hours: 48,
+  camp_interval_players: 4,
+  camp_range_hexes: 3,
+  ruin_range_hexes: 3,
+  camp_max_units: 10,
+  camp_trolls: 2,
+  camp_rough_weight: 3,
   // Not a placeholder: 4 hours (designer, 2026-12-24).
   repair_hours: 4,
   // Not a placeholder: 2 raids (designer, 2026-12-27).
@@ -473,6 +497,11 @@ const RANGES: Partial<Record<keyof Ruleset, readonly [number, number]>> = {
   damaged_road_condition: [1, 50],
   raid_damage_steps: [1, 10],
   raid_take_percent: [0, 100],
+  camp_range_hexes: [1, 10],
+  ruin_range_hexes: [1, 10],
+  camp_max_units: [1, 1000],
+  camp_trolls: [0, 1000],
+  camp_rough_weight: [1, 100],
   soldier_health: [1, 100],
   raider_health: [1, 100],
   soldier_hit_percent: [0, 100],

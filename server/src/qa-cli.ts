@@ -30,6 +30,11 @@ Commands:
                                         Nothing happens while it fights, with nothing in reach to raid, or when it cannot
                                         reach a protecting Soldier. The answer's "raid" says what it did.
   order <game> <unit> <space>           Order a unit to a space at once, with no bearer; its own space stops it.
+  camp <game> <space> [<trolls> <warriors>]
+                                        Make a raider camp, empty unless units are given. Players are shown no camp.
+                                        Refused near a hold, an owned town, a camp or ruins, and on a raider.
+  camps <game>                          List the camps and ruins.
+  ruin <game> <camp>                    Turn a camp into ruins.
   intel <game> <seat> <space> <percent>
                                         Set a seat's intel on a space, 0 to 100; it then rises or drains as normal.
   supply <game> <seat> <good> <amount>  Set what the seat's supply holds of a good, 0 to its cap. Goods: grain, fish,
@@ -224,6 +229,21 @@ function callFor(command: string, args: readonly string[]): Call {
     case "order": {
       need(args, 3, "order <game> <unit> <space>");
       return { method: "POST", path: `${unitPath(args)}/order`, body: { destination: args[2] } };
+    }
+    case "camp": {
+      const usage = "camp <game> <space> [<trolls> <warriors>]";
+      need(args, args.length === 4 ? 4 : 2, usage);
+      const units = args.length === 4 ? { trolls: whole(args[2], "trolls"), warriors: whole(args[3], "warriors") } : {};
+      return { method: "POST", path: `/qa/games/${encodeURIComponent(args[0] ?? "")}/camps`, body: { space: args[1], ...units } };
+    }
+    case "camps": {
+      need(args, 1, "camps <game>");
+      return { method: "GET", path: `/qa/games/${encodeURIComponent(args[0] ?? "")}/camps` };
+    }
+    case "ruin": {
+      need(args, 2, "ruin <game> <camp>");
+      const path = `/qa/games/${encodeURIComponent(args[0] ?? "")}/camps/${encodeURIComponent(args[1] ?? "")}/ruin`;
+      return { method: "POST", path, body: {} };
     }
     case "intel": {
       need(args, 4, "intel <game> <seat> <space> <percent>");
