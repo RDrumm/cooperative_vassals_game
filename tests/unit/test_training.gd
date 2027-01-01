@@ -1,8 +1,9 @@
 extends GutTest
 ## Covers training at the hold on the client (#508): how the view's `training` is parsed and what
 ## cannot be afforded, what the hold's panel shows and reports (costs, time left, a full queue), the
-## add and cancel commands with their idempotency keys, and that a tap on the own hold opens the
-## panel in the game screen and its buttons send the commands.
+## add and cancel commands with their idempotency keys, and in the game screen that the header's
+## "Recruit" button opens the panel (#588) and that its buttons send the commands. Where the panel
+## and its buttons lie is covered by `test_recruit_layout.gd`.
 
 const STORE_PATH := "user://test_training.json"
 const GOLDEN := "res://tests/contract/view_seat0.json"
@@ -82,6 +83,11 @@ func _screen(body: Dictionary = _golden(), polls: int = 1) -> GameScreen:
 	# Whatever is left over must not answer a command.
 	_api._queued.clear()
 	return screen
+
+
+## Presses "Recruit".
+func _recruit(screen: GameScreen) -> void:
+	screen._hold_desk.button.button_pressed = true
 
 
 ## The path and body of the last POST.
@@ -281,88 +287,98 @@ func test_cancel_and_forget_drop_a_lost_add() -> void:
 		assert_ne(_key(), first, "way %d" % index)
 
 
-## A tap on the own hold opens its panel in place of the lists; a tap elsewhere, Close, the inbox
-## or being removed from the game ends it. Another seat's hold opens nothing.
-func test_a_tap_on_the_own_hold_opens_the_panel() -> void:
+## "Recruit" stands beside "Build" and opens the panel in place of the lists; pressing it again,
+## Close, the inbox or being removed from the game ends it and releases the button, which a removed
+## player cannot press.
+func test_the_recruit_button_opens_the_panel() -> void:
 	var screen := await _screen()
 	var panel := screen._hold_desk.panel
-	screen._on_space_tapped(HOLD)
+	var button := screen._hold_desk.button
+	assert_eq(button.text, "Recruit")
+	assert_eq(button.get_parent(), screen._build_button.get_parent())
+	assert_eq(button.get_index(), screen._build_button.get_index() + 1)
+	assert_false(panel.visible)
+	screen.set_inbox_collapsed(false)
+	_recruit(screen)
 	assert_true(panel.is_visible_in_tree())
 	assert_true(screen.is_inbox_collapsed())
-	panel.close_button().pressed.emit()
+	assert_eq(panel.job_lines().size(), 2, "filled")
+	button.button_pressed = false
 	assert_false(panel.visible)
 	assert_false(screen._lists_scroll.visible)
-	screen._on_order_cancelled()
-	screen._on_space_tapped(HOLD)
-	screen._on_order_cancelled()
-	screen._on_space_tapped("0,0")
+	_recruit(screen)
+	panel.close_button().pressed.emit()
 	assert_false(panel.visible)
-	screen._on_order_cancelled()
-	screen._on_space_tapped(HOLD)
+	assert_false(button.button_pressed, "closed")
+	assert_false(screen._lists_scroll.visible)
+	_recruit(screen)
 	screen.set_inbox_collapsed(false)
 	assert_false(panel.visible)
-	screen._on_order_cancelled()
-	screen._on_space_tapped("3,-3")
-	assert_false(panel.visible, "another seat's hold")
-	screen._on_order_cancelled()
-	screen._on_space_tapped(HOLD)
+	assert_false(button.button_pressed, "inbox")
+	_recruit(screen)
 	screen._show_removed()
 	assert_false(panel.visible, "removed")
+	assert_false(button.button_pressed)
+	assert_true(button.disabled)
 
 
-## The hold's panel, a town's and Build share the same part of the screen.
+## A tap on the own hold no longer opens the panel, whether or not it selects a unit there; it still
+## selects one, and while the panel is open a tap elsewhere or a destination leaves it open.
+func test_a_tap_on_the_hold_opens_nothing() -> void:
+	var body := _golden()
+	body["units"]["own"][0]["space"] = HOLD
+	var screen := await _screen(body)
+	var panel := screen._hold_desk.panel
+	screen._on_space_tapped(HOLD)
+	assert_true(screen._orders.is_selecting(), "a unit stands on the hold")
+	assert_false(panel.visible)
+	screen._on_space_tapped(HOLD)
+	assert_false(panel.visible, "as a destination")
+	_recruit(screen)
+	screen._on_order_cancelled()
+	screen._on_space_tapped(HOLD)
+	screen._on_space_tapped("0,0")
+	assert_true(panel.visible)
+	screen._on_order_cancelled()
+	screen._on_space_tapped("3,-3")
+	assert_true(panel.visible)
+
+
+## The recruit panel, a town's and the other header views share the same part of the screen.
 func test_the_panels_close_each_other() -> void:
 	var screen := await _screen()
 	var panel := screen._hold_desk.panel
+	var button := screen._hold_desk.button
 	screen._on_space_tapped(TOWN)
-	screen._on_order_cancelled()
-	screen._on_space_tapped(HOLD)
+	_recruit(screen)
 	assert_true(panel.visible)
 	assert_false(screen._town_panel.visible)
 	screen._on_order_cancelled()
 	screen._on_space_tapped(TOWN)
 	assert_false(panel.visible)
+	assert_false(button.button_pressed)
 	assert_true(screen._town_panel.visible)
-	for button: Button in [
+	for other: Button in [
 		screen._seats_button,
 		screen._fights_button,
 		screen._supply_button,
 		screen._build_button,
 	]:
-		screen._on_order_cancelled()
-		screen._on_space_tapped(HOLD)
-		assert_false(button.button_pressed)
-		button.button_pressed = true
-		assert_false(panel.visible, button.text)
-
-
-## A tap that chooses a unit's destination leaves the panels as they are.
-func test_choosing_a_destination_opens_nothing() -> void:
-	var body := _golden()
-	body["units"]["own"][0]["space"] = HOLD
-	var screen := await _screen(body)
-	screen._on_space_tapped(HOLD)
-	assert_true(screen._orders.is_selecting(), "a unit stands on the hold")
-	screen._hold_desk.panel.close_button().pressed.emit()
-	screen._on_space_tapped(HOLD)
-	assert_false(screen._hold_desk.panel.visible)
-
-
-## A long queue scrolls: the open panel leaves the map about a third of the height they share.
-func test_the_map_keeps_a_third_of_the_height() -> void:
-	var screen := await _screen(_queued(10))
-	screen._on_space_tapped(HOLD)
-	await wait_process_frames(4)
-	var below := screen._below.size.y
-	assert_gt(below, 0.0)
-	assert_almost_eq(screen._map.size.y / (screen._map.size.y + below), 0.35, 0.02)
+		_recruit(screen)
+		assert_false(other.button_pressed, other.text)
+		other.button_pressed = true
+		assert_false(panel.visible, other.text)
+		assert_false(button.button_pressed, other.text)
+		_recruit(screen)
+		assert_false(other.button_pressed, other.text)
+		assert_true(panel.visible, other.text)
 
 
 ## Pressing a kind's button posts it, says so and asks for a fresh view; the cross cancels.
 func test_the_buttons_send_the_commands() -> void:
 	var screen := await _screen(_golden_with({ "food": 50 }))
 	var panel := screen._hold_desk.panel
-	screen._on_space_tapped(HOLD)
+	_recruit(screen)
 	_api.queue(ApiResult.success(200, { "jobId": "x" }))
 	var fresh := _queued(3)
 	fresh["revision"] = 8
@@ -385,7 +401,7 @@ func test_the_buttons_send_the_commands() -> void:
 ## buttons come back.
 func test_a_refused_or_lost_command_says_so() -> void:
 	var screen := await _screen(_golden_with({ "food": 50 }))
-	screen._on_space_tapped(HOLD)
+	_recruit(screen)
 	_api.queue(ApiResult.failure(409, "queue_full", "Queue full.", ApiResult.KIND_CLIENT_ERROR))
 	_api.queue(ApiResult.success(200, _golden_with({ "food": 50 })))
 	await screen._hold_desk.train("scout")
@@ -401,7 +417,7 @@ func test_a_refused_or_lost_command_says_so() -> void:
 ## The screen counts the open panel down as the game clock runs.
 func test_the_screen_counts_the_panel_down() -> void:
 	var screen := await _screen()
-	screen._on_space_tapped(HOLD)
+	_recruit(screen)
 	var later := screen._poller.clock.now_ms(ServerClock.device_now_ms()) + 3600000
 	screen._poller.clock.observe(later, ServerClock.device_now_ms(), 1.0, true)
 	screen._process(0.0)

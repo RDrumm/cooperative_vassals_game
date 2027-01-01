@@ -1,9 +1,10 @@
 class_name HoldPanel
 extends VBoxContainer
-## What a tap on the own hold opens below the map (#508): for Soldiers and Scouts a button that
-## queues one, with its cost, its training time and what the supply lacks of it, then the training
-## queue with the time left and a cross that cancels. It only shows what it is given and reports
-## what the player pressed; the game screen sends it.
+## What the header's "Recruit" button opens below the map (#508, #588): for Soldiers and Scouts a
+## button that queues one, with its cost, its training time and what the supply lacks of it, then
+## the training queue with the time left and a cross that cancels. Nothing above a Train button
+## changes height with the queue or the supply, so the buttons stay where they are. It only shows
+## what it is given and reports what the player pressed; the game screen sends it.
 
 signal train_pressed(kind: String)
 signal cancel_pressed(job_id: String)
@@ -22,6 +23,8 @@ class Row:
 	var train: Button
 	var price: HFlowContainer
 	var short: Label
+	## Unseen, holds the longest text `short` can have, so that `short` coming moves nothing.
+	var room: Label
 
 
 var _rows: Dictionary[String, Row] = { }
@@ -173,7 +176,11 @@ func _add_row(kind: String) -> void:
 	made.price.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	made.price.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(made.price)
-	made.short = _line(_offers, "")
+	var line := MarginContainer.new()
+	_offers.add_child(line)
+	made.room = _line(line, "")
+	made.room.modulate.a = 0.0
+	made.short = _line(line, "")
 	_rows[kind] = made
 
 
@@ -187,6 +194,7 @@ func _show_offer(row: Row, offer: TrainingState.Offer, supply: Array[GameView.Su
 	time.text = "takes %s" % _duration_text(offer.duration_ms)
 	row.price.add_child(time)
 	var lacking := TrainingState.shortfall(offer, supply)
+	row.room.text = short_text(offer.cost)
 	row.short.visible = not lacking.is_empty()
 	row.short.text = "" if lacking.is_empty() else short_text(lacking)
 	var blocked := _state.is_full() or not lacking.is_empty()
