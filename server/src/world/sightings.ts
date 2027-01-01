@@ -7,7 +7,7 @@
 import type pg from "pg";
 import type { SpaceId, WorldMap } from "./game-map.ts";
 import type { Ruleset } from "./ruleset.ts";
-import { visionOf } from "./vision.ts";
+import { loadVisionSources, visionOf } from "./vision.ts";
 
 /**
  * Marks every message whose returning bearer its sender can see now. Anything that moves a message bearer onto a hop
@@ -29,12 +29,9 @@ export async function noteSeenDeliveries(
   if (unseen.rows.length === 0) {
     return;
   }
-  const units = await client.query<{ seat: number; space: SpaceId }>(
-    "SELECT seat, space FROM units WHERE game_id = $1",
-    [gameId],
-  );
+  const sources = await loadVisionSources(client, gameId, config, map);
   const seen = unseen.rows
-    .filter((bearer) => visionOf({ config, map, units: units.rows }, bearer.seat).has(bearer.space))
+    .filter((bearer) => visionOf(sources, bearer.seat).has(bearer.space))
     .map((bearer) => bearer.message_id);
   if (seen.length > 0) {
     await client.query("UPDATE messages SET sender_saw_delivery = true WHERE id = ANY($1::uuid[])", [seen]);

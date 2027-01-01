@@ -5,6 +5,8 @@
  *
  * A level is stored with the time it was true and whether it is rising, and computed for any later time, so the result
  * does not depend on when the game is settled. It is rewritten only when Scout coverage changes (`refreshIntel`).
+ * A seat's own town is another source (#587): full intel on its space at once, stored as a full, rising row, for as
+ * long as the seat owns the town. Everything that reads the table treats it as a Scout's.
  * Each threshold crossing is an event: full reached, full lost (1 ms after the last Scout stops covering a full space,
  * when the level first drops below full) and empty (the row goes).
  *
@@ -126,6 +128,15 @@ async function coverage(
   return covered;
 }
 
+/** The seat and space pairs of the owned towns, which are at full intel at once and stay so (#587). */
+async function townSpaces(client: pg.PoolClient, gameId: string): Promise<Map<string, [number, SpaceId]>> {
+  const towns = await client.query<{ seat: number; space: SpaceId }>(
+    "SELECT seat, space FROM towns WHERE game_id = $1 ORDER BY seat, space",
+    [gameId],
+  );
+  return new Map(towns.rows.map(({ seat, space }) => [keyOf(seat, space), [seat, space]]));
+}
+
 /** The ground intel is timed by. An unscoutable space never rises, and draining does not depend on the ground. */
 export const intelGround = (map: WorldMap, space: SpaceId): Ground => map.scoutGround(space) ?? "rough";
 
@@ -171,19 +182,28 @@ async function turn(refresh: IntelRefresh, seat: number, space: SpaceId, state: 
 }
 
 /**
- * Brings the stored intel in line with where the Scouts now are. Call it, inside the game's transaction, after any
- * change to which units exist, where they are or whether they are moving. Pairs whose direction does not change are
- * left alone, so calling it again does nothing.
+ * Brings the stored intel in line with where the Scouts now are and which towns are owned. Call it, inside the game's
+ * transaction, after any change to which units exist, where they are or whether they are moving, or to a town's owner.
+ * Pairs whose direction does not change are left alone, so calling it again does nothing.
  */
 export async function refreshIntel(refresh: IntelRefresh): Promise<void> {
   const { client, gameId, config, now } = refresh;
   const covered = await coverage(client, gameId, refresh.map);
+  const towns = await townSpaces(client, gameId);
   const stored = await client.query<IntelDbRow>(
     "SELECT seat, space, level, since, rising FROM intel WHERE game_id = $1 ORDER BY seat, space",
     [gameId],
   );
   for (const row of stored.rows) {
     const key = keyOf(row.seat, row.space);
+    if (towns.delete(key)) {
+      covered.delete(key);
+      // Also a level set lower by hand (QA), or one a Scout was still filling when the town was claimed.
+      if (row.level !== FULL_INTEL || !row.rising) {
+        await turn(refresh, row.seat, row.space, { level: FULL_INTEL, since: now, rising: true });
+      }
+      continue;
+    }
     const wanted = covered.has(key);
     covered.delete(key);
     if (wanted !== row.rising) {
@@ -192,6 +212,10 @@ export async function refreshIntel(refresh: IntelRefresh): Promise<void> {
       await turn(refresh, row.seat, row.space, { level, since: now, rising: wanted });
     }
   }
+  for (const [key, [seat, space]] of towns) {
+    covered.delete(key);
+    await turn(refresh, seat, space, { level: FULL_INTEL, since: now, rising: true });
+  }
   for (const [seat, space] of covered.values()) {
     await turn(refresh, seat, space, { level: 0, since: now, rising: true });
   }
@@ -199,8 +223,9 @@ export async function refreshIntel(refresh: IntelRefresh): Promise<void> {
 
 /**
  * QA only (architecture 10.2): sets a seat's level on a space as of now. The normal rules apply from there (decided
- * 2026-11-29, #200): it rises if one of the seat's Scouts covers the space and drains otherwise, so a full level that
- * no Scout covers is full only until game time moves on.
+ * 2026-11-29, #200): it rises if one of the seat's Scouts or an own town covers the space and drains otherwise, so a
+ * full level that neither covers is full only until game time moves on. A lower level set on an own town is full again
+ * at the next `refreshIntel` (#587).
  */
 export async function setIntel(
   refresh: IntelRefresh,
@@ -208,7 +233,9 @@ export async function setIntel(
   space: SpaceId,
   level: number,
 ): Promise<{ rising: boolean }> {
-  const rising = (await coverage(refresh.client, refresh.gameId, refresh.map)).has(keyOf(seat, space));
+  const { client, gameId, map } = refresh;
+  const key = keyOf(seat, space);
+  const rising = (await coverage(client, gameId, map)).has(key) || (await townSpaces(client, gameId)).has(key);
   await turn(refresh, seat, space, { level, since: refresh.now, rising });
   return { rising };
 }

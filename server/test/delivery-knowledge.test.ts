@@ -287,10 +287,11 @@ describe("what a sender learns of delivery", () => {
       for (const name of files.slice(0, upgrade)) {
         await copyFile(join(MIGRATIONS_DIR, name), join(dir, name));
       }
-      // `createGame` stores the game's map, rules key and starting stock, so those tables are there too.
+      // `createGame` stores the game's map, rules key and starting stock and reads the towns, so those tables are there too.
       await copyFile(join(MIGRATIONS_DIR, "0020_game_maps.sql"), join(dir, "0020_game_maps.sql"));
       await copyFile(join(MIGRATIONS_DIR, "0021_rules_rng_key.sql"), join(dir, "0021_rules_rng_key.sql"));
       await copyFile(join(MIGRATIONS_DIR, "0030_stores.sql"), join(dir, "0030_stores.sql"));
+      await copyFile(join(MIGRATIONS_DIR, "0033_towns.sql"), join(dir, "0033_towns.sql"));
       await runMigrations(old.pool, dir);
       const game = await createGame(old.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       const ids: string[] = [];

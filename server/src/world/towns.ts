@@ -10,7 +10,6 @@
 import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
-import { sendProduce } from "./buildings.ts";
 import { scheduleEvent } from "./game.ts";
 import type { SpaceId, WorldMap } from "./game-map.ts";
 import { TOWN_LIMIT, addGoods, inGoodsOrder } from "./goods.ts";
@@ -163,8 +162,8 @@ async function sendRequests(
 }
 
 /**
- * The moment every town's Wagons leave: first each town's surplus, then what the resource buildings send, so that a
- * town counts it as on the way, then what each asks of its hold.
+ * The moment every town's Wagons leave: first each town's surplus, then what each asks of its hold. Resource buildings
+ * send at their own times (`buildings.ts`).
  */
 async function onTownClock(context: EventContext): Promise<{ surplus: number; requests: number }> {
   const { client, gameId, config, map, now, schedule } = context;
@@ -174,7 +173,6 @@ async function onTownClock(context: EventContext): Promise<{ surplus: number; re
   for (const town of towns) {
     surplus += (await sendSurplus(client, moment, town)) ? 1 : 0;
   }
-  await sendProduce(client, moment);
   let requests = 0;
   for (const seat of new Set(towns.map((town) => town.seat))) {
     requests += await sendRequests(client, moment, seat, towns.filter((town) => town.seat === seat));

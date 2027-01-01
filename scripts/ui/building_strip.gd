@@ -2,10 +2,10 @@ class_name BuildingStrip
 extends PanelContainer
 ## What a tap shows over the map about buildings (#506): for a space that could take one, what it
 ## would cost and make, with the button that adds it to the build queue once the route is drawn; for
-## an own site, what has arrived and (while the server sends it) how far it is; for an own
-## building, what it makes and when its next Wagon leaves; for an outer town reserved for the seat,
-## what claiming it costs, with the button that sends the supply Wagon (#505). It only shows what it
-## is given and reports what the player pressed; `BuildDesk` sends it.
+## an own site, what has arrived and (while the server sends it) how far it is, with "Remove"; for
+## an own building, what it makes and when its next Wagon leaves, with no button (#587); for an
+## outer town reserved for the seat, what claiming it costs, the button that sends the supply Wagon
+## (#505). It only shows what it is given and reports what the player pressed; `BuildDesk` sends it.
 
 signal build_pressed(space: String, kind: String)
 signal remove_pressed(space: String)
@@ -43,6 +43,8 @@ var _action: Button
 var _close: Button
 var _text := ""
 var _busy := false
+## Whether the own thing shown is a finished building, which gets no button.
+var _built := false
 ## The view at which `claim.on_its_way` was true; later views speak for themselves.
 var _told_in: GameView = null
 ## Whether the claim shown has no Wagon on its way.
@@ -150,6 +152,7 @@ func refresh(view: GameView, now_ms: int) -> void:
 		close()
 		return
 	_kind = building.kind
+	_built = building.built
 	_show(own_lines(building, now_ms, DamageState.own_place(view, space)))
 
 
@@ -274,7 +277,7 @@ func _show(lines: Array) -> void:
 		_action.visible = claim != null and _offers_send
 		_action.text = SEND_TEXT
 	else:
-		_action.visible = mode == "own" or preview != null
+		_action.visible = (mode == "own" and not _built) or preview != null
 		_action.text = REMOVE_TEXT if mode == "own" else BUILD_TEXT % BuildingState.kind_name(_kind)
 	_action.disabled = _busy
 	var words: PackedStringArray = []

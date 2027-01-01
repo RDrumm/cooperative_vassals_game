@@ -290,7 +290,7 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
     },
   );
 
-  // Removing an own site or building (#506). The space is a part of the path, as a town's is.
+  // Removing an own build site (#506); a finished building is refused (#587). The space is a part of the path, as a town's is.
   scope.post<{ Params: { id: string; space: string } }>(
     "/games/:id/buildings/:space/remove",
     async (request, reply): Promise<Record<string, never>> => {

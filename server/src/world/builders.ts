@@ -4,9 +4,9 @@
  * that is next in its seat's queue and back, and returns to the hold after every job before it takes another.
  *
  * `repairs.ts` (run by `syncFights`) says who takes which job, who works on what and who goes home; this file holds the
- * walking and the commands of the owner: add a repair or a building, move, remove and resume, and remove a site or
- * building (`buildings.ts`). A raider destroys a Builder and a fight
- * stops it (`noncombatants.ts`).
+ * walking and the commands of the owner: add a repair or a building, move, remove and resume, and remove a build site
+ * (`buildings.ts`; a finished building cannot be removed). A raider destroys a Builder and a fight stops it
+ * (`noncombatants.ts`).
  *
  * The queue is only its owner's: every command checks, under the game lock, that the account holds the seat and that the
  * seat is not frozen, and looks a job up by game and seat, so another seat's job answers like one that does not exist.
@@ -431,17 +431,23 @@ export function resumeJob(deps: WorldDeps, input: JobInput): Promise<void> {
   });
 }
 
-/** Removes the actor's own site or building at once, with a site's job. Any other space answers as an empty one. */
+/**
+ * Removes the actor's own build site at once, with its job. A finished building of theirs is refused (#587); any other
+ * space answers as an empty one.
+ */
 export function removeBuilding(deps: WorldDeps, input: QueueActor & { space: string }): Promise<void> {
   return queueCommand<undefined>(deps, input, async ({ client, map }, moment) => {
     requireSpace(map, input.space);
-    const found = await client.query<{ id: string }>(
-      "SELECT id FROM buildings WHERE game_id = $1 AND seat = $2 AND space = $3",
+    const found = await client.query<{ id: string; built: boolean }>(
+      "SELECT id, built FROM buildings WHERE game_id = $1 AND seat = $2 AND space = $3",
       [input.gameId, input.seat, input.space],
     );
     const building = found.rows[0];
     if (building === undefined) {
       throw new AppError(404, "building_not_found", "You have nothing built there.");
+    }
+    if (building.built) {
+      throw new AppError(409, "already_built", "A finished building cannot be removed.");
     }
     await client.query("DELETE FROM build_jobs WHERE game_id = $1 AND seat = $2 AND kind = 'build' AND space = $3", [
       input.gameId,

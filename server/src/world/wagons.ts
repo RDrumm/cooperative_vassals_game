@@ -139,7 +139,6 @@ async function deliver(
   // The materials are used up by the claim and never enter the town's store (designer, 2026-12-27).
   if (wagon.claim) {
     await claimTown(client, moment, wagon.seat, wagon.space);
-    await syncRepairs(client, moment);
     return;
   }
   // Before the places: a site's Wagons can stop in a town.

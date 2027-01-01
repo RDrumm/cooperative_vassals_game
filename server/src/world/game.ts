@@ -230,10 +230,12 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
         await createTown(client, config, id, seat, space);
       }
     }
+    const schedule = (kind: string, dueAt: number, payload: Json): Promise<void> =>
+      scheduleEvent(client, id, kind, dueAt, payload);
     // And a farm next to a starting town, empty seats too (#506).
     if (options.startingFarm ?? fixture === undefined) {
       for (let index = 0; index < seatCount; index += 1) {
-        await placeStartingFarm(client, config, map, id, index);
+        await placeStartingFarm(client, config, map, id, index, schedule);
       }
     }
     // Every seat starts with its domain's units, empty seats too (designer, 2026-12-15).
@@ -247,8 +249,6 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
         ]);
       }
     }
-    const schedule = (kind: string, dueAt: number, payload: Json): Promise<void> =>
-      scheduleEvent(client, id, kind, dueAt, payload);
     await refreshIntel({ client, gameId: id, config, map, now: 0, schedule });
     if (randomRaiders) {
       await startRaiders(client, config, id);

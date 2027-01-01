@@ -93,6 +93,8 @@ interface Truth {
   builds: { seat: number; id: string }[];
   /** Every site and building (#506); `onMap` once every seat may see it. */
   buildings: { seat: number; space: SpaceId; built: boolean; onMap: boolean }[];
+  /** The owned towns. */
+  towns: readonly { seat: number; space: string }[];
   /** The spaces with a running fight. */
   fights: Set<SpaceId>;
   /** Every damaged space. */
@@ -103,8 +105,11 @@ interface Truth {
   intelSpaces: Map<number, Set<SpaceId>>;
 }
 
-/** The spaces seat `seat` sees: from its hold and its own units. Written from the rule, not from the server's helper. */
-function oracleVision(seat: number, units: readonly { seat: number; space: SpaceId }[]): Set<SpaceId> {
+/**
+ * The spaces seat `seat` sees: from its hold, its own units, its towns and its finished buildings. Written from the rule,
+ * not from the server's helper.
+ */
+function oracleVision(seat: number, { units, towns, buildings }: Pick<Truth, "units" | "towns" | "buildings">): Set<SpaceId> {
   const seen = new Set<SpaceId>();
   const add = (from: SpaceId, radius: number): void => {
     for (const [space, hops] of hopDistances(from)) {
@@ -117,6 +122,11 @@ function oracleVision(seat: number, units: readonly { seat: number; space: Space
   for (const unit of units) {
     if (unit.seat === seat) {
       add(unit.space, DEFAULT_RULESET.unit_vision_radius_hops);
+    }
+  }
+  for (const own of [...towns, ...buildings.filter((building) => building.built)]) {
+    if (own.seat === seat) {
+      seen.add(own.space as SpaceId);
     }
   }
   return seen;
@@ -167,7 +177,7 @@ function addTally(into: Tally, more: Tally): void {
 function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string): Tally {
   const tally = emptyTally();
   const text = JSON.stringify(view);
-  const vision = oracleVision(seat, truth.units);
+  const vision = oracleVision(seat, truth);
   assert.deepEqual(Object.keys(view).sort(), VIEW_KEYS, `${label}: view fields`);
   assert.deepEqual(Object.keys(view.units).sort(), UNITS_KEYS, `${label}: unit lists`);
   assert.deepEqual(Object.keys(view.map).sort(), MAP_KEYS, `${label}: map fields`);
@@ -731,6 +741,7 @@ describe("property: no view holds what the table hides", () => {
       return {
         seat, space, kind: pick(BUILDING_KINDS), access: space, built, revealed: built || rng.nextInt(2) === 0,
         workDoneMs: 1, countedAt: null, arrived: built ? [] : [{ good: "wood" as const, amount: 9000 + seat }],
+        nextOutputAt: built ? 1_000_000 + seat : null,
       };
     }));
     const training = [0, 1, 2].flatMap((seat) => Array.from({ length: rng.nextInt(3) }, (_, index) => ({
@@ -767,6 +778,7 @@ describe("property: no view holds what the table hides", () => {
     return {
       snapshot,
       truth: {
+        towns: townOwners,
         messages: messages.map((message) => ({
           id: message.id, body: message.body, from: message.fromSeat, to: message.toSeat,
           delivered: message.deliveredAt !== null, senderKnows: message.deliveredAt !== null,
@@ -920,6 +932,7 @@ describe("property: no view holds what the table hides", () => {
         buildings: (await db.pool.query<Truth["buildings"][number]>(
           'SELECT seat, space, built, revealed AS "onMap" FROM buildings WHERE game_id = $1', [gameId])).rows,
         units: units.rows, enemies: enemies.rows, fights: new Set(fights.rows.map((row) => row.space)), losses: losses.rows,
+        towns: (await db.pool.query<{ seat: number; space: string }>("SELECT seat, space FROM towns WHERE game_id = $1", [gameId])).rows,
         damaged: new Set(damaged.rows.map((row) => row.space)),
         intelSpaces,
       };

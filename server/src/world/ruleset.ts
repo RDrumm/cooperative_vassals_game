@@ -37,8 +37,10 @@ export interface Ruleset {
   claim_cost_food: number;
   /** Game hours a Builder needs to build a resource building with all its materials there. */
   building_build_hours: number;
-  /** How much of its raw good a resource building sends to a town at each of the towns' moments. */
+  /** How much of its raw good a finished resource building sends to a town each time. */
   building_output_amount: number;
+  /** Game hours from a building being finished to its first Wagon, and from each Wagon to the next (#587). */
+  building_output_interval_hours: number;
   /** Game hours between two checks of what a build site misses, counted from when its Builder set off. */
   site_wagon_interval_hours: number;
   message_max_length: number;
@@ -301,7 +303,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 35,
+  version: 36,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   // The speed of a Wagon, as a Builder travels beside one (designer, 2026-12-31). Remove when: the designer sets the
@@ -321,6 +323,7 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   claim_cost_food: 10,
   building_build_hours: 6,
   building_output_amount: 2,
+  building_output_interval_hours: 3,
   // Not a placeholder: every 3 hours (designer, 2026-12-30).
   site_wagon_interval_hours: 3,
   message_max_length: 280,
