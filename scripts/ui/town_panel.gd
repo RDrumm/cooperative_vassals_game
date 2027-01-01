@@ -15,6 +15,8 @@ const STOPPED_TEXT := "Damaged: no refining"
 ## The heading of the column of switches: a label on each would not fit a narrow phone.
 const DISABLE_TEXT := "Disable"
 const COLUMNS := 4
+## The space between the picture of a stored good and its amount.
+const STORED_GAP := 4
 
 
 ## One refining line's controls, kept while the panel shows the town, so that an open dropdown is
@@ -180,7 +182,7 @@ func _add_row(view: GameView, line: TownState.Line) -> void:
 			_grid.add_child(label)
 	var made := Row.new()
 	var goods := HBoxContainer.new()
-	# Narrow gaps here and beside the amount: full storage must still fit a narrow phone.
+	# A narrow gap: full storage must still fit a narrow phone.
 	goods.add_theme_constant_override("separation", 2)
 	goods.add_child(GoodIcons.picture(line.good))
 	var arrow := Label.new()
@@ -200,7 +202,7 @@ func _add_row(view: GameView, line: TownState.Line) -> void:
 	TouchLayout.touch_sized_popup(made.request.get_popup())
 	_grid.add_child(TouchLayout.touch_sized(made.request))
 	var storage := HBoxContainer.new()
-	storage.add_theme_constant_override("separation", 0)
+	storage.add_theme_constant_override("separation", STORED_GAP)
 	made.stored_icon = GoodIcons.picture(line.good)
 	storage.add_child(made.stored_icon)
 	made.stored = Label.new()
@@ -221,7 +223,7 @@ func _show_line(shown: Row, line: TownState.Line) -> void:
 		if int(shown.request.get_item_metadata(index)) == line.request_hours:
 			shown.request.select(index)
 	shown.request.disabled = _busy
-	shown.stored.text = "%d of %d" % [line.stored, line.capacity]
+	shown.stored.text = "%d/%d" % [line.stored, line.capacity]
 	shown.disable.set_pressed_no_signal(line.disabled)
 	shown.disable.disabled = _busy
 

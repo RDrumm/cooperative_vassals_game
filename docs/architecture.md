@@ -281,6 +281,7 @@ destroyed before migration 0029 have no mark or row.
 - #454: `MapLossMarks` draws a gravestone on the map, under the discs, where a Soldier or Builder was lost, and
   `LossInfo` shows who and when. Removed stones are unit ids in a second `SeenIds` file (`_loss_marks.json`), apart
   from the seen losses. No server state.
+- #589: the box stays closed, and an open one closes, while the loss notice is about a loss that has its stone there.
 
 **As built (#417, combat log).** `server/src/world/fight-log.ts`; rules in `docs/design.md` MH-16.
 
@@ -816,10 +817,10 @@ Only the id is stored and sent: nothing about the space, and nothing of what the
 message in the view (`place`, absent without one), so it reaches the recipient only with the delivered message
 (`queryVisibleMessages`). The push and the QA reveal do not carry it.
 Client: the place is part of the draft (`MessageDraft`) and of a send's retry key, so a changed place is a new letter.
-`PlaceDesk` holds the composer's "+ Place", the row above the composer and a received letter's "Show place". While a
+`PlaceDesk` holds the composer's "+ Location", the row above the composer and a received letter's "Show place". While a
 place is picked the next tap on a space goes to the letter and not to an order, whose row is hidden meanwhile. A failed
 send keeps the place with the text, an accepted one clears both, and a send while still picking has no place. "+
-Place" and "Show place" close the inbox, the panels and the strips over the map first. Only the reader has "Show
+Location" and "Show place" close the inbox, the panels and the strips over the map first. Only the reader has "Show
 place"; the sent list does not show the place.
 
 **As built (OQ-24, #123).** A message carries what its sender has learned: `sender_saw_delivery` (their vision covered

@@ -5,7 +5,8 @@ extends PanelContainer
 ## tap on such a space asks, whatever else is there, except
 ## while a selected unit's destination is being chosen: that tap only sets the destination. It
 ## closes by its cross, by a tap elsewhere, once its repair is in the build queue, or once the view
-## no longer shows anything there for the player to repair.
+## no longer shows anything there for the player to repair. It does not open for a space whose
+## repair is already in the queue (#589).
 
 signal repair_pressed(space: String)
 
@@ -41,18 +42,27 @@ func _init() -> void:
 	)
 
 
-## Opens for `space` when the view shows something the player may repair there, else closes.
+## Opens for `space` when the view shows something the player may repair there that is not in the
+## build queue yet, else closes.
 func open(view: GameView, space: String) -> void:
 	_space = space
 	refresh(view)
 
 
 func refresh(view: GameView) -> void:
-	if _space.is_empty() or DamageState.repairable(view, _space).is_empty():
+	var nothing := _space.is_empty() or DamageState.repairable(view, _space).is_empty()
+	if nothing or _is_queued(view, _space):
 		close()
 		return
 	_label.text = "%s: %s" % [damage_text(view, _space), MapMarkers.space_label(view, _space)]
 	visible = true
+
+
+static func _is_queued(view: GameView, space: String) -> bool:
+	for job in view.builds:
+		if job.kind == "repair" and job.space == space:
+			return true
+	return false
 
 
 ## "Damaged road", "Fully damaged quarry" or "Damaged town and road".

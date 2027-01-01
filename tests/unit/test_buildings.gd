@@ -329,6 +329,16 @@ func test_the_map_marks_owners_and_leaves_out_unreached_sites() -> void:
 	assert_eq(found, expected)
 
 
+## A site or building says whose it is by its picture's colour alone: the layer writes no seat
+## number or other text on the map (#589).
+func test_the_building_layer_writes_no_numbers() -> void:
+	var source := (MapBuildings as GDScript).source_code
+	assert_string_contains(source, "MapSprites.building(mark.kind, mark.seat")
+	# The map's own text helpers write too.
+	for writer: String in ["draw_string", "_draw_text", "_draw_town_number"]:
+		assert_false(source.contains(writer), writer)
+
+
 ## Every kind has a picture as a site and as a building, and they differ.
 func test_every_kind_has_its_pictures() -> void:
 	var kinds: Array = BuildingState.MARK_KINDS.values()

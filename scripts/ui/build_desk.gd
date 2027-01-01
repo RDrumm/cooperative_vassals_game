@@ -144,14 +144,6 @@ func _show_routes() -> void:
 ## Adds the repair of a damaged space to the build queue. The strip that asked closes once the job
 ## is in the queue; after a failed send it stays for another try.
 func add_repair(space: String) -> void:
-	if _screen._poller.view == null:
-		return
-	for job in _screen._poller.view.builds:
-		if job.kind == "repair" and job.space == space:
-			_screen._poll_error_shown = false
-			_screen._status_label.text = ALREADY_QUEUED_TEXT
-			_screen._repair_strip.close_for(space)
-			return
 	var command := _screen.service.add_repair.bind(_screen.entry.game_id, space)
 	if await _send(command, REPAIR_ADDED_TEXT):
 		_screen._repair_strip.close_for(space)

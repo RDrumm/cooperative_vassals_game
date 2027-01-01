@@ -1,7 +1,7 @@
 extends GutTest
 ## Covers claiming an outer town on the client (#505): the claim preview's parsing, the strip a tap
 ## on an own reserved town opens (cost, route, a Wagon on its way, the send button), the requests
-## and their idempotency key, and the seat numbers the map writes on towns.
+## and their idempotency key, and the reserved seats' numbers the map writes on unclaimed towns.
 
 const STORE_PATH := "user://test_claim.json"
 const GOLDEN := "res://tests/contract/view_seat0.json"
@@ -327,16 +327,17 @@ func test_leaving_the_game_forgets_the_key() -> void:
 
 
 ## An unclaimed town carries the number of the seat it is reserved for, also the viewer's own; a
-## claimed one its owner's, unless that is the viewer.
+## claimed one carries none, whoever owns it (#589).
 func test_the_number_a_town_carries() -> void:
 	assert_eq(MapMarkers.town_number(GameView.parse(_body(0)), TOWN), 0)
 	assert_eq(MapMarkers.town_number(GameView.parse(_body(2)), TOWN), 2)
-	assert_eq(MapMarkers.town_number(GameView.parse(_body(1, 1)), TOWN), 1)
+	assert_eq(MapMarkers.town_number(GameView.parse(_body(1, 1)), TOWN), -1)
 	assert_eq(MapMarkers.town_number(GameView.parse(_body(0, 0)), TOWN), -1)
 	assert_eq(MapMarkers.place_name(GameView.parse(_body(0)), TOWN), "your unclaimed town")
 
 
-## The map writes those numbers while hexes are big enough to read them, and none when far out.
+## The map writes those numbers while hexes are big enough to read them, and none when far out or
+## for a claimed town.
 func test_the_map_draws_the_town_numbers() -> void:
 	var map := NumberSpy.new()
 	add_child_autofree(map)
@@ -346,3 +347,6 @@ func test_the_map_draws_the_town_numbers() -> void:
 	map.drawn.clear()
 	map._draw_town_numbers(MapView.DETAIL_MIN_SIZE - 1.0)
 	assert_eq(map.drawn, [])
+	map.view = GameView.parse(_body(1, 1))
+	map._draw_town_numbers(MapView.DETAIL_MIN_SIZE)
+	assert_eq(map.drawn, [], "claimed: the colour is enough")
