@@ -5,6 +5,9 @@
  * while it is covered: patrolled by a seat's standing Soldier and at full intel from that same seat's Scouts. A
  * wounded or fighting Soldier does not patrol (#416).
  *
+ * Camps and ruins (#573, `camps.ts`) keep raiders off the spaces around them: a pick there goes to a space outside
+ * every one of them instead, and near a camp also gives the camp a unit. The batch is also when camps form.
+ *
  * Enemies belong to no seat. A raider stays where it appeared unless a raid takes it to a patrol (`raids.ts`). A seat
  * sees one only where the space is in its vision and either at its full intel or with a fight running (`view.ts`); when
  * it appeared and leaves never leaves the server. One that is fighting when its stay ends leaves when the fight is over
@@ -16,10 +19,11 @@
  * happens to; the rounds of a fight, from which a player could guess that one runs somewhere; and a destroyed bearer
  * or Builder coming back 24 hours after its loss, from which a player could guess that someone lost one (both accepted
  * by the designer, 2026-12-25).
- * Random draws happen only in events: the batch here, and the raid.
+ * Random draws happen only in events: the batch here (its camps included), and the raid.
  */
 import type pg from "pg";
 import { AppError } from "../errors.ts";
+import { campsDue, feedCamp, formCamps, keptClear, loadCamps } from "./camps.ts";
 import { syncFights } from "./combat.ts";
 import { scheduleEvent } from "./game.ts";
 import { FULL_INTEL, intelGround, intelLevelAt } from "./intel.ts";
@@ -104,7 +108,7 @@ export interface RaiderMoment {
   schedule: Scheduler;
 }
 
-async function seatHolds(client: pg.PoolClient, gameId: string, map: WorldMap): Promise<SpaceId[]> {
+export async function seatHolds(client: pg.PoolClient, gameId: string, map: WorldMap): Promise<SpaceId[]> {
   const seats = await client.query<{ index: number }>("SELECT index FROM seats WHERE game_id = $1 ORDER BY index", [
     gameId,
   ]);
@@ -167,7 +171,7 @@ async function insertRaider(moment: RaiderMoment, space: SpaceId, id?: string): 
 
 /**
  * Puts a raider of the caller's choosing in a space (QA and server code), inside a transaction that holds the game lock.
- * Coverage does not apply; everything else about where a raider may be does.
+ * Coverage does not apply; everything else about where a raider may be does, the range of camps and ruins included.
  */
 export async function createRaider(moment: RaiderMoment, space: SpaceId, id?: string): Promise<string> {
   const { client, gameId, map } = moment;
@@ -184,6 +188,9 @@ export async function createRaider(moment: RaiderMoment, space: SpaceId, id?: st
   }
   if (ban === "unreachable_space") {
     throw new AppError(400, ban, "There is no way from any hold to that space.");
+  }
+  if (keptClear(map, moment.config, await loadCamps(client, gameId), space)) {
+    throw new AppError(400, "near_camp_or_ruins", "No raider appears that near a camp or ruins.");
   }
   if ((await raiderSpaces(client, gameId)).has(space)) {
     throw new AppError(409, "space_has_raider", "That space already has a raider.");
@@ -214,7 +221,10 @@ export async function startRaiders(client: pg.PoolClient, config: Ruleset, gameI
   await scheduleEvent(client, gameId, RAIDER_BATCH, batchMs(config));
 }
 
-/** One raider per seat, empty and frozen seats included, as far as there are spaces; then the next batch is queued. */
+/**
+ * One raider per seat, empty and frozen seats included, as far as there are spaces; then any camp that is due forms, and
+ * the next batch is queued.
+ */
 async function onRaiderBatch(context: EventContext): Promise<{ appeared: string[] }> {
   const { client, gameId, config, map, now, rng, schedule } = context;
   const holds = await seatHolds(client, gameId, map);
@@ -224,14 +234,27 @@ async function onRaiderBatch(context: EventContext): Promise<{ appeared: string[
   const open = map.spaces.filter(
     (space) => !taken.has(space) && !covered.has(space) && raiderBan(map, holds, space) === null,
   );
+  const camps = await loadCamps(client, gameId);
   const appeared: string[] = [];
   const wanted = holds.length * config.raiders_per_player_per_batch;
-  while (appeared.length < wanted && open.length > 0) {
-    const [space] = open.splice(rng.nextInt(open.length), 1) as [SpaceId];
+  for (let pick = 0; pick < wanted && open.length > 0; pick += 1) {
+    let [space] = open.splice(rng.nextInt(open.length), 1) as [SpaceId];
+    if (keptClear(map, config, camps, space)) {
+      await feedCamp(client, context, camps, space);
+      // The raider goes outside every range instead, so one raider adds at most one unit; with no such space, nowhere.
+      const outside = open.filter((other) => !keptClear(map, config, camps, other));
+      if (outside.length === 0) {
+        continue;
+      }
+      space = outside[rng.nextInt(outside.length)] as SpaceId;
+      open.splice(open.indexOf(space), 1);
+    }
     appeared.push(await insertRaider({ client, gameId, config, map, now, schedule }, space));
   }
   // A new raider can be beside a Soldier that does not patrol (wounded or moving) and whose seat has full intel.
   await syncFights(client, { gameId, config, map, now, schedule });
+  // After the fights have started: a fighting raider is not left alone.
+  await formCamps({ client, gameId, config, map, now, schedule, rng }, campsDue(config, holds.length, now));
   await schedule(RAIDER_BATCH, now + batchMs(config));
   return { appeared };
 }

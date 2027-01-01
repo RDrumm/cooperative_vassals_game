@@ -7,6 +7,8 @@ import { randomInt, randomUUID } from "node:crypto";
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
 import { QA_DELIVER_NOW } from "./bearers.ts";
+import { createCamp, loadCamps, ruinCamp } from "./camps.ts";
+import type { Camp } from "./camps.ts";
 import { hasFight, syncFights } from "./combat.ts";
 import { createRaider, removeEnemy } from "./enemies.ts";
 import { createGame, loadGame, loadSeats, scheduleEvent } from "./game.ts";
@@ -54,6 +56,8 @@ export const QA_EVENT_SET_INTEL = "qa_set_intel";
 export const QA_EVENT_KICK_SEAT = "qa_kick_seat";
 export const QA_EVENT_SET_LAST_OPENED = "qa_set_last_opened";
 export const QA_EVENT_RAID = "qa_raid";
+export const QA_EVENT_MAKE_CAMP = "qa_make_camp";
+export const QA_EVENT_RUIN_CAMP = "qa_ruin_camp";
 export const QA_EVENT_SET_SUPPLY = "qa_set_supply";
 export const QA_EVENT_SEND_WAGON = "qa_send_wagon";
 export const QA_EVENT_STOCK_TOWN = "qa_stock_town";
@@ -119,6 +123,20 @@ async function onRaidNow(context: EventContext): Promise<Json> {
   // Asked before the raid, which may start a fight itself.
   const fighting = await hasFight(context.client, context.gameId, from);
   return { ...(await raid(context, enemyId)), fighting };
+}
+
+type CampPayload = Pick<Camp, "space" | "trolls" | "warriors"> & { campId: string };
+
+async function onMakeCamp(context: EventContext): Promise<Json> {
+  const { campId, space, trolls, warriors } = context.event.payload as unknown as CampPayload;
+  await createCamp(context, { space, trolls, warriors }, campId);
+  return { campId, space, trolls, warriors };
+}
+
+async function onRuinCamp(context: EventContext): Promise<Json> {
+  const { campId } = context.event.payload as { campId: string };
+  await ruinCamp(context.client, context.gameId, campId);
+  return { campId };
 }
 
 async function onOrder(context: EventContext): Promise<Json> {
@@ -221,6 +239,8 @@ export const qaHandlers: EventHandlers = {
   [QA_EVENT_KICK_SEAT]: onKickSeat,
   [QA_EVENT_SET_LAST_OPENED]: onSetLastOpened,
   [QA_EVENT_RAID]: onRaidNow,
+  [QA_EVENT_MAKE_CAMP]: onMakeCamp,
+  [QA_EVENT_RUIN_CAMP]: onRuinCamp,
   [QA_EVENT_SET_SUPPLY]: onSetSupply,
   [QA_EVENT_CREATE_GAME]: (context) => {
     const accountIds = (context.event.payload as { accountIds: string[] }).accountIds;
@@ -476,6 +496,44 @@ export async function qaRaid(
   );
   const { target, damaged, movedTo, hit, fighting } = (logged.rows[0] as { outcome: QaRaidOutcome }).outcome;
   return { ...result, unitId: id, raid: { target, damaged, movedTo, hit, fighting } };
+}
+
+/** Makes a camp with chosen units (#573). */
+export async function qaMakeCamp(
+  deps: WorldDeps,
+  gameId: string,
+  camp: Pick<Camp, "space" | "trolls" | "warriors">,
+): Promise<QaClockResult & { campId: string }> {
+  // A NUL cannot be stored in the event's payload.
+  if (camp.space.includes("\0")) {
+    throw new AppError(400, "unknown_space", "The map has no such space.");
+  }
+  const campId = randomUUID();
+  const { space, trolls, warriors } = camp;
+  const result = await runQaEvent(deps, gameId, QA_EVENT_MAKE_CAMP, { campId, space, trolls, warriors });
+  return { ...result, campId };
+}
+
+/** Turns a standing camp into ruins (#573). */
+export async function qaRuinCamp(
+  deps: WorldDeps,
+  gameId: string,
+  campId: string,
+): Promise<QaClockResult & { campId: string }> {
+  if (!UUID.test(campId)) {
+    await requireSandbox(deps.pool, gameId);
+    throw new AppError(404, "camp_not_found", "That camp is not standing in this game.");
+  }
+  const id = campId.toLowerCase();
+  const result = await runQaEvent(deps, gameId, QA_EVENT_RUIN_CAMP, { campId: id });
+  return { ...result, campId: id };
+}
+
+/** The camps and ruins of a sandbox game, after settling (#573). */
+export async function qaCamps(deps: WorldDeps, gameId: string): Promise<{ gameId: string; camps: Camp[] }> {
+  await requireSandbox(deps.pool, gameId);
+  await settle(deps, gameId);
+  return { gameId, camps: await loadCamps(deps.pool, gameId) };
 }
 
 /** Puts goods into one of a seat's towns, as a Wagon would deliver them. */

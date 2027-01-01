@@ -73,6 +73,9 @@ const TABLE: readonly Row[] = [
   { method: "POST", path: "/qa/games/:id/seats/:seat/town", guard: "qa" },
   { method: "POST", path: "/qa/games/:id/seats/:seat/wagon", guard: "qa" },
   { method: "POST", path: "/qa/games/:id/intel", guard: "qa" },
+  { method: "GET", path: "/qa/games/:id/camps", guard: "qa" },
+  { method: "POST", path: "/qa/games/:id/camps", guard: "qa" },
+  { method: "POST", path: "/qa/games/:id/camps/:camp/ruin", guard: "qa" },
   { method: "POST", path: "/qa/games/:id/seats/:seat/kick", guard: "qa" },
   { method: "POST", path: "/qa/games/:id/seats/:seat/last-opened", guard: "qa" },
   { method: "GET", path: "/qa/games/:id/frozen-seats", guard: "qa" },
@@ -147,7 +150,7 @@ describe("route table", () => {
   });
 
   const url = (row: Row, id: string = gameId): string =>
-    row.path.replace(":id", id).replace(":seat", "0").replace(":unit", randomUUID()).replace(":voteId", randomUUID()).replace(":jobId", randomUUID()).replace(":space", "a1");
+    row.path.replace(":id", id).replace(":seat", "0").replace(":unit", randomUUID()).replace(":camp", randomUUID()).replace(":voteId", randomUUID()).replace(":jobId", randomUUID()).replace(":space", "a1");
 
   /** A syntactically bad body for every route that takes one, so a refusal that comes first is the guard, not validation. */
   const BAD_BODY = { junk: true };
