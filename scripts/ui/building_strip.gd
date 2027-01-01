@@ -153,11 +153,22 @@ func refresh(view: GameView, now_ms: int) -> void:
 	_show(own_lines(building, now_ms, DamageState.own_place(view, space)))
 
 
+## The way the claim's Wagon would go, while one can be sent; empty once one is on its way, which
+## shows only what is left of its way, through its own popup.
+func claim_route() -> Array[String]:
+	var route: Array[String] = []
+	if claim != null and _offers_send:
+		route = claim.route
+	return route
+
+
 ## What is said about a town that can be claimed: texts, and `[heading, goods]` pairs.
 static func claim_lines(found: ClaimPreview, on_its_way: bool) -> Array:
 	var lines: Array = [CLAIM_TITLE, ["Costs", found.cost]]
-	lines.append(ON_ITS_WAY_TEXT if on_its_way else CARRIES_TEXT)
-	lines.append(CLAIM_ROUTE_TEXT)
+	if on_its_way:
+		lines.append(ON_ITS_WAY_TEXT)
+	else:
+		lines.append_array([CARRIES_TEXT, CLAIM_ROUTE_TEXT])
 	return lines
 
 

@@ -578,11 +578,21 @@ takes no order and gives no vision. Its cargo is rows of `stores` with `place_ki
 arrival at a hold it joins the supply up to the cap, at a town it goes into the town's refining lines and pool (#504,
 below). A loss is a `losses` row of kind `wagon` with the cargo as
 JSON. The speed is `wagon_seconds_per_hop` (ruleset version 24, a placeholder), slowed by rough ground and damaged
-roads as for units. A seat view carries `wagons: {own, others}`: own ones anywhere with their step, destination,
-cargo and estimated arrival; another seat's only while its space is in the viewer's vision, with its seat,
-step, destination and cargo, and never its arrival time. Towns send them (#504), and so does a QA command.
+roads as for units. A seat view carries `wagons: {own, others}`. An own one whose space is in the seat's vision is
+`{id, travel, cargo, arrivesAt}`; out of it (#586) it is `{id, away: true, destination, cargo}`, with no step, wait or
+arrival time. Another seat's is sent only while its space is in the viewer's vision, with its seat, step, destination
+and cargo, and never its arrival time. Towns send them (#504), and so does a QA command.
+
+**As built (#586, own Wagons out of sight).** `wagonViews` tests the space an own Wagon is in with `visionOf`, as for
+another seat's. `loseWagon` stores the loss's `space` only if the owner sees it at that moment (migration 0043), and
+`forgetUnseenLossPlaces` covers Wagons too; losses noted before keep their space. Still open to inference: a Wagon
+leaving the list when it delivers, the goods then showing at the hold, town or site, the revision moving on each hop,
+and a travel time worked out from the public roads.
 The client draws the path of each Wagon its open Wagon popup shows, another seat's too, in its owner's colour (#549),
 worked out like a unit's route (`RouteFinder.wagon_route`, see the unit routes section); nothing more is sent for it.
+`WagonState` (`scripts/game/wagon_state.gd`) reads the list: seen Wagons into `GameView.wagons`, away ones into
+`GameView.away_wagons`, which has no place, so the map and the popup cannot show them. Only `has_own_wagon_to` reads
+it, for the claim.
 
 **As built (#504, towns).** Migration 0033 adds `towns(game_id, space, seat)`, a row for every owned town (the
 starting towns at creation; a claim, #505, adds more), `town_lines(game_id, space, good, request_hours, disabled, done_at)`, one
@@ -676,7 +686,7 @@ section 5.
 - A disbanded unit is a `losses` row with `missing` (the short goods); only such a row may have the kind `scout`. Its
   owner's view carries it in `losses` with `disbanded: {missing}`.
 - A seat view carries its own `upkeep`: `nextAt`, `cost`, `short` (what the supply alone lacks) and `arriving` (the
-  cost's goods on its own Wagons bound for its hold whose shown `arrivesAt` is before `nextAt`; one due at that very
+  cost's goods on its own Wagons in sight bound for its hold whose shown `arrivesAt` is before `nextAt`; one due at that very
   moment is too late). Each list is `{good, amount}` in the goods' order. It reads only the seat's own units, supply and
   Wagons, so it says nothing about raiders. Income of the hold's population and Wagons not yet sent are not counted.
 - Ruleset version 30: `upkeep_interval_hours` and `upkeep_{soldier,scout}_{food,gold}`, all placeholders.
@@ -709,9 +719,10 @@ section 5.
   Wagon is a Wagon, and `onItsWay` is only in the preview of the reserved seat.
 - Ruleset version 32: `claim_cost_wood`, `claim_cost_food`.
 - Client: `ClaimCommands` (`GameService.claims`) asks for the preview and sends. An unanswered send keeps its key until
-  a view shows an own Wagon bound for the town, the town claimed or a newly lost Wagon, or the player leaves the game.
+  a view shows an own Wagon bound for the town (away ones too), the town claimed or a newly lost Wagon, or the player leaves the game.
   A tap on an own reserved town opens the `BuildingStrip` with the cost, "Send Wagon" and the route dashed on the map.
-  The strip offers no send while the view has an own Wagon bound there.
+  The strip offers no send while the view has an own Wagon bound there, and then no route either (#586): what is left
+  of the way shows through the Wagon's popup.
 - Map: an unclaimed town has grey roofs, no flag and the number of the seat it is reserved for, the viewer's own too.
   A claimed town has its owner's roofs and flag, and another seat's also its number, starting towns included.
 
@@ -1172,7 +1183,7 @@ use only what the player knows.
 
 **As built (#363, route preview).** While an order has a unit and a destination and is not yet sent, `MapView` draws a
 dashed line along the route it would give (`MapView.preview_route_points`), over the solid line of a route being
-followed. It is `RouteFinder.fastest_path` from the unit's `space`, which for a moving unit is the hex it is leaving:
+followed, which is in the player's colour; the preview is white, so it shows where the two share hexes (#586). It is `RouteFinder.fastest_path` from the unit's `space`, which for a moving unit is the hex it is leaving:
 that is where `applyDestination` (`server/src/world/units.ts`) plans a new order from, so a preview that goes back the
 way the unit came is right. The unit may have moved on when the bearer reaches it, so for a moving unit it is an
 estimate. It is worked out again only when the view, unit or destination changes.

@@ -447,7 +447,8 @@ describe("upkeep", () => {
 
   /** Guards a Wagon still on its way: the warning names what it brings in time, but stays, and the shortfall at the upkeep counts the supply alone. */
   it("names what Wagons should bring in time, and does not count it", async () => {
-    const id = await game();
+    // The Wagons start in sight, as only those count (#586).
+    const id = await game({ vision_radius_hops: 9 });
     await unit(id, "soldier");
     await supply(id, 0, 20);
     await supply(id, 0, 20, 1);
@@ -463,7 +464,7 @@ describe("upkeep", () => {
     assert.deepEqual(warned.arriving, food);
     assert.deepEqual((await view(id, 1)).upkeep, { nextAt: DAY, cost: [], short: [], arriving: [] });
 
-    const late = await game();
+    const late = await game({ vision_radius_hops: 9 });
     await unit(late, "soldier");
     await supply(late, 0, 20);
     await pass(late, DAY - 30 * MIN);

@@ -563,9 +563,9 @@
   {"id": "530-started-job-moves", "area": "orders", "file": "server/src/world/builders.ts", "find": "if (job.started || before?.started === true) {", "replace": "if (false) {", "tests": ["server/test/builds.test.ts"]},
   {"id": "554-own-builder-seen-anywhere", "area": "fog", "file": "server/src/world/view.ts", "find": "} else if (space !== null && vision.has(space)) {", "replace": "} else if (space !== null) {", "tests": ["server/test/builder-vision.test.ts"]},
   {"id": "554-builder-loss-place-always", "area": "fog", "file": "server/src/world/noncombatants.ts", "find": "seen ? space : null", "replace": "seen || !seen ? space : null", "tests": ["server/test/builder-vision.test.ts"]},
-  {"id": "554-builder-place-kept-same-instant", "area": "fog", "file": "server/src/world/noncombatants.ts", "find": "kind IN ('bearer', 'builder') AND lost_at", "replace": "kind IN ('bearer') AND lost_at", "tests": ["server/test/builder-vision.test.ts"]},
+  {"id": "554-builder-place-kept-same-instant", "area": "fog", "file": "server/src/world/noncombatants.ts", "find": "kind IN ('bearer', 'builder', 'wagon') AND lost_at", "replace": "kind IN ('bearer', 'wagon') AND lost_at", "tests": ["server/test/builder-vision.test.ts"]},
   {"id": "554-client-away-job-state", "area": "screens", "file": "scripts/ui/build_panel.gd", "find": "return \"%s away\" % who", "replace": "pass", "tests": ["tests/unit/test_build_panel.gd"]},
-  {"id": "554-client-placeless-builder-loss-refused", "area": "screens", "file": "scripts/game/game_view.gd", "find": "in [\"bearer\", \"builder\"]", "replace": "in [\"bearer\"]", "tests": ["tests/unit/test_loss_notice.gd"]},
+  {"id": "554-client-placeless-builder-loss-refused", "area": "screens", "file": "scripts/game/game_view.gd", "find": "in [\"bearer\", \"builder\", \"wagon\"]", "replace": "in [\"bearer\", \"wagon\"]", "tests": ["tests/unit/test_loss_notice.gd"]},
   {"id": "508-unaffordable-queued", "area": "orders", "file": "server/src/world/training.ts", "find": "  if (short) {", "replace": "  if (false) {", "tests": ["server/test/training.test.ts"]},
   {"id": "508-nothing-charged", "area": "orders", "file": "server/src/world/training.ts", "find": "SET amount = amount - $4", "replace": "SET amount = amount - 0 * $4", "tests": ["server/test/training.test.ts"]},
   {"id": "508-queue-unbounded", "area": "validation", "file": "server/src/world/training.ts", "find": ">= game.config.training_queue_limit) {", "replace": ">= 1_000_000) {", "tests": ["server/test/training.test.ts"]},
@@ -636,5 +636,7 @@
   {"id": "507-anyone-queues-town", "area": "raids", "file": "server/src/world/builders.ts", "find": "t.space = d.space AND t.seat = $3", "replace": "t.space = d.space AND (t.seat = $3 OR true)", "tests": ["server/test/raid-damage.test.ts"]},
   {"id": "507-stranded-repair-kept", "area": "raids", "file": "server/src/world/repairs.ts", "find": "stranded || choose", "replace": "choose", "tests": ["server/test/raid-damage.test.ts"]},
   {"id": "507-rounded-per-store", "area": "raids", "file": "server/src/world/damage.ts", "find": "(total * $4 + 99) / 100 - ahead", "replace": "(amount * $4 + 99) / 100", "tests": ["server/test/raid-damage.test.ts"]},
-  {"id": "507-removed-keeps-damage", "area": "raids", "file": "server/src/world/buildings.ts", "find": "if (site.built) {", "replace": "if (false) {", "tests": ["server/test/raid-damage.test.ts"]}
+  {"id": "507-removed-keeps-damage", "area": "raids", "file": "server/src/world/buildings.ts", "find": "if (site.built) {", "replace": "if (false) {", "tests": ["server/test/raid-damage.test.ts"]},
+  {"id": "586-own-wagon-seen-anywhere", "area": "fog", "file": "server/src/world/view.ts", "find": "if (!vision.has(wagon.space)) {", "replace": "if (wagon.space === undefined) {", "tests": ["server/test/wagon-vision.test.ts"]},
+  {"id": "586-wagon-loss-place-always", "area": "fog", "file": "server/src/world/noncombatants.ts", "find": "seen ? wagon.space : null", "replace": "seen || !seen ? wagon.space : null", "tests": ["server/test/wagon-vision.test.ts"]}
 ]

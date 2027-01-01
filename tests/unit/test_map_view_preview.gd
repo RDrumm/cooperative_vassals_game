@@ -13,9 +13,13 @@ class RecordingMap:
 
 	var solid_lines: Array[PackedVector2Array] = []
 	var dashed_lines: Array[PackedVector2Array] = []
+	## The colour of each line painted, outlines left out.
+	var colors: Array[Color] = []
 
 	func _paint_line(points: PackedVector2Array, color: Color, width: float) -> void:
 		solid_lines.append(points)
+		if color != GamePalette.LINE:
+			colors.append(color)
 		super(points, color, width)
 
 	func _paint_dashed_line(
@@ -25,6 +29,8 @@ class RecordingMap:
 			dash: float,
 	) -> void:
 		dashed_lines.append(points)
+		if color != GamePalette.LINE:
+			colors.append(color)
 		super(points, color, width, dash)
 
 
@@ -198,3 +204,25 @@ func test_both_lines_are_drawn_for_a_moving_unit() -> void:
 	await wait_process_frames(2)
 	assert_has(map.solid_lines, map.selected_route_points(map.camera, map.camera.hex_size))
 	assert_has(map.dashed_lines, _preview(map))
+
+
+## The moving unit's line is painted in the player's colour and the dashed preview white, so the
+## preview shows also where it lies over the line (#586).
+func test_the_preview_stands_out_from_the_moving_line() -> void:
+	var map := RecordingMap.new()
+	map.size = SIZE
+	add_child_autofree(map)
+	var view := _moving_view()
+	view.seat = 3
+	view.own_units[0].seat = 3
+	map.view = view
+	map.clock = ServerClock.new()
+	map.order = OrderDraft.new()
+	map.order.choose("u1")
+	map.order.tap(view, "-1,0")
+	await wait_process_frames(2)
+	map.colors.clear()
+	map.queue_redraw()
+	await wait_process_frames(1)
+	var own := GamePalette.player_color(3)
+	assert_eq(map.colors.slice(0, 2), [own, GamePalette.DESTINATION] as Array[Color])

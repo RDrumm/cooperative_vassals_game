@@ -37,14 +37,15 @@
  * - its own training queue (`training.queue`, #508), with when the unit in training is done; no other seat's is in a
  *   view. What training costs and takes is the game's numbers, the same for every seat;
  * - its own upkeep (`upkeep`, #509, MH-17): when the next one is, what its units cost then, what its supply alone does
- *   not cover, and what of those goods its own Wagons should bring to its hold before then, by the arrival times in
- *   `wagons.own`. It is worked out from nothing but the seat's own units, supply and Wagons and the game's numbers, so
+ *   not cover, and what of those goods its own Wagons in sight should bring to its hold before then, by the arrival
+ *   times in `wagons.own`. It is worked out from nothing but the seat's own units, supply and Wagons and the game's numbers, so
  *   it never lets on that a raider is on the way. A unit disbanded for it is in the seat's `losses` with what ran short
  *   (`disbanded`). Accepted (designer, 2026-12-31): a seat that sees another's wounded Soldier can tell from its
  *   health after an upkeep that its owner did not pay for it, and one that sees a disbanded unit sees it vanish;
  * - its own supply (`supply`, #502): every good with its amount and cap. No other seat's is in a view;
- * - its own Wagons (`wagons.own`, #503, MH-22), wherever they are, with their cargo and when they should arrive: the
- *   fastest way under the roads as they are now, which takes no raider or fight ahead into account. Another seat's
+ * - its own Wagons (`wagons.own`, #503, MH-22): while the space one is in is in vision, its step, cargo and when it
+ *   should arrive: the fastest way under the roads as they are now, which takes no raider or fight ahead into account.
+ *   Out of vision only `away`, its destination and cargo (#586): no space, step, fight or arrival time. Another seat's
  *   Wagon (`wagons.others`) only while the space it is in is in vision, then with its destination and cargo but no
  *   arrival time; intel never matters. Wagons give no vision;
  * - its own towns (`towns`, #504): each one's pool and refining lines, its request settings and when its next Wagon
@@ -85,8 +86,8 @@
  * it from going. A raider's entry carries its health and the fight only while it fights. Beside each health is
  * `maxHealth`, the game's rule for that kind, the same for everyone (#421). A seat's `losses` are its own
  * destroyed units, bearers, Builders and Wagons (a Wagon's with what it carried); they are in no other seat's view and
- * say nothing about what destroyed them. A bearer's or Builder's `space` is null when the seat could not see it die
- * (#444, #554; decided once, then).
+ * say nothing about what destroyed them. A bearer's, Builder's or Wagon's `space` is null when the seat could not see
+ * it die (#444, #554, #586; decided once, then).
  */
 import type pg from "pg";
 import { GameClock } from "./clock.ts";
@@ -250,7 +251,7 @@ export interface LossState {
   robbed?: "town" | "site";
   /** The goods that ran short, for a unit disbanded for its upkeep (#509). */
   missing?: readonly Good[];
-  /** Null for a bearer or Builder its seat could not see die. */
+  /** Null for a bearer, Builder or Wagon its seat could not see die. */
   space: SpaceId | null;
   lostAt: number;
 }
@@ -560,13 +561,27 @@ export interface EnemyView {
   fighting?: true;
 }
 
-export interface OwnWagonView {
+/** An own Wagon while the space it is in is in vision. */
+export interface SeenWagonView {
   id: string;
+  away?: undefined;
   travel: Travel;
   cargo: GoodAmount[];
   /** When it reaches its destination if nothing changes. */
   arrivesAt: number;
 }
+
+/** An own Wagon out of the seat's vision (#586): nothing of where it is or when it arrives. */
+export interface AwayWagonView {
+  id: string;
+  away: true;
+  travel?: undefined;
+  destination: SpaceId;
+  cargo: GoodAmount[];
+  arrivesAt?: undefined;
+}
+
+export type OwnWagonView = SeenWagonView | AwayWagonView;
 
 export interface OtherWagonView {
   id: string;
@@ -608,7 +623,7 @@ export interface UpkeepView {
   cost: GoodAmount[];
   /** How much of each good the supply alone lacks; empty when it covers the cost. */
   short: GoodAmount[];
-  /** How much of the cost's goods the seat's Wagons should bring to its hold before then. */
+  /** How much of the cost's goods the seat's Wagons in sight should bring to its hold before then. */
   arriving: GoodAmount[];
 }
 
@@ -750,7 +765,7 @@ function buildingViews(snapshot: WorldSnapshot, seat: number, vision: ReadonlySe
   return { own, others };
 }
 
-/** Only the seat's own units, supply and Wagons go in. */
+/** Only the seat's own units, supply and Wagons in sight go in. */
 function upkeepView(snapshot: WorldSnapshot, seat: number, ownWagons: readonly OwnWagonView[]): UpkeepView {
   const nextAt = snapshot.nextUpkeepAt;
   const cost = upkeepTotal(snapshot.config, snapshot.units.filter((unit) => unit.seat === seat).map((unit) => unit.kind));
@@ -762,8 +777,9 @@ function upkeepView(snapshot: WorldSnapshot, seat: number, ownWagons: readonly O
   const hold = snapshot.map.holdForSeat(seat);
   // A Wagon due at the very moment is too late: the upkeep was queued long before its last hop.
   const coming = ownWagons
-    .filter((wagon) => wagon.travel.destination === hold && nextAt !== null && wagon.arrivesAt < nextAt)
-    .flatMap((wagon) => wagon.cargo);
+    .flatMap((wagon) =>
+      !wagon.away && wagon.travel.destination === hold && nextAt !== null && wagon.arrivesAt < nextAt ? wagon.cargo : [],
+    );
   const arriving = cost.flatMap(({ good }) => {
     const amount = coming.reduce((sum, entry) => (entry.good === good ? sum + entry.amount : sum), 0);
     return amount > 0 ? [{ good, amount }] : [];
@@ -917,7 +933,10 @@ function wagonTravel(wagon: WagonState, serverTime: number): Travel {
   return { from: space, to: nextSpace, ...stepTimes(departedAt, arrivesAt, wagon, serverTime), destination };
 }
 
-/** The seat's Wagons and, of the others', those in the spaces it sees, field by field. */
+/**
+ * The seat's Wagons and, of the others', those in the spaces it sees, field by field. An own one out of vision keeps only
+ * its destination and cargo (#586).
+ */
 function wagonViews(snapshot: WorldSnapshot, seat: number, vision: ReadonlySet<SpaceId>): SeatView["wagons"] {
   const own: OwnWagonView[] = [];
   const others: OtherWagonView[] = [];
@@ -925,6 +944,10 @@ function wagonViews(snapshot: WorldSnapshot, seat: number, vision: ReadonlySet<S
   for (const wagon of snapshot.wagons) {
     const { id } = wagon;
     if (wagon.seat === seat) {
+      if (!vision.has(wagon.space)) {
+        own.push({ id, away: true, destination: wagon.destination, cargo: inGoodsOrder(wagon.cargo) });
+        continue;
+      }
       const travel = wagonTravel(wagon, snapshot.serverTime);
       const rest = routeTimeMs(pace, snapshot.map, snapshot.roads, travel.to, travel.destination);
       own.push({ id, travel, cargo: inGoodsOrder(wagon.cargo), arrivesAt: travel.arrivesAt + rest });

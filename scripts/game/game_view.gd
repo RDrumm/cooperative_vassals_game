@@ -119,7 +119,7 @@ class Cargo:
 	var amount: int = 0
 
 
-## A Wagon the seat sees (#503): its own anywhere, another seat's only while in vision.
+## A Wagon the seat sees (#503), its own or another seat's: only while in the seat's vision.
 class Wagon:
 	extends RefCounted
 	var id: String = ""
@@ -136,7 +136,7 @@ class Loss:
 	extends RefCounted
 	var unit_id: String = ""
 	var kind: String = ""
-	## Empty for a bearer or Builder the seat could not see die.
+	## Empty for a bearer, Builder or Wagon the seat could not see die.
 	var space: String = ""
 	var lost_at: int = 0
 	## What a lost Wagon carried, or what a raid took.
@@ -278,8 +278,10 @@ var request_choices: Array[TownState.Choice] = []
 var training := TrainingState.new()
 var upkeep := UpkeepState.new()
 var intel: Array[Intel] = []
-## The seat's own Wagons first, then other seats'.
+## The Wagons in the seat's vision: its own first, then other seats'.
 var wagons: Array[Wagon] = []
+## The seat's own Wagons out of its vision. They have no place, so nothing draws them.
+var away_wagons: Array[WagonState.Away] = []
 var own_builders: Array[Builder] = []
 var other_builders: Array[OtherBuilder] = []
 var builds: Array[BuildJob] = []
@@ -551,7 +553,7 @@ static func parse(body: Dictionary, known: GameView = null) -> GameView:
 	view.buildings = BuildingState.parse(body.get("buildings"))
 	if view.buildings == null or not BuildingState.parse_jobs(body.get("builds"), view.builds):
 		return null
-	if not _parse_wagons(view, body.get("wagons")):
+	if not WagonState.parse_into(view, body.get("wagons")):
 		return null
 	for raw_message: Variant in message_list:
 		var message := _parse_message(raw_message)
@@ -650,7 +652,7 @@ static func _parse_losses(view: GameView, value: Variant) -> bool:
 			if not data.get(key) is String:
 				return false
 		var space: Variant = data.get("space")
-		var placeless: bool = str(data["kind"]) in ["bearer", "builder"]
+		var placeless: bool = str(data["kind"]) in ["bearer", "builder", "wagon"]
 		var unknown := space == null and data.has("space") and placeless
 		if not (space is String or unknown):
 			return false
@@ -691,40 +693,6 @@ static func _parse_cargo(value: Variant, into: Array[Cargo]) -> bool:
 	return true
 
 
-## `wagons`: `own`, each with when it arrives, and `others`, each with its seat.
-static func _parse_wagons(view: GameView, value: Variant) -> bool:
-	if not value is Dictionary:
-		return false
-	var lists: Dictionary = value
-	for list_name: String in ["own", "others"]:
-		if not lists.get(list_name) is Array:
-			return false
-		var list: Array = lists[list_name]
-		for raw: Variant in list:
-			var wagon := _parse_wagon(raw, list_name == "own", view.seat)
-			if wagon == null:
-				return false
-			view.wagons.append(wagon)
-	return true
-
-
-static func _parse_wagon(raw: Variant, own: bool, own_seat: int) -> Wagon:
-	if not raw is Dictionary:
-		return null
-	var data: Dictionary = raw
-	if not data.get("id") is String or not is_num(data.get("arrivesAt" if own else "seat")):
-		return null
-	var wagon := Wagon.new()
-	wagon.id = str(data["id"])
-	wagon.seat = own_seat if own else int(data["seat"])
-	if own:
-		wagon.arrives_at = int(data["arrivesAt"])
-	wagon.travel = _parse_travel(data.get("travel"))
-	if wagon.travel == null or not _parse_cargo(data.get("cargo"), wagon.cargo):
-		return null
-	return wagon
-
-
 ## The seat's own `towns` and the `requestChoices` their lines can have, into `view`.
 static func _parse_own_towns(view: GameView, value: Variant, choices: Variant) -> bool:
 	if not value is Array or not choices is Array:
@@ -754,8 +722,10 @@ func is_claimable(space: String) -> bool:
 	return towns.get(space) == UNCLAIMED and town_reserved.get(space) == seat
 
 
-## Whether one of the viewing seat's own Wagons is on its way to `space`.
+## Whether one of the viewing seat's own Wagons, in vision or away, is on its way to `space`.
 func has_own_wagon_to(space: String) -> bool:
+	if away_wagons.any(func(wagon: WagonState.Away) -> bool: return wagon.destination == space):
+		return true
 	return wagons.any(
 		func(wagon: Wagon) -> bool:
 			return wagon.seat == seat and wagon.travel.destination == space

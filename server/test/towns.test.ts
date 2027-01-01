@@ -128,7 +128,7 @@ describe("towns", () => {
   /** What the seat's Wagons under way carry, by destination. */
   async function wagons(id: string): Promise<[string, GoodAmount[]][]> {
     return (await view(id)).wagons.own
-      .map((wagon): [string, GoodAmount[]] => [wagon.travel.destination, wagon.cargo])
+      .map((wagon): [string, GoodAmount[]] => [wagon.away ? wagon.destination : wagon.travel.destination, wagon.cargo])
       .sort((a, b) => a[0].localeCompare(b[0]));
   }
 

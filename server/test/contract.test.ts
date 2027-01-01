@@ -92,6 +92,8 @@ const E2 = "50000000-0000-4000-8000-000000000002";
 const W1 = "90000000-0000-4000-8000-000000000001";
 const W2 = "90000000-0000-4000-8000-000000000002";
 const W3 = "90000000-0000-4000-8000-000000000003";
+const W4 = "90000000-0000-4000-8000-000000000004";
+const L8 = "30000000-0000-4000-8000-0000000000f8";
 const L5 = "90000000-0000-4000-8000-0000000000f5";
 const L6 = "30000000-0000-4000-8000-0000000000f6";
 const L7 = "30000000-0000-4000-8000-0000000000f7";
@@ -111,7 +113,7 @@ function idleUnit(seat: number, id: string, kind: UnitState["kind"], space: Unit
  * Seat 0 also has a destroyed bearer, its message marked and its loss without a place (#444), and a fight has stopped seat 2's (#419).
  * The fixture is synthetic: it is not a state the server can reach (seat 0 is frozen while also the host and the target of
  * an open kick vote), chosen so each view carries a different mix of freeze reasons.
- * Seat 0 has a Wagon on the way home and has lost one; seat 2 has one on the road and one a fight has stopped (#503).
+ * Seat 0 has a Wagon on the way home and one out of its vision, and has lost one in sight and one not; seat 2 has one on the road and one a fight has stopped (#503).
  */
 function builder(seat: number, slot: number, parts: Partial<BuilderState>): BuilderState {
   return {
@@ -207,11 +209,18 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
         seat: 2, id: W3, space: "0,2", destination: "0,0", nextSpace: "0,1", departedAt: 3000, arrivesAt: 903_000,
         pausedAt: 4000, waitingOutside: true, cargo: [{ good: "metal", amount: 3 }],
       },
+      // Out of seat 0's vision (#586): its view says only that it is away, where to and what it carries.
+      {
+        seat: 0, id: W4, space: "3,0", destination: "-3,0", nextSpace: "2,0", departedAt: 1000, arrivesAt: 901_000,
+        pausedAt: null, waitingOutside: false, cargo: [{ good: "food", amount: 5 }],
+      },
     ],
     losses: [
       // A Builder the seat could not see die (#554): no place.
       { seat: 0, unitId: L6, kind: "builder", space: null, lostAt: 1500 },
       { seat: 0, unitId: L4, kind: "bearer", space: null, lostAt: 2500 },
+      // A Wagon the seat could not see die (#586): no place.
+      { seat: 0, unitId: L8, kind: "wagon", space: null, lostAt: 2600, cargo: [{ good: "stone", amount: 4 }] },
       { seat: 0, unitId: L1, kind: "soldier", space: "1,-1", lostAt: 3000 },
       { seat: 0, unitId: L2, kind: "builder", space: "0,1", lostAt: 4000 },
       { seat: 0, unitId: L5, kind: "wagon", space: "0,2", lostAt: 2000, cargo: [{ good: "wood", amount: 9 }, { good: "logs", amount: 2 }] },

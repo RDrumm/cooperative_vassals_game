@@ -10,7 +10,8 @@
  * - A destroyed one comes back at its seat's hold `respawn_hours` later, or once no raider is on the hold. A bearer is
  *   kept as `lost` meanwhile, carrying nothing; so is a Builder, which is also noted in `losses`, and its job is
  *   paused until its owner resumes it (#530).
- * - A destroyed Wagon is gone with its cargo and does not come back; `losses` notes the space and what it carried.
+ * - A destroyed Wagon is gone with its cargo and does not come back; `losses` notes what it carried, and the space only
+ *   if its owner could see it then (#586).
  *
  * `syncNonCombatants` is run by `syncFights` (`combat.ts`), so whatever calls that covers this too. A bearer's arrival
  * is not a fights matter and calls `isDeadly` and `loseBearer` itself (`bearers.ts`). Nothing here draws.
@@ -91,15 +92,16 @@ async function visionNow(client: pg.PoolClient, moment: Moment, seat: number): P
 }
 
 /**
- * A unit dying in the same instant as a bearer or Builder gives its owner no sight of its place (#444, #554). That one
- * may have died first, in an earlier event of that millisecond, so whatever records a unit's loss calls this once the
- * unit is deleted: the places of the seat's bearers and Builders lost just now that it no longer sees are forgotten.
+ * A unit dying in the same instant as a bearer, Builder or Wagon gives its owner no sight of its place (#444, #554,
+ * #586). That one may have died first, in an earlier event of that millisecond, so whatever records a unit's loss calls
+ * this once the unit is deleted: the places of the seat's bearers, Builders and Wagons lost just now that it no longer
+ * sees are forgotten.
  */
 export async function forgetUnseenLossPlaces(client: pg.PoolClient, moment: Moment, seat: number): Promise<void> {
   const seen = await visionNow(client, moment, seat);
   await client.query(
     `UPDATE losses SET space = NULL
-     WHERE game_id = $1 AND seat = $2 AND kind IN ('bearer', 'builder') AND lost_at = $3 AND NOT space = ANY($4)`,
+     WHERE game_id = $1 AND seat = $2 AND kind IN ('bearer', 'builder', 'wagon') AND lost_at = $3 AND NOT space = ANY($4)`,
     [moment.gameId, seat, moment.now, [...seen]],
   );
 }
@@ -194,19 +196,23 @@ async function cancelWagonArrival(client: pg.PoolClient, gameId: string, wagonId
   ]);
 }
 
-/** Destroys a Wagon with its cargo. Its owner is told the space, whether or not they can see it (MH-22). */
+/**
+ * Destroys a Wagon with its cargo. Its owner is told what it carried, and the space only when they can see it at this
+ * moment (#586).
+ */
 export async function loseWagon(
   client: pg.PoolClient,
   moment: Moment,
   wagon: { id: string; seat: number; space: SpaceId },
 ): Promise<void> {
+  const seen = (await visionNow(client, moment, wagon.seat)).has(wagon.space);
   const cargo = await takeCargo(client, moment.gameId, wagon.id);
   await cancelWagonArrival(client, moment.gameId, wagon.id);
   await client.query("DELETE FROM wagons WHERE game_id = $1 AND id = $2", [moment.gameId, wagon.id]);
   await client.query(
     `INSERT INTO losses (game_id, seat, unit_id, kind, space, lost_at, cargo)
      VALUES ($1, $2, $3, 'wagon', $4, $5, $6)`,
-    [moment.gameId, wagon.seat, wagon.id, wagon.space, moment.now, JSON.stringify(cargo)],
+    [moment.gameId, wagon.seat, wagon.id, seen ? wagon.space : null, moment.now, JSON.stringify(cargo)],
   );
 }
 

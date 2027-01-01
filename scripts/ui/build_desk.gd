@@ -104,6 +104,7 @@ func send_claim(space: String) -> void:
 	if await _send(command, WAGON_SENT_TEXT) and strip.space == space:
 		# The view as it is now: a poll answered during the send may have replaced `view`.
 		strip.mark_sent(_screen._poller.view)
+		_show_routes()
 
 
 func _open_claim(space: String) -> void:
@@ -137,10 +138,7 @@ func _still_wanted(request: int, answer: Dictionary) -> bool:
 
 func _show_routes() -> void:
 	map_buildings.preview = strip.preview
-	var route: Array[String] = []
-	if strip.claim != null:
-		route = strip.claim.route
-	map_buildings.claim_route = route
+	map_buildings.claim_route = strip.claim_route()
 
 
 ## Adds the repair of a damaged space to the build queue. The strip that asked closes once the job
