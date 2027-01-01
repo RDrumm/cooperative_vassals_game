@@ -11,12 +11,15 @@ import type pg from "pg";
 import { AppError } from "../errors.ts";
 import { addBuilder, queueCommand } from "./builders.ts";
 import type { QueueActor } from "./builders.ts";
+import { syncFights } from "./combat.ts";
 import type { SpaceId } from "./game-map.ts";
 import { inGoodsOrder } from "./goods.ts";
 import type { GoodAmount } from "./goods.ts";
+import { refreshIntel } from "./intel.ts";
 import { fastestRoute, wagonPace } from "./movement.ts";
 import type { Ruleset } from "./ruleset.ts";
 import type { WorldDeps } from "./settle.ts";
+import { noteSeenDeliveries } from "./sightings.ts";
 import { createTown } from "./town-store.ts";
 import { loadRoadConditions } from "./units.ts";
 import type { Moment } from "./units.ts";
@@ -31,10 +34,16 @@ export function claimCost(config: Pick<Ruleset, "claim_cost_wood" | "claim_cost_
   ]);
 }
 
-/** Makes the town the seat's: its lines as a starting town has them, and one more Builder (#530). */
+/**
+ * Makes the town the seat's: its lines as a starting town has them, one more Builder (#530), and vision and full intel on
+ * its space (#587), which can start a fight there and let a sender see a delivery.
+ */
 export async function claimTown(client: pg.PoolClient, moment: Moment, seat: number, space: SpaceId): Promise<void> {
   await createTown(client, moment.config, moment.gameId, seat, space);
   await addBuilder(client, moment.gameId, seat);
+  await refreshIntel({ client, ...moment });
+  await syncFights(client, moment);
+  await noteSeenDeliveries(client, moment.gameId, moment.config, moment.map);
 }
 
 /**

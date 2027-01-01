@@ -369,8 +369,11 @@ describe("build sites and resource buildings", () => {
     assert.equal((await t.builder(id)).state, "at_hold");
   });
 
-  /** Guards Must 9: a site's materials come home by Wagon, a building stores nothing, and only its owner may remove either. */
-  it("removes an own site or building, and nobody else's", async () => {
+  /**
+   * Guards removal: a site's materials come home by Wagon and only its owner may remove it; a finished building is
+   * refused (#587) and stays.
+   */
+  it("removes an own site and no finished building, and nobody else's", async () => {
     const id = await game();
     await add(id, "1,1", "farm");
     await t.pass(id, 2 * HOP);
@@ -388,8 +391,9 @@ describe("build sites and resource buildings", () => {
     await add(id, "1,0", "farm");
     await t.pass(id, 7 * HOUR);
     assert.equal((await site(id, "1,0")).built, true);
-    await removeBuilding(t.world, { ...actor(id), space: "1,0" });
-    assert.deepEqual((await t.view(id)).buildings.own, []);
+    await assert.rejects(removeBuilding(t.world, { ...actor(id), space: "1,0" }), refusal(409, "already_built"));
+    await assert.rejects(removeBuilding(t.world, { ...actor(id, 1), space: "1,0" }), nothing);
+    assert.deepEqual((await t.view(id)).buildings.own.map((one) => [one.space, one.built]), [["1,0", true]]);
     assert.deepEqual((await t.view(id)).wagons.own, []);
   });
 
@@ -405,26 +409,35 @@ describe("build sites and resource buildings", () => {
     await assert.rejects(add(id, "1,0", "farm"), refusal(409, "seat_frozen"));
     await assert.rejects(preview(id, "1,0", "farm"), refusal(409, "seat_frozen"));
     await assert.rejects(removeBuilding(t.world, { ...actor(id), space: "1,1" }), refusal(409, "seat_frozen"));
-    await t.pass(id, 9 * HOUR - HOP);
+    // Built after 6 hours and 2 hops, and its first Wagon 3 hours on.
+    await t.pass(id, 9 * HOUR + HOP + MIN);
     assert.equal((await site(id, "1,1")).built, true);
     assert.ok((await t.view(id)).wagons.own.some((wagon) => wagon.cargo[0]?.good === "grain"));
   });
 
-  /** Guards Must 4 and #503: at each of the towns' moments a building's Wagon leaves for the nearest town, raider or not. */
-  it("sends its goods to the nearest town at each of the towns' moments", async () => {
+  /** Guards #587 and #503: a building sends 3 hours after it is finished and every 3 hours after, raider or not. */
+  it("sends its goods to the nearest town 3 hours after it is finished and every 3 hours after", async () => {
     const id = await game({}, { townClock: true });
     await add(id, "1,1", "farm");
-    await t.pass(id, 6 * HOUR + 2 * HOP + MIN);
-    assert.equal((await site(id, "1,1")).nextWagonAt, 9 * HOUR);
-    await t.pass(id, 3 * HOUR - 2 * HOP - MIN);
-    const [wagon] = (await t.view(id)).wagons.own.filter((one) => one.cargo[0]?.good === "grain");
-    assert.deepEqual([wagon?.cargo, wagon?.travel?.destination], [[{ good: "grain", amount: 2 }], "2,0"]);
+    const finished = 2 * HOP + 6 * HOUR;
+    const grain = async (): Promise<unknown[]> =>
+      (await t.view(id)).wagons.own.filter((one) => one.cargo[0]?.good === "grain").map((one) => [one.cargo, one.travel?.destination]);
+    const one = [[[{ good: "grain", amount: 2 }], "2,0"]];
+    await t.pass(id, finished);
+    assert.equal((await site(id, "1,1")).nextWagonAt, finished + 3 * HOUR);
+    assert.deepEqual(await grain(), [], "nothing on being finished");
+    // The towns' moment at 9 hours is not the building's.
+    await t.pass(id, 3 * HOUR - MIN);
+    assert.deepEqual(await grain(), []);
+    await t.pass(id, MIN);
+    assert.deepEqual(await grain(), one);
+    assert.equal((await site(id, "1,1")).nextWagonAt, finished + 6 * HOUR);
     await t.pass(id, HOP + MIN);
     await t.raider(id, "1,1");
     await t.pass(id, 3 * HOUR - HOP - MIN);
-    const seen = await t.view(id);
-    assert.deepEqual(seen.wagons.own.filter((one) => one.cargo[0]?.good === "grain"), []);
-    assert.ok(seen.losses.some((loss) => loss.kind === "wagon" && loss.space === "1,1"));
+    assert.deepEqual(await grain(), []);
+    // The building's own space is in vision, so the lost Wagon is placed on it.
+    assert.ok((await t.view(id)).losses.some((loss) => loss.kind === "wagon" && loss.space === "1,1"));
   });
 
   /** Guards Must 7 and 8 and designer answer 2: others get no cost or materials, and the owner no progress out of vision. */

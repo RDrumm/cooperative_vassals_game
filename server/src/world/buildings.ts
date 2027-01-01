@@ -6,8 +6,9 @@
  * what is missing then, and again every `site_wagon_interval_hours` from then while a Builder is on the job, leaving in
  * the hold what sites higher in the queue still miss. The Builder builds up to the share of the materials that has
  * arrived; what is left over time is worked out from `work_done_ms` and `counted_at` by `syncSites`, which
- * `syncRepairs` runs. Anything that takes goods from a site must run it first. A finished building stores nothing: at
- * each of the towns' moments it sends a fixed amount of its raw good to its owner's nearest town.
+ * `syncRepairs` runs. Anything that takes goods from a site must run it first. A finished building stores nothing and
+ * cannot be removed (#587): `building_output_interval_hours` after it is finished, and again every that long, it sends a
+ * fixed amount of its raw good to its owner's nearest town.
  *
  * Every seat sees a site once a Builder has arrived, so only such a site refuses another seat anything.
  */
@@ -25,6 +26,7 @@ import type { Ruleset } from "./ruleset.ts";
 import { syncRepairs } from "./repairs.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
 import { receiveAtTown } from "./town-store.ts";
+import { noteSeenDeliveries } from "./sightings.ts";
 import { damageLevel, loadRoadConditions, requireSpace } from "./units.ts";
 import type { Moment } from "./units.ts";
 import { sendWagon, turnHome } from "./wagons.ts";
@@ -48,6 +50,7 @@ const KINDS = {
 
 export const SITE_SUPPLY = "site_supply";
 export const BUILD_DONE = "build_done";
+export const BUILDING_OUTPUT = "building_output";
 
 const HOUR_MS = 3_600_000;
 
@@ -418,23 +421,16 @@ export async function siteFor(
 }
 
 /**
- * Removes a site or building. The Wagons on the way to a site turn back with their cargo, and what arrived goes home by
- * Wagon. A finished building stores nothing. The caller has checked whose it is and takes its job off the queue.
+ * Removes a build site; a finished building cannot be removed. The Wagons on the way to it turn back with their cargo,
+ * and what arrived goes home by Wagon. The caller has checked whose it is and takes its job off the queue.
  */
 export async function demolish(client: pg.PoolClient, moment: Moment, siteId: string): Promise<void> {
   const { gameId, config, map } = moment;
-  const found = await client.query<Site & { space: SpaceId; built: boolean }>(
-    "SELECT id, seat, kind, access, space, built FROM buildings WHERE game_id = $1 AND id = $2",
+  const found = await client.query<Site>(
+    "SELECT id, seat, kind, access FROM buildings WHERE game_id = $1 AND id = $2 AND NOT built",
     [gameId, siteId],
   );
-  const site = found.rows[0] as Site & { space: SpaceId; built: boolean };
-  // Its damage goes with it; another seat's unfinished site on the space leaves a building's alone.
-  if (site.built) {
-    await client.query("DELETE FROM space_damage WHERE game_id = $1 AND space = $2 AND kind = 'building'", [
-      gameId,
-      site.space,
-    ]);
-  }
+  const site = found.rows[0] as Site;
   await cancelSiteEvents(client, gameId, SITE_SUPPLY, site.id);
   await cancelSiteEvents(client, gameId, BUILD_DONE, site.id);
   const coming = await client.query<{ id: string }>("SELECT id FROM wagons WHERE game_id = $1 AND site_id = $2 ORDER BY id", [
@@ -483,7 +479,7 @@ interface SiteRow {
 
 /** Credits the work done since the last call, shows a site its Builder has reached, and finishes what is built. */
 export async function syncSites(client: pg.PoolClient, moment: Moment): Promise<void> {
-  const { gameId, config, now, schedule } = moment;
+  const { gameId, config, map, now, schedule } = moment;
   const sites = await client.query<SiteRow>(
     `SELECT s.id, s.seat, s.kind, s.space, s.access, s.revealed, s.work_done_ms, s.counted_at, j.id AS job_id,
        b.slot IS NOT NULL AS there,
@@ -522,6 +518,9 @@ export async function syncSites(client: pg.PoolClient, moment: Moment): Promise<
       await cancelSiteEvents(client, gameId, SITE_SUPPLY, site.id);
       await cancelSiteEvents(client, gameId, BUILD_DONE, site.id);
       await client.query("DELETE FROM build_jobs WHERE id = $1", [site.job_id]);
+      await startOutput(config, now, schedule, site.id);
+      // Its space is in the owner's vision from now on.
+      await noteSeenDeliveries(client, gameId, config, map);
       continue;
     }
     const counting = site.able && done < cap;
@@ -540,40 +539,55 @@ export async function syncSites(client: pg.PoolClient, moment: Moment): Promise<
   }
 }
 
-/** Every finished building sends its goods to its owner's nearest town, at the towns' moment. */
-export async function sendProduce(client: pg.PoolClient, moment: Moment): Promise<number> {
+/** Queues a building's next Wagon, one interval from `now`: when it is finished, and at each of its own moments. */
+async function startOutput(
+  config: Pick<Ruleset, "building_output_interval_hours">,
+  now: number,
+  schedule: Moment["schedule"],
+  siteId: string,
+): Promise<void> {
+  await schedule(BUILDING_OUTPUT, now + config.building_output_interval_hours * HOUR_MS, { siteId });
+}
+
+/** Sends a finished building's goods to its owner's nearest town; false with no town in reach or nothing made. */
+async function sendProduce(client: pg.PoolClient, moment: Moment, site: Site & { space: SpaceId }): Promise<boolean> {
   const { gameId, config, map } = moment;
-  const built = await client.query<Site & { space: SpaceId }>(
-    "SELECT id, seat, kind, access, space FROM buildings WHERE game_id = $1 AND built",
-    [gameId],
-  );
-  if (built.rows.length === 0) {
-    return 0;
-  }
   const towns = await loadOwnedTowns(client, gameId);
   const roads = await loadRoadConditions(client, gameId, map, config);
-  let sent = 0;
-  for (const site of built.rows.sort((a, b) => map.indexOf(a.space) - map.indexOf(b.space))) {
-    const town = nearestTown(config, map, roads, towns, site.seat, site.access);
-    if (town === null) {
-      continue;
-    }
-    const made = buildingOutput(config, site.kind, await damageLevel(client, gameId, site.space, "building"));
-    if (made.amount === 0) {
-      continue;
-    }
-    const cargo = [made];
-    // A fishery's bank can be the town itself.
-    if (town === site.access) {
-      await receiveAtTown(client, moment, town, cargo);
-    } else {
-      await sendWagon(client, moment, {
-        id: randomUUID(), seat: site.seat, from: site.access, to: town, cargo, fromSiteId: site.id,
-      });
-    }
-    sent += 1;
+  const town = nearestTown(config, map, roads, towns, site.seat, site.access);
+  if (town === null) {
+    return false;
   }
-  return sent;
+  const made = buildingOutput(config, site.kind, await damageLevel(client, gameId, site.space, "building"));
+  if (made.amount === 0) {
+    return false;
+  }
+  const cargo = [made];
+  // A fishery's bank can be the town itself.
+  if (town === site.access) {
+    await receiveAtTown(client, moment, town, cargo);
+  } else {
+    await sendWagon(client, moment, {
+      id: randomUUID(), seat: site.seat, from: site.access, to: town, cargo, fromSiteId: site.id,
+    });
+  }
+  return true;
+}
+
+/** A building's own moment: the next one is queued whether or not anything can be sent now. */
+async function onBuildingOutput(context: EventContext): Promise<{ sent: boolean }> {
+  const { client, gameId, config, map, now, schedule } = context;
+  const { siteId } = context.event.payload as { siteId: string };
+  const found = await client.query<Site & { space: SpaceId }>(
+    "SELECT id, seat, kind, access, space FROM buildings WHERE game_id = $1 AND id = $2 AND built",
+    [gameId, siteId],
+  );
+  const site = found.rows[0];
+  if (site === undefined) {
+    return { sent: false };
+  }
+  await startOutput(config, now, schedule, siteId);
+  return { sent: await sendProduce(client, { gameId, config, map, now, schedule }, site) };
 }
 
 /**
@@ -586,6 +600,7 @@ export async function placeStartingFarm(
   map: WorldMap,
   gameId: string,
   seat: number,
+  schedule: Moment["schedule"],
 ): Promise<void> {
   const towns = await loadOwnedTowns(client, gameId);
   const space = map.spaces.find(
@@ -593,11 +608,13 @@ export async function placeStartingFarm(
       placeRefusal(config, map, towns, seat, each, "farm") === null && map.reachable(map.holdForSeat(seat), each),
   );
   if (space !== undefined) {
-    await client.query(
+    const made = await client.query<{ id: string }>(
       `INSERT INTO buildings (game_id, seat, kind, space, access, built, revealed)
-       VALUES ($1, $2, 'farm', $3, $3, true, true)`,
+       VALUES ($1, $2, 'farm', $3, $3, true, true) RETURNING id`,
       [gameId, seat, space],
     );
+    // The game's start is when it was finished.
+    await startOutput(config, 0, schedule, (made.rows[0] as { id: string }).id);
   }
 }
 
@@ -633,4 +650,5 @@ async function onSiteSupply(context: EventContext): Promise<null> {
 export const buildingHandlers: EventHandlers = {
   [BUILD_DONE]: onBuildDone,
   [SITE_SUPPLY]: onSiteSupply,
+  [BUILDING_OUTPUT]: onBuildingOutput,
 };

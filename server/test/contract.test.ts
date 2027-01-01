@@ -171,23 +171,23 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
     buildings: [
       {
         seat: 0, space: "-2,0", kind: "quarry", access: "-2,0", built: false, revealed: true, workDoneMs: 3_600_000,
-        countedAt: 2000, arrived: [{ good: "wood", amount: 9 }],
+        countedAt: 2000, arrived: [{ good: "wood", amount: 9 }], nextOutputAt: null,
       },
       {
         seat: 0, space: "3,0", kind: "fishery", access: "2,0", built: false, revealed: false, workDoneMs: 0,
-        countedAt: null, arrived: [],
+        countedAt: null, arrived: [], nextOutputAt: null,
       },
       {
         seat: 0, space: "-1,0", kind: "farm", access: "-1,0", built: true, revealed: true, workDoneMs: 21_600_000,
-        countedAt: null, arrived: [],
+        countedAt: null, arrived: [], nextOutputAt: 9000,
       },
       {
         seat: 1, space: "2,-2", kind: "mine", access: "2,-2", built: false, revealed: true, workDoneMs: 5,
-        countedAt: null, arrived: [{ good: "wood", amount: 4 }],
+        countedAt: null, arrived: [{ good: "wood", amount: 4 }], nextOutputAt: null,
       },
       {
         seat: 1, space: "0,1", kind: "gold_mine", access: "0,1", built: false, revealed: false, workDoneMs: 0,
-        countedAt: null, arrived: [],
+        countedAt: null, arrived: [], nextOutputAt: null,
       },
     ],
     // Seat 0 has a Soldier in training and a Scout waiting; seat 1's job is in no view of seat 0.

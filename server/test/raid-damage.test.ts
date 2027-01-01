@@ -8,13 +8,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
-import { addRepair, removeBuilding, resumeJob } from "../src/world/builders.ts";
+import { addRepair, removeBuilding } from "../src/world/builders.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { damageSpace } from "../src/world/damage.ts";
 import type { Hit } from "../src/world/damage.ts";
 import { createGame, scheduleEvent } from "../src/world/game.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
-import { qaRaid, qaRemoveUnit, qaSetIntel, qaSpawnUnit, qaStockTown } from "../src/world/qa.ts";
+import { qaRaid, qaSetIntel, qaSpawnUnit, qaStockTown } from "../src/world/qa.ts";
 import { resolveRuleset, RulesetError } from "../src/world/ruleset.ts";
 import type { Ruleset } from "../src/world/ruleset.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
@@ -248,10 +248,10 @@ describe("raid damage to towns, buildings and sites", () => {
   });
 
   /**
-   * Guards buildings: damage halves and then stops what one sends, rounded up, never takes anything, and removing it
-   * takes its damage with it.
+   * Guards buildings: damage halves and then stops what one sends, rounded up, never takes anything, and a refused
+   * removal (#587) leaves the damage.
    */
-  it("slows and stops a building, and forgets its damage when it is removed", async () => {
+  it("slows and stops a building, and keeps its damage when removal is refused", async () => {
     const id = await game({ building_output_amount: 3 }, 7, true);
     const sent = async (): Promise<number[]> => {
       await db.pool.query("DELETE FROM wagons WHERE game_id = $1", [id]);
@@ -271,8 +271,11 @@ describe("raid damage to towns, buildings and sites", () => {
     await hit(id, "2,0");
     assert.deepEqual(await sent(), []);
     assert.deepEqual(await hit(id, "2,0"), [], "fully damaged with nothing stored is no target");
-    await removeBuilding(world, { gameId: id, seat: 0, accountId: NO_PLAYER, space: "2,0" });
-    assert.deepEqual(await levels(id), ["2,0 road 1"]);
+    await assert.rejects(
+      removeBuilding(world, { gameId: id, seat: 0, accountId: NO_PLAYER, space: "2,0" }),
+      code("already_built"),
+    );
+    assert.deepEqual(await levels(id), ["2,0 building 2", "2,0 road 1"]);
   });
 
   /**
@@ -430,73 +433,6 @@ describe("raid damage to towns, buildings and sites", () => {
     assert.deepEqual(await levels(id), ["3,0 road 1"]);
     await pass(id, 4 * HOUR);
     assert.deepEqual(await levels(id), []);
-  });
-
-  const act = (id: string, jobId: string): Parameters<typeof resumeJob>[1] =>
-    ({ gameId: id, seat: 0, accountId: NO_PLAYER, jobId });
-  const remove = (id: string, space: string): Promise<void> =>
-    removeBuilding(world, { gameId: id, seat: 0, accountId: NO_PLAYER, space });
-
-  /**
-   * A damaged fishery with its repair queued, and the bank's road damaged too, so that something stays in reach of the
-   * water once the fishery is gone.
-   */
-  async function queuedFishery(): Promise<{ id: string; jobId: string }> {
-    const id = await game({ respawn_hours: 24 });
-    await building(id, "3,-1", { kind: "fishery", access: "3,0" });
-    await hit(id, "3,-1");
-    await hit(id, "3,0");
-    return { id, jobId: (await repair(id, "3,-1")).jobId };
-  }
-
-  /** Destroys the Builder on its way: a raider stands where it steps next. */
-  async function loseBuilder(id: string): Promise<void> {
-    const { unitId } = await qaSpawnUnit(world, id, { kind: "enemy", space: "2,0" });
-    await pass(id, 3 * HOP);
-    assert.equal((await view(id)).units.builders[0]?.state, "lost");
-    await qaRemoveUnit(world, id, unitId);
-  }
-
-  /** The Builder is back and the game goes on for every seat, with nothing left queued. */
-  async function goesOn(id: string): Promise<void> {
-    await pass(id, 30 * HOUR);
-    assert.equal((await view(id)).units.builders[0]?.state, "at_hold");
-    assert.deepEqual((await view(id)).builds, []);
-    await view(id, 1);
-  }
-
-  /**
-   * Guards a removed fishery's repair, resumed while no Builder is free and before the removal: the job goes with the
-   * fishery, since no Builder can be sent onto the water, and the game goes on.
-   */
-  it("drops a resumed fishery repair when the fishery is removed", async () => {
-    const { id, jobId } = await queuedFishery();
-    await loseBuilder(id);
-    await resumeJob(world, act(id, jobId));
-    await remove(id, "3,-1");
-    await goesOn(id);
-  });
-
-  /** Guards the other order: the removal drops the paused job, so there is nothing to resume. */
-  it("drops a paused fishery repair when the fishery is removed", async () => {
-    const { id, jobId } = await queuedFishery();
-    await loseBuilder(id);
-    await remove(id, "3,-1");
-    await assert.rejects(resumeJob(world, act(id, jobId)), code("job_not_found"));
-    await goesOn(id);
-  });
-
-  /**
-   * Guards a fishery removed while its Builder is on the way: the Builder goes on to the bank, and once it is lost the
-   * job goes instead of waiting for a Builder that cannot be sent onto the water.
-   */
-  it("drops the repair of a removed fishery when its Builder is then lost", async () => {
-    const { id, jobId } = await queuedFishery();
-    await remove(id, "3,-1");
-    assert.equal((await view(id)).builds.length, 1);
-    await loseBuilder(id);
-    await assert.rejects(resumeJob(world, act(id, jobId)), code("job_not_found"));
-    await goesOn(id);
   });
 
   /**

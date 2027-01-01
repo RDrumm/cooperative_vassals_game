@@ -431,17 +431,23 @@ export function resumeJob(deps: WorldDeps, input: JobInput): Promise<void> {
   });
 }
 
-/** Removes the actor's own site or building at once, with a site's job. Any other space answers as an empty one. */
+/**
+ * Removes the actor's own build site at once, with its job. A finished building of theirs is refused (#587); any other
+ * space answers as an empty one.
+ */
 export function removeBuilding(deps: WorldDeps, input: QueueActor & { space: string }): Promise<void> {
   return queueCommand<undefined>(deps, input, async ({ client, map }, moment) => {
     requireSpace(map, input.space);
-    const found = await client.query<{ id: string }>(
-      "SELECT id FROM buildings WHERE game_id = $1 AND seat = $2 AND space = $3",
+    const found = await client.query<{ id: string; built: boolean }>(
+      "SELECT id, built FROM buildings WHERE game_id = $1 AND seat = $2 AND space = $3",
       [input.gameId, input.seat, input.space],
     );
     const building = found.rows[0];
     if (building === undefined) {
       throw new AppError(404, "building_not_found", "You have nothing built there.");
+    }
+    if (building.built) {
+      throw new AppError(409, "already_built", "A finished building cannot be removed.");
     }
     await client.query("DELETE FROM build_jobs WHERE game_id = $1 AND seat = $2 AND kind = 'build' AND space = $3", [
       input.gameId,

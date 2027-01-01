@@ -170,6 +170,14 @@ async function read(client: pg.PoolClient, deps: WorldDeps, gameId: string): Pro
     config: game.config,
     map,
     units: unitRows.map(unitStateOf),
+    townOwners: (await client.query<{ seat: number; space: SpaceId }>(
+      "SELECT seat, space FROM towns WHERE game_id = $1",
+      [gameId],
+    )).rows,
+    buildings: (await client.query<{ seat: number; space: SpaceId; built: boolean }>(
+      "SELECT seat, space, built FROM buildings WHERE game_id = $1",
+      [gameId],
+    )).rows,
     intel: intelRows.rows.map(intelStateOf),
   };
   return {

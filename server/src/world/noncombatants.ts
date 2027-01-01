@@ -21,7 +21,7 @@ import type { SpaceId } from "./game-map.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
 import { syncFights } from "./combat.ts";
 import { takeCargo } from "./goods.ts";
-import { visionOf } from "./vision.ts";
+import { loadVisionSources, visionOf } from "./vision.ts";
 import type { Moment } from "./units.ts";
 
 export const RESPAWN = "noncombatant_respawn";
@@ -82,13 +82,9 @@ export async function cancelBearerArrival(
   return cancelled.rows.map((row) => Number(row.due_at));
 }
 
-/** What the seat sees now, from its hold and the units it has left. */
+/** What the seat sees now, from its hold, the units it has left, its towns and its finished buildings. */
 async function visionNow(client: pg.PoolClient, moment: Moment, seat: number): Promise<Set<SpaceId>> {
-  const units = await client.query<{ seat: number; space: SpaceId }>(
-    "SELECT seat, space FROM units WHERE game_id = $1 AND seat = $2",
-    [moment.gameId, seat],
-  );
-  return visionOf({ config: moment.config, map: moment.map, units: units.rows }, seat);
+  return visionOf(await loadVisionSources(client, moment.gameId, moment.config, moment.map, seat), seat);
 }
 
 /**

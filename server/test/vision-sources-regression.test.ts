@@ -47,7 +47,7 @@ describe("what stays hidden about vision", () => {
     await t.raider(id, space);
     const seen = await t.view(id);
     unseen(seen, space);
-    assert.deepEqual([seen.units.others.filter((unit) => unit.space === space), seen.units.enemies], [[], []]);
+    assert.deepEqual([seen.units.allies.filter((unit) => unit.space === space), seen.units.enemies], [[], []]);
   };
 
   /** Guards a build site giving its owner no vision or intel, whether or not others see it yet. */

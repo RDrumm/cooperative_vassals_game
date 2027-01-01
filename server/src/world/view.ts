@@ -6,8 +6,8 @@
  *
  * Vision rule (the ranges are placeholders, design MH-03; bearers have no vision, decided 2026-11-07): a space is in a
  * seat's vision when it is within `vision_radius_hops` hops of the seat's own hold, or within
- * `unit_vision_radius_hops` hops of one of the seat's own units (of the space the unit is in). Both are ruleset
- * numbers.
+ * `unit_vision_radius_hops` hops of one of the seat's own units (of the space the unit is in), both ruleset numbers, or
+ * when one of the seat's own towns or finished buildings stands on it (#587). Build sites give none.
  *
  * Nothing about the world outside a seat's vision is shown to it, apart from:
  * - every space and road, with its terrain and current condition, which roads are damaged (`map.damaged`, #421) and
@@ -18,8 +18,8 @@
  *   when it is due back, or no time while a raider is on the hold, and nothing about where it died or what it carried.
  *   That it died is also in its `losses`, with the space only if the seat could see it then (#444). No other seat is
  *   sent a destroyed bearer;
- * - which spaces are in its own vision (`vision`), so the client can draw fog; it follows from its hold and own units
- *   alone;
+ * - which spaces are in its own vision (`vision`), so the client can draw fog; it follows from its hold, own units,
+ *   towns and finished buildings alone;
  * - its own sites and buildings (`buildings.own`, #506), wherever they are: a site's cost and what has arrived, and what
  *   a finished building sends and when. A site's progress only while its space is in vision (designer, 2026-12-31);
  * - another seat's site or building (`buildings.others`): its seat, space, kind and whether it is built, a site only
@@ -33,7 +33,7 @@
  * - another seat's Builder (`units.otherBuilders`) only as a bearer is (designer, 2026-12-30): while the space it is in
  *   is in vision and it is away from its own hold, with its seat, the space, and while walking its step and where it is
  *   going. Intel never matters, and Builders give no vision;
- * - its own intel levels;
+ * - its own intel levels, among them the full level on each of its towns' spaces (#587);
  * - its own training queue (`training.queue`, #508), with when the unit in training is done; no other seat's is in a
  *   view. What training costs and takes is the game's numbers, the same for every seat;
  * - its own upkeep (`upkeep`, #509, MH-17): when the next one is, what its units cost then, what its supply alone does
@@ -93,7 +93,7 @@ import type pg from "pg";
 import { GameClock } from "./clock.ts";
 import { queryVisibleMessages } from "./bearers.ts";
 import type { JobKind } from "./builders.ts";
-import { buildCapMs, buildCost, buildMs, buildingOutput } from "./buildings.ts";
+import { BUILDING_OUTPUT, buildCapMs, buildCost, buildMs, buildingOutput } from "./buildings.ts";
 import type { BuildingKind } from "./buildings.ts";
 import type { DepositKind } from "./deposits.ts";
 import type { MessageView } from "./bearers.ts";
@@ -199,6 +199,8 @@ export interface BuildingState {
   kind: BuildingKind;
   access: SpaceId;
   built: boolean;
+  /** When a finished building's next Wagon leaves (#587); null for a site. */
+  nextOutputAt: number | null;
   /** A Builder has arrived, so every seat sees it. */
   revealed: boolean;
   workDoneMs: number;
@@ -744,7 +746,7 @@ function buildingViews(snapshot: WorldSnapshot, seat: number, vision: ReadonlySe
     const entry = { space, kind, built, onMap: building.revealed, access };
     if (built) {
       const level = snapshot.damagedPlaces.find((place) => place.kind === "building" && place.space === space)?.level;
-      own.push({ ...entry, makes: buildingOutput(config, kind, level ?? 0), nextWagonAt: snapshot.nextTownWagonAt });
+      own.push({ ...entry, makes: buildingOutput(config, kind, level ?? 0), nextWagonAt: building.nextOutputAt });
       continue;
     }
     let progress: SiteProgress | null = null;
@@ -1279,10 +1281,14 @@ async function loadBuildings(client: pg.PoolClient, gameId: string): Promise<Bui
     revealed: boolean;
     work_done_ms: string;
     counted_at: string | null;
+    next_output_at: string | null;
   }>(
-    `SELECT seat, id, space, kind, access, built, revealed, work_done_ms, counted_at FROM buildings
-     WHERE game_id = $1 ORDER BY seat, space`,
-    [gameId],
+    `SELECT b.seat, b.id, b.space, b.kind, b.access, b.built, b.revealed, b.work_done_ms, b.counted_at,
+       e.due_at AS next_output_at
+     FROM buildings b
+     LEFT JOIN events e ON e.game_id = b.game_id AND e.kind = $2 AND e.payload->>'siteId' = b.id::text
+     WHERE b.game_id = $1 ORDER BY b.seat, b.space`,
+    [gameId, BUILDING_OUTPUT],
   );
   const arrived = await client.query<GoodAmount & { place_id: string }>(
     "SELECT place_id, good, amount FROM stores WHERE game_id = $1 AND place_kind = 'site'",
@@ -1294,6 +1300,7 @@ async function loadBuildings(client: pg.PoolClient, gameId: string): Promise<Bui
     kind: row.kind,
     access: row.access,
     built: row.built,
+    nextOutputAt: toNumber(row.next_output_at),
     revealed: row.revealed,
     workDoneMs: Number(row.work_done_ms),
     countedAt: toNumber(row.counted_at),
