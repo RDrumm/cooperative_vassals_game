@@ -5,8 +5,8 @@ extends Control
 ## picture, which lies under this control; the holds, towns, units and raiders are `MapSprites`.
 ## Names and intel are drawn only for the hexes on screen and only when they are big enough to read.
 ## Everything of a player is in that player's colour (`GamePalette`); another seat's units and
-## walkers also carry its number, and an unclaimed town the reserved seat's (#505); claimed towns
-## and finished buildings carry none (#589). Fights, wounds, damaged spaces and stopped walkers are
+## walkers also carry its number, and an unclaimed town the reserved seat's (#505); claimed towns,
+## buildings and sites carry none (#589). Fights, wounds, damaged spaces and stopped walkers are
 ## marked as `MapWarArt` draws them (#421), and a badge marks the own Builders' repairs (#451). The
 ## selected moving unit has a line along every hex it will cross, inside and outside vision
 ## (`RouteFinder`), and so has each Wagon the open `WagonInfo` shows (#549). An order not yet sent

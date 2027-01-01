@@ -10,19 +10,6 @@ const J1 := "a0000000-0000-4000-8000-000000000001"
 var _store: SessionStore
 
 
-## Keeps which seat numbers would be written beside buildings.
-class SeatSpy:
-	extends MapBuildings
-
-	var numbered: Array = []
-
-	func _draw_building(_mark: Mark, _at: Vector2, _pixel: float, _fogged: bool) -> void:
-		pass
-
-	func _draw_seat(_at: Vector2, seat: int) -> void:
-		numbered.append(seat)
-
-
 func before_each() -> void:
 	_store = SessionStore.new(ServerConfig.DEFAULT_URL, STORE_PATH)
 	_store.write("acc-1", "tok-1")
@@ -327,22 +314,12 @@ func test_the_map_marks_owners_and_leaves_out_unreached_sites() -> void:
 	assert_eq(found, expected)
 
 
-## Another seat's finished building is marked by its colour alone; its unfinished site also carries
-## its seat number, and the viewer's own neither (#589).
-func test_only_another_seats_site_carries_a_number() -> void:
-	var view := GameView.parse(_golden())
-	var map := MapView.new()
-	add_child_autofree(map)
-	map.size = Vector2(600, 600)
-	map.view = view
-	var buildings := SeatSpy.new(map)
-	map.camera.hex_size = MapView.DETAIL_MIN_SIZE
-	buildings._draw_all()
-	assert_eq(buildings.numbered, [1], "the other seat's site")
-	buildings.numbered.clear()
-	view.buildings.others[0].built = true
-	buildings._draw_all()
-	assert_eq(buildings.numbered, [])
+## A site or building says whose it is by its picture's colour alone: the layer writes no seat
+## number or other text on the map (#589).
+func test_the_building_layer_writes_no_numbers() -> void:
+	var source := (MapBuildings as GDScript).source_code
+	assert_string_contains(source, "MapSprites.building(mark.kind, mark.seat")
+	assert_false(source.contains("draw_string"), "no text")
 
 
 ## Every kind has a picture as a site and as a building, and they differ.

@@ -2,14 +2,12 @@ class_name MapBuildings
 extends RefCounted
 ## The sites and resource buildings on the map (#506), drawn on `MapView` under the units
 ## (`under_units`): the view's own ones that are on the map and every other one it is sent, each in
-## its owner's colour, another seat's unfinished site also with its seat number (#589). While a
-## building is being chosen its Wagons' routes are dashed: the materials' from the hold and the
-## goods' to the town. So is the way of the Wagon that would claim an outer town (#505).
+## its owner's colour, which alone says whose it is (#589). While a building is being chosen its
+## Wagons' routes are dashed: the materials' from the hold and the goods' to the town. So is the way
+## of the Wagon that would claim an outer town (#505).
 
 ## Where a building stands, in hex sizes from the hex's centre: below the row of discs.
 const OFFSET := Vector2(0.0, 0.36)
-## The seat number's place beside another seat's build site.
-const SEAT_OFFSET := Vector2(0.34, 0.5)
 const DASH := 0.25
 const ROUTE_WIDTH := 3.0
 
@@ -77,8 +75,6 @@ func _draw_all() -> void:
 		var center := MapLayout.center_of(mark.space, map.camera)
 		var fogged := not map.view.vision.has(mark.space)
 		_draw_building(mark, center + OFFSET * radius, pixel, fogged)
-		if not mark.built and mark.seat != map.view.seat and radius >= MapView.DETAIL_MIN_SIZE:
-			_draw_seat(center + SEAT_OFFSET * radius, mark.seat)
 	if preview != null:
 		_draw_route(preview.materials_route, GamePalette.DESTINATION, radius)
 		_draw_route(preview.product_route, GamePalette.FULL_INTEL, radius)
@@ -88,16 +84,6 @@ func _draw_all() -> void:
 ## A method, so that a test can see what is drawn.
 func _draw_building(mark: Mark, at: Vector2, pixel: float, fogged: bool) -> void:
 	MapSprites.building(mark.kind, mark.seat, mark.built).paint(map, at, pixel, fogged)
-
-
-func _draw_seat(at: Vector2, seat: int) -> void:
-	var font := ThemeDB.fallback_font
-	var size := MapView.TEXT_MIN_SIZE + 2
-	var text := str(seat)
-	map.draw_string_outline(
-		font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 4, GamePalette.TEXT_OUTLINE
-	)
-	map.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, GamePalette.TEXT)
 
 
 func _draw_route(route: Array[String], color: Color, radius: float) -> void:

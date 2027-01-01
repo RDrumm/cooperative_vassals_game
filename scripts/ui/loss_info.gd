@@ -3,7 +3,8 @@ extends PanelContainer
 ## What a tap on a gravestone of the map shows (#454): the space, and who was lost there at what
 ## game time, newest first, with "Remove" (takes the stone off the map) and a cross (closes this and
 ## keeps the stone). It only reports "Remove"; the game screen remembers it. It closes by itself
-## when the space has no stone left.
+## when the space has no stone left, and stays closed while the loss notice is about a loss that
+## has its stone there (#589).
 
 signal remove_pressed(unit_ids: Array[String])
 
@@ -60,10 +61,18 @@ static func info_text(view: GameView, at: String, losses: Array) -> String:
 	return "\n".join(lines)
 
 
-## Shows the stone of `p_space`, or closes when there is none there.
-func show_space(view: GameView, p_space: String, now_ms: int, gone: SeenIds) -> void:
+## Shows the stone of `p_space`, or closes when there is none there or `noticed`, the loss notice's
+## loss (null for none), is a loss a stone there stands for.
+func show_space(
+		view: GameView,
+		p_space: String,
+		now_ms: int,
+		gone: SeenIds,
+		noticed: GameView.Loss = null,
+) -> void:
 	var losses: Array = MapLossMarks.by_space(view, now_ms, gone).get(p_space, [])
-	if losses.is_empty():
+	var told := noticed != null and noticed.space == p_space
+	if losses.is_empty() or (told and MapLossMarks.KINDS.has(noticed.kind)):
 		close()
 		return
 	space = p_space

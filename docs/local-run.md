@@ -236,8 +236,8 @@ towns.
    says how much food the supply lacks. `dev.sh qa wagon 0 <town> <hold> food=20` adds what Wagons due in time bring, if the
    Wagon gets there before the upkeep; the warning stays.
 3. With food at 0 and no Wagon, `dev.sh qa advance 1d`: one of your units is gone, a strip over the map says which was
-   disbanded, where, why and when, and a gravestone marks the space. A tap on the stone says it too. Close window 1
-   before the advance to see that the strip is there when the game is opened again. Window 2 shows none of this.
+   disbanded, where, why and when, and a gravestone marks the space. Once the strip's cross is pressed, a tap on the stone
+   says it too. Close window 1 before the advance to see that the strip is there when the game is opened again. Window 2 shows none of this.
 4. Give the food back and `dev.sh qa advance 1d`: the upkeep leaves the supply, and a wounded Soldier that was paid has
    1 health more.
 5. `dev.sh qa view 0` shows what the server sends: `upkeep` (`nextAt`, `cost`, `short`, `arriving`) and, in `losses`,

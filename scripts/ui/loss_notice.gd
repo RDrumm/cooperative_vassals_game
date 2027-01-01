@@ -101,6 +101,11 @@ func show_view(view: GameView, seen: SeenIds) -> void:
 	_label.text = "" if _loss == null else notice_text(view, _loss, losses.size())
 
 
+## The loss the strip is about, or null while it is hidden.
+func shown() -> GameView.Loss:
+	return _loss
+
+
 func text() -> String:
 	return _label.text
 

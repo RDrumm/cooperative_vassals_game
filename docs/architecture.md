@@ -281,6 +281,7 @@ destroyed before migration 0029 have no mark or row.
 - #454: `MapLossMarks` draws a gravestone on the map, under the discs, where a Soldier or Builder was lost, and
   `LossInfo` shows who and when. Removed stones are unit ids in a second `SeenIds` file (`_loss_marks.json`), apart
   from the seen losses. No server state.
+- #589: the box stays closed, and an open one closes, while the loss notice is about a loss that has its stone there.
 
 **As built (#417, combat log).** `server/src/world/fight-log.ts`; rules in `docs/design.md` MH-16.
 
