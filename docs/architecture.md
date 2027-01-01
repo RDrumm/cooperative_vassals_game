@@ -799,7 +799,7 @@ Only the id is stored and sent: nothing about the space, and nothing of what the
 message in the view (`place`, absent without one), so it reaches the recipient only with the delivered message
 (`queryVisibleMessages`). The push and the QA reveal do not carry it.
 Client: the place is part of the draft (`MessageDraft`) and of a send's retry key, so a changed place is a new letter.
-`PlaceDesk` holds the composer's "+ Place", the row above the composer and a received letter's "Show place". While a
+`PlaceDesk` holds the composer's "+ Location", the row above the composer and a received letter's "Show place". While a
 place is picked the next tap on a space goes to the letter and not to an order, whose row is hidden meanwhile. A failed
 send keeps the place with the text, an accepted one clears both, and a send while still picking has no place. "+
 Place" and "Show place" close the inbox, the panels and the strips over the map first. Only the reader has "Show

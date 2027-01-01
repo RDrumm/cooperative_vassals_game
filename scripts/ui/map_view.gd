@@ -4,10 +4,10 @@ extends Control
 ## (terrain, roads, hex edges and the dark over what is outside the vision) is `MapGround`'s
 ## picture, which lies under this control; the holds, towns, units and raiders are `MapSprites`.
 ## Names and intel are drawn only for the hexes on screen and only when they are big enough to read.
-## Everything of a player is in that player's colour (`GamePalette`), and what is another seat's
-## also carries its seat number. An unclaimed town carries the number of the player it is reserved
-## for (#505). Fights, wounds, damaged spaces and stopped walkers are marked as `MapWarArt` draws
-## them (#421), and a badge marks each space the seat's own Builders are repairing (#451). The
+## Everything of a player is in that player's colour (`GamePalette`); another seat's units and
+## walkers also carry its number, and an unclaimed town the reserved seat's (#505); claimed towns
+## and finished buildings carry none (#589). Fights, wounds, damaged spaces and stopped walkers are
+## marked as `MapWarArt` draws them (#421), and a badge marks the own Builders' repairs (#451). The
 ## selected moving unit has a line along every hex it will cross, inside and outside vision
 ## (`RouteFinder`), and so has each Wagon the open `WagonInfo` shows (#549). An order not yet sent
 ## has a white dashed line along the route it would give. The lines of what is moving are in its
@@ -117,7 +117,7 @@ var _place_pictures: Array[MapSprites.Picture] = []
 var _place_fogged: Array[bool] = []
 var _place_names: Dictionary[String, String] = { }
 var _place_name_fogged: Dictionary[String, bool] = { }
-## The towns that carry a seat number, by space.
+## The unclaimed towns' reserved seat numbers, by space.
 var _town_numbers: Dictionary[String, int] = { }
 ## The deposits as unit points, their pictures and whether each is outside the vision.
 var _deposit_points := PackedVector2Array()
@@ -532,7 +532,7 @@ func _draw_places(radius: float) -> void:
 	_draw_pictures(_place_points, _place_pictures, _place_fogged, radius)
 
 
-## Each town's seat number beside its houses, while hexes are big enough to read it.
+## Each unclaimed town's number beside its houses, while hexes are big enough to read it.
 func _draw_town_numbers(radius: float) -> void:
 	if radius < DETAIL_MIN_SIZE:
 		return

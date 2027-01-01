@@ -1,5 +1,5 @@
 extends GutTest
-## Covers a letter's place on the client (#577): picking it with "+ Place" and a tap on the map,
+## Covers a letter's place on the client (#577): picking it with "+ Location" and a tap on the map,
 ## taking it off again, what a tap does meanwhile, what a failed and a successful send do with it,
 ## its idempotency key, the received letter's "Show place" (also across a poll), and the composer
 ## fitting a phone.
@@ -135,11 +135,12 @@ func test_the_place_is_part_of_the_letter_s_key() -> void:
 	assert_eq(bodies[3]["idempotencyKey"], bodies[0]["idempotencyKey"], "a retry")
 
 
-## "+ Place" closes the inbox so the map can be tapped, the next tap picks the space and outlines
+## "+ Location" closes the inbox so the map can be tapped, the next tap picks the space and outlines
 ## it, and "Remove" takes it off so another can be picked.
 func test_add_tap_and_remove_a_place() -> void:
 	var screen := await _screen(FakeApiClient.new())
 	screen.set_inbox_collapsed(false)
+	assert_eq(screen._place_desk.add_button.text, "+ Location")
 	_add_place(screen)
 	assert_true(screen.is_inbox_collapsed())
 	assert_eq(screen._place_desk.row.text(), PlaceRow.PICK_TEXT)
@@ -290,7 +291,7 @@ func _has_line(screen: GameScreen, text: String) -> bool:
 	return false
 
 
-## On a 360x740 phone the composer with "+ Place", the row while picking and with a place, and a
+## On a 360x740 phone the composer with "+ Location", the row while picking and with a place, and a
 ## received letter's "Show place" stay inside the width and touch-sized.
 func test_fits_a_phone() -> void:
 	var frame := Control.new()

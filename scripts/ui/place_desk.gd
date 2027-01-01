@@ -5,7 +5,7 @@ extends RefCounted
 ## composer says so and cancels or removes it. The reader: `show_button` under a received letter
 ## closes the same and moves the map to the place.
 
-const ADD_TEXT := "+ Place"
+const ADD_TEXT := "+ Location"
 const SHOW_TEXT := "Show place"
 
 var add_button := Button.new()

@@ -99,15 +99,17 @@ func test_bad_towns_are_refused() -> void:
 
 
 ## Each row shows the line's setting as goods a day, its storage as the input good's picture and
-## "7 of 10", and the mark of work.
+## "7/10" with a gap between them (#589), and the mark of work.
 func test_a_row_shows_its_line() -> void:
 	var panel := _panel()
 	var grain := panel.row("grain")
-	assert_eq(grain.stored.text, "7 of 10")
+	assert_eq(grain.stored.text, "7/10")
 	for good: String in ["grain", "fish", "logs", "stone", "ore"]:
 		var row := panel.row(good)
 		assert_same(row.stored_icon.texture, GoodIcons.texture(good), good)
 		assert_same(row.stored_icon.get_parent(), row.stored.get_parent(), "beside it")
+		var box: HBoxContainer = row.stored.get_parent()
+		assert_eq(box.get_theme_constant("separation"), TownPanel.STORED_GAP)
 	assert_eq(grain.request.get_item_text(grain.request.selected), "12")
 	assert_eq(grain.working.modulate.a, 1.0)
 	assert_eq(panel.row("fish").working.modulate.a, 0.0)
@@ -160,7 +162,7 @@ func test_a_fresh_view_updates_the_rows_in_place() -> void:
 	body["towns"][0]["lines"][0]["stored"] = 6
 	panel.show_view(GameView.parse(body))
 	assert_same(panel.row("grain").request, dropdown)
-	assert_eq(panel.row("grain").stored.text, "6 of 10")
+	assert_eq(panel.row("grain").stored.text, "6/10")
 	body["towns"] = []
 	panel.show_view(GameView.parse(body))
 	assert_false(panel.visible)

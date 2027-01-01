@@ -436,7 +436,10 @@ func test_the_whole_town_panel_shows_in_the_game_screen() -> void:
 	GameTheme.apply(frame, GamePalette.menu_of(0))
 	var api := FakeApiClient.new()
 	var golden := FileAccess.get_file_as_string("res://tests/contract/view_seat0.json")
-	api.queue(ApiResult.success(200, JSON.parse_string(golden)))
+	var body: Dictionary = JSON.parse_string(golden)
+	# A queued repair would not be asked about (#589).
+	body["builds"] = []
+	api.queue(ApiResult.success(200, body))
 	var entry := GameEntry.new()
 	entry.game_id = "g1"
 	entry.seat = 0

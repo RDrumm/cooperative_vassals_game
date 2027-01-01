@@ -282,27 +282,20 @@ func test_build_button_opens_the_panel() -> void:
 		assert_true(panel.visible, other)
 
 
-## A tap on a damaged space asks, and Repair sends it; an already queued space is only said to be.
+## A tap on a damaged space asks, and Repair sends it.
 func test_tapping_a_damaged_space_asks() -> void:
 	var api := FakeApiClient.new()
 	var screen := await _open(api)
 	var strip: RepairStrip = _child(screen, RepairStrip)
 	assert_false(strip.visible)
-	screen._on_space_tapped("-2,0")
-	assert_true(strip.visible)
-	assert_string_starts_with(strip.text(), "Damaged town and road: ")
-	strip.repair_button().pressed.emit()
-	await wait_process_frames(2)
-	assert_eq(_posts(api), [], "already queued")
+	screen._poller.view.builds.clear()
 	screen._on_space_tapped("0,0")
 	assert_false(strip.visible, "not damaged")
 	# That tap selected the Soldier there; the next one would only choose its destination.
 	screen._on_order_cancelled()
-	var fresh := GameView.parse(_golden())
-	fresh.builds.clear()
-	screen._poller.view.builds = fresh.builds
 	screen._on_space_tapped("-2,0")
 	assert_true(strip.visible)
+	assert_string_starts_with(strip.text(), "Damaged town and road: ")
 	api.queue(ApiResult.success(200, { "jobId": J1 }))
 	strip.repair_button().pressed.emit()
 	await wait_process_frames(2)
@@ -310,18 +303,33 @@ func test_tapping_a_damaged_space_asks() -> void:
 	assert_false(strip.visible, "the job is added: nothing more to do")
 
 
-## Repair works with the build panel closed. The strip closes too when the job is already queued,
-## stays for another try after a failed send, and is not closed for a space tapped since.
+## No repair is offered for a space whose repair is already in the queue, waiting or paused, and an
+## open strip closes when a fresh view lists the job (#589).
+func test_a_queued_repair_is_not_offered_again() -> void:
+	var screen := await _open(FakeApiClient.new())
+	var strip: RepairStrip = _child(screen, RepairStrip)
+	screen._on_space_tapped("-2,0")
+	assert_false(strip.visible, "the golden queue has it, paused")
+	var view := screen._poller.view
+	var queued: Array[GameView.BuildJob] = view.builds.duplicate()
+	view.builds.clear()
+	screen._on_order_cancelled()
+	screen._on_space_tapped("-2,0")
+	assert_true(strip.visible, "not queued")
+	view.builds.assign(queued)
+	for job in view.builds:
+		job.paused = false
+	screen._build_desk.show_view(view)
+	assert_false(strip.visible, "queued meanwhile")
+
+
+## Repair works with the build panel closed. The strip stays for another try after a failed send,
+## closes when the server says the job is already queued, and is not closed for another space.
 func test_repair_closes_the_strip_only_when_done() -> void:
 	var api := FakeApiClient.new()
 	var screen := await _open(api)
 	var strip: RepairStrip = _child(screen, RepairStrip)
-	screen._on_space_tapped("-2,0")
-	strip.repair_button().pressed.emit()
-	assert_false(strip.visible, "already queued")
 	screen._poller.view.builds.clear()
-	# The first tap selected the unit there; the next would only choose its destination.
-	screen._on_order_cancelled()
 	screen._on_space_tapped("-2,0")
 	assert_false((_child(screen, BuildPanel) as BuildPanel).visible)
 	api.clear_queue()
@@ -330,6 +338,9 @@ func test_repair_closes_the_strip_only_when_done() -> void:
 	assert_true(strip.visible, "failed: try again")
 	strip.close_for("9,9")
 	assert_true(strip.visible, "asks about another space")
+	api.queue(ApiResult.failure(409, "already_queued", "Already queued."))
+	await screen._build_desk.add_repair("-2,0")
+	assert_false(strip.visible, "already queued")
 
 
 ## While a unit's destination is being chosen a tap only sets it.

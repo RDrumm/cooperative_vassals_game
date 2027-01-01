@@ -2,13 +2,13 @@ class_name MapBuildings
 extends RefCounted
 ## The sites and resource buildings on the map (#506), drawn on `MapView` under the units
 ## (`under_units`): the view's own ones that are on the map and every other one it is sent, each in
-## its owner's colour, another seat's also with its seat number. While a building is being chosen
-## its Wagons' routes are dashed: the materials' from the hold and the goods' to the town. So is the
-## way of the Wagon that would claim an outer town (#505).
+## its owner's colour, another seat's unfinished site also with its seat number (#589). While a
+## building is being chosen its Wagons' routes are dashed: the materials' from the hold and the
+## goods' to the town. So is the way of the Wagon that would claim an outer town (#505).
 
 ## Where a building stands, in hex sizes from the hex's centre: below the row of discs.
 const OFFSET := Vector2(0.0, 0.36)
-## The seat number's place beside another seat's building.
+## The seat number's place beside another seat's build site.
 const SEAT_OFFSET := Vector2(0.34, 0.5)
 const DASH := 0.25
 const ROUTE_WIDTH := 3.0
@@ -77,7 +77,7 @@ func _draw_all() -> void:
 		var center := MapLayout.center_of(mark.space, map.camera)
 		var fogged := not map.view.vision.has(mark.space)
 		_draw_building(mark, center + OFFSET * radius, pixel, fogged)
-		if mark.seat != map.view.seat and radius >= MapView.DETAIL_MIN_SIZE:
+		if not mark.built and mark.seat != map.view.seat and radius >= MapView.DETAIL_MIN_SIZE:
 			_draw_seat(center + SEAT_OFFSET * radius, mark.seat)
 	if preview != null:
 		_draw_route(preview.materials_route, GamePalette.DESTINATION, radius)
