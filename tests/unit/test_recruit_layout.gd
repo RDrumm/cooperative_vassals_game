@@ -119,22 +119,23 @@ func test_the_train_buttons_stay_put() -> void:
 ## On a small phone the open keyboard leaves the composer above it with "Recruit" open, and closing
 ## it brings the panel back to its height.
 func test_the_keyboard_leaves_the_composer_in_view() -> void:
-	var screen := await _recruiting(Vector2i(360, 740), _golden())
-	var viewport := screen.get_parent() as SubViewport
-	var below := screen._below.size.y
-	for keyboard: int in [260, 320]:
-		screen.read_keyboard_height = func() -> int: return keyboard
-		viewport.size = Vector2i(360, 740 - 24 - keyboard)
+	# The phone's height, then the keyboard's, both under a 24 px status bar.
+	for sizes: Vector2i in [Vector2i(740, 260), Vector2i(740, 320), Vector2i(640, 280)]:
+		var screen := await _recruiting(Vector2i(360, sizes.x), _golden())
+		var viewport := screen.get_parent() as SubViewport
+		var below := screen._below.size.y
+		screen.read_keyboard_height = func() -> int: return sizes.y
+		viewport.size = Vector2i(360, sizes.x - 24 - sizes.y)
 		await wait_process_frames(6)
 		assert_lte(
 			screen._send_button.get_global_rect().end.y,
 			float(viewport.size.y),
-			"keyboard %d" % keyboard,
+			str(sizes),
 		)
 		screen.read_keyboard_height = func() -> int: return 0
-		viewport.size = Vector2i(360, 740)
+		viewport.size = Vector2i(360, sizes.x)
 		await wait_process_frames(6)
-		assert_almost_eq(screen._below.size.y, below, 1.0)
+		assert_almost_eq(screen._below.size.y, below, 1.0, str(sizes))
 
 
 ## A repair strip opened with "Recruit" open is whole on the map: the panel gives way, and queuing

@@ -623,7 +623,9 @@ On the client the header's "Recruit" button, beside "Build", opens `HoldPanel` w
 pressing again cannot pay twice, until a view shows a job of that kind that was not queued at the first send, or one
 from at least that kind's training time after the first send (the unit may have finished unseen), or the player cancels
 a unit or leaves the game. The open panel takes a fixed part of the screen's height (`TownDesk.RECRUIT_SHARE`), reserves the scrollbar's width
-and keeps room for each "Not enough" line, so that its Train buttons do not move as units are queued.
+and keeps room for each "Not enough" line, so that its Train buttons do not move as units are queued. It gives way
+where an open fight or repair strip or the composer would be cut off, and with the keyboard open it has only the
+lists' third.
 
 **As built (#506, build sites and resource buildings).** `server/src/world/buildings.ts`; rules in `docs/design.md`
 section 5.
