@@ -99,17 +99,30 @@ describe("own Wagons out of vision", () => {
     assert.deepEqual((await t.view(id)).losses.map((loss) => [loss.unitId, loss.space]), [[wagonId, "b2"]]);
   });
 
-  /** Guards the owner's last Soldier falling with the raider still there giving no sight of a Wagon lost with it. */
-  it("names no place when the only unit that saw it dies in the same instant", async () => {
-    const id = await t.game({ vision_radius_hops: 1, unit_vision_radius_hops: 1, raider_hit_percent: 100, soldier_health: 1 });
-    await t.unit(id, "soldier", "b2", 0);
-    await t.raider(id, "b2");
-    await qaSetIntel(t.world, id, 0, "b2", 100);
-    const wagonId = await t.send(id, "b2", "A_hold");
-    assert.equal((await t.view(id)).losses.length, 0, "control: waiting under the fight");
-    await t.pass(id, HOUR);
-    const losses = (await t.view(id)).losses;
-    assert.deepEqual(losses.filter((loss) => loss.kind === "wagon").map((loss) => [loss.unitId, loss.space]), [[wagonId, null]]);
-    assert.deepEqual(losses.filter((loss) => loss.kind === "soldier").map((loss) => loss.space), ["b2"], "control");
+  /** Guards a Soldier lost in another space in the same millisecond giving no sight, whichever fight's round runs first. */
+  it("names no place when a Soldier that saw it falls elsewhere in the same instant", async () => {
+    for (const wagonsFightFirst of [true, false]) {
+      const id = await t.game({ vision_radius_hops: 1, unit_vision_radius_hops: 1, raider_hit_percent: 100, soldier_health: 1 });
+      // At `b2` another seat's Soldier protects the Wagon; its owner sees it only through its own at `b1`.
+      const fight = async (space: string, seat: number): Promise<void> => {
+        await t.unit(id, "soldier", space, seat);
+        await t.raider(id, space);
+        await qaSetIntel(t.world, id, seat, space, 100);
+      };
+      const fights = [(): Promise<void> => fight("b2", 2), (): Promise<void> => fight("b1", 0)];
+      for (const start of wagonsFightFirst ? fights : fights.toReversed()) {
+        await start();
+      }
+      const wagonId = await t.send(id, "b2", "A_hold");
+      assert.equal((await t.view(id)).losses.length, 0, "control: waiting under the fight");
+      await t.pass(id, HOUR);
+      const losses = (await t.view(id)).losses;
+      assert.deepEqual(
+        losses.filter((loss) => loss.kind === "wagon").map((loss) => [loss.unitId, loss.space]),
+        [[wagonId, null]],
+        `wagon's fight first: ${String(wagonsFightFirst)}`,
+      );
+      assert.deepEqual(losses.filter((loss) => loss.kind === "soldier").map((loss) => loss.space), ["b1"], "control");
+    }
   });
 });
