@@ -682,7 +682,7 @@ section 5.
   reads what it needs. A finished building and a claimed town call `noteSeenDeliveries`.
 - A town's intel is an ordinary `intel` row, level full and rising, written by `refreshIntel` from the `towns` table at
   game start and on a claim, and never drained, so raids, raider appearance, camp forming and fights treat it as a
-  Scout's. A claim also runs `syncFights`. A level set lower by QA is full again at the next refresh. Nothing takes a
+  Scout's. A claim also runs `syncFights`. A level set on an own town by QA never drains, and a lower one is full again at the next refresh. Nothing takes a
   town away yet; whatever does must call `refreshIntel`, which then lets the level drain.
 - Each finished building, the starting farm included, has one `building_output` event (payload `siteId`), queued
   `building_output_interval_hours` (3) after it is finished and again by each one, also when it sends nothing (no town in
@@ -865,12 +865,13 @@ the unit a bearer is heading for. `destroyBearer` (server function, no route) de
 **As built (M3-T3).** Replaces M1-T5's hold-only vision. A seat has one combined vision: spaces within
 `vision_radius_hops` of its hold or within `unit_vision_radius_hops` of the space one of its own units is in
 (`visionOf` in `vision.ts`, also used by the OQ-24 rule). Bearers, enemies and other seats' units add none.
-`buildView` stays the only filter.
-Since #587 "vision" also holds the space of each own town and finished building, as in "As built (#587)" below. Another seat's unit is in `units.allies` (`seat`, `id`, `kind`, `space`, `travel`
+Since #587 vision also holds the space of each own town and finished building ("As built (#587)" above).
+`buildView` stays the only filter. Another seat's unit is in `units.allies` (`seat`, `id`, `kind`, `space`, `travel`
 with the full destination) only while its space is in vision. An enemy is in `units.enemies` (`id`, `space`) only while
-its space is in vision and at the seat's full intel, or in a running fight (#416, "As built" under A2). `intel` lists the seat's own rows only: `space`, `level` (millionths,
-at `serverTime`), `rising` and `changesAt` (when it reaches full or 0; null while held full), so a client can animate
-between polls. Bearer rules are unchanged apart from the wider vision.
+its space is in vision and at the seat's full intel, or in a running fight (#416, "As built" under A2). `intel` lists
+the seat's own rows only: `space`, `level` (millionths, at `serverTime`), `rising` and `changesAt` (when it reaches full
+or 0; null while held full), so a client can animate between polls. Bearer rules are unchanged apart from the wider
+vision.
 
 Intel (`intel.ts`) is a row per seat and space: a level, the time it was true and whether it is rising; the current
 level is computed. A Scout that is not moving raises its own and adjacent spaces (no stacking;

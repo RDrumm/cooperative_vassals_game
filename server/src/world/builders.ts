@@ -4,9 +4,9 @@
  * that is next in its seat's queue and back, and returns to the hold after every job before it takes another.
  *
  * `repairs.ts` (run by `syncFights`) says who takes which job, who works on what and who goes home; this file holds the
- * walking and the commands of the owner: add a repair or a building, move, remove and resume, and remove a site or
- * building (`buildings.ts`). A raider destroys a Builder and a fight
- * stops it (`noncombatants.ts`).
+ * walking and the commands of the owner: add a repair or a building, move, remove and resume, and remove a build site
+ * (`buildings.ts`; a finished building cannot be removed). A raider destroys a Builder and a fight stops it
+ * (`noncombatants.ts`).
  *
  * The queue is only its owner's: every command checks, under the game lock, that the account holds the seat and that the
  * seat is not frozen, and looks a job up by game and seat, so another seat's job answers like one that does not exist.

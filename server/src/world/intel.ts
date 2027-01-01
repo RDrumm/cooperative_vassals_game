@@ -183,8 +183,8 @@ async function turn(refresh: IntelRefresh, seat: number, space: SpaceId, state: 
 
 /**
  * Brings the stored intel in line with where the Scouts now are and which towns are owned. Call it, inside the game's
- * transaction, after any change to which units exist, where they are or whether they are moving, or to a town's owner. Pairs whose direction does not change are
- * left alone, so calling it again does nothing.
+ * transaction, after any change to which units exist, where they are or whether they are moving, or to a town's owner.
+ * Pairs whose direction does not change are left alone, so calling it again does nothing.
  */
 export async function refreshIntel(refresh: IntelRefresh): Promise<void> {
   const { client, gameId, config, now } = refresh;
@@ -223,8 +223,9 @@ export async function refreshIntel(refresh: IntelRefresh): Promise<void> {
 
 /**
  * QA only (architecture 10.2): sets a seat's level on a space as of now. The normal rules apply from there (decided
- * 2026-11-29, #200): it rises if one of the seat's Scouts covers the space and drains otherwise, so a full level that
- * no Scout covers is full only until game time moves on.
+ * 2026-11-29, #200): it rises if one of the seat's Scouts or an own town covers the space and drains otherwise, so a
+ * full level that neither covers is full only until game time moves on. A lower level set on an own town is full again
+ * at the next `refreshIntel` (#587).
  */
 export async function setIntel(
   refresh: IntelRefresh,
@@ -232,7 +233,9 @@ export async function setIntel(
   space: SpaceId,
   level: number,
 ): Promise<{ rising: boolean }> {
-  const rising = (await coverage(refresh.client, refresh.gameId, refresh.map)).has(keyOf(seat, space));
+  const { client, gameId, map } = refresh;
+  const key = keyOf(seat, space);
+  const rising = (await coverage(client, gameId, map)).has(key) || (await townSpaces(client, gameId)).has(key);
   await turn(refresh, seat, space, { level, since: refresh.now, rising });
   return { rising };
 }

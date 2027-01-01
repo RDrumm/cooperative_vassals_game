@@ -69,6 +69,18 @@ describe("vision and intel from towns and buildings", () => {
     assert.deepEqual((await loadRevealView(t.world, id)).seats[0]?.vision, ["A_hold", "a1", "a2", "b2"]);
   });
 
+  /** Guards a level set by hand on an own town, full or lower, never draining away with time. */
+  it("does not drain a town's intel after QA sets it", async () => {
+    for (const level of [100, 40]) {
+      const id = await game();
+      await t.raider(id, "b2");
+      await qaSetIntel(t.world, id, 0, "b2", level);
+      await t.pass(id, 5 * HOUR);
+      assert.deepEqual(await intelOn(id, "b2"), held("b2"), `set to ${String(level)}`);
+      assert.equal((await t.view(id)).units.enemies.length, 1);
+    }
+  });
+
   /** Guards town intel never draining, and a lower level set by hand lasting only until the next refresh. */
   it("keeps a town's intel full", async () => {
     const id = await game();
