@@ -361,7 +361,7 @@ describe("build sites and resource buildings", () => {
     await removeJob(t.world, { ...actor(id), jobId });
     let seen = await t.view(id);
     assert.deepEqual(seen.buildings.own, []);
-    assert.equal(seen.wagons.own[0]?.travel.destination, "0,0");
+    assert.equal(seen.wagons.own[0]?.travel?.destination, "0,0");
     await t.pass(id, HOP);
     seen = await t.view(id);
     assert.equal(wood(seen), 40);
@@ -380,7 +380,7 @@ describe("build sites and resource buildings", () => {
     await removeBuilding(t.world, { ...actor(id), space: "1,1" });
     const seen = await t.view(id);
     assert.deepEqual([seen.buildings.own, seen.builds], [[], []]);
-    assert.deepEqual(seen.wagons.own.map((wagon) => [wagon.travel.destination, wagon.cargo]), [["0,0", [{ good: "wood", amount: 10 }]]]);
+    assert.deepEqual(seen.wagons.own.map((wagon) => [wagon.travel?.destination, wagon.cargo]), [["0,0", [{ good: "wood", amount: 10 }]]]);
     assert.deepEqual((await t.view(id, 1)).buildings.others, []);
     await t.pass(id, 2 * HOP);
     assert.equal(wood(await t.view(id)), 40);
@@ -418,7 +418,7 @@ describe("build sites and resource buildings", () => {
     assert.equal((await site(id, "1,1")).nextWagonAt, 9 * HOUR);
     await t.pass(id, 3 * HOUR - 2 * HOP - MIN);
     const [wagon] = (await t.view(id)).wagons.own.filter((one) => one.cargo[0]?.good === "grain");
-    assert.deepEqual([wagon?.cargo, wagon?.travel.destination], [[{ good: "grain", amount: 2 }], "2,0"]);
+    assert.deepEqual([wagon?.cargo, wagon?.travel?.destination], [[{ good: "grain", amount: 2 }], "2,0"]);
     await t.pass(id, HOP + MIN);
     await t.raider(id, "1,1");
     await t.pass(id, 3 * HOUR - HOP - MIN);

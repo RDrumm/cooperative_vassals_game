@@ -500,6 +500,17 @@
           }
         ],
         "arrivesAt": 1351000
+      },
+      {
+        "id": "90000000-0000-4000-8000-000000000004",
+        "away": true,
+        "destination": "-3,0",
+        "cargo": [
+          {
+            "good": "food",
+            "amount": 5
+          }
+        ]
       }
     ],
     "others": [
@@ -585,6 +596,18 @@
       "kind": "bearer",
       "space": null,
       "lostAt": 2500
+    },
+    {
+      "unitId": "30000000-0000-4000-8000-0000000000f8",
+      "kind": "wagon",
+      "space": null,
+      "lostAt": 2600,
+      "cargo": [
+        {
+          "good": "stone",
+          "amount": 4
+        }
+      ]
     },
     {
       "unitId": "30000000-0000-4000-8000-0000000000f1",

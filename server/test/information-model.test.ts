@@ -138,6 +138,8 @@ interface Tally {
   hiddenLosses: number;
   hiddenWagons: number;
   shownWagons: number;
+  awayWagons: number;
+  liveWagons: number;
   hiddenBuilders: number;
   shownBuilders: number;
   hiddenSites: number;
@@ -152,7 +154,7 @@ interface Tally {
 }
 
 function emptyTally(): Tally {
-  return { hiddenMessages: 0, hiddenUnits: 0, unseenEnemies: 0, foreignIntel: 0, hiddenBearers: 0, lostBearers: 0, shownBearers: 0, hiddenDeliveries: 0, shownFrozen: 0, fightShown: 0, fightHidden: 0, hiddenLosses: 0, hiddenWagons: 0, shownWagons: 0, hiddenBuilders: 0, shownBuilders: 0, hiddenJobs: 0, awayBuilders: 0, liveBuilders: 0, hiddenSites: 0, shownSites: 0, farSites: 0, nearSites: 0 };
+  return { hiddenMessages: 0, hiddenUnits: 0, unseenEnemies: 0, foreignIntel: 0, hiddenBearers: 0, lostBearers: 0, shownBearers: 0, hiddenDeliveries: 0, shownFrozen: 0, fightShown: 0, fightHidden: 0, hiddenLosses: 0, hiddenWagons: 0, shownWagons: 0, awayWagons: 0, liveWagons: 0, hiddenBuilders: 0, shownBuilders: 0, hiddenJobs: 0, awayBuilders: 0, liveBuilders: 0, hiddenSites: 0, shownSites: 0, farSites: 0, nearSites: 0 };
 }
 
 function addTally(into: Tally, more: Tally): void {
@@ -220,7 +222,8 @@ function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string)
       tally.fightShown += ownFull.has(enemy.space) ? 0 : 1;
     }
   }
-  // Wagons (#503): a seat's own wherever they are, another's only in its vision, and none other in any form.
+  // Wagons (#503): a seat's own live only in its vision and otherwise only "away" (#586), another's only in its vision,
+  // and none other in any form.
   assert.deepEqual(Object.keys(view.wagons).sort(), ["others", "own"], `${label}: wagon lists`);
   const ownWagons = truth.wagons.filter((wagon) => wagon.seat === seat).map((wagon) => wagon.id);
   assert.deepEqual(view.wagons.own.map((wagon) => wagon.id).sort(), ownWagons.sort(), `${label}: own wagons`);
@@ -234,7 +237,12 @@ function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string)
   }
   tally.shownWagons += seenWagons.length;
   for (const own of view.wagons.own) {
-    assert.deepEqual(Object.keys(own).sort(), ["arrivesAt", "cargo", "id", "travel"], `${label}: own wagon fields`);
+    const real = truth.wagons.find((wagon) => wagon.id === own.id);
+    const seen = real !== undefined && vision.has(real.space);
+    const fields = seen ? ["arrivesAt", "cargo", "id", "travel"] : ["away", "cargo", "destination", "id"];
+    assert.deepEqual(Object.keys(own).sort(), fields, `${label}: own wagon fields`);
+    tally.awayWagons += seen ? 0 : 1;
+    tally.liveWagons += seen ? 1 : 0;
   }
   for (const other of view.wagons.others) {
     assert.deepEqual(Object.keys(other).sort(), ["cargo", "id", "seat", "travel"], `${label}: foreign wagon fields`);
@@ -845,7 +853,7 @@ describe("property: no view holds what the table hides", () => {
     assert.ok(shownCodes > 0 && hiddenCodes > 0, "control: codes were both shown and hidden");
     assert.ok(shownTowns > 20, "control: towns were shown");
     assert.ok(claimed > 20 && unclaimed > 20, "control: towns were both claimed and not");
-    for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers", "lostBearers", "shownFrozen", "fightShown", "fightHidden", "hiddenLosses", "hiddenWagons", "shownWagons", "hiddenBuilders", "shownBuilders", "hiddenJobs", "awayBuilders", "liveBuilders", "hiddenSites", "shownSites", "farSites", "nearSites"] as const) {
+    for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers", "lostBearers", "shownFrozen", "fightShown", "fightHidden", "hiddenLosses", "hiddenWagons", "shownWagons", "awayWagons", "liveWagons", "hiddenBuilders", "shownBuilders", "hiddenJobs", "awayBuilders", "liveBuilders", "hiddenSites", "shownSites", "farSites", "nearSites"] as const) {
       assert.ok(tally[key] > 20, `control: the worlds hide and show every kind of thing (${key} is ${String(tally[key])})`);
     }
   });

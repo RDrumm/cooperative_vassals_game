@@ -578,9 +578,16 @@ takes no order and gives no vision. Its cargo is rows of `stores` with `place_ki
 arrival at a hold it joins the supply up to the cap, at a town it goes into the town's refining lines and pool (#504,
 below). A loss is a `losses` row of kind `wagon` with the cargo as
 JSON. The speed is `wagon_seconds_per_hop` (ruleset version 24, a placeholder), slowed by rough ground and damaged
-roads as for units. A seat view carries `wagons: {own, others}`: own ones anywhere with their step, destination,
-cargo and estimated arrival; another seat's only while its space is in the viewer's vision, with its seat,
-step, destination and cargo, and never its arrival time. Towns send them (#504), and so does a QA command.
+roads as for units. A seat view carries `wagons: {own, others}`. An own one whose space is in the seat's vision is
+`{id, travel, cargo, arrivesAt}`; out of it (#586) it is `{id, away: true, destination, cargo}`, with no step, wait or
+arrival time. Another seat's is sent only while its space is in the viewer's vision, with its seat, step, destination
+and cargo, and never its arrival time. Towns send them (#504), and so does a QA command.
+
+**As built (#586, own Wagons out of sight).** `wagonViews` tests the space an own Wagon is in with `visionOf`, as for
+another seat's. `loseWagon` stores the loss's `space` only if the owner sees it at that moment (migration 0043), and
+`forgetUnseenLossPlaces` covers Wagons too; losses noted before keep their space. Still open to inference: a Wagon
+leaving the list when it delivers, the goods then showing at the hold, town or site, the revision moving on each hop,
+and a travel time worked out from the public roads.
 The client draws the path of each Wagon its open Wagon popup shows, another seat's too, in its owner's colour (#549),
 worked out like a unit's route (`RouteFinder.wagon_route`, see the unit routes section); nothing more is sent for it.
 
@@ -673,7 +680,7 @@ section 5.
 - A disbanded unit is a `losses` row with `missing` (the short goods); only such a row may have the kind `scout`. Its
   owner's view carries it in `losses` with `disbanded: {missing}`.
 - A seat view carries its own `upkeep`: `nextAt`, `cost`, `short` (what the supply alone lacks) and `arriving` (the
-  cost's goods on its own Wagons bound for its hold whose shown `arrivesAt` is before `nextAt`; one due at that very
+  cost's goods on its own Wagons in sight bound for its hold whose shown `arrivesAt` is before `nextAt`; one due at that very
   moment is too late). Each list is `{good, amount}` in the goods' order. It reads only the seat's own units, supply and
   Wagons, so it says nothing about raiders. Income of the hold's population and Wagons not yet sent are not counted.
 - Ruleset version 30: `upkeep_interval_hours` and `upkeep_{soldier,scout}_{food,gold}`, all placeholders.

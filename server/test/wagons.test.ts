@@ -146,7 +146,8 @@ describe("Wagons", () => {
 
   /** Guards Musts 1 and 2: it goes by itself hop by hop, says when it arrives, and its cargo joins the supply with what is over a cap lost. */
   it("travels by itself to the hold and adds its cargo to the supply up to the caps", async () => {
-    const id = await game({ supply_cap_wood: 50, supply_start_wood: 20, supply_start_food: 5 });
+    // The whole way is in sight, so the step and arrival time are sent.
+    const id = await game({ vision_radius_hops: 9, supply_cap_wood: 50, supply_start_wood: 20, supply_start_food: 5 });
     const wagonId = await send(id, "b2", "A_hold", [{ good: "wood", amount: 500 }, { good: "food", amount: 7 }]);
     assert.deepEqual(await wagon(id, wagonId), {
       id: wagonId,
@@ -155,7 +156,7 @@ describe("Wagons", () => {
       arrivesAt: 4 * HOP,
     });
     await pass(id, HOP);
-    assert.equal((await wagon(id, wagonId))?.travel.from, "hub");
+    assert.equal((await wagon(id, wagonId))?.travel?.from, "hub");
     assert.equal((await wagon(id, wagonId))?.arrivesAt, 4 * HOP);
     await pass(id, 3 * HOP - 1);
     assert.equal(held(await view(id), "wood"), 20);
@@ -201,15 +202,15 @@ describe("Wagons", () => {
     assert.deepEqual(await stored(id, "town"), []);
   });
 
-  /** Guards Must 4 outside vision: the space is told even where the owner cannot see, and a raider on the destination gets the cargo lost, not delivered. */
-  it("names the space of a loss the owner cannot see, also at the destination", async () => {
+  /** Guards a raider on a destination out of sight: the cargo is lost, not delivered, and no place is told (#586). */
+  it("loses the cargo at a destination the owner cannot see, without naming it", async () => {
     const id = await game();
     await raider(id, "b2");
     const wagonId = await send(id, "A_hold", "b2");
     await pass(id, 4 * HOP);
     const seen = await view(id);
     assert.equal(seen.vision.includes("b2"), false, "control");
-    assert.deepEqual(seen.losses.map((one) => [one.unitId, one.space]), [[wagonId, "b2"]]);
+    assert.deepEqual(seen.losses.map((one) => [one.unitId, one.space]), [[wagonId, null]]);
     assert.deepEqual(await stored(id, "town"), []);
   });
 
@@ -251,7 +252,7 @@ describe("Wagons", () => {
     await raider(id, "a1");
     const wagonId = await send(id, "A_hold", "a2");
     await pass(id, HOP);
-    assert.equal((await wagon(id, wagonId))?.travel.from, "a1");
+    assert.equal((await wagon(id, wagonId))?.travel?.from, "a1");
     await setUnitDestination(world, { gameId: id, unitId: guard, destination: "A_hold" });
     await pass(id, HOUR);
     assert.equal(await wagon(id, wagonId), undefined);
@@ -264,7 +265,7 @@ describe("Wagons", () => {
     const guard = await soldier(id, "a2");
     await raider(id, "a2");
     const wagonId = await send(id, "a2", "A_hold");
-    assert.equal((await wagon(id, wagonId))?.travel.from, "a2", "control: it is protected");
+    assert.equal((await wagon(id, wagonId))?.travel?.from, "a2", "control: it is protected");
     await qaRemoveUnit(world, id, guard);
     assert.equal(await wagon(id, wagonId), undefined);
     assert.deepEqual((await view(id)).losses.map((one) => one.unitId), [wagonId]);
@@ -284,12 +285,12 @@ describe("Wagons", () => {
     assert.equal(own.arrivesAt, now + 4 * MIN + 2 * HOP);
     assert.deepEqual((await view(id, 2)).wagons.others[0]?.travel, waiting, "seat 2's Soldier sees it");
     await pass(id, DAY);
-    assert.equal((await wagon(id, wagonId))?.travel.from, "a1", "never enters meanwhile");
+    assert.equal((await wagon(id, wagonId))?.travel?.from, "a1", "never enters meanwhile");
     await qaRemoveUnit(world, id, raiderId);
     await pass(id, HOP / 100 - 1);
-    assert.equal((await wagon(id, wagonId))?.travel.from, "a1");
+    assert.equal((await wagon(id, wagonId))?.travel?.from, "a1");
     await pass(id, 1);
-    assert.equal((await wagon(id, wagonId))?.travel.from, "a2");
+    assert.equal((await wagon(id, wagonId))?.travel?.from, "a2");
   });
 
   /** Guards a fight where the Wagon is: it gains nothing, and the whole rest of its step is left afterwards. */
@@ -301,9 +302,9 @@ describe("Wagons", () => {
     await pass(id, HOUR);
     await qaRemoveUnit(world, id, raiderId);
     await pass(id, 6 * MIN - 1);
-    assert.equal((await wagon(id, wagonId))?.travel.from, "a1");
+    assert.equal((await wagon(id, wagonId))?.travel?.from, "a1");
     await pass(id, 1);
-    assert.equal((await wagon(id, wagonId))?.travel.from, "a2");
+    assert.equal((await wagon(id, wagonId))?.travel?.from, "a2");
   });
 
   /** Guards MH-22 rule 3: when the Soldiers of the fight are gone and the raider is left, the Wagon is destroyed. */
@@ -321,7 +322,7 @@ describe("Wagons", () => {
     const id = await game();
     await fight(id, "a1");
     const wagonId = await send(id, "A_hold", "a2");
-    assert.equal((await wagon(id, wagonId))?.travel.waiting, true);
+    assert.equal((await wagon(id, wagonId))?.travel?.waiting, true);
   });
 
   /** Guards the designer's decision on #502: a frozen seat's Wagons go on as any other's, and it can be sent more. */
@@ -345,7 +346,7 @@ describe("Wagons", () => {
     assert.deepEqual((await view(id)).vision, before);
   });
 
-  /** Guards Musts 5 and 6: the owner sees it anywhere; another seat only while the space it left is in its vision, then with owner, destination and cargo but no arrival time, and intel makes no difference. */
+  /** Guards Musts 5 and 6: another seat sees it only while the space it left is in its vision, then with owner, destination and cargo but no arrival time, and intel makes no difference. */
   it("is shown to others only inside their vision, without its arrival time", async () => {
     const id = await game();
     const wagonId = await send(id, "A_hold", "b2", [{ good: "stone", amount: 5 }]);
@@ -356,8 +357,7 @@ describe("Wagons", () => {
     assert.deepEqual((await view(id, 1)).wagons, { own: [], others: [] }, "a1 is out of seat 1's vision");
     assert.equal(JSON.stringify(await view(id, 1)).includes(wagonId), false);
     await pass(id, 2 * HOP);
-    assert.equal((await wagon(id, wagonId))?.travel.from, "hub");
-    assert.equal((await view(id)).vision.includes("hub"), false, "control: the owner sees it outside its vision");
+    assert.equal((await wagon(id, wagonId))?.away, true, "control: its owner does not see it here");
     assert.deepEqual((await view(id, 1)).wagons.others, [{
       id: wagonId,
       seat: 0,

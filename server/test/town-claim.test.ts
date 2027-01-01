@@ -91,7 +91,7 @@ describe("claiming an outer town", () => {
     assert.deepEqual(await claim(id), { space: "4,0" });
     assert.deepEqual(await goods(id), [40, 20]);
     const [wagon] = (await t.view(id)).wagons.own;
-    assert.equal(wagon?.travel.destination, "4,0");
+    assert.equal(wagon?.travel?.destination, "4,0");
     assert.deepEqual(wagon.cargo, [{ good: "food", amount: 10 }, { good: "wood", amount: 30 }]);
     await t.pass(id, WAY - 1);
     assert.equal(await owner(id, "4,0"), null);
@@ -149,7 +149,7 @@ describe("claiming an outer town", () => {
       gameId: id, seat: 0, accountId, space: "4,0", good: "grain", hours: 3, idempotencyKey: randomUUID(),
     });
     await t.pass(id, 3 * HOUR - WAY);
-    const wagons = (await t.view(id)).wagons.own.map((wagon) => [wagon.travel.destination, wagon.cargo] as const);
+    const wagons = (await t.view(id)).wagons.own.map((wagon) => [wagon.away ? wagon.destination : wagon.travel.destination, wagon.cargo] as const);
     assert.ok(wagons.some(([to, cargo]) => to === "0,0" && cargo.some((one) => one.good === "gold" && one.amount >= 9)));
     assert.ok(wagons.some(([to, cargo]) => to === "4,0" && cargo.some((one) => one.good === "grain")));
   });

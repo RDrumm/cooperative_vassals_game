@@ -54,9 +54,9 @@ describe("what upkeep must not change", () => {
     await db.close();
   });
 
-  const game = (): Promise<string> =>
+  const game = (ruleset: Partial<Ruleset> = {}): Promise<string> =>
     createGame(db.pool, wall, {
-      upkeep: true, map: MAP, seed: 1, sandbox: true, randomRaiders: false, rulesKey: Buffer.alloc(32, 7), ruleset: RULES,
+      upkeep: true, map: MAP, seed: 1, sandbox: true, randomRaiders: false, rulesKey: Buffer.alloc(32, 7), ruleset: { ...RULES, ...ruleset },
     });
 
   async function pass(id: string, ms: number): Promise<void> {
@@ -106,7 +106,8 @@ describe("what upkeep must not change", () => {
   it("sends nothing different for a raider the seat cannot see on its Wagon's way", async () => {
     const seen: unknown[] = [];
     for (const raider of [false, true]) {
-      const id = await game();
+      // The Wagon is in sight, as only then is it counted (#586).
+      const id = await game({ vision_radius_hops: 9 });
       await spawnUnit(world, { gameId: id, seat: 0, kind: "soldier", space: "A_hold" });
       await qaSetSupply(world, id, 0, "food", 0);
       await pass(id, DAY - HOUR);

@@ -52,19 +52,17 @@ describe("what stays hidden about Builders", () => {
     }
   });
 
-  /** Guards only a bearer's or a Builder's loss being able to go without a place: a Soldier's and a Wagon's always has one. */
-  it("never stores a Soldier or Wagon loss without a place", async () => {
+  /** Guards a Soldier's loss always having a place: only a bearer's, Builder's or Wagon's may go without one. */
+  it("never stores a Soldier loss without a place", async () => {
     const id = await t.game();
-    for (const [kind, cargo] of [["soldier", null], ["wagon", "[]"]]) {
-      await assert.rejects(
-        t.db.pool.query(
-          `INSERT INTO losses (game_id, seat, unit_id, kind, space, lost_at, cargo)
-           VALUES ($1, 0, gen_random_uuid(), $2, NULL, 0, $3)`,
-          [id, kind, cargo],
-        ),
-        /losses_space_known/,
-      );
-    }
+    await assert.rejects(
+      t.db.pool.query(
+        `INSERT INTO losses (game_id, seat, unit_id, kind, space, lost_at)
+         VALUES ($1, 0, gen_random_uuid(), 'soldier', NULL, 0)`,
+        [id],
+      ),
+      /losses_space_known/,
+    );
   });
 
   /** Guards a Soldier's loss keeping its place when the seat can no longer see it. */
