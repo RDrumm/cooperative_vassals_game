@@ -319,7 +319,9 @@ func test_the_map_marks_owners_and_leaves_out_unreached_sites() -> void:
 func test_the_building_layer_writes_no_numbers() -> void:
 	var source := (MapBuildings as GDScript).source_code
 	assert_string_contains(source, "MapSprites.building(mark.kind, mark.seat")
-	assert_false(source.contains("draw_string"), "no text")
+	# The map's own text helpers write too.
+	for writer: String in ["draw_string", "_draw_text", "_draw_town_number"]:
+		assert_false(source.contains(writer), writer)
 
 
 ## Every kind has a picture as a site and as a building, and they differ.

@@ -803,7 +803,7 @@ Client: the place is part of the draft (`MessageDraft`) and of a send's retry ke
 `PlaceDesk` holds the composer's "+ Location", the row above the composer and a received letter's "Show place". While a
 place is picked the next tap on a space goes to the letter and not to an order, whose row is hidden meanwhile. A failed
 send keeps the place with the text, an accepted one clears both, and a send while still picking has no place. "+
-Place" and "Show place" close the inbox, the panels and the strips over the map first. Only the reader has "Show
+Location" and "Show place" close the inbox, the panels and the strips over the map first. Only the reader has "Show
 place"; the sent list does not show the place.
 
 **As built (OQ-24, #123).** A message carries what its sender has learned: `sender_saw_delivery` (their vision covered
