@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
+import type { StoredMap } from "../src/world/game-map.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
 import { qaSendWagon, qaSpawnUnit } from "../src/world/qa.ts";
 import type { Ruleset } from "../src/world/ruleset.ts";
@@ -40,9 +41,10 @@ export class WagonWorld {
     await this.db.close();
   }
 
-  game(ruleset: Partial<Ruleset> = {}): Promise<string> {
+  /** `map` is where the seats' towns are: a town's space is always in its owner's vision (#587). */
+  game(ruleset: Partial<Ruleset> = {}, map: StoredMap = TOWNS): Promise<string> {
     return createGame(this.db.pool, this.wall, {
-      map: TOWNS, seed: 1, sandbox: true, randomRaiders: false, upkeep: true, rulesKey: Buffer.alloc(32, 7),
+      map, seed: 1, sandbox: true, randomRaiders: false, upkeep: true, rulesKey: Buffer.alloc(32, 7),
       // No raids unless a test asks, and nobody hits, so a fight runs until a test ends it.
       ruleset: {
         ...FLAT_GROUND, wagon_seconds_per_hop: 600, raid_interval_hours: 96, soldier_hit_percent: 0,

@@ -1,15 +1,17 @@
 /**
  * Covers an own Wagon being hidden outside its owner's vision (#586, design MH-22): what the view sends of it, the upkeep
  * line, and where it was lost. What stayed as before is in `wagon-vision-regression.test.ts`. The fixture map is the road
- * `A_hold`-`a1`-`a2`-`hub`-`b2`-`b1`-`B_hold` with `c1` off `hub`; seat 0 sees `A_hold`, `a1` and `a2`. A Wagon's hop
- * takes 10 minutes.
+ * `A_hold`-`a1`-`a2`-`hub`-`b2`-`b1`-`B_hold` with `c1` off `hub`; seat 0 sees `A_hold`, `a1`, `a2` and the spaces of
+ * its towns `a2` and `b2` (`b1` in place of `b2` where a test needs `b2` out of sight). A Wagon's hop takes 10 minutes.
  */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { qaRemoveUnit, qaSetIntel } from "../src/world/qa.ts";
+import { FIXTURE_MAP, withTowns } from "./fixtures/map.ts";
 import { WagonWorld, HOP, HOUR, MIN } from "./wagon-helpers.ts";
 
 const FOOD = [{ good: "food", amount: 7 }];
+const UNSEEN_B2 = withTowns(FIXTURE_MAP, [["a2", "b1"]]);
 
 describe("own Wagons out of vision", () => {
   const t = new WagonWorld();
@@ -24,11 +26,11 @@ describe("own Wagons out of vision", () => {
     const away = { id: out, away: true, destination: "b2", cargo: FOOD };
     assert.deepEqual((await t.view(id)).wagons.own, [away]);
 
+    // Out of the town `b2`, which the owner sees, and a hop on into `hub`, which it does not.
     const home = await t.send(id, "b2", "A_hold");
-    assert.deepEqual((await t.view(id)).wagons.own.find((one) => one.id === home), {
-      id: home, away: true, destination: "A_hold", cargo: FOOD,
-    });
-    await t.pass(id, 2 * HOP);
+    await t.pass(id, HOP);
+    assert.deepEqual((await t.view(id)).wagons.own, [{ id: home, away: true, destination: "A_hold", cargo: FOOD }]);
+    await t.pass(id, HOP);
     const [back] = (await t.view(id)).wagons.own;
     assert.deepEqual(back?.travel, { from: "a2", to: "a1", departedAt: 5 * HOP, arrivesAt: 6 * HOP, destination: "A_hold" });
     assert.equal(back.arrivesAt, 7 * HOP);
@@ -65,18 +67,20 @@ describe("own Wagons out of vision", () => {
     const id = await t.game();
     await t.unit(id, "soldier", "A_hold", 0);
     await t.send(id, "b2", "A_hold");
+    await t.pass(id, HOP);
     assert.deepEqual((await t.view(id)).upkeep.arriving, []);
-    await t.pass(id, 2 * HOP + MIN);
+    await t.pass(id, HOP + MIN);
     assert.deepEqual((await t.view(id)).upkeep.arriving, FOOD);
   });
 
   /** Guards a loss out of sight: told at once with its cargo and time, without a place, and none stored. */
   it("names no place for a loss its owner cannot see", async () => {
-    const id = await t.game();
+    const id = await t.game({}, UNSEEN_B2);
     await t.raider(id, "b2");
-    const entering = await t.send(id, "A_hold", "b2");
-    await t.pass(id, 4 * HOP);
-    const leaving = await t.send(id, "b2", "A_hold");
+    const entering = await t.send(id, "A_hold", "b1");
+    await t.pass(id, 3 * HOP);
+    const leaving = await t.send(id, "b1", "A_hold");
+    await t.pass(id, HOP);
     const losses = (await t.view(id)).losses;
     assert.deepEqual(losses, [
       { unitId: entering, kind: "wagon", space: null, lostAt: 4 * HOP, cargo: FOOD },
@@ -102,7 +106,8 @@ describe("own Wagons out of vision", () => {
   /** Guards a Soldier lost in another space in the same millisecond giving no sight, whichever fight's round runs first. */
   it("names no place when a Soldier that saw it falls elsewhere in the same instant", async () => {
     for (const wagonsFightFirst of [true, false]) {
-      const id = await t.game({ vision_radius_hops: 1, unit_vision_radius_hops: 1, raider_hit_percent: 100, soldier_health: 1 });
+      const rules = { vision_radius_hops: 1, unit_vision_radius_hops: 1, raider_hit_percent: 100, soldier_health: 1 };
+      const id = await t.game(rules, UNSEEN_B2);
       // At `b2` another seat's Soldier protects the Wagon; its owner sees it only through its own at `b1`.
       const fight = async (space: string, seat: number): Promise<void> => {
         await t.unit(id, "soldier", space, seat);
@@ -110,10 +115,12 @@ describe("own Wagons out of vision", () => {
         await qaSetIntel(t.world, id, seat, space, 100);
       };
       const fights = [(): Promise<void> => fight("b2", 2), (): Promise<void> => fight("b1", 0)];
+      // The Wagon is in `b2` when the fight there starts, so it is held until the fight is over.
+      const wagonId = await t.send(id, "A_hold", "b1");
+      await t.pass(id, 4 * HOP);
       for (const start of wagonsFightFirst ? fights : fights.toReversed()) {
         await start();
       }
-      const wagonId = await t.send(id, "b2", "A_hold");
       assert.equal((await t.view(id)).losses.length, 0, "control: waiting under the fight");
       await t.pass(id, HOUR);
       const losses = (await t.view(id)).losses;

@@ -23,7 +23,7 @@ import { setUnitDestination, spawnUnit } from "../src/world/units.ts";
 import type { UnitKind } from "../src/world/units.ts";
 import { loadView } from "../src/world/view.ts";
 import type { LossView, OwnUnitView, SeatView } from "../src/world/view.ts";
-import { FIXTURE_MAP } from "./fixtures/map.ts";
+import { FIXTURE_MAP, withTowns } from "./fixtures/map.ts";
 import { FLAT_GROUND, createTestDatabase } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
@@ -38,6 +38,9 @@ const MAP: StoredMap = {
   ...FIXTURE_MAP,
   domains: FIXTURE_MAP.domains.map((domain) => ({ ...domain, towns: towns[domain.seat] ?? [] })),
 };
+
+// For a test that needs `b2` out of seat 0's sight: a town's space is always in its owner's vision (#587).
+const NO_B2_TOWN = withTowns(FIXTURE_MAP, [["a2"], ["b1"]]);
 
 const RULES: Partial<Ruleset> = {
   ...FLAT_GROUND,
@@ -76,9 +79,9 @@ describe("upkeep", () => {
     await db.close();
   });
 
-  const game = (ruleset: Partial<Ruleset> = {}, key = 7): Promise<string> =>
+  const game = (ruleset: Partial<Ruleset> = {}, key = 7, map: StoredMap = MAP): Promise<string> =>
     createGame(db.pool, wall, {
-      map: MAP, seed: 1, sandbox: true, randomRaiders: false, upkeep: true, rulesKey: Buffer.alloc(32, key),
+      map, seed: 1, sandbox: true, randomRaiders: false, upkeep: true, rulesKey: Buffer.alloc(32, key),
       ruleset: { ...RULES, ...ruleset },
     });
 
@@ -380,7 +383,7 @@ describe("upkeep", () => {
 
   /** Guards that a disbanded Soldier gives no sight of a bearer that died in the same instant, before it went. */
   it("tells no place of a bearer only the disbanded unit saw die", async () => {
-    const id = await game({ vision_radius_hops: 1 });
+    const id = await game({ vision_radius_hops: 1 }, 7, NO_B2_TOWN);
     const { soldierId, raiderId } = await fighter(id, "b1");
     await supply(id, 0, 0);
     await pass(id, DAY);
@@ -396,7 +399,7 @@ describe("upkeep", () => {
 
   /** Guards the same between seats in one upkeep: seat 0's Soldier goes and leaves seat 1's bearer to the raider, then seat 1's Scout, its only sight of the place, goes. */
   it("tells no place when one upkeep disbands the protector and then the only sight", async () => {
-    const id = await game({ vision_radius_hops: 1 });
+    const id = await game({ vision_radius_hops: 1 }, 7, NO_B2_TOWN);
     await unit(id, "soldier", "b2");
     await pass(id, DAY - 25 * MIN);
     await send(id, 1);

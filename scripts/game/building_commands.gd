@@ -49,7 +49,7 @@ func add(game_id: String, space: String, kind: String) -> ApiResult:
 	return result
 
 
-## Removes the seat's own site or building, and with it its job. An unanswered add on the space is
+## Removes the seat's own build site, and with it its job. An unanswered add on the space is
 ## forgotten: kept, its key would make the server answer a later one as a repeat and add nothing.
 func remove(game_id: String, space: String) -> ApiResult:
 	if _sending:

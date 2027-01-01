@@ -646,7 +646,8 @@ section 5.
   owner.
 - `POST /games/:id/builds` with `building` adds a build job (without, a repair). `GET
   /games/:id/builds/preview?space=&building=` answers with the checks of an add, the cost, the fishery's bank and both
-  routes, and changes nothing. `POST /games/:id/buildings/:space/remove` removes an own site or building. All three
+  routes, and changes nothing. `POST /games/:id/buildings/:space/remove` removes an own site; a finished building is
+  409 `already_built`. All three
   take the seat from the account and refuse a frozen seat.
 - The site is made when its job's Builder first sets off, and `access` is fixed then. `supplySite` sends what the hold
   has of what is missing (cost less arrived less on the way), leaving what higher sites with a Builder still miss. A
@@ -657,8 +658,8 @@ section 5.
   it first.
 - Wagons may also go to the seat's own site (`siteId`) and leave its own site or building (`fromSiteId`), only where
   that one's Wagons stop. `turnHome` turns a site's Wagons back when it is removed.
-- A finished building stores nothing: `sendProduce`, in the towns' clock, sends `building_output_amount` to the
-  nearest own town.
+- A finished building stores nothing: its `building_output` event sends `building_output_amount` to the nearest own
+  town (#587).
 - `createGame` places one finished farm for every seat on a generated map (`placeStartingFarm`); the generator is
   unchanged.
 - View: `buildings.own` (`space`, `kind`, `built`, `onMap`, `access`; a site: `cost`, `arrived`, `progress`, null out of
@@ -669,8 +670,26 @@ section 5.
 - Client: `GameView.buildings` is a `BuildingState` (also reads the build jobs, and says which building a space could
   take, from the ground and, for a farm, an own town beside it; the server's preview is what decides). `BuildDesk` sends
   the queue's and the buildings' commands through `BuildingCommands`. `BuildingStrip` is what a tap opens over the map:
-  an offer with its preview, or an own site or building with Remove. `MapBuildings` draws `buildings.others` and the own
+  an offer with its preview, or an own site (with Remove) or building. `MapBuildings` draws `buildings.others` and the own
   ones that are `onMap`, in their owner's colour and another seat's with its number, and dashes a preview's routes.
+
+**As built (#587, vision from towns and buildings).** Rules in `docs/design.md` MH-03 and section 5. Ruleset version
+36 (games of version 35 are not read); no migration.
+
+- `visionOf` (`vision.ts`) adds the space of each owned town and of each finished building (`buildings.space`, so a
+  fishery's water and not its `access`). Every user of the rule gets it: the view, the sender's delivery knowledge
+  (`sightings.ts`), the place of a lost bearer, Builder or Wagon (`noncombatants.ts`) and QA reveal. `loadVisionSources`
+  reads what it needs. A finished building and a claimed town call `noteSeenDeliveries`.
+- A town's intel is an ordinary `intel` row, level full and rising, written by `refreshIntel` from the `towns` table at
+  game start and on a claim, and never drained, so raids, raider appearance, camp forming and fights treat it as a
+  Scout's. A claim also runs `syncFights`. A level set lower by QA is full again at the next refresh. Nothing takes a
+  town away yet; whatever does must call `refreshIntel`, which then lets the level drain.
+- Each finished building, the starting farm included, has one `building_output` event (payload `siteId`), queued
+  `building_output_interval_hours` (3) after it is finished and again by each one, also when it sends nothing (no town in
+  reach, or fully damaged). `buildings.own[].nextWagonAt` is read from it. The towns' clock no longer sends buildings'
+  goods.
+- `removeBuilding` refuses a finished building (409 `already_built`), so `demolish` handles sites only and a building's
+  damage is never dropped by a removal.
 
 **As built (#509, upkeep).** `server/src/world/upkeep.ts`; rules in `docs/design.md` MH-17.
 
@@ -740,8 +759,6 @@ section 5.
 - The portion a raid takes, `raid_take_percent` (25), is a placeholder.
   Remove when: the designer sets it at playtest.
 - A raid takes each good's share once over a town's pool and line storage, from the pool first.
-- A started repair job with no Builder on it is dropped when its space cannot be reached from the hold, which happens
-  when a fishery is removed.
 - A Builder takes its job's space, then where it stands, then the space it was on, then the neighbour damaged longest
   ago; on a space the town or building before the road, `repair_hours` each.
 - View: `map.damaged` is the damaged roads only, so road drawing and routes keep their meaning;
@@ -848,7 +865,8 @@ the unit a bearer is heading for. `destroyBearer` (server function, no route) de
 **As built (M3-T3).** Replaces M1-T5's hold-only vision. A seat has one combined vision: spaces within
 `vision_radius_hops` of its hold or within `unit_vision_radius_hops` of the space one of its own units is in
 (`visionOf` in `vision.ts`, also used by the OQ-24 rule). Bearers, enemies and other seats' units add none.
-`buildView` stays the only filter. Another seat's unit is in `units.allies` (`seat`, `id`, `kind`, `space`, `travel`
+`buildView` stays the only filter.
+Since #587 "vision" also holds the space of each own town and finished building, as in "As built (#587)" below. Another seat's unit is in `units.allies` (`seat`, `id`, `kind`, `space`, `travel`
 with the full destination) only while its space is in vision. An enemy is in `units.enemies` (`id`, `space`) only while
 its space is in vision and at the seat's full intel, or in a running fight (#416, "As built" under A2). `intel` lists the seat's own rows only: `space`, `level` (millionths,
 at `serverTime`), `rising` and `changesAt` (when it reaches full or 0; null while held full), so a client can animate

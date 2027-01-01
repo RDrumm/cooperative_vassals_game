@@ -160,7 +160,7 @@ A game made before #507 cannot be loaded (ruleset version 33).
 ## Raider camps (#573)
 
 Players are shown nothing of camps yet (#574), so this is all read from the QA answers. A game made before #573 cannot
-be loaded (ruleset version 35): run `bash tools/local/dev.sh up` again.
+be loaded (the server reads ruleset version 36, #587): run `bash tools/local/dev.sh up` again.
 
 1. `dev.sh qa reveal` lists the spaces, holds and towns. Make a camp more than 3 spaces from every hold, owned town, camp
    and ruins, and from any raider's space: `dev.sh qa camp <q,r>`, or with units, `dev.sh qa camp <q,r> 2 3` (trolls,
@@ -247,14 +247,19 @@ towns.
 
 `bash tools/local/dev.sh up` starts a clean game (it deletes the local test games). In a window:
 
-1. Each seat has one finished farm next to a starting town. Tap it: what it makes and when its next Wagon leaves.
+1. Each seat has one finished farm next to a starting town. Tap it: what it makes and when its next Wagon leaves (the
+   first leaves 3 hours into the game). It has no "Remove".
 2. Tap a deposit near your hold (or open ground next to your town, for a farm). The strip shows cost and output, and the
    Wagons' routes are dashed on the map. A place out of range or contested says why. Press "Build".
 3. "Build" in the header lists the job. `bash tools/local/dev.sh qa advance 1h` lets the Builder and the Wagon arrive.
    Tap the site: what has arrived and, while it is in your vision, the progress. Another window shows the site in your
    colour once the Builder is there, if it has the space on its map.
-4. `qa advance 6h` finishes it. At the next 3-hour moment its Wagon leaves for the nearest town.
-5. "Remove" on its strip takes it away. Removing a started job from the queue removes its site too.
+4. `qa advance 6h` finishes it. Nothing leaves yet: its first Wagon goes to the nearest town 3 hours after it was
+   finished, then every 3 hours. The finished building's space is now in your vision, and its strip has no "Remove".
+5. Queue another building and press "Remove" on its site's strip before it is finished: it goes. Removing a started job
+   from the queue removes its site too.
+6. Your towns' spaces show full intel from the start, without a Scout, and a claimed town's does when its Wagon arrives.
+   `dev.sh qa spawn enemy <a town's space>` shows the raider at once. On a building without a Scout it stays hidden.
 
 ## Claiming an outer town (#505)
 

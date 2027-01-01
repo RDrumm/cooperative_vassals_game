@@ -166,7 +166,7 @@ func build(space: String, kind: String) -> void:
 		close()
 
 
-## Removes the own site or building on `space`; the next view closes its strip.
+## Removes the own build site on `space`; the next view closes its strip.
 func remove_building(space: String) -> void:
 	var command := _screen.service.buildings.remove.bind(_screen.entry.game_id, space)
 	if await _send(command, REMOVED_TEXT) and strip.space == space:

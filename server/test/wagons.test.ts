@@ -202,15 +202,14 @@ describe("Wagons", () => {
     assert.deepEqual(await stored(id, "town"), []);
   });
 
-  /** Guards a raider on a destination out of sight: the cargo is lost, not delivered, and no place is told (#586). */
-  it("loses the cargo at a destination the owner cannot see, without naming it", async () => {
+  /** Guards a raider on the destination: the cargo is lost, not delivered; an own town's space is in sight (#587). */
+  it("loses the cargo at a raided town and names the town's space", async () => {
     const id = await game();
     await raider(id, "b2");
     const wagonId = await send(id, "A_hold", "b2");
     await pass(id, 4 * HOP);
     const seen = await view(id);
-    assert.equal(seen.vision.includes("b2"), false, "control");
-    assert.deepEqual(seen.losses.map((one) => [one.unitId, one.space]), [[wagonId, null]]);
+    assert.deepEqual(seen.losses.map((one) => [one.unitId, one.space]), [[wagonId, "b2"]]);
     assert.deepEqual(await stored(id, "town"), []);
   });
 

@@ -262,18 +262,33 @@ func test_progress_text_names_the_finish() -> void:
 	assert_eq(text, "Built 50%, finished in 1 h")
 
 
-## Remove sends the own space to the server, from a touch-sized button.
+## A finished building's strip has no button: it cannot be removed (#587). A site's keeps Remove,
+## also when the strip goes from one to the other.
+func test_only_a_site_offers_remove() -> void:
+	var view := GameView.parse(_golden())
+	var strip := BuildingStrip.new()
+	add_child_autofree(strip)
+	strip.show_own(view, "-1,0", 0)
+	assert_false(strip.action_button().visible, "a finished building")
+	strip.show_own(view, "-2,0", 0)
+	assert_true(strip.action_button().visible, "a site")
+	assert_eq(strip.action_button().text, BuildingStrip.REMOVE_TEXT)
+	strip.show_own(view, "-1,0", 0)
+	assert_false(strip.action_button().visible, "a finished building again")
+
+
+## Remove sends a site's space to the server, from a touch-sized button.
 func test_remove_sends_the_space() -> void:
 	var api := FakeApiClient.new()
 	var screen := await _open(api, _golden())
 	var strip := screen._build_desk.strip
-	screen._on_space_tapped("-1,0")
+	screen._on_space_tapped("-2,0")
 	assert_true(strip.visible)
 	assert_gte(strip.action_button().custom_minimum_size.y, TouchLayout.MIN_TOUCH_SIZE)
 	api.queue(ApiResult.success(200, { }))
 	strip.action_button().pressed.emit()
 	await wait_process_frames(2)
-	assert_eq(_sent(api, "POST"), [["/games/g1/buildings/-1%2C0/remove", { }]])
+	assert_eq(_sent(api, "POST"), [["/games/g1/buildings/-2%2C0/remove", { }]])
 	assert_false(strip.visible)
 
 
