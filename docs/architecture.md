@@ -1180,7 +1180,7 @@ use only what the player knows.
 
 **As built (#363, route preview).** While an order has a unit and a destination and is not yet sent, `MapView` draws a
 dashed line along the route it would give (`MapView.preview_route_points`), over the solid line of a route being
-followed, both in the player's colour (#586). It is `RouteFinder.fastest_path` from the unit's `space`, which for a moving unit is the hex it is leaving:
+followed, which is in the player's colour; the preview is white, so it shows where the two share hexes (#586). It is `RouteFinder.fastest_path` from the unit's `space`, which for a moving unit is the hex it is leaving:
 that is where `applyDestination` (`server/src/world/units.ts`) plans a new order from, so a preview that goes back the
 way the unit came is right. The unit may have moved on when the bearer reaches it, so for a moving unit it is an
 estimate. It is worked out again only when the view, unit or destination changes.

@@ -103,7 +103,7 @@ async function disband(
     [moment.gameId, seat, unit.id, unit.kind, unit.space, moment.now, JSON.stringify(missing)],
   );
   await removeUnit(client, moment, unit.id);
-  // As for a death: it gives no sight of a bearer or Builder lost in this same instant (#444, #554).
+  // As for a death: it gives no sight of a bearer, Builder or Wagon lost in this same instant (#444, #554, #586).
   await forgetUnseenLossPlaces(client, moment, seat);
 }
 

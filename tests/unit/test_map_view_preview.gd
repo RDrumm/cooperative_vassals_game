@@ -206,9 +206,9 @@ func test_both_lines_are_drawn_for_a_moving_unit() -> void:
 	assert_has(map.dashed_lines, _preview(map))
 
 
-## Both the moving unit's line and the dashed preview are painted in the player's colour, so every
-## path of a walker reads the same (#586).
-func test_both_lines_are_in_the_players_colour() -> void:
+## The moving unit's line is painted in the player's colour and the dashed preview white, so the
+## preview shows also where it lies over the line (#586).
+func test_the_preview_stands_out_from_the_moving_line() -> void:
 	var map := RecordingMap.new()
 	map.size = SIZE
 	add_child_autofree(map)
@@ -225,4 +225,4 @@ func test_both_lines_are_in_the_players_colour() -> void:
 	map.queue_redraw()
 	await wait_process_frames(1)
 	var own := GamePalette.player_color(3)
-	assert_eq(map.colors.slice(0, 2), [own, own] as Array[Color])
+	assert_eq(map.colors.slice(0, 2), [own, GamePalette.DESTINATION] as Array[Color])

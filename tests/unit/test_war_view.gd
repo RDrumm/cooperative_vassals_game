@@ -440,12 +440,14 @@ func test_view_war_fields() -> void:
 	var raider := view.enemies[0]
 	assert_eq([raider.health, raider.max_health, raider.fighting], [1, 1, true])
 	assert_eq(view.own_bearers[2].returns_at, 86405000)
-	assert_eq(view.losses.size(), 7, "seat 1's loss is not sent to seat 0")
+	assert_eq(view.losses.size(), 8, "seat 1's loss is not sent to seat 0")
 	var bearer := view.losses[1]
 	assert_eq([bearer.kind, bearer.space, bearer.lost_at], ["bearer", "", 2500])
-	var first := view.losses[2]
+	var unseen := view.losses[2]
+	assert_eq([unseen.kind, unseen.space, unseen.lost_at], ["wagon", "", 2600])
+	var first := view.losses[3]
 	assert_eq([first.kind, first.space, first.lost_at], ["soldier", "1,-1", 3000])
-	assert_eq(view.losses[3].kind, "builder")
+	assert_eq(view.losses[4].kind, "builder")
 	var other := GameView.parse(_golden("view_seat1.json"))
 	assert_not_null(other)
 	assert_eq(other.damaged, view.damaged, "the same for every seat")

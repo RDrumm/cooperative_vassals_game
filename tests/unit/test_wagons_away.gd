@@ -1,7 +1,7 @@
 extends GutTest
 ## Covers own Wagons out of the seat's vision on the client (#586): how the view reads them, that
 ## they are neither drawn nor tappable and drop out of an open popup and its paths, that one lost
-## unseen has a notice but no place, and that the claim's way is drawn in the player's colour.
+## unseen has a notice but no place, and that the way of a claim not yet sent is drawn white.
 
 const GOLDEN := "res://tests/contract/view_seat0.json"
 const AWAY_ID := "90000000-0000-4000-8000-000000000004"
@@ -121,8 +121,8 @@ func test_a_wagon_lost_unseen_has_no_place() -> void:
 	assert_true(MapLossMarks.by_space(view, NOW, SeenIds.new()).is_empty())
 
 
-## The way of the claim's Wagon is dashed in the player's colour.
-func test_the_claim_way_is_in_the_players_colour() -> void:
+## The way a claim's Wagon would go is dashed white: nothing moves along it yet.
+func test_the_claim_way_is_white() -> void:
 	var map: MapView = add_child_autofree(MapView.new())
 	map.size = Vector2(360, 300)
 	var buildings := RecordingBuildings.new(map)
@@ -136,4 +136,4 @@ func test_the_claim_way_is_in_the_players_colour() -> void:
 	map.queue_redraw()
 	await wait_process_frames(1)
 	assert_gt(buildings.colors.size(), 0)
-	assert_eq(buildings.colors[0], GamePalette.player_color(3))
+	assert_eq(buildings.colors[0], GamePalette.DESTINATION)

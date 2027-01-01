@@ -69,8 +69,8 @@ describe("what stays hidden about Wagons", () => {
     assert.deepEqual([(await t.view(id, 1)).losses, (await t.view(id, 2)).losses], [[], []]);
   });
 
-  /** Guards the loss list still refusing a Soldier or Scout loss without a place, and an unknown kind. */
-  it("refuses a Soldier or Scout loss without a place, and an unknown kind", async () => {
+  /** Guards the loss list still refusing a Soldier, Scout or raid loss without a place, and an unknown kind. */
+  it("refuses a Soldier, Scout or raid loss without a place, and an unknown kind", async () => {
     const id = await t.game();
     const loss = (kind: string, space: string | null, missing: string | null): Promise<unknown> =>
       t.db.pool.query(
@@ -80,6 +80,14 @@ describe("what stays hidden about Wagons", () => {
       );
     await assert.rejects(loss("soldier", null, null), /losses_space_known/);
     await assert.rejects(loss("scout", null, '["food"]'), /losses_space_known/);
+    await assert.rejects(
+      t.db.pool.query(
+        `INSERT INTO losses (game_id, seat, unit_id, kind, space, lost_at, cargo, robbed)
+         VALUES ($1, 0, gen_random_uuid(), 'raid', NULL, 0, '[{"good":"food","amount":1}]', 'town')`,
+        [id],
+      ),
+      /losses_space_known/,
+    );
     await assert.rejects(loss("cart", "a1", null), /losses_kind_check/);
   });
 });
