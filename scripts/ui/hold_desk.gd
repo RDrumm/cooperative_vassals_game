@@ -1,13 +1,16 @@
 class_name HoldDesk
 extends RefCounted
-## What the game screen does for its `HoldPanel` (#508): keeps it up to date and sends its
-## commands.
+## What the game screen does for its `HoldPanel` (#508): opens and closes it with the header's
+## "Recruit" button (#588), keeps it up to date and sends its commands.
 
+const RECRUIT_TEXT := "Recruit"
 const QUEUED_TEXT := "%s added to the training queue."
 const CANCELLED_TEXT := "Training cancelled."
 const LOST_TEXT := "%s The change may not have been made."
 
 var panel := HoldPanel.new()
+## In the header, beside "Build"; pressed while the panel is open, whatever closed it.
+var button := Button.new()
 ## True while a command is on its way.
 var sending: bool = false
 
@@ -18,11 +21,35 @@ func _init(screen: GameScreen) -> void:
 	_screen = screen
 	panel.train_pressed.connect(train)
 	panel.cancel_pressed.connect(cancel)
+	panel.visibility_changed.connect(func() -> void: button.set_pressed_no_signal(panel.visible))
+	button.text = RECRUIT_TEXT
+	button.toggle_mode = true
+	button.toggled.connect(_on_toggled)
+	_screen._build_button.add_sibling(TouchLayout.touch_sized(button))
 
 
 func open(view: GameView) -> void:
-	panel.open(view, _screen._poller.game_now_ms(view))
+	var now := 0 if view == null else _screen._poller.game_now_ms(view)
+	panel.open(view, now)
 	panel.set_busy(sending)
+
+
+## Like the other header buttons, opening closes the inbox, the lists and a town's panel.
+func _on_toggled(pressed: bool) -> void:
+	if pressed:
+		_screen._close_tap_panels()
+		for other: Button in [
+			_screen._seats_button,
+			_screen._fights_button,
+			_screen._supply_button,
+			_screen._build_button,
+		]:
+			other.button_pressed = false
+		_screen.set_inbox_collapsed(true)
+		open(_screen._poller.view)
+	else:
+		panel.close()
+	_screen._show_panels()
 
 
 ## Shows a fresh view and settles the adds it answers.

@@ -7,8 +7,8 @@ extends Control
 ## is open.
 ## The "Fights" button shows the `FightsPanel` (#417); the list is asked for each time it is opened.
 ## The "Supply" button shows the `SupplyPanel`: the seat's own goods and their caps (#502).
-## A tap on an own town shows its `TownPanel` in the same part of the screen (#504), and a tap on
-## the own hold its `HoldPanel`, where units are trained (#508).
+## A tap on an own town shows its `TownPanel` in the same part of the screen (#504). The "Recruit"
+## button shows the `HoldPanel` there, where units are trained (#508, #588); `HoldDesk` owns both.
 ## The "Build" button shows the `BuildPanel`: the seat's Builders and build queue (#530). A tap on a
 ## damaged space, while no destination is being chosen, opens the `RepairStrip` under the other
 ## strips; the tap does the rest of what it did. A tap on a space that could take a resource
@@ -752,7 +752,7 @@ func _on_space_tapped(space: String, unit_id: String = "") -> void:
 	_update_order_bar()
 
 
-## Closes the panel a tap on an own town or hold opened.
+## Closes a town's panel or the hold's.
 func close_tap_panel() -> void:
 	_close_tap_panels()
 	_show_panels()
@@ -861,6 +861,7 @@ func _show_removed() -> void:
 	_supply_button.disabled = true
 	_build_button.button_pressed = false
 	_build_button.disabled = true
+	_hold_desk.button.disabled = true
 	_fight_strip.close()
 	_repair_strip.close()
 	_build_desk.close()

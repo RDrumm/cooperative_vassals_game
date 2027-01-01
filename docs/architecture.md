@@ -618,11 +618,12 @@ Costs, hours and the queue limit are ruleset version 29 (the limit counts the un
 `training`: `limit`, `units` (`kind`, `durationMs`, `cost` as `good` and `amount`) and `queue` (`id`, `kind`,
 `finishesAt`, null while waiting), the viewing seat's only; the client works out what is unaffordable from `supply`.
 No other view and no QA reveal carries a queue. The game-wide `revision` moves when a queue changes or a unit finishes.
-On the client a tap on the own hold opens `HoldPanel` where a town's panel would open (`TownDesk.open_for`), and
-`HoldDesk` sends its commands. `TrainingState` parses `training`. `TrainingCommands` keeps an unanswered add's key, so
+On the client the header's "Recruit" button, beside "Build", opens `HoldPanel` where a town's panel would open;
+`HoldDesk` owns both and sends the panel's commands (#588; before it, a tap on the own hold opened the panel). `TrainingState` parses `training`. `TrainingCommands` keeps an unanswered add's key, so
 pressing again cannot pay twice, until a view shows a job of that kind that was not queued at the first send, or one
 from at least that kind's training time after the first send (the unit may have finished unseen), or the player cancels
-a unit or leaves the game. The open panel leaves the map about a third of the height they share.
+a unit or leaves the game. The open panel takes a fixed part of the screen's height (`TownDesk.RECRUIT_SHARE`), reserves the scrollbar's width
+and keeps room for each "Not enough" line, so that its Train buttons do not move as units are queued.
 
 **As built (#506, build sites and resource buildings).** `server/src/world/buildings.ts`; rules in `docs/design.md`
 section 5.
