@@ -697,7 +697,7 @@ func _show_loss_info(space: String) -> void:
 		_loss_info.close()
 		return
 	var now := _poller.clock.now_ms(ServerClock.device_now_ms())
-	_loss_info.show_space(_poller.view, space, now, loss_removed)
+	_loss_info.show_space(_poller.view, space, now, loss_removed, _loss_notice.shown())
 	var notice_height := _loss_notice.size.y if _loss_notice.visible else 0.0
 	_loss_info.offset_top = LOSS_NOTICE_TOP + notice_height
 

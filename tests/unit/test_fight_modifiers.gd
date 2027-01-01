@@ -211,6 +211,8 @@ func test_the_strip_fits_a_phone_beside_the_others() -> void:
 	var fight: Dictionary = fights[0]
 	fight["space"] = TOWN_SPACE
 	fight["bonus"] = 2
+	# A queued repair would not be asked about (#589).
+	body["builds"] = []
 	var api := FakeApiClient.new()
 	var screen := await _screen(api, body)
 	screen._on_space_tapped(TOWN_SPACE)

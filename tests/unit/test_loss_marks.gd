@@ -298,6 +298,42 @@ func test_remove_takes_the_stone_away_for_good() -> void:
 	assert_true(_info(again).visible, "the other stone stays")
 
 
+## While the loss notice is about a loss in a space, a tap on that stone opens no second box; after
+## the cross it opens with "Remove" (#589).
+func test_no_info_box_while_the_notice_is_about_that_space() -> void:
+	var newest := { "unitId": "x", "kind": "wagon", "space": "1,-1", "lostAt": 4000, "cargo": [] }
+	var screen := await _screen([newest])
+	assert_eq(screen._loss_notice.shown().space, "1,-1")
+	_tap(screen, "1,-1")
+	assert_false(_info(screen).visible)
+	_tap(screen, "0,1")
+	assert_true(_info(screen).visible, "another space's stone")
+	screen._loss_notice.dismiss_button().pressed.emit()
+	while screen._loss_notice.visible and screen._loss_notice.shown().space == "1,-1":
+		screen._loss_notice.dismiss_button().pressed.emit()
+	_tap(screen, "1,-1")
+	assert_true(_info(screen).visible)
+	assert_true(_info(screen).remove_button().visible)
+
+
+## An open box closes once the notice starts to be about a loss at its space, as a poll may bring.
+## A raid notice does not close it: the box lists no raid.
+func test_an_open_info_box_gives_way_to_a_new_notice() -> void:
+	var screen := await _screen()
+	while screen._loss_notice.visible:
+		screen._loss_notice.dismiss_button().pressed.emit()
+	_tap(screen, "1,-1")
+	var view := screen._poller.view
+	view.losses.append(_loss("raid", "raid", "1,-1", 4000))
+	screen._on_view_changed(view)
+	await wait_process_frames(2)
+	assert_true(_info(screen).visible, "a raid is not in the box")
+	view.losses.append(_loss("new", "wagon", "1,-1", 4500))
+	screen._on_view_changed(view)
+	await wait_process_frames(2)
+	assert_false(_info(screen).visible)
+
+
 ## Dismissing the loss notice leaves every stone, and the info lies below the notice while it shows.
 func test_notice_and_stones_are_independent() -> void:
 	var screen := await _screen()
@@ -318,6 +354,8 @@ func test_notice_and_stones_are_independent() -> void:
 func test_tap_still_selects_units_and_destinations() -> void:
 	var here := { "unitId": "x", "kind": "soldier", "space": "0,0", "lostAt": 1000 }
 	var screen := await _screen([here])
+	# The notice is about that loss until its cross, which would keep the box closed (#589).
+	screen._loss_notice.dismiss_button().pressed.emit()
 	_tap(screen, "0,0")
 	assert_true(screen._orders.is_selecting())
 	assert_true(_info(screen).visible)

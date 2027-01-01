@@ -236,8 +236,8 @@ towns.
    says how much food the supply lacks. `dev.sh qa wagon 0 <town> <hold> food=20` adds what Wagons due in time bring, if the
    Wagon gets there before the upkeep; the warning stays.
 3. With food at 0 and no Wagon, `dev.sh qa advance 1d`: one of your units is gone, a strip over the map says which was
-   disbanded, where, why and when, and a gravestone marks the space. A tap on the stone says it too. Close window 1
-   before the advance to see that the strip is there when the game is opened again. Window 2 shows none of this.
+   disbanded, where, why and when, and a gravestone marks the space. Once the strip's cross is pressed, a tap on the stone
+   says it too. Close window 1 before the advance to see that the strip is there when the game is opened again. Window 2 shows none of this.
 4. Give the food back and `dev.sh qa advance 1d`: the upkeep leaves the supply, and a wounded Soldier that was paid has
    1 health more.
 5. `dev.sh qa view 0` shows what the server sends: `upkeep` (`nextAt`, `cost`, `short`, `arriving`) and, in `losses`,
@@ -265,13 +265,13 @@ towns.
    (your number): the cost, the dashed route and "Send Wagon". A tap on another player's opens nothing.
 3. Press "Send Wagon". The wood and food leave "Supply" at once, and the panel says your Wagon is on its way.
 4. `dev.sh qa advance 6h`: the town has your flag, a tap opens its town panel and "Build" lists one more Builder.
-   Window 2 sees it claimed too, with your seat number.
+   Window 2 sees it claimed too, in your colour and with no number.
 
 ## A place on a letter (#577)
 
 With `bash tools/local/dev.sh up`, in the first window:
 
-1. Press "+ Place" in the letter bar. The inbox and any open panel close, and a row asks for a tap on the map.
+1. Press "+ Location" in the letter bar. The inbox and any open panel close, and a row asks for a tap on the map.
 2. Tap a space. It is outlined, and the row reads "Letter place" with the space's id.
 3. Press "Remove", then pick a space again. Pick the recipient, type a text and press Send. The row goes away.
 4. When the letter arrives in the second window, open its inbox and press "Show place". The inbox closes, and the
