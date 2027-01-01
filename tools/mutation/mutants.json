@@ -644,6 +644,6 @@
   {"id": "587-claim-starts-no-fight", "area": "fog", "file": "server/src/world/town-claim.ts", "find": "  await syncFights(client, moment);\n  await noteSeenDeliveries", "replace": "  await noteSeenDeliveries", "tests": ["server/test/vision-sources.test.ts"]},
   {"id": "587-claim-sights-nothing", "area": "fog", "file": "server/src/world/town-claim.ts", "find": "  await noteSeenDeliveries(client, moment.gameId, moment.config, moment.map);\n", "replace": "", "tests": ["server/test/vision-sources.test.ts"]},
   {"id": "587-building-sights-nothing", "area": "fog", "file": "server/src/world/buildings.ts", "find": "      await noteSeenDeliveries(client, gameId, config, map);\n", "replace": "", "tests": ["server/test/vision-sources.test.ts"]},
-  {"id": "587-output-at-once", "area": "settle", "file": "server/src/world/buildings.ts", "find": "now + config.building_output_interval_hours * HOUR_MS, { siteId }", "replace": "now + 1, { siteId }", "tests": ["server/test/buildings.test.ts"]},
+  {"id": "587-output-at-once", "area": "settle", "file": "server/src/world/buildings.ts", "find": "now + config.building_output_interval_hours * HOUR_MS, { siteId }", "replace": "now + HOUR_MS, { siteId }", "tests": ["server/test/buildings.test.ts"]},
   {"id": "587-finished-building-removed", "area": "settle", "file": "server/src/world/builders.ts", "find": "if (building.built) {", "replace": "if (building.built && input.seat < 0) {", "tests": ["server/test/buildings.test.ts"]}
 ]
