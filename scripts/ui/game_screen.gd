@@ -15,7 +15,7 @@ extends Control
 ## building, or on an own one, opens the `BuildingStrip` under that (#506). `BuildDesk` sends what
 ## both strips and the queue ask for. A tap on an outer town reserved for the seat opens the
 ## `BuildingStrip` too, to claim it (#505).
-## The inbox, Seats, Fights, Supply and Build share one space, at most one of them open (#473):
+## The inbox, Seats, Fights, Supply, Build and Recruit share one space, at most one open (#473):
 ## opening one closes the others, and a closed one does not come back by itself.
 ## When a poll finds the game gone and the game list says this account was removed, polling stops
 ## and the screen says so.
@@ -186,6 +186,7 @@ func _process(delta: float) -> void:
 	if keyboard_open != _keyboard_open:
 		_keyboard_open = keyboard_open
 		_update_order_overlay()
+		_town_desk.share_height()
 	if _poller.clock.synced:
 		var now := _poller.clock.now_ms(ServerClock.device_now_ms())
 		_time_label.text = "Game time %s" % ServerClock.format_game_time(now)
@@ -365,7 +366,8 @@ func _build() -> void:
 	lists.add_child(_town_panel)
 	_hold_desk = HoldDesk.new(self)
 	_hold_desk.panel.close_pressed.connect(close_tap_panel)
-	_hold_desk.panel.minimum_size_changed.connect(_town_desk.share_height, CONNECT_DEFERRED)
+	_map.resized.connect(_town_desk.on_layout_changed, CONNECT_DEFERRED)
+	_below.item_rect_changed.connect(_town_desk.on_layout_changed, CONNECT_DEFERRED)
 	lists.add_child(_hold_desk.panel)
 	_build_panel = BuildPanel.new()
 	_build_panel.visible = false
@@ -589,8 +591,8 @@ func toggle_inbox() -> void:
 	set_inbox_collapsed(not _inbox_collapsed)
 
 
-## Closes or opens the inbox; opening it closes Seats, Fights, Supply and Build. While none of
-## them is open the map takes the freed height and the order row lies over the bottom of the map.
+## Closes or opens the inbox; opening it closes Seats, Fights, Supply, Build and Recruit. While none
+## of them is open the map takes the freed height and the order row lies over the bottom of the map.
 func set_inbox_collapsed(collapsed: bool) -> void:
 	_inbox_collapsed = collapsed
 	if not collapsed:

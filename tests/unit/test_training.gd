@@ -2,8 +2,8 @@ extends GutTest
 ## Covers training at the hold on the client (#508): how the view's `training` is parsed and what
 ## cannot be afforded, what the hold's panel shows and reports (costs, time left, a full queue), the
 ## add and cancel commands with their idempotency keys, and in the game screen that the header's
-## "Recruit" button opens the panel (#588), that its buttons send the commands and that the Train
-## buttons stay where they are.
+## "Recruit" button opens the panel (#588) and that its buttons send the commands. Where the panel
+## and its buttons lie is covered by `test_recruit_layout.gd`.
 
 const STORE_PATH := "user://test_training.json"
 const GOLDEN := "res://tests/contract/view_seat0.json"
@@ -82,18 +82,6 @@ func _screen(body: Dictionary = _golden(), polls: int = 1) -> GameScreen:
 	await wait_process_frames(3)
 	# Whatever is left over must not answer a command.
 	_api._queued.clear()
-	return screen
-
-
-## A game screen filling a viewport of `size`, with the recruit panel open.
-func _recruiting(size: Vector2i, body: Dictionary) -> GameScreen:
-	var viewport := SubViewport.new()
-	viewport.size = size
-	add_child_autofree(viewport)
-	var screen := await _screen(body)
-	screen.reparent(viewport, false)
-	_recruit(screen)
-	await wait_process_frames(4)
 	return screen
 
 
@@ -384,40 +372,6 @@ func test_the_panels_close_each_other() -> void:
 		_recruit(screen)
 		assert_false(other.button_pressed, other.text)
 		assert_true(panel.visible, other.text)
-
-
-## On a phone and in a PC window, neither Train button moves as units are added, as one or both
-## become unaffordable, as the queue fills and its scrollbar comes, or as a status line comes. The
-## panel keeps its part of the screen, and the header, with "Recruit" in it, stays within the width.
-func test_the_train_buttons_stay_put() -> void:
-	# The longest line a training command leaves over the map.
-	var lost := HoldDesk.LOST_TEXT % ApiResult.timeout_failure().error_message
-	for size: Vector2i in [Vector2i(412, 915), Vector2i(360, 640), Vector2i(1152, 648)]:
-		var screen := await _recruiting(size, _golden_with({ "food": 100, "gold": 100 }))
-		var panel := screen._hold_desk.panel
-		var soldier := panel.train_button("soldier")
-		var scout := panel.train_button("scout")
-		var places := [soldier.get_global_rect(), scout.get_global_rect()]
-		for step: Array in [[1, 100], [3, 100], [4, 7], [5, 0], [9, 100], [10, 100], [0, 100]]:
-			var body := _queued(step[0])
-			for entry: Dictionary in body["supply"]:
-				if entry["good"] in ["food", "gold", "wood"]:
-					entry["amount"] = step[1]
-			screen._on_view_changed(GameView.parse(body))
-			screen._status_label.text = lost if step[0] % 2 == 1 else ""
-			await wait_process_frames(4)
-			assert_eq(
-				[soldier.get_global_rect(), scout.get_global_rect()],
-				places,
-				"%s with %s" % [size, step],
-			)
-		assert_almost_eq(screen._below.size.y, size.y * TownDesk.RECRUIT_SHARE, 1.0, str(size))
-		for control: Control in screen._hold_desk.button.get_parent().get_children():
-			assert_lte(control.get_global_rect().end.x, float(size.x), "%s %s" % [size, control])
-		screen._supply_button.button_pressed = true
-		await wait_process_frames(4)
-		assert_almost_eq(screen._below.size.y / screen._map.size.y, 0.5, 0.02, str(size))
-		assert_eq(screen._lists_scroll.vertical_scroll_mode, ScrollContainer.SCROLL_MODE_AUTO)
 
 
 ## Pressing a kind's button posts it, says so and asks for a fresh view; the cross cancels.
