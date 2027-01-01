@@ -5,7 +5,7 @@ extends RefCounted
 ## drawn on `MapView` under the units (`under_units`), so that no disc or health box is ever
 ## covered. One stone per space, with a count when more were lost there, for `LIFETIME_MS` of game
 ## time from each loss or until the player removes it. A bearer's loss, one without a place (a
-## Builder lost out of sight) and one in a space the view does not contain get none.
+## Builder or Wagon lost out of sight) and one in a space the view does not contain get none.
 ## `space_of_tap` says which stone a tap on the map belongs to; it never takes the tap from the map.
 
 ## Three days of game time.

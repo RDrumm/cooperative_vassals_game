@@ -180,6 +180,8 @@ func test_tap_shows_the_claim_and_sends_the_wagon() -> void:
 	assert_eq(screen._status_label.text, BuildDesk.WAGON_SENT_TEXT)
 	assert_string_contains(strip.text(), BuildingStrip.ON_ITS_WAY_TEXT)
 	assert_false(button.visible)
+	assert_true(screen._build_desk.map_buildings.claim_route.is_empty(), "no whole way once sent")
+	assert_false(strip.text().contains(BuildingStrip.CLAIM_ROUTE_TEXT))
 	screen._build_desk.update_time(2000)
 	assert_false(button.visible, "the view from before the send does not bring it back")
 
@@ -220,6 +222,7 @@ func test_no_send_while_a_wagon_is_on_its_way() -> void:
 	var strip := screen._build_desk.strip
 	assert_string_contains(strip.text(), BuildingStrip.ON_ITS_WAY_TEXT)
 	assert_false(strip.action_button().visible)
+	assert_true(screen._build_desk.map_buildings.claim_route.is_empty())
 	strip._on_action()
 	assert_false(screen.service.claims._sending)
 
@@ -237,6 +240,26 @@ func test_the_strip_follows_the_view() -> void:
 	_show(screen, _body(0, 0))
 	assert_false(strip.visible)
 	screen._build_desk.update_time(2000)
+	assert_true(screen._build_desk.map_buildings.claim_route.is_empty())
+
+
+## An own Wagon out of sight that is bound for the town (#586) counts as on its way: no button and
+## no way drawn. One bound elsewhere does not.
+func test_a_wagon_out_of_sight_is_on_its_way() -> void:
+	var screen := await _tapped(FakeApiClient.new())
+	var strip := screen._build_desk.strip
+	var body := _body()
+	var wagons: Dictionary = body["wagons"]
+	var own: Array = wagons["own"]
+	var away := { "id": "w-away", "away": true, "destination": "1,0", "cargo": [] }
+	own.append(away)
+	_show(screen, body)
+	assert_true(strip.action_button().visible, "bound elsewhere")
+	away["destination"] = TOWN
+	_show(screen, body)
+	screen._build_desk.update_time(2000)
+	assert_string_contains(strip.text(), BuildingStrip.ON_ITS_WAY_TEXT)
+	assert_false(strip.action_button().visible)
 	assert_true(screen._build_desk.map_buildings.claim_route.is_empty())
 
 

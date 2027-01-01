@@ -49,7 +49,8 @@ func _view() -> GameView:
 
 func _lost_wagon(view: GameView) -> GameView.Loss:
 	for loss in view.losses:
-		if loss.kind == "wagon":
+		# The one lost in sight: `test_wagons_away.gd` covers a loss without a place.
+		if loss.kind == "wagon" and not loss.space.is_empty():
 			return loss
 	return null
 

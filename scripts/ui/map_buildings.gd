@@ -4,7 +4,7 @@ extends RefCounted
 ## (`under_units`): the view's own ones that are on the map and every other one it is sent, each in
 ## its owner's colour, another seat's also with its seat number. While a building is being chosen
 ## its Wagons' routes are dashed: the materials' from the hold and the goods' to the town. So is the
-## way of the Wagon that would claim an outer town (#505).
+## way of the Wagon that would claim an outer town (#505), in the player's colour (#586).
 
 ## Where a building stands, in hex sizes from the hex's centre: below the row of discs.
 const OFFSET := Vector2(0.0, 0.36)
@@ -82,7 +82,7 @@ func _draw_all() -> void:
 	if preview != null:
 		_draw_route(preview.materials_route, GamePalette.DESTINATION, radius)
 		_draw_route(preview.product_route, GamePalette.FULL_INTEL, radius)
-	_draw_route(claim_route, GamePalette.DESTINATION, radius)
+	_draw_route(claim_route, GamePalette.player_color(map.view.seat), radius)
 
 
 ## A method, so that a test can see what is drawn.

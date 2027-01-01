@@ -10,8 +10,10 @@ extends Control
 ## them (#421), and a badge marks each space the seat's own Builders are repairing (#451). The
 ## selected moving unit has a line along every hex it will cross, inside and outside vision
 ## (`RouteFinder`), and so has each Wagon the open `WagonInfo` shows (#549). An order not yet sent
-## has a dashed line along the route it would give. Idle bearers are dots in the own hold, lost ones
-## rings in the same row, and travelling bearers are letters in the space they are in, labelled with
+## has a dashed line along the route it would give. These paths are all in the walker's player
+## colour and start where the walker is, so only what is left of the way shows (#586). Idle bearers
+## are dots in the own hold, lost ones rings in the same row, and travelling bearers are letters in
+## the space they are in, labelled with
 ## where they are going, as are Wagons, drawn as carts (#503). A lighter progress marker moves along
 ## the edge from the server clock; it is a testing aid switched off with `show_progress`.
 ##
@@ -741,7 +743,7 @@ func _draw_units(on: MapCamera, radius: float, server_ms: int) -> void:
 	if preview.size() >= 2:
 		var dash := clampf(radius * PREVIEW_DASH, PREVIEW_DASH_MIN, PREVIEW_DASH_MAX)
 		_paint_dashed_line(preview, GamePalette.LINE, ROUTE_WIDTH + 2.0, dash)
-		_paint_dashed_line(preview, GamePalette.DESTINATION, ROUTE_WIDTH, dash)
+		_paint_dashed_line(preview, GamePalette.player_color(view.seat), ROUTE_WIDTH, dash)
 	for marker in markers:
 		var travel := marker.travel()
 		if travel == null or not show_progress:
