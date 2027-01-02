@@ -16,6 +16,8 @@ const MIN_FONT_SIZE := 14
 const MAX_PAGE_PIXELS := 16000
 ## Room for the space a label puts between its lines, per line.
 const LINE_GAP := 6.0
+## A generated map has no town names (#457): a game draws them, not the map.
+const TOWN_LABEL := "town"
 
 
 ## A view of a whole generated map as the game draws it: every space in vision, every road, hold and
@@ -48,9 +50,11 @@ static func view_of(map: Dictionary) -> GameView:
 		for town: String in domain["towns"] as Array:
 			view.towns[town] = seat
 			view.town_reserved[town] = seat
+			view.town_names[town] = TOWN_LABEL
 		for town: String in domain["outerTowns"] as Array:
 			view.towns[town] = GameView.UNCLAIMED
 			view.town_reserved[town] = seat
+			view.town_names[town] = TOWN_LABEL
 		for raw: Dictionary in domain["units"] as Array:
 			var unit := GameView.Unit.new()
 			unit.id = "%d-%d" % [seat, view.ally_units.size()]

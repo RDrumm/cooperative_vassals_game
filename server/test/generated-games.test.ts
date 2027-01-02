@@ -29,6 +29,7 @@ import { setRoadCondition, setUnitDestination, spawnUnit } from "../src/world/un
 import { loadView } from "../src/world/view.ts";
 import { cheapestPath, storedMapOf, worldOf } from "./fixtures/map.ts";
 import { createTestDatabase } from "./helpers.ts";
+import { loadTownNames } from "../src/world/town-name-store.ts";
 import type { TestDatabase } from "./helpers.ts";
 
 /** A hop into rough ground along an undamaged road, and the same with the road at 0. */
@@ -209,7 +210,9 @@ describe("games on generated maps", () => {
       for (const { seat } of map.domains) {
         const view = await loadView(world, id, seat, NO_PLAYER);
         assert.ok(view !== null);
-        assert.deepEqual(view.map.places, places, `seat ${String(seat)}`);
+        const stored = new Map((await loadTownNames(db.pool, id)).map((town) => [town.space, town.name]));
+        const named = places.towns.map((town) => ({ ...town, name: stored.get(town.space) }));
+        assert.deepEqual(view.map.places, { ...places, towns: named }, `seat ${String(seat)}`);
         assert.deepEqual(Object.keys(view.map.places).sort(), ["capital", "holds", "market", "roadExits", "towns"]);
       }
       assert.equal(places.holds.length, seats);

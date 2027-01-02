@@ -31,7 +31,7 @@ import { createTown } from "../src/world/town-store.ts";
 import { loadView } from "../src/world/view.ts";
 import { discMap } from "./fixtures/disc-map.ts";
 import { storedMapOf, worldOf } from "./fixtures/map.ts";
-import { createTestDatabase, testConfig } from "./helpers.ts";
+import { createTestDatabase, testConfig, withoutTownNames } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
 const HOUR = 3_600_000;
@@ -396,8 +396,9 @@ describe("camps in a game", () => {
     await qaSetIntel(world, id, 0, "s06", 100);
     const seen = async (): Promise<string> => {
       const view = await loadView(world, id, 0, NO_PLAYER);
+      assert.ok(view !== null);
       const reveal = await loadRevealView(world, id);
-      return JSON.stringify([{ ...view, revision: 0, serverTime: 0 }, { ...reveal, revision: 0, serverTime: 0 }]);
+      return JSON.stringify([{ ...withoutTownNames(view), revision: 0, serverTime: 0 }, { ...reveal, revision: 0, serverTime: 0 }]);
     };
     const before = await seen();
     const { campId } = await make(id, "s06", 2, 5);

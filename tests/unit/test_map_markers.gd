@@ -195,19 +195,21 @@ func _camera(area: Rect2) -> MapCamera:
 	return camera
 
 
-## Holds, towns, the market and the capital are named from the viewing seat's side; other spaces
-## have no name and the order row falls back to the hex id.
+## Holds, the market and the capital are named from the viewing seat's side and a town by its
+## name alone, own, another seat's or unclaimed (#457); other spaces have no name and the order row
+## falls back to the hex id.
 func test_place_names() -> void:
 	var view := GameView.new()
 	view.seat = 1
 	view.holds = { 0: "-3,0", 1: "3,-3" }
 	view.towns = { "1,1": 1, "2,2": 0, "4,4": GameView.UNCLAIMED }
 	view.town_reserved = { "1,1": 1, "2,2": 0, "4,4": 0 }
+	view.town_names = { "1,1": "Marrowford", "2,2": "Cinderwick", "4,4": "Thistlecombe" }
 	view.market = "0,0"
 	view.capital.assign(["0,1"])
 	var expected := {
-		"3,-3": "your hold", "-3,0": "Seat 0's hold", "1,1": "your town", "2,2": "Seat 0's town",
-		"4,4": "Seat 0's unclaimed town", "0,0": "the market", "0,1": "the capital", "9,9": "",
+		"3,-3": "your hold", "-3,0": "Seat 0's hold", "1,1": "Marrowford", "2,2": "Cinderwick",
+		"4,4": "Thistlecombe", "0,0": "the market", "0,1": "the capital", "9,9": "",
 	}
 	for space: String in expected:
 		assert_eq(MapMarkers.place_name(view, space), expected[space], space)

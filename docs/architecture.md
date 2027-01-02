@@ -344,7 +344,8 @@ game size (#356) and 11 sets terrain in percent with a smallest and largest size
 bridge settings (#358), 12 adds the outer towns (#345), 13 makes the outer ring fuller and resizes the capital (#364), 22 shortens the
 longest trip to an outer town (#474), 24 adds the Wagons (#503), 25 adds the building range and the deposit amounts
 (#395), 26 adds the timber and fish spots and what each resource is worth, and counts outer town trips in steps (#525),
-27 makes Builders a build queue (#530), 28 adds the towns' numbers (#504), 29 the training numbers (#508) and 30 replaces the daily healing with upkeep (#509);
+27 makes Builders a build queue (#530), 28 adds the towns' numbers (#504), 29 the training numbers (#508), 30 replaces the daily healing with upkeep (#509)
+and 38 widens the outer ring (#605);
 only the current version can be loaded.
 A new destination applies at once:
 the unit's own space stops it, a path that still starts with the hop under way keeps that hop's timing, and any other
@@ -353,7 +354,7 @@ to leave games and `dev.sh`, #334) gave each space hex coordinates and terrain a
 share an edge exactly when their hexes share a side. A game's changed road conditions are rows in `road_conditions`.
 `spawnUnit`, `setUnitDestination` and `setRoadCondition` are server functions with no route, and they do not check
 ownership (players' orders go through bearers, C2). The view adds `units.own` (`id`, `kind`, `space`, `travel`) for
-the caller's units wherever they are, `map.terrain`, `map.places` (`market`, `capital`, `holds` as `{seat, space}` and `towns` as `{seat, space, reservedFor}`, where `seat` is null while a town is unclaimed and only `reservedFor` will be able to claim it (#345; claiming, #505, fills in `seat`, below) and `roadExits` as `{space, from}`, the last hex of each road built to the map edge and the hex before it, so the client can draw that road to the edge (empty for a map stored before generator version 8, #402); public to every seat, design 2026-12-16, #335), and `road` (`{condition}` or null) on each edge for every seat.
+the caller's units wherever they are, `map.terrain`, `map.places` (`market`, `capital`, `holds` as `{seat, space}` and `towns` as `{seat, space, reservedFor, name}`, where `seat` is null while a town is unclaimed and only `reservedFor` will be able to claim it (#345; claiming, #505, fills in `seat`, below) and `roadExits` as `{space, from}`, the last hex of each road built to the map edge and the hex before it, so the client can draw that road to the edge (empty for a map stored before generator version 8, #402); public to every seat, design 2026-12-16, #335), and `road` (`{condition}` or null) on each edge for every seat.
 (Unit vision, allies and enemies: see M3-T3 under C1. QA spawns and orders units: 10.2.)
 
 **As built (#222).** Bearers are timed and routed like units: a hop takes `bearer_seconds_per_hop`, scaled by the same
@@ -594,6 +595,17 @@ worked out like a unit's route (`RouteFinder.wagon_route`, see the unit routes s
 `WagonState` (`scripts/game/wagon_state.gd`) reads the list: seen Wagons into `GameView.wagons`, away ones into
 `GameView.away_wagons`, which has no place, so the map and the popup cannot show them. Only `has_own_wagon_to` reads
 it, for the claim.
+
+**As built (#457, town names).** Migration 0045 adds `town_names(game_id, space, name)`, one row for every town on the map,
+unclaimed ones included, with each name once in a game. `createGame` draws them from `town-names.ts` with the system's
+random source, not the rules' generator or the map seed. When the server starts, and in `npm run migrate`,
+`nameUnnamedTowns` names the towns of games that have none (Remove when: no game made before #457 is left). It runs on one
+connection without the time limits, so a locked game row makes the start wait. A game it cannot name is logged and
+skipped; its views fail until it can be. A stored map without `outerTowns` gets its starting towns named (Remove when:
+no game made before #345 is left). A name is
+sent only in `map.places.towns`; other messages give a town's space. The client calls a town by that name
+alone, on the map and in text, its own, another seat's or unclaimed (`MapMarkers.place_name`); the owner shows by
+colour, flag and the unclaimed town's seat number.
 
 **As built (#504, towns).** Migration 0033 adds `towns(game_id, space, seat)`, a row for every owned town (the
 starting towns at creation; a claim, #505, adds more), `town_lines(game_id, space, good, request_hours, disabled, done_at)`, one

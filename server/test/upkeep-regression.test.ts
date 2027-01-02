@@ -115,13 +115,17 @@ describe("what upkeep must not change", () => {
         await qaSpawnUnit(world, id, { kind: "enemy", space: "a1" });
       }
       await qaSendWagon(world, id, { seat: 0, from: "b2", to: "A_hold", cargo: [{ good: "food", amount: 3 }] });
-      // Without the revision and the random ids, which differ between any two games.
+      // Without the revision, the random ids and the town names, which differ between any two games.
       const full = await view(id, 0);
       assert.notDeepEqual(full.upkeep.short, []);
       assert.notDeepEqual(full.upkeep.arriving, []);
       seen.push({
         ...full,
         revision: null,
+        map: {
+          ...full.map,
+          places: { ...full.map.places, towns: full.map.places.towns.map((town) => ({ ...town, name: null })) },
+        },
         wagons: full.wagons.own.map((wagon) => ({ ...wagon, id: null })),
         units: full.units.own.map((unit) => ({ ...unit, id: null })).sort((a, b) => a.space.localeCompare(b.space)),
         enemies: full.units.enemies,

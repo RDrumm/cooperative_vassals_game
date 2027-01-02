@@ -9,7 +9,7 @@ const HEADING_TEXT := "Waiting for a bearer (%d of %d)"
 var _view: GameView
 
 
-## "1. Order: Scout to your town" or "2. Message to Seat 2: hello".
+## "1. Order: Scout to Marrowford" or "2. Message to Seat 2: hello".
 static func item_text(view: GameView, item: SendQueueState.Item, number: int) -> String:
 	if item.kind == "order":
 		var who := "Unit"

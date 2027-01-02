@@ -203,7 +203,7 @@ func test_show_goes_to_the_raided_space() -> void:
 	var notice: LossNotice = screen.find_children("*", "PanelContainer", true, false).filter(
 		func(node: Node) -> bool: return node is LossNotice
 	)[0]
-	assert_string_starts_with(notice.text(), "Raid on your town")
+	assert_string_starts_with(notice.text(), "Raid on Marrowford")
 	assert_true(notice.show_button().visible)
 	notice.show_button().pressed.emit()
 	var map: MapView = screen.find_children("*", "Control", true, false).filter(

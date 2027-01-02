@@ -110,6 +110,7 @@ describe("the seat in an event payload", () => {
       copyFileSync(join(MIGRATIONS_DIR, "0021_rules_rng_key.sql"), join(earlier, "0021_rules_rng_key.sql"));
       copyFileSync(join(MIGRATIONS_DIR, "0030_stores.sql"), join(earlier, "0030_stores.sql"));
       copyFileSync(join(MIGRATIONS_DIR, "0033_towns.sql"), join(earlier, "0033_towns.sql"));
+      copyFileSync(join(MIGRATIONS_DIR, "0045_town_names.sql"), join(earlier, "0045_town_names.sql"));
       await runMigrations(db.pool, earlier);
       const gameId = await createGame(db.pool, new FakeWallClock(), { map: FIXTURE_MAP, seed: 1 });
       for (const table of TABLES) {

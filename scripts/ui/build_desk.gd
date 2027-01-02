@@ -12,7 +12,7 @@ const BUILDING_ADDED_TEXT := "%s added to the queue."
 const SITE_REMOVED_TEXT := "Job and its build site removed."
 const REMOVED_TEXT := "Removed."
 const ALREADY_QUEUED_TEXT := "Already in the queue."
-const WAGON_SENT_TEXT := "Wagon sent to claim the town."
+const WAGON_SENT_TEXT := "Wagon sent to claim %s."
 
 ## True while a command is on its way.
 var sending: bool = false
@@ -101,7 +101,7 @@ func close() -> void:
 func send_claim(space: String) -> void:
 	var view := _screen._poller.view
 	var command := _screen.service.claims.send.bind(_screen.entry.game_id, space, view)
-	if await _send(command, WAGON_SENT_TEXT) and strip.space == space:
+	if await _send(command, WAGON_SENT_TEXT % view.town_names[space]) and strip.space == space:
 		# The view as it is now: a poll answered during the send may have replaced `view`.
 		strip.mark_sent(_screen._poller.view)
 		_show_routes()
@@ -110,7 +110,7 @@ func send_claim(space: String) -> void:
 func _open_claim(space: String) -> void:
 	close()
 	strip.set_busy(sending)
-	strip.show_claim_offer(space)
+	strip.show_claim_offer(_screen._poller.view, space)
 	var request := _preview_request
 	var answer := await _screen.service.claims.preview(_screen.entry.game_id, space)
 	if not _still_wanted(request, answer):

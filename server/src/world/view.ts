@@ -10,6 +10,7 @@
  * when one of the seat's own towns or finished buildings stands on it (#587). Build sites give none.
  *
  * Nothing about the world outside a seat's vision is shown to it, apart from:
+ * - every town's name (`map.places.towns`, #457), the unclaimed outer towns included;
  * - every space and road, with its terrain and current condition, which roads are damaged (`map.damaged`, #421) and
  *   which towns and buildings, and how far (`map.damagedPlaces`, #507; design: infrastructure damage is public): not
  *   when or by what. What a raid took is in the owner's `losses` alone;
@@ -105,6 +106,8 @@ import { loadGame } from "./game.ts";
 import { GOODS, inGoodsOrder, supplyCap } from "./goods.ts";
 import { RAW_GOODS, REFINES } from "./town-store.ts";
 import type { RawGood } from "./town-store.ts";
+import { loadTownNames } from "./town-name-store.ts";
+import type { TownName } from "./town-name-store.ts";
 import { TOWN_CLOCK, requestChoices } from "./towns.ts";
 import { trainingCost, trainingMs } from "./training.ts";
 import type { TrainingConfig } from "./training.ts";
@@ -404,6 +407,8 @@ export interface WorldSnapshot {
   losses: readonly LossState[];
   /** Who owns each town now, the claimed outer towns included (#505). */
   townOwners: readonly { space: SpaceId; seat: number }[];
+  /** The name of every town on the map, unclaimed ones included (#457). */
+  townNames: readonly TownName[];
   /** What the viewing seat's hold holds. */
   supply: readonly SupplyState[];
   /** The refining lines of the viewing seat's towns, and what waits there for a Wagon. */
@@ -657,6 +662,9 @@ export interface RunningFightView extends FightModifiers {
   space: SpaceId;
 }
 
+/** The public places, each town with its name, the same for every seat (#457). */
+export type PlacesView = Omit<MapPlaces, "towns"> & { towns: (MapPlaces["towns"][number] & { name: string })[] };
+
 export interface SeatView {
   serverTime: number;
   /** The game clock's speed multiplier (1 is real time); the same for every seat. */
@@ -686,7 +694,7 @@ export interface SeatView {
      */
     damagedPlaces: { space: SpaceId; kind: "town" | "building"; level: number; maxLevel: number }[];
     /** The market, the capital and every seat's holds and towns: public like terrain and roads (2026-12-16). */
-    places: MapPlaces;
+    places: PlacesView;
   };
   units: {
     own: OwnUnitView[];
@@ -804,13 +812,20 @@ function upkeepView(snapshot: WorldSnapshot, seat: number, ownWagons: readonly O
 
 /**
  * The public places, each town with the seat that owns it now: a claim is told to every seat at once, wherever its
- * vision is (designer, #505). The reservation is the map's.
+ * vision is (designer, #505). The reservation is the map's. Every town has a name (#457).
  */
-function placesOf({ map, townOwners }: WorldSnapshot): MapPlaces {
+function placesOf({ map, townOwners, townNames }: WorldSnapshot): PlacesView {
   const owners = new Map(townOwners.map((town) => [town.space, town.seat]));
+  const names = new Map(townNames.map((town) => [town.space, town.name]));
   return {
     ...map.places,
-    towns: map.places.towns.map((town) => ({ ...town, seat: owners.get(town.space) ?? town.seat })),
+    towns: map.places.towns.map((town) => {
+      const name = names.get(town.space);
+      if (name === undefined) {
+        throw new Error(`The town on ${town.space} has no name`);
+      }
+      return { ...town, seat: owners.get(town.space) ?? town.seat, name };
+    }),
   };
 }
 
@@ -1601,6 +1616,7 @@ export async function loadView(
         })),
         townGoods: townGoodRows.rows,
         townOwners: townOwnerRows.rows,
+        townNames: await loadTownNames(client, gameId),
         nextTownWagonAt: townClock.rows[0] === undefined ? null : Number(townClock.rows[0].due_at),
         damaged,
         damagedPlaces: damagedPlaces.rows,

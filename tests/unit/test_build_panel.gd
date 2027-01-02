@@ -167,7 +167,7 @@ func test_panel_lists_builders_and_jobs() -> void:
 		panel.job_lines(),
 		[
 			"1. Repair road: 0,1\nBuilder 1 repairing, 1 h left",
-			"2. Repair town and road: your town\nPaused: Builder lost",
+			"2. Repair town and road: Marrowford\nPaused: Builder lost",
 			"3. Repair: Seat 2's hold\nWaiting",
 			"4. Build lumber camp: 1,-1\nWaiting",
 		] as Array[String],

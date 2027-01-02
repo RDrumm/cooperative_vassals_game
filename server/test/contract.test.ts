@@ -69,6 +69,10 @@ function atHold(seat: number, slot: number): BearerState {
 
 const V1 = "70000000-0000-4000-8000-000000000001";
 const V2 = "70000000-0000-4000-8000-000000000002";
+/** One for each town of `HEX_ID_WORLD`, written out so that changing the server's list leaves the fixtures alone. */
+const TOWN_NAMES_SHOWN = [
+  "Marrowford", "Cinderwick", "Thistlecombe",
+];
 const M1 = "10000000-0000-4000-8000-000000000001";
 const M2 = "10000000-0000-4000-8000-000000000002";
 const M3 = "10000000-0000-4000-8000-000000000003";
@@ -252,6 +256,7 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       { seat: 0, space: "-2,0", good: "gold", amount: 2 },
     ],
     townOwners: HEX_ID_WORLD.places.towns.flatMap(({ space, seat }) => (seat === null ? [] : [{ space, seat }])),
+    townNames: HEX_ID_WORLD.places.towns.map(({ space }, index) => ({ space, name: TOWN_NAMES_SHOWN[index] ?? "" })),
     nextTownWagonAt: 9000,
     // Neither seat has food, so both are warned; seat 0's Wagon brings some in time.
     nextUpkeepAt: 86_400_000,

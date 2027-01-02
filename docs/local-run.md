@@ -150,7 +150,7 @@ A game made before #507 cannot be loaded (ruleset version 33).
 1. **Damage your town.** Place a raider on or beside one of your towns, with no Soldier near either, and run
    `dev.sh qa raid <raider>`. A raid picks one space in reach at random, so repeat it until the answer's `hit` names
    the town. The town gets a crack badge, its panel says "Damaged: refining slowed", and if it stored goods a strip
-   says "Raid on your town" with what was taken; "Show" goes there. Window 2 shows the badge and nothing of the theft.
+   says "Raid on <name>", the town's name, with what was taken; "Show" goes there. Window 2 shows the badge and nothing of the theft.
 2. **Raid it again** until the badge is an orange cross on a dark disc: the panel says "Damaged: no refining".
 3. **Repair it.** Tap the town and press "Repair". With its road damaged too, the Builder takes 4 hours for the town
    and then 4 for the road.
