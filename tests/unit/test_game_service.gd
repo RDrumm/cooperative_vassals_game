@@ -75,6 +75,7 @@ func _view_result(revision: int, server_time: int = 1000) -> ApiResult:
 			"buildings": { "own": [], "others": [] },
 			"vision": [],
 			"intel": [],
+			"sendQueue": { "limit": 10, "items": [] },
 			"frozenSeats": [], "kickVotes": [], "isHost": false, "inviteCode": null,
 			"messages": [],
 		},
@@ -169,9 +170,9 @@ func test_send_message_reuses_a_pending_key_only_for_the_same_command() -> void:
 func test_send_message_rejection_drops_key() -> void:
 	var api := FakeApiClient.new()
 	var service := GameService.new(_session(api))
-	api.queue(ApiResult.failure(409, "no_bearer_available", "Every bearer is away."))
+	api.queue(ApiResult.failure(409, "send_queue_full", "The list is full."))
 	var result := await service.send_message("g1", 2, "x")
-	assert_eq(result.error_code, "no_bearer_available")
+	assert_eq(result.error_code, "send_queue_full")
 	assert_false(service.has_pending_key("g1", 2, "x"))
 
 

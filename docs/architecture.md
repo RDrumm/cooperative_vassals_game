@@ -903,6 +903,11 @@ due at once when the seat has something waiting; its handler sends items first f
 or message keeps the item's id and is stamped (`sent_at`, and an order's sequence number) with that time. A removed
 unit's waiting orders are deleted with it, and a frozen seat's whole list at the freeze.
 
+*Client.* `SendQueueState` parses `sendQueue` and `GameService.queued` (`QueueCommands`) moves and removes, without
+idempotency keys; removing also drops the key of an unanswered send of the same thing. `SendQueuePanel` is the
+"Waiting for a bearer" list at the top of the inbox, shown while something waits, and `SendQueueDesk` sends for it. Its
+dragging is `ReorderList`, shared with the build queue's `BuildPanel`.
+
 ### C2. Order precedence: newest send wins (one-way)
 
 When a player sends an order to a unit, the server stamps it with a per-unit sequence number taken from the

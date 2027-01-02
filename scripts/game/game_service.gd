@@ -12,6 +12,8 @@ var training: TrainingCommands
 var buildings: BuildingCommands
 ## The calls about claiming outer towns.
 var claims: ClaimCommands
+## The calls about what waits for a free bearer.
+var queued: QueueCommands
 var _session: Session
 ## Keys of commands whose outcome is unknown, by command signature.
 var _pending_keys: Dictionary = { }
@@ -30,6 +32,7 @@ func _init(p_session: Session) -> void:
 	training = TrainingCommands.new(_send_keyed, _pending_keys, _session)
 	buildings = BuildingCommands.new(_send_keyed, _pending_keys, _session)
 	claims = ClaimCommands.new(_send_keyed, _pending_keys, _session)
+	queued = QueueCommands.new(_session, _forget_queued)
 
 
 ## The games this account has a seat in and the ids of the games it was removed from:
@@ -151,6 +154,21 @@ func send_order(game_id: String, unit_id: String, destination: String) -> ApiRes
 	if not result.is_retryable():
 		_pending_orders.erase(unit_key)
 	return result
+
+
+## Whether an accepted order or message waits for a free bearer instead of having left (#496).
+static func is_queued(result: ApiResult) -> bool:
+	return result.ok and result.body.get("queued") == true
+
+
+## Forgets the unanswered send that queued `item`, so sending the same again is a new command.
+func _forget_queued(game_id: String, item: SendQueueState.Item) -> void:
+	if item.kind == "message":
+		_pending_keys.erase(_signature(game_id, item.to_seat, item.body, item.place))
+		return
+	var pending: Dictionary = _pending_orders.get("%s|%s" % [game_id, item.unit_id], { })
+	if pending.get("destination") == item.destination:
+		forget_order(game_id, item.unit_id)
 
 
 ## Forgets the unit's unanswered order, so the next one gets a new key even for the same

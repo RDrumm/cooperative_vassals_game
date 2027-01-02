@@ -58,6 +58,8 @@ signal back_requested
 const SEND_LOST_TEXT := "Message not sent: %s Press Send again."
 const ORDER_LOST_TEXT := "Order not sent: %s Press Send again."
 const ORDER_SENT_TEXT := "Order sent."
+const ORDER_QUEUED_TEXT := "Order waiting for a free bearer. It is listed in the inbox."
+const MESSAGE_QUEUED_TEXT := "Message waiting for a free bearer. It is listed in the inbox."
 const REMOVED_TEXT := "You were removed from this game."
 const VOTE_LOST_TEXT := "Vote not sent: %s Press the button again."
 const VOTE_SENT_TEXT := "Vote sent."
@@ -126,6 +128,7 @@ var _build_button: Button
 var _build_panel: BuildPanel
 var _repair_strip: RepairStrip
 var _build_desk: BuildDesk
+var _queue_desk: SendQueueDesk
 ## Counts the openings of the Fights view, so an answer to an earlier one is dropped.
 var _fights_request: int = 0
 var _inbox_box: VBoxContainer
@@ -336,6 +339,8 @@ func _build() -> void:
 	scroll.add_child(lists)
 	_inbox_box = VBoxContainer.new()
 	lists.add_child(_inbox_box)
+	_queue_desk = SendQueueDesk.new(self)
+	_inbox_box.add_child(_queue_desk.panel)
 	_received_box = _add_list(_inbox_box, "Received")
 	_sent_box = _add_list(_inbox_box, "Sent")
 	_seats_panel = SeatsPanel.new()
@@ -647,7 +652,7 @@ func send() -> void:
 	if result.ok:
 		_place_desk.clear_sent()
 		_text_edit.text = ""
-		_status_label.text = ""
+		_status_label.text = MESSAGE_QUEUED_TEXT if GameService.is_queued(result) else ""
 		refresh_now()
 	elif lost:
 		_status_label.text = SEND_LOST_TEXT % result.error_message
@@ -668,6 +673,7 @@ func _on_view_changed(view: GameView) -> void:
 	_hold_desk.show_view(view)
 	_fight_strip.refresh(view)
 	_build_desk.show_view(view)
+	_queue_desk.show_view(view)
 	service.towns.settle(entry.game_id, view)
 	if _town_panel.visible:
 		_town_panel.show_view(view)
@@ -749,7 +755,8 @@ func _on_space_tapped(space: String, unit_id: String = "") -> void:
 		_build_desk.open_for(space, now)
 		_place_strips()
 		_town_desk.open_for(space, now)
-	if not was_selecting and _orders.is_selecting() and _status_label.text == ORDER_SENT_TEXT:
+	var order_reported := _status_label.text in [ORDER_SENT_TEXT, ORDER_QUEUED_TEXT]
+	if not was_selecting and _orders.is_selecting() and order_reported:
 		_status_label.text = ""
 	_update_order_bar()
 
@@ -803,7 +810,7 @@ func send_order() -> void:
 		_banner.observe(result)
 	if result.ok:
 		_orders.clear()
-		_status_label.text = ORDER_SENT_TEXT
+		_status_label.text = ORDER_QUEUED_TEXT if GameService.is_queued(result) else ORDER_SENT_TEXT
 		refresh_now()
 	else:
 		_orders.sync(_poller.view)
@@ -855,6 +862,7 @@ func _show_removed() -> void:
 	_notice_label.text = REMOVED_TEXT
 	_notice_label.visible = true
 	_upkeep.clear()
+	_queue_desk.panel.visible = false
 	_seats_button.button_pressed = false
 	_seats_button.disabled = true
 	_fights_button.button_pressed = false
