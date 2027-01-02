@@ -34,6 +34,13 @@ func show_view(view: GameView) -> void:
 		_rebuild()
 
 
+## Forgets the view and hides the list, also while a row is held.
+func clear() -> void:
+	_view = null
+	_dragged = ""
+	_rebuild()
+
+
 ## The heading as shown, or "" while the list is hidden.
 func heading() -> String:
 	if not visible or get_child_count() == 0:

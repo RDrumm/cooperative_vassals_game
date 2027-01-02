@@ -646,13 +646,17 @@ func send() -> void:
 	var result := await service.send_message(entry.game_id, _draft.recipient, _draft.text, place)
 	if not is_inside_tree():
 		return
+	# The status line now holds the send's outcome, so an accepted poll must not clear it.
+	_poll_error_shown = false
 	var lost := ConnectionBanner.is_connection_failure(result)
 	if not lost:
 		_banner.observe(result)
 	if result.ok:
 		_place_desk.clear_sent()
 		_text_edit.text = ""
-		_status_label.text = MESSAGE_QUEUED_TEXT if GameService.is_queued(result) else ""
+		_status_label.text = ""
+		if GameService.is_queued(result):
+			_queue_desk.report_queued(result, MESSAGE_QUEUED_TEXT)
 		refresh_now()
 	elif lost:
 		_status_label.text = SEND_LOST_TEXT % result.error_message
@@ -810,7 +814,9 @@ func send_order() -> void:
 		_banner.observe(result)
 	if result.ok:
 		_orders.clear()
-		_status_label.text = ORDER_QUEUED_TEXT if GameService.is_queued(result) else ORDER_SENT_TEXT
+		_status_label.text = ORDER_SENT_TEXT
+		if GameService.is_queued(result):
+			_queue_desk.report_queued(result, ORDER_QUEUED_TEXT)
 		refresh_now()
 	else:
 		_orders.sync(_poller.view)
@@ -862,7 +868,7 @@ func _show_removed() -> void:
 	_notice_label.text = REMOVED_TEXT
 	_notice_label.visible = true
 	_upkeep.clear()
-	_queue_desk.panel.visible = false
+	_queue_desk.panel.clear()
 	_seats_button.button_pressed = false
 	_seats_button.disabled = true
 	_fights_button.button_pressed = false
@@ -942,6 +948,7 @@ func _vote(command: Callable, sent_text: String = VOTE_SENT_TEXT) -> void:
 func _on_refresh_accepted() -> void:
 	_removal_ruled_out = false
 	_banner.recovered()
+	_queue_desk.settle_notice()
 	if _poll_error_shown or _status_label.text == CODE_COPIED_TEXT:
 		_poll_error_shown = false
 		_status_label.text = ""

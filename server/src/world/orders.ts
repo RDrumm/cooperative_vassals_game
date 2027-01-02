@@ -163,10 +163,6 @@ export async function sendOrder(deps: WorldDeps, input: SendOrderInput): Promise
 
     // A repeat is answered before anything else is checked, so a retry gets the first result even when the unit is
     // gone or every bearer is away.
-    const queued = await earlierQueuedSend(client, game.id, input.fromSeat, "order", key);
-    if (queued !== undefined) {
-      return { value: { orderId: queued, queued: true }, changed: false };
-    }
     const earlier = await client.query<{ id: string; sent_at: string }>(
       "SELECT id, sent_at FROM orders WHERE game_id = $1 AND sender_seat = $2 AND idempotency_key = $3",
       [game.id, input.fromSeat, key],
@@ -174,6 +170,11 @@ export async function sendOrder(deps: WorldDeps, input: SendOrderInput): Promise
     const first = earlier.rows[0];
     if (first !== undefined) {
       return { value: { orderId: first.id, sentAt: Number(first.sent_at) }, changed: false };
+    }
+    // Only while no row exists: a queued item that has left answers as a sent one.
+    const queued = await earlierQueuedSend(client, game.id, input.fromSeat, "order", key);
+    if (queued !== undefined) {
+      return { value: { orderId: queued, queued: true }, changed: false };
     }
 
     if (game.status !== "running") {

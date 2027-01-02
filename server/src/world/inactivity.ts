@@ -7,9 +7,9 @@
  *
  * If the kicked seat was the host, the host role passes on and the invite code goes (#302, `invites.ts`).
  *
- * A kicked seat is frozen (#301): no orders or messages are accepted for it, what waits for a bearer is dropped (#496), its bearers still on the way out are
- * dropped, and every other seat's view names it and the reason. The one exception is the QA order (`orderAtOnce`), kept
- * as a tester tool (designer, 2026-12-12).
+ * A kicked seat is frozen (#301): no orders or messages are accepted for it, what waits for a bearer is dropped
+ * (#496), its bearers still on the way out are dropped, and every other seat's view names it and the reason. The one
+ * exception is the QA order (`orderAtOnce`), kept as a tester tool (designer, 2026-12-12).
  *
  * Each occupied seat has one pending `seat_inactivity` event. Opening the game does not move it: when it fires, it
  * either kicks or queues itself again for the days that are left.

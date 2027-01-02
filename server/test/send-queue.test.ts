@@ -275,7 +275,7 @@ describe("orders and messages waiting for a bearer", () => {
     assert.deepEqual(await waiting(), []);
   });
 
-  /** Guards retries: the same key answers the first reply while it waits, after it left and after it was removed, and queues nothing again; orders and messages keep their own keys. */
+  /** Guards retries: the same key answers the queued reply while it waits and after it was removed, the sent reply with its time once it has left, and queues nothing again; orders and messages keep their own keys. */
   it("answers a repeated key with the first reply", async () => {
     const [first] = await busy();
     const unit = await spawn("a2");
@@ -288,9 +288,11 @@ describe("orders and messages waiting for a bearer", () => {
     assert.deepEqual(await waiting(), [id, orderId]);
     assert.equal((await post(`queued/${orderId}/remove`, {})).status, 200);
     assert.equal(await queued(order(unit, "hub", key)), orderId);
+    const ordered = await queued(order(unit, "a1"));
     await advanceTo(first);
-    assert.equal(await queued(message("once", key)), id);
-    assert.deepEqual(await waiting(), []);
+    assert.deepEqual((await message("once", key)).body, { messageId: id, sentAt: first });
+    assert.equal(await queued(order(unit, "hub", key)), orderId);
+    assert.deepEqual(await waiting(), [ordered]);
     assert.equal((await rows("SELECT 1 FROM messages WHERE game_id = $1 AND body = 'once'")).length, 1);
   });
 

@@ -232,7 +232,7 @@ func test_a_queued_message_is_accepted() -> void:
 		screen._text_edit.text_changed.emit("hi")
 		var reply: Dictionary = case[0]
 		api.queue(ApiResult.success(200, reply))
-		api.queue(_view([]))
+		api.queue(_view([_letter("m", "hi")], 2))
 		await screen.send()
 		assert_eq(screen._status_label.text, case[1])
 		assert_eq(screen._text_edit.text, "")
@@ -246,12 +246,60 @@ func test_a_queued_order_is_accepted() -> void:
 	screen._map.space_tapped.emit("3,-3", "")
 	screen._map.space_tapped.emit("2,-2", "")
 	api.queue(ApiResult.success(200, { "orderId": "o", "queued": true }))
-	api.queue(_view([]))
+	api.queue(_view([_order("o")], 2))
 	await screen.send_order()
 	assert_eq(screen._status_label.text, GameScreen.ORDER_QUEUED_TEXT)
 	assert_false(screen._orders.is_selecting())
 	screen._map.space_tapped.emit("3,-3", "")
 	assert_eq(screen._status_label.text, "")
+
+
+## The "waiting" status stays while the item is listed, also when an answer to a request from
+## before the send does not list it, and goes once a later view no longer has it.
+func test_the_waiting_status_goes_when_the_item_has_left() -> void:
+	var api := DeferredApiClient.new()
+	var session := Session.new(api, _store)
+	session.load_saved()
+	var entry := GameEntry.new()
+	entry.game_id = "g1"
+	entry.seat = 0
+	entry.seat_count = 3
+	var screen := GameScreen.new()
+	screen.service = GameService.new(session)
+	screen.entry = entry
+	add_child_autofree(screen)
+	await wait_process_frames(2)
+	api.answer(0, _view([]))
+	screen.refresh_now()
+	screen._text_edit.text = "hi"
+	screen._text_edit.text_changed.emit("hi")
+	screen.send()
+	api.answer(2, ApiResult.success(200, { "messageId": "m", "queued": true }))
+	api.answer(1, _view([], 2))
+	assert_eq(screen._status_label.text, GameScreen.MESSAGE_QUEUED_TEXT, "an older request")
+	screen.refresh_now()
+	api.answer(3, _view([_letter("m", "hi")], 3))
+	assert_eq(screen._status_label.text, GameScreen.MESSAGE_QUEUED_TEXT, "still listed")
+	screen.refresh_now()
+	api.answer(4, _view([], 4))
+	assert_eq(screen._status_label.text, "")
+
+
+## An earlier poll error does not make the next accepted poll wipe the "waiting" status.
+func test_a_poll_error_before_a_send_does_not_wipe_the_status() -> void:
+	var api := FakeApiClient.new()
+	var screen := await _screen(api, [])
+	api.queue(ApiResult.failure(409, "x", "Poll refused."))
+	screen.refresh_now()
+	await wait_process_frames(2)
+	assert_eq(screen._status_label.text, "Poll refused.")
+	screen._text_edit.text = "hi"
+	screen._text_edit.text_changed.emit("hi")
+	api.queue(ApiResult.success(200, { "messageId": "m", "queued": true }))
+	api.queue(_view([_letter("m", "hi")], 2))
+	await screen.send()
+	await wait_process_frames(2)
+	assert_eq(screen._status_label.text, GameScreen.MESSAGE_QUEUED_TEXT)
 
 
 ## A full list refuses the send with the server's words and keeps the draft.
@@ -304,7 +352,10 @@ func test_removed_from_the_game_hides_the_list() -> void:
 	var api := FakeApiClient.new()
 	var screen := await _screen(api, [_order("a")])
 	screen.set_inbox_collapsed(false)
+	await wait_process_frames(2)
+	_panel(screen).start_drag("a")
 	screen._show_removed()
+	await wait_process_frames(2)
 	assert_false(_panel(screen).visible)
 
 

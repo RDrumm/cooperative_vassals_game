@@ -222,10 +222,6 @@ export async function sendMessage(deps: WorldDeps, input: SendMessageInput): Pro
 
     // A repeat is answered before anything else is checked, so a retry after the first call used the last bearer
     // still gets the first result.
-    const queued = await earlierQueuedSend(client, game.id, input.fromSeat, "message", key);
-    if (queued !== undefined) {
-      return { value: { messageId: queued, queued: true }, changed: false };
-    }
     const earlier = await client.query<MessageDbRow>(
       "SELECT id, sent_at FROM messages WHERE game_id = $1 AND sender_seat = $2 AND idempotency_key = $3",
       [game.id, input.fromSeat, key],
@@ -233,6 +229,11 @@ export async function sendMessage(deps: WorldDeps, input: SendMessageInput): Pro
     const first = earlier.rows[0];
     if (first !== undefined) {
       return { value: { messageId: first.id, sentAt: Number(first.sent_at) }, changed: false };
+    }
+    // Only while no row exists: a queued item that has left answers as a sent one.
+    const queued = await earlierQueuedSend(client, game.id, input.fromSeat, "message", key);
+    if (queued !== undefined) {
+      return { value: { messageId: queued, queued: true }, changed: false };
     }
 
     if (game.status !== "running") {

@@ -894,7 +894,8 @@ finds the inbox with its full history, sent and received (decided 2026-10-31).
 not read). `POST /games/:id/messages` and `.../orders` keep their requests. With no free bearer, or with earlier sends
 still waiting, they check the send as usual and add it to `queued_sends`, replying `{messageId|orderId, queued: true}`
 instead of `{..., sentAt}`; a full list is 409 `send_queue_full` (the former `no_bearer_available` is gone). The key is
-kept in `queued_send_keys`, so a repeat answers that reply while the item waits, after it left and after it was removed.
+kept in `queued_send_keys`, so a repeat answers that reply while the item waits and after it was removed; once it has
+left, a repeat answers the sent reply with its `sentAt`.
 `POST /games/:id/queued/:itemId/remove` and `.../move` (`{before: id|null}`) reply `{}`; an item that has left, is
 unknown or is another seat's is 404 `queued_not_found`. No `orders` or `messages` row exists until departure, so no
 other read can meet a waiting item; the view lists it for its own seat only

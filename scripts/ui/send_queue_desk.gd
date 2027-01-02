@@ -12,6 +12,11 @@ var panel := SendQueuePanel.new()
 var sending: bool = false
 
 var _screen: GameScreen
+## The item the status line says is waiting, "" for none, that text, and the requests made before
+## it was queued.
+var _noticed: String = ""
+var _notice: String = ""
+var _asked_before: int = 0
 
 
 func _init(screen: GameScreen) -> void:
@@ -24,6 +29,29 @@ func _init(screen: GameScreen) -> void:
 
 func show_view(view: GameView) -> void:
 	panel.show_view(view)
+
+
+## Says in the status line that the send `result` queued waits, until the item is no longer listed.
+func report_queued(result: ApiResult, text: String) -> void:
+	_screen._status_label.text = text
+	_noticed = str(result.body.get("messageId", result.body.get("orderId", "")))
+	_notice = text
+	_asked_before = _screen._poller.requests_made
+
+
+## Takes that text off once a view asked for after the send no longer lists the item. Call it for
+## every accepted answer.
+func settle_notice() -> void:
+	var poller := _screen._poller
+	if _noticed.is_empty() or poller.accepted_request <= _asked_before:
+		return
+	for item in poller.view.send_queue.items:
+		if item.id == _noticed:
+			return
+	# A later command may have written over it.
+	if _screen._status_label.text == _notice:
+		_screen._status_label.text = ""
+	_noticed = ""
 
 
 func move(item_id: String, before: String) -> void:
