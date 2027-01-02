@@ -23,6 +23,7 @@ import type { Hop, RoadCondition } from "./movement.ts";
 import { runCommand } from "./settle.ts";
 import type { CommandContext, CommandOutcome, EventContext, EventHandlers, WorldDeps } from "./settle.ts";
 import type { Ruleset } from "./ruleset.ts";
+import { dropQueuedOrders } from "./send-queue-store.ts";
 import { noteSeenDeliveries } from "./sightings.ts";
 
 export const UNIT_ARRIVE = "unit_arrive";
@@ -239,6 +240,7 @@ export async function removeUnit(client: pg.PoolClient, moment: Moment, unitId: 
   }
   await cancelArrival(client, moment.gameId, unit.id);
   await client.query("DELETE FROM units WHERE game_id = $1 AND id = $2", [moment.gameId, unit.id]);
+  await dropQueuedOrders(client, moment.gameId, unit.id);
   await refreshIntel({ client, ...moment });
   await syncFights(client, moment);
   return true;

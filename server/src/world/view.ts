@@ -35,6 +35,8 @@
  *   is in vision and it is away from its own hold, with its seat, the space, and while walking its step and where it is
  *   going. Intel never matters, and Builders give no vision;
  * - its own intel levels, among them the full level on each of its towns' spaces (#587);
+ * - its own orders and messages waiting for a free bearer (`sendQueue`, #496), in the order they leave. Nothing of a
+ *   waiting one is in any other seat's view, which learns of it only as it learns of any bearer once one has left;
  * - its own training queue (`training.queue`, #508), with when the unit in training is done; no other seat's is in a
  *   view. What training costs and takes is the game's numbers, the same for every seat;
  * - its own upkeep (`upkeep`, #509, MH-17): when the next one is, what its units cost then, what its supply alone does
@@ -118,6 +120,8 @@ import type { Invite } from "./invites.ts";
 import { loadKickVotes } from "./kick-votes.ts";
 import type { KickVote } from "./kick-votes.ts";
 import { NO_PLAYER, holdsSeat } from "./seat-access.ts";
+import { loadQueuedSends } from "./send-queue-store.ts";
+import type { QueuedContent, QueuedSend } from "./send-queue-store.ts";
 import type { FreezeReason, SeatActor } from "./seat-access.ts";
 import { FULL_INTEL, intelChangesAt, intelGround, intelLevelAt } from "./intel.ts";
 import type { IntelState } from "./intel.ts";
@@ -343,8 +347,12 @@ export type ViewConfig = Pick<
   | "building_build_hours"
   | "building_output_amount"
   | `build_cost_${BuildingKind}_wood`
+  | "send_queue_limit"
 > &
   TrainingConfig;
+
+/** One order or message of the viewing seat that waits for a free bearer (#496). */
+export type QueuedSendView = { id: string } & QueuedContent;
 
 /** One unit of a seat's training queue as stored. */
 export interface TrainingState {
@@ -417,6 +425,8 @@ export interface WorldSnapshot {
   /** The road conditions that differ from the map's, raid damage included. */
   roads: readonly RoadCondition[];
   messages: readonly MessageView[];
+  /** What the viewing seat has waiting for a bearer, in the order it leaves. */
+  sendQueue: readonly QueuedSend[];
   /** The game's frozen seats. */
   frozenSeats: readonly FrozenSeat[];
   /** The open kick votes, tallied for the viewing seat: no other seat's yes is in the snapshot. */
@@ -717,6 +727,8 @@ export interface SeatView {
   vision: SpaceId[];
   intel: IntelView[];
   messages: MessageView[];
+  /** The viewing seat's orders and messages waiting for a free bearer (#496), and the most it can hold. */
+  sendQueue: { limit: number; items: QueuedSendView[] };
   /** The viewing seat's destroyed units, oldest first. */
   losses: LossView[];
   /** Every good of the viewing seat's own supply, in `GOODS` order (#502). */
@@ -1113,6 +1125,11 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
           : message,
       ),
     // Filtered again, though only the seat's own rows are read, and field by field.
+    sendQueue: {
+      limit: snapshot.config.send_queue_limit,
+      items: snapshot.sendQueue.filter((item) => item.seat === seat).map(queuedSendView),
+    },
+    // Filtered again, though only the seat's own rows are read, and field by field.
     losses: snapshot.losses
       .filter((loss) => loss.seat === seat)
       .map(({ unitId, kind, space, lostAt, cargo, missing, robbed }) => ({
@@ -1151,6 +1168,15 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
     isHost: snapshot.invite.hostSeat === seat,
     inviteCode: snapshot.invite.hostSeat === seat ? snapshot.invite.code : null,
   };
+}
+
+/** A waiting item as its owner gets it: without its seat and its send command's key. */
+function queuedSendView(item: QueuedSend): QueuedSendView {
+  if (item.kind === "order") {
+    return { id: item.id, kind: item.kind, unitId: item.unitId, destination: item.destination };
+  }
+  const { id, kind, toSeat, body, place } = item;
+  return { id, kind, toSeat, body, ...(place === undefined ? {} : { place }) };
 }
 
 export interface BearerDbRow {
@@ -1544,6 +1570,8 @@ export async function loadView(
     const kickVotes = await loadKickVotes(client, gameId, seat);
     const messages = await queryVisibleMessages(client, gameId, seat);
     const invite = await loadInvite(client, deps.inviteKey ?? null, gameId, seat);
+    // Only the viewing seat's queue is read at all; `buildView` filters by seat again.
+    const sendQueue = await loadQueuedSends(client, gameId, seat);
     return buildView(
       {
         serverTime: new GameClock(game.clock, deps.wall).now(),
@@ -1594,6 +1622,7 @@ export async function loadView(
         damagedPlaces: damagedPlaces.rows,
         roads,
         messages,
+        sendQueue,
         frozenSeats,
         kickVotes,
         invite,

@@ -21,6 +21,7 @@ import type { SpaceId } from "./game-map.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
 import { syncFights } from "./combat.ts";
 import { takeCargo } from "./goods.ts";
+import { bearerFreed } from "./send-queue-store.ts";
 import { loadVisionSources, visionOf } from "./vision.ts";
 import type { Moment } from "./units.ts";
 
@@ -357,11 +358,15 @@ async function pauseAndResume(client: pg.PoolClient, { gameId, now, schedule }: 
 async function restore(client: pg.PoolClient, moment: Moment): Promise<void> {
   const free = `NOT EXISTS (SELECT 1 FROM enemies e WHERE e.game_id = s.game_id AND e.space = s.hold_space
     AND e.kind = 'raider')`;
-  await client.query(
+  const bearers = await client.query<{ seat: number }>(
     `UPDATE bearers b SET state = 'at_hold', lost_until = NULL FROM seats s
-     WHERE s.game_id = b.game_id AND s.index = b.seat AND b.game_id = $1 AND b.lost_until <= $2 AND ${free}`,
+     WHERE s.game_id = b.game_id AND s.index = b.seat AND b.game_id = $1 AND b.lost_until <= $2 AND ${free}
+     RETURNING b.seat`,
     [moment.gameId, moment.now],
   );
+  for (const seat of new Set(bearers.rows.map((row) => row.seat).sort((a, b) => a - b))) {
+    await bearerFreed(client, moment.gameId, seat, moment.now, moment.schedule);
+  }
   await client.query(
     `UPDATE builders b SET state = 'at_hold', lost_until = NULL FROM seats s
      WHERE s.game_id = b.game_id AND s.index = b.seat AND b.game_id = $1 AND b.lost_until <= $2 AND ${free}`,

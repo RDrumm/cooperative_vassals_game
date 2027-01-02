@@ -77,6 +77,9 @@ const M1 = "10000000-0000-4000-8000-000000000001";
 const M2 = "10000000-0000-4000-8000-000000000002";
 const M3 = "10000000-0000-4000-8000-000000000003";
 const M4 = "10000000-0000-4000-8000-000000000004";
+const M5 = "10000000-0000-4000-8000-000000000005";
+const M6 = "10000000-0000-4000-8000-000000000006";
+const M7 = "10000000-0000-4000-8000-000000000007";
 const U1 = "30000000-0000-4000-8000-000000000001";
 const U2 = "30000000-0000-4000-8000-000000000002";
 const U3 = "30000000-0000-4000-8000-000000000003";
@@ -263,6 +266,11 @@ function fixedSnapshot(refreshIntervalMs: number | null, clockSpeed = 1, clockPa
       { seat: 1, good: "gold", amount: 7 },
       { seat: 1, good: "cut_stone", amount: 12 },
       { seat: 2, good: "metal", amount: 99 },
+    ],
+    sendQueue: [
+      { id: M5, seat: 0, idempotencyKey: M1, kind: "order", unitId: U2, destination: "0,2" },
+      { id: M6, seat: 0, idempotencyKey: M2, kind: "message", toSeat: 1, body: "waiting from 0 to 1", place: "1,0" },
+      { id: M7, seat: 1, idempotencyKey: M3, kind: "message", toSeat: 0, body: "waiting from 1 to 0" },
     ],
     kickVotes: [
       { voteId: V1, target: 1, yes: 2, needed: 3, youVoted: true },

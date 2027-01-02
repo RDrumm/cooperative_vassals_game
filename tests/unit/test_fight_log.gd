@@ -93,6 +93,7 @@ func _view_result() -> ApiResult:
 			"vision": [],
 			"intel": [],
 			"messages": [],
+			"sendQueue": { "limit": 10, "items": [] },
 			"frozenSeats": [],
 			"kickVotes": [],
 			"isHost": false,

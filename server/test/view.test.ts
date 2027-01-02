@@ -48,7 +48,7 @@ function snapshot(bearers: BearerState[], messages: MessageView[] = [], radius =
   return {
     serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 3, refreshIntervalMs: null,
     config: { ...DEFAULT_RULESET, vision_radius_hops: radius }, map: FIXTURE_WORLD,
-    bearers, units: [], builders: [], builds: [], buildings: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], townOwners: [], townNames: townNamesOf(FIXTURE_WORLD), nextTownWagonAt: null, nextUpkeepAt: null, damaged: new Set(), damagedPlaces: [], roads: [], messages, frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+    bearers, units: [], builders: [], builds: [], buildings: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], townOwners: [], townNames: townNamesOf(FIXTURE_WORLD), nextTownWagonAt: null, nextUpkeepAt: null, damaged: new Set(), damagedPlaces: [], roads: [], messages, sendQueue: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
   };
 }
 

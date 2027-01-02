@@ -292,7 +292,7 @@ describe("what a sender learns of delivery", () => {
       await copyFile(join(MIGRATIONS_DIR, "0021_rules_rng_key.sql"), join(dir, "0021_rules_rng_key.sql"));
       await copyFile(join(MIGRATIONS_DIR, "0030_stores.sql"), join(dir, "0030_stores.sql"));
       await copyFile(join(MIGRATIONS_DIR, "0033_towns.sql"), join(dir, "0033_towns.sql"));
-      await copyFile(join(MIGRATIONS_DIR, "0044_town_names.sql"), join(dir, "0044_town_names.sql"));
+      await copyFile(join(MIGRATIONS_DIR, "0045_town_names.sql"), join(dir, "0045_town_names.sql"));
       await runMigrations(old.pool, dir);
       const game = await createGame(old.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       const ids: string[] = [];

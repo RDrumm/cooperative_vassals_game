@@ -6,9 +6,9 @@ import { AppError } from "../src/errors.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { bearerHandlers, sendMessage } from "../src/world/bearers.ts";
-import type { SentMessage } from "../src/world/bearers.ts";
 import { createGame, loadGame } from "../src/world/game.ts";
 import { sendOrder } from "../src/world/orders.ts";
+import { sendQueueHandlers } from "../src/world/send-queue.ts";
 import { setRoadCondition, spawnUnit } from "../src/world/units.ts";
 import { FIXTURE_WORLD, worldOf } from "./fixtures/map.ts";
 import type { SpaceId } from "./fixtures/map.ts";
@@ -73,7 +73,7 @@ describe("bearers and messages", () => {
   let wall: FakeWallClock;
 
   function deps(): WorldDeps {
-    return { pool: db.pool, wall, handlers: { ...bearerHandlers } };
+    return { pool: db.pool, wall, handlers: { ...bearerHandlers, ...sendQueueHandlers } };
   }
 
   beforeEach(async () => {
@@ -97,8 +97,10 @@ describe("bearers and messages", () => {
     return (await bearers(gameId, seat)).map((row) => row.state);
   }
 
-  function send(gameId: string, fromSeat: number, toSeat: number, body = "hello", key: string = randomUUID()): Promise<SentMessage> {
-    return sendMessage(deps(), { gameId, fromSeat, toSeat, body, accountId: NO_PLAYER, idempotencyKey: key });
+  async function send(gameId: string, fromSeat: number, toSeat: number, body = "hello", key: string = randomUUID()): Promise<{ messageId: string; sentAt: number | null }> {
+    const sent = await sendMessage(deps(), { gameId, fromSeat, toSeat, body, accountId: NO_PLAYER, idempotencyKey: key });
+    // A null time is a message that waits for a bearer (#496).
+    return "sentAt" in sent ? sent : { messageId: sent.messageId, sentAt: null };
   }
 
   async function rejectsWith(promise: Promise<unknown>, status: number, code: string): Promise<void> {
@@ -288,22 +290,20 @@ describe("bearers and messages", () => {
   });
 
   describe("bearer supply", () => {
-    /** Guards exhaustion and recovery: with two bearers a third send fails with 409 no_bearer_available and leaves no trace, other seats are unaffected, and the first bearer back at the hold makes sending possible again. */
+    /** Guards exhaustion and recovery: with two bearers a third send waits and stores no message (#496), other seats are unaffected, and it leaves when a bearer is home. */
     it("runs out of bearers and recovers", async () => {
       const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       await send(id, 0, 2);
       await send(id, 0, 2);
-      const before = (await loadGame(db.pool, id))?.revision;
-      await rejectsWith(send(id, 0, 1), 409, "no_bearer_available");
+      assert.equal((await send(id, 0, 1)).sentAt, null);
       const count = await db.pool.query<{ n: string }>("SELECT count(*) AS n FROM messages WHERE game_id = $1", [id]);
       assert.equal(count.rows[0]?.n, "2");
-      assert.equal((await loadGame(db.pool, id))?.revision, before);
 
-      await send(id, 2, 0);
+      assert.notEqual((await send(id, 2, 0)).sentAt, null);
 
       wall.advance(A_TO_C_MS + C_TO_A_MS);
       await send(id, 0, 1);
-      assert.deepEqual(await states(id, 0), ["outbound", "at_hold"]);
+      assert.deepEqual(await states(id, 0), ["outbound", "outbound"]);
     });
   });
 
@@ -325,13 +325,13 @@ describe("bearers and messages", () => {
       );
     });
 
-    /** Guards the retry that matters: after the first call took the last bearer, a repeat still answers with the first result instead of no_bearer_available, while a new key is refused. */
+    /** Guards the retry that matters: after the first call took the last bearer, a repeat still answers with the first result, while a new key waits. */
     it("answers a retry even when no bearer is left", async () => {
       const id = await createGame(db.pool, wall, { map: FIXTURE_MAP, seed: 1, ruleset: { bearers_per_seat: 1 } });
       const key = randomUUID();
       const first = await send(id, 0, 1, "x", key);
       assert.deepEqual(await send(id, 0, 1, "x", key), first);
-      await rejectsWith(send(id, 0, 1, "x"), 409, "no_bearer_available");
+      assert.equal((await send(id, 0, 1, "x")).sentAt, null);
     });
 
     /** Guards scoping: keys are per sender, so another seat reusing the same key sends its own message. */

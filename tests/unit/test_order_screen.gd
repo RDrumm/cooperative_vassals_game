@@ -296,9 +296,9 @@ func test_refused_order_shows_the_reason() -> void:
 	var screen := await _ready_screen(api)
 	_tap(screen, "3,-3")
 	_tap(screen, "2,-2")
-	api.queue(ApiResult.failure(409, "no_bearer_available", "No bearer is free."))
+	api.queue(ApiResult.failure(409, "send_queue_full", "The list is full."))
 	await screen.send_order()
-	assert_true(_has_label(screen, "No bearer is free."))
+	assert_true(_has_label(screen, "The list is full."))
 	assert_true(_bar(screen).visible)
 
 

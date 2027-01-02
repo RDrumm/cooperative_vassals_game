@@ -292,6 +292,7 @@ var buildings := BuildingState.new()
 var own_bearers: Array[OwnBearer] = []
 var others: Array[OtherBearer] = []
 var messages: Array[Message] = []
+var send_queue := SendQueueState.new()
 var frozen_seats: Array[FrozenSeat] = []
 var kick_votes: Array[KickVote] = []
 var is_host: bool = false
@@ -575,7 +576,8 @@ static func parse(body: Dictionary, known: GameView = null) -> GameView:
 		return null
 	view.training = TrainingState.parse(body.get("training"))
 	view.upkeep = UpkeepState.parse(body.get("upkeep"))
-	if view.training == null or view.upkeep == null:
+	view.send_queue = SendQueueState.parse(body.get("sendQueue"))
+	if view.training == null or view.upkeep == null or view.send_queue == null:
 		return null
 	return view
 

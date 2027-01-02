@@ -55,12 +55,12 @@ func test_unauthorized() -> void:
 ## A 4xx keeps the server's code and message and is not retryable.
 func test_client_error_keeps_server_message() -> void:
 	var client := FakeTransportClient.new()
-	var body := _error_body("no_bearer_available", "Every bearer is away.")
+	var body := _error_body("send_queue_full", "No bearer is free and your waiting list is full.")
 	client.queue_answer(HTTPRequest.RESULT_SUCCESS, 409, body)
 	var result := await client.send("POST", "/x", { "a": 1 })
 	assert_eq(result.kind, ApiResult.KIND_CLIENT_ERROR)
-	assert_eq(result.error_code, "no_bearer_available")
-	assert_eq(result.error_message, "Every bearer is away.")
+	assert_eq(result.error_code, "send_queue_full")
+	assert_eq(result.error_message, "No bearer is free and your waiting list is full.")
 	assert_false(result.is_retryable())
 
 

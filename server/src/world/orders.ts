@@ -2,11 +2,12 @@
  * Sending orders (architecture C2, design MH-02, MH-09): the only order is "move to space X", and the space the unit is
  * in means stop (Q2 in #196). An order rides a free bearer from the sender's hold, which chases the unit (`bearers.ts`)
  * and hands the order over (`receiveOrder` in `units.ts`). Nothing tells the sender whether it was applied or ignored;
- * they see their own units live.
+ * they see their own units live. With no bearer free, an order waits in a queue and leaves when one is back
+ * (`send-queue.ts`).
  */
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
-import { startHop, takeFreeBearer } from "./bearers.ts";
+import { freeBearer, startHop } from "./bearers.ts";
 import { scheduleEvent } from "./game.ts";
 import { NO_PLAYER, holdsSeat, requireNotFrozen } from "./seat-access.ts";
 import type { SeatActor } from "./seat-access.ts";
@@ -14,8 +15,9 @@ import type { SpaceId, WorldMap } from "./game-map.ts";
 import { logAction, runCommand } from "./settle.ts";
 import type { WorldDeps } from "./settle.ts";
 import type { Ruleset } from "./ruleset.ts";
+import { earlierQueuedSend, hasQueuedSends, queueSend } from "./send-queue-store.ts";
 import { ownUnitSpace, receiveOrder, requireSpace, requireWay, unitPosition } from "./units.ts";
-import type { OrderResult, Scheduler } from "./units.ts";
+import type { Moment, OrderResult, Scheduler } from "./units.ts";
 
 /** The event-log kind for an order handed over at send, which has no bearer arrival to record its outcome. */
 export const ORDER_AT_HOLD = "order_at_hold";
@@ -37,10 +39,8 @@ export interface SendOrderInput {
   idempotencyKey: string;
 }
 
-export interface SentOrder {
-  orderId: string;
-  sentAt: number;
-}
+/** Sent, or waiting for a free bearer (#496); a waiting one keeps its id when it leaves. */
+export type SentOrder = { orderId: string; sentAt: number } | { orderId: string; queued: true };
 
 /**
  * The next number for an order to a unit (C2): the server's game time, or one more than the last number issued for the
@@ -96,11 +96,57 @@ export async function orderAtOnce(
   return { seat, result: await receiveOrder(client, config, map, received, now, schedule) };
 }
 
+/** A checked order whose bearer is about to leave. */
+export interface Dispatch {
+  /** The id of the queued item it was; an order sent at once gets a new one. */
+  id?: string;
+  /** The send command's idempotency key, lower case. */
+  key: string;
+  seat: number;
+  /** An own unit. */
+  unitId: string;
+  destination: string;
+  /** The space the unit is in now. */
+  target: SpaceId;
+}
+
+/**
+ * Stores the order, sent now, which is what "newest order wins" compares, and launches its free bearer. A unit in the
+ * sender's hold receives it at once and the bearer stays. Returns its id.
+ */
+export async function departOrder(
+  client: pg.PoolClient,
+  { gameId, config, map, now, schedule }: Moment,
+  slot: number,
+  order: Dispatch,
+): Promise<string> {
+  const { seat, unitId, destination, target } = order;
+  const seq = await nextSequence(client, gameId, unitId, now);
+  const created = await client.query<{ id: string }>(
+    `INSERT INTO orders (id, game_id, sender_seat, unit_id, destination, sent_at, seq, idempotency_key)
+     VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [order.id ?? null, gameId, seat, unitId, destination, now, seq, order.key],
+  );
+  const orderId = (created.rows[0] as { id: string }).id;
+  const hold: SpaceId = map.holdForSeat(seat);
+  if (target === hold) {
+    const received = { gameId, seat, unitId, destination, seq };
+    const result = await receiveOrder(client, config, map, received, now, schedule);
+    const record = { kind: ORDER_AT_HOLD, payload: { seat, slot, orderId } };
+    await logAction(client, gameId, record, now, { seat, slot, at: hold, result }, "system");
+  } else {
+    const hop = { seat, slot, state: "outbound", messageId: null, orderId, from: hold, target, now } as const;
+    await startHop(client, gameId, config, map, hop, schedule);
+  }
+  return orderId;
+}
+
 /**
  * Sends an order: validates it against what the sender can see (their own unit, a space on the map), takes a free bearer
  * from the sender's hold and launches it. A unit in the sender's hold is no distance away, so it receives the order at
- * once and the bearer never leaves, though one must still be free. A unit that is not the sender's, unknown or removed
- * gets the same 404 as a game the caller is not in.
+ * once and the bearer never leaves, though one must still be free. With none free, or with earlier sends still waiting,
+ * the order joins the sender's queue instead (#496). A unit that is not the sender's, unknown or removed gets the same
+ * 404 as a game the caller is not in.
  */
 export async function sendOrder(deps: WorldDeps, input: SendOrderInput): Promise<SentOrder> {
   const sent = await runCommand<SentOrder | null>(deps, input.gameId, async ({ client, game, map, now }) => {
@@ -125,6 +171,11 @@ export async function sendOrder(deps: WorldDeps, input: SendOrderInput): Promise
     if (first !== undefined) {
       return { value: { orderId: first.id, sentAt: Number(first.sent_at) }, changed: false };
     }
+    // Only while no row exists: a queued item that has left answers as a sent one.
+    const queued = await earlierQueuedSend(client, game.id, input.fromSeat, "order", key);
+    if (queued !== undefined) {
+      return { value: { orderId: queued, queued: true }, changed: false };
+    }
 
     if (game.status !== "running") {
       throw new AppError(409, "game_finished", "The game is over.");
@@ -137,35 +188,19 @@ export async function sendOrder(deps: WorldDeps, input: SendOrderInput): Promise
     const destination: string = input.destination;
     requireSpace(map, destination);
     requireWay(map, target, destination);
-    const slot = await takeFreeBearer(client, game.id, input.fromSeat);
-    const seq = await nextSequence(client, game.id, unitId, now);
-    const created = await client.query<{ id: string }>(
-      `INSERT INTO orders (game_id, sender_seat, unit_id, destination, sent_at, seq, idempotency_key)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-      [game.id, input.fromSeat, unitId, destination, now, seq, key],
-    );
-    const orderId = (created.rows[0] as { id: string }).id;
+    const slot = (await hasQueuedSends(client, game.id, input.fromSeat))
+      ? null
+      : await freeBearer(client, game.id, input.fromSeat);
+    if (slot === null) {
+      const send = { kind: "order", seat: input.fromSeat, idempotencyKey: key, unitId, destination } as const;
+      const orderId = await queueSend(client, game.id, game.config.send_queue_limit, send);
+      return { value: { orderId, queued: true }, changed: true };
+    }
     const schedule = (kind: string, dueAt: number, payload: Record<string, string | number>): Promise<void> =>
       scheduleEvent(client, game.id, kind, dueAt, payload);
-
-    const hold: SpaceId = map.holdForSeat(input.fromSeat);
-    if (target === hold) {
-      const received = { gameId: game.id, seat: input.fromSeat, unitId, destination, seq };
-      const result = await receiveOrder(client, game.config, map, received, now, schedule);
-      const record = { kind: ORDER_AT_HOLD, payload: { seat: input.fromSeat, slot, orderId } };
-      const outcome = { seat: input.fromSeat, slot, at: hold, result };
-      await logAction(client, game.id, record, now, outcome, "system");
-    } else {
-      await startHop(
-        client,
-        game.id,
-        game.config,
-        map,
-        { seat: input.fromSeat, slot, state: "outbound", messageId: null, orderId, from: hold, target, now },
-        schedule,
-      );
-    }
-    return { value: { orderId, sentAt: now }, changed: true };
+    const moment = { gameId: game.id, config: game.config, map, now, schedule };
+    const dispatch = { key, seat: input.fromSeat, unitId, destination, target };
+    return { value: { orderId: await departOrder(client, moment, slot, dispatch), sentAt: now }, changed: true };
   });
   if (sent === null) {
     throw gameNotFound();
