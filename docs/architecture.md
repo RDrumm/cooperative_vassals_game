@@ -296,7 +296,8 @@ destroyed before migration 0029 have no mark or row.
 - `fight_log_hours` (ruleset version 20) after an entry ends it is left out; old rows are deleted when a later round is
   written. There is no expiry event.
 - Client: the game screen's "Fights" button shows `FightsPanel` and asks each time it is opened. The inbox, Seats and
-  Fights share one space and at most one is open (#473).
+  Fights share one space and at most one is open (#473). Each fight's place line (`PlaceLink`, worded by
+  `FightsPanel.place_text` from `MapMarkers.nearest_place`, all from the view) calls `MapView.show_space` (#458).
 
 **Encounters.** Because movement is hop-based, "a raider and a bearer meet" is an event at a space's entry
 or when a battle starts there. There is no need to predict intersections on continuous paths.

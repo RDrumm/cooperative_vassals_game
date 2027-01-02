@@ -81,6 +81,34 @@ static func space_label(view: GameView, space: String) -> String:
 	return space if name.is_empty() else name
 
 
+## The name, as `place_name` gives it, of the town or seat's hold the fewest hexes from `space`
+## (#458); on a tie the viewer's own hold or town first, then by name. "" when the view has none.
+static func nearest_place(view: GameView, space: String) -> String:
+	if not MapLayout.has_space(space):
+		return ""
+	var places: Array[String] = []
+	places.assign(view.towns.keys() + view.holds.values())
+	var from := MapLayout.hex_of(space)
+	var best := ""
+	var best_distance := 0
+	var best_own := false
+	for place in places:
+		var name := place_name(view, place)
+		var distance := MapLayout.hex_distance(from, MapLayout.hex_of(place))
+		var own: bool = view.hold_of(view.seat) == place or view.towns.get(place) == view.seat
+		var better := best.is_empty() or distance < best_distance
+		if not better and distance == best_distance:
+			if own != best_own:
+				better = own
+			else:
+				better = name.naturalnocasecmp_to(best) < 0
+		if better:
+			best = name
+			best_distance = distance
+			best_own = own
+	return best
+
+
 ## Every disc to draw, hex by hex.
 static func for_view(view: GameView) -> Array[Marker]:
 	var by_space: Dictionary[String, Array] = { }

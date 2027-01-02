@@ -10,6 +10,8 @@ extends RefCounted
 const MAIN_BUTTON := &"MainButton"
 ## A button that is a box of text to read and press, for example a past fight.
 const LIST_BUTTON := &"ListButton"
+## A place name to press, for example where a past fight was (`PlaceLink`).
+const PLACE_LINK := &"PlaceLink"
 ## A web address to tap, small enough to fit a phone.
 const LINK := &"SmallLink"
 ## The strip along the top or bottom of a screen.
@@ -68,6 +70,14 @@ static func _add_buttons(theme: Theme, menu: GamePalette.Menu) -> void:
 	var row := box(menu.panel, menu.ink, menu.rim, menu.rim, menu.rim)
 	theme.set_type_variation(LIST_BUTTON, &"Button")
 	_set_button(theme, LIST_BUTTON, [row, row, row, row], [menu.text, menu.text])
+	var bare := StyleBoxEmpty.new()
+	bare.set_content_margin_all(PIXEL * 2)
+	# Low in its touch area, so a place line reads as the head of what is under it.
+	bare.content_margin_top = PIXEL * 7
+	bare.content_margin_bottom = 0
+	theme.set_type_variation(PLACE_LINK, &"Button")
+	_set_button(theme, PLACE_LINK, [bare, bare, bare, bare], [menu.text, menu.text])
+	theme.set_stylebox("focus", PLACE_LINK, bare)
 	var focus := StyleBoxFlat.new()
 	focus.draw_center = false
 	focus.border_color = menu.rim

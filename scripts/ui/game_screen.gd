@@ -352,6 +352,7 @@ func _build() -> void:
 	lists.add_child(_seats_panel)
 	_fights_panel = FightsPanel.new()
 	_fights_panel.visible = false
+	_fights_panel.space_pressed.connect(_map.show_space)
 	lists.add_child(_fights_panel)
 	_supply_panel = SupplyPanel.new()
 	_supply_panel.visible = false
