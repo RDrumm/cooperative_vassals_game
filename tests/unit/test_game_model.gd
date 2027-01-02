@@ -66,6 +66,7 @@ func _view_body() -> Dictionary:
 			"builders": [],
 			"otherBuilders": [],
 		},
+		"sendQueue": { "limit": 10, "items": [] },
 		"frozenSeats": [], "kickVotes": [], "isHost": false, "inviteCode": null,
 		"messages": [
 			{ "id": "m1", "fromSeat": 0, "toSeat": 1, "body": "hi", "sentAt": 100, "deliveredAt": null },

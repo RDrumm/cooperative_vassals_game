@@ -60,6 +60,7 @@ func _view(revision: int, extra: Dictionary = { }) -> ApiResult:
 		"vision": [],
 		"intel": [],
 		"messages": [],
+		"sendQueue": { "limit": 10, "items": [] },
 		"frozenSeats": [],
 		"kickVotes": [],
 		"isHost": false,

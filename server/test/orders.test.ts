@@ -330,9 +330,8 @@ describe("orders through bearers", () => {
     for (const body of ["one", "two"]) {
       await sendMessage(world, { gameId, fromSeat: 0, toSeat: 1, body, accountId: NO_PLAYER, idempotencyKey: randomUUID() });
     }
-    const refused = await post(tokens[0] as string, gameId, payload(id, "A_hold"));
-    assert.equal(refused.status, 409);
-    assert.equal((refused.body["error"] as { code: string }).code, "no_bearer_available");
+    const waiting = await post(tokens[0] as string, gameId, payload(id, "A_hold"));
+    assert.equal(waiting.body["queued"], true);
     assert.equal((await unit(id)).destination, "a2");
   });
 

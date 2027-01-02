@@ -40,6 +40,8 @@ const TABLE: readonly Row[] = [
   { method: "GET", path: "/games/:id/fights", guard: "member" },
   { method: "POST", path: "/games/:id/messages", guard: "member" },
   { method: "POST", path: "/games/:id/orders", guard: "member" },
+  { method: "POST", path: "/games/:id/queued/:itemId/move", guard: "member" },
+  { method: "POST", path: "/games/:id/queued/:itemId/remove", guard: "member" },
   { method: "POST", path: "/games/:id/builds", guard: "member" },
   { method: "POST", path: "/games/:id/builds/:jobId/move", guard: "member" },
   { method: "POST", path: "/games/:id/builds/:jobId/remove", guard: "member" },
@@ -234,8 +236,8 @@ describe("route table", () => {
         assert.equal(other.headers["content-type"], outsider.headers["content-type"]);
       }
       const member = await call(row, bearer(token));
-      // A job or building route answers its holder 404 too for one that is not theirs, but not the non-member's 404.
-      if (row.path.includes(":jobId") || row.path.includes("/buildings/")) {
+      // A job, waiting-item or building route answers its holder 404 too for one that is not theirs, but not the non-member's 404.
+      if (row.path.includes(":jobId") || row.path.includes(":itemId") || row.path.includes("/buildings/")) {
         assert.notDeepEqual(member.json(), outsider.json(), `${row.method} ${row.path}: control, the seat holder is let in`);
       } else {
         assert.notEqual(member.statusCode, 404, `${row.method} ${row.path}: control, the seat holder is let in`);

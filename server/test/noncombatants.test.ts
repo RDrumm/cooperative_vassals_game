@@ -150,12 +150,15 @@ describe("raiders against bearers", () => {
     }
     assert.deepEqual(await bearerLosses(id), [{ space: "a2", lostAt: 2 * HOP }]);
     assert.equal(await delivered(messageId), false);
-    await assert.rejects(Promise.all([send(id), send(id)]), (error: unknown) =>
-      (error as { code?: string }).code === "no_bearer_available");
+    // The second bearer takes one; the other waits, as a lost bearer is not free (#496).
+    await send(id);
+    const waiting = await send(id);
     await pass(id, DAY - 1);
     assert.equal(await state(id), "lost");
+    assert.equal((await db.pool.query("SELECT 1 FROM messages WHERE id = $1", [waiting])).rowCount, 0);
     await pass(id, 1);
-    assert.deepEqual(await bearer(id), { slot: 0, state: "at_hold", messageId: null, travel: null });
+    assert.equal((await db.pool.query("SELECT 1 FROM messages WHERE id = $1", [waiting])).rowCount, 1);
+    assert.equal(await state(id), "outbound");
   });
 
   /** Guards the way home: the message was delivered and stays so, but the sender never learns of it. */

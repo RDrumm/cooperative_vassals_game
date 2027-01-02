@@ -54,7 +54,7 @@ func _panel(view: GameView) -> BuildPanel:
 
 ## The height of the middle of a job's row.
 func _middle(panel: BuildPanel, job_id: String) -> float:
-	return panel.job_button(job_id, "open").get_global_rect().get_center().y
+	return panel.row_button(job_id, "open").get_global_rect().get_center().y
 
 
 func _open(api: FakeApiClient) -> GameScreen:
@@ -231,23 +231,23 @@ func test_panel_says_waiting_walkers() -> void:
 ## button is touch-sized and names its job.
 func test_panel_buttons_follow_the_job() -> void:
 	var panel := await _panel(GameView.parse(_golden()))
-	assert_null(panel.job_button(J1, "drag"), "started")
-	assert_null(panel.job_button(J2, "drag"))
-	assert_not_null(panel.job_button(J3, "drag"))
-	assert_null(panel.job_button(J1, "resume"))
-	assert_null(panel.job_button(J3, "resume"))
+	assert_null(panel.row_button(J1, "drag"), "started")
+	assert_null(panel.row_button(J2, "drag"))
+	assert_not_null(panel.row_button(J3, "drag"))
+	assert_null(panel.row_button(J1, "resume"))
+	assert_null(panel.row_button(J3, "resume"))
 	watch_signals(panel)
-	var resume := panel.job_button(J2, "resume")
+	var resume := panel.row_button(J2, "resume")
 	assert_gte(resume.custom_minimum_size.y, TouchLayout.MIN_TOUCH_SIZE)
 	resume.pressed.emit()
 	assert_signal_emitted_with_parameters(panel, "resume_pressed", [J2])
-	panel.job_button(J1, "remove").pressed.emit()
+	panel.row_button(J1, "remove").pressed.emit()
 	assert_signal_emitted_with_parameters(panel, "remove_pressed", [J1])
-	panel.job_button(J3, "open").pressed.emit()
+	panel.row_button(J3, "open").pressed.emit()
 	assert_signal_emitted_with_parameters(panel, "space_pressed", ["0,2"])
 	panel.set_busy(true)
-	assert_true(panel.job_button(J1, "remove").disabled)
-	assert_false(panel.job_button(J1, "open").disabled)
+	assert_true(panel.row_button(J1, "remove").disabled)
+	assert_false(panel.row_button(J1, "open").disabled)
 
 
 ## An empty queue says how to add to it.

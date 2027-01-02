@@ -150,13 +150,14 @@ describe("refusals in a game with a kicked seat", () => {
     assert.equal(await rows("orders"), 0);
   });
 
-  /** Guards the bearer limit and finished games for the seats that still have a player. */
-  it("refuses another seat with no free bearer, and in a finished game", async () => {
+  /** Guards the bearer supply and finished games for the seats that still have a player. */
+  it("queues for another seat with no free bearer, and refuses in a finished game", async () => {
     for (let sent = 0; sent < DEFAULT_RULESET.bearers_per_seat; sent += 1) {
       assert.equal((await call("messages", bob, message())).status, 200);
     }
-    assert.deepEqual(await call("messages", bob, message()), { status: 409, code: "no_bearer_available" });
-    assert.deepEqual(await call("orders", bob, order(bobUnit)), { status: 409, code: "no_bearer_available" });
+    // Both wait (#496), so nothing is sent.
+    assert.equal((await call("messages", bob, message())).status, 200);
+    assert.equal((await call("orders", bob, order(bobUnit))).status, 200);
     await db.pool.query("UPDATE games SET status = 'finished' WHERE id = $1", [gameId]);
     assert.deepEqual(await call("messages", bob, message()), { status: 409, code: "game_finished" });
     assert.deepEqual(await call("orders", bob, order(bobUnit)), { status: 409, code: "game_finished" });

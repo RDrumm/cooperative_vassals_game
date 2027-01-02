@@ -7,9 +7,9 @@
  *
  * If the kicked seat was the host, the host role passes on and the invite code goes (#302, `invites.ts`).
  *
- * A kicked seat is frozen (#301): no orders or messages are accepted for it, its bearers still on the way out are
- * dropped, and every other seat's view names it and the reason. The one exception is the QA order (`orderAtOnce`), kept
- * as a tester tool (designer, 2026-12-12).
+ * A kicked seat is frozen (#301): no orders or messages are accepted for it, what waits for a bearer is dropped
+ * (#496), its bearers still on the way out are dropped, and every other seat's view names it and the reason. The one
+ * exception is the QA order (`orderAtOnce`), kept as a tester tool (designer, 2026-12-12).
  *
  * Each occupied seat has one pending `seat_inactivity` event. Opening the game does not move it: when it fires, it
  * either kicks or queues itself again for the days that are left.
@@ -17,6 +17,7 @@
 import type pg from "pg";
 import { dropOutboundBearers } from "./bearers.ts";
 import type { BearerContext } from "./bearers.ts";
+import { dropQueuedSends } from "./send-queue-store.ts";
 import type { Json } from "./game.ts";
 import { scheduleEvent } from "./game.ts";
 import { handOverHost } from "./invites.ts";
@@ -108,6 +109,8 @@ async function freezeSeat(context: BearerContext, seat: number, reason: FreezeRe
   await dropPendingCheck(client, gameId, seat);
   await removeSeatFromVotes(client, gameId, seat);
   await handOverHost(client, gameId, seat);
+  // Before the bearers turn for home, so that none arriving sends what waited.
+  await dropQueuedSends(client, gameId, seat);
   await dropOutboundBearers(context, seat);
   return accountId;
 }

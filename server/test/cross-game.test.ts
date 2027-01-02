@@ -107,7 +107,7 @@ describe("two games side by side", () => {
     assert.deepEqual(await rowsOf(a), settledA);
   });
 
-  /** Guards the send command's lookups: an idempotency key used in one game creates a new message in the other, the free bearer is taken from the sending game only (A with every bearer away refuses even though B has free ones, and B still sends), and a seat that exists only in another game is unknown. */
+  /** Guards the send command's lookups: an idempotency key used in one game creates a new message in the other, the free bearer is taken from the sending game only (with every bearer of A away a send waits even though B has free ones, and B still sends), and a seat that exists only in another game is unknown. */
   it("sends using only the sending game's messages, bearers and seats", async () => {
     const a = await newGame({ seats: 2 });
     const b = await newGame();
@@ -118,7 +118,8 @@ describe("two games side by side", () => {
 
     await send(a, "second-in-a");
     const beforeB = await rowsOf(b);
-    await assert.rejects(send(a, "third-in-a"), { code: "no_bearer_available" });
+    await send(a, "third-in-a");
+    assert.deepEqual((await db.pool.query("SELECT 1 FROM messages WHERE body = 'third-in-a'")).rows, []);
     await assert.rejects(send(a, "to-seat-2", { fromSeat: 1, toSeat: 2 }), { code: "seat_not_found" });
     assert.deepEqual(await rowsOf(b), beforeB);
 

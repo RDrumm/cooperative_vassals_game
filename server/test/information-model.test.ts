@@ -36,6 +36,7 @@ import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.ts";
 import { AppError } from "../src/errors.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
+import type { QueuedSend } from "../src/world/send-queue-store.ts";
 import { sendMessage } from "../src/world/bearers.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { worldHandlers } from "../src/world/handlers.ts";
@@ -69,7 +70,7 @@ const TOWNS_WORLD = new WorldMap({
   domains: FIXTURE_MAP.domains.map((domain, seat) => ({ ...domain, outerTowns: [TOWN_SPACES[seat] as SpaceId] })),
 });
 /** Every field a view may carry. A new field fails the tests until the designer's table says who may see it. */
-const VIEW_KEYS = ["buildings", "builds", "clockPaused", "clockSpeed", "fights", "frozenSeats", "intel", "inviteCode", "isHost", "kickVotes", "losses", "map", "messages", "refreshIntervalMs", "requestChoices", "revision", "seat", "serverTime", "supply", "towns", "training", "units", "upkeep", "vision", "wagons"];
+const VIEW_KEYS = ["buildings", "builds", "clockPaused", "clockSpeed", "fights", "frozenSeats", "intel", "inviteCode", "isHost", "kickVotes", "losses", "map", "messages", "refreshIntervalMs", "requestChoices", "revision", "seat", "sendQueue", "serverTime", "supply", "towns", "training", "units", "upkeep", "vision", "wagons"];
 const UNITS_KEYS = ["allies", "bearers", "builders", "enemies", "otherBuilders", "others", "own"];
 const MAP_KEYS = ["damaged", "damagedPlaces", "deposits", "edges", "places", "spaces", "terrain", "version"];
 const UNIT_KEYS = ["id", "kind", "space", "travel"];
@@ -89,6 +90,8 @@ interface Truth {
   enemies: { id: string; space: SpaceId }[];
   /** Every Builder; `space` is null at its hold and while lost, `moving` while it is between spaces. */
   builders: { seat: number; slot: number; state: string; space: SpaceId | null; moving: boolean; repairing: SpaceId | null }[];
+  /** Every order and message waiting for a bearer (#496); `secret` is a message's body or an order's unit id. */
+  queued: { seat: number; id: string; secret: string }[];
   /** Every queued job and the seat whose queue it is in. */
   builds: { seat: number; id: string }[];
   /** Every site and building (#506); `onMap` once every seat may see it. */
@@ -158,13 +161,15 @@ interface Tally {
   farSites: number;
   nearSites: number;
   hiddenJobs: number;
+  /** Other seats' waiting orders and messages. */
+  hiddenQueued: number;
   /** The seat's own Builders out of the hold and alive: out of its vision, and in it. */
   awayBuilders: number;
   liveBuilders: number;
 }
 
 function emptyTally(): Tally {
-  return { hiddenMessages: 0, hiddenUnits: 0, unseenEnemies: 0, foreignIntel: 0, hiddenBearers: 0, lostBearers: 0, shownBearers: 0, hiddenDeliveries: 0, shownFrozen: 0, fightShown: 0, fightHidden: 0, hiddenLosses: 0, hiddenWagons: 0, shownWagons: 0, awayWagons: 0, liveWagons: 0, hiddenBuilders: 0, shownBuilders: 0, hiddenJobs: 0, awayBuilders: 0, liveBuilders: 0, hiddenSites: 0, shownSites: 0, farSites: 0, nearSites: 0 };
+  return { hiddenMessages: 0, hiddenUnits: 0, unseenEnemies: 0, foreignIntel: 0, hiddenBearers: 0, lostBearers: 0, shownBearers: 0, hiddenDeliveries: 0, shownFrozen: 0, fightShown: 0, fightHidden: 0, hiddenLosses: 0, hiddenWagons: 0, shownWagons: 0, awayWagons: 0, liveWagons: 0, hiddenBuilders: 0, shownBuilders: 0, hiddenJobs: 0, hiddenQueued: 0, awayBuilders: 0, liveBuilders: 0, hiddenSites: 0, shownSites: 0, farSites: 0, nearSites: 0 };
 }
 
 function addTally(into: Tally, more: Tally): void {
@@ -199,6 +204,18 @@ function assertNoLeak(view: SeatView, seat: number, truth: Truth, label: string)
   tally.shownFrozen += view.frozenSeats.length;
   for (const frozen of view.frozenSeats) {
     assert.deepEqual(Object.keys(frozen).sort(), ["reason", "seat"], `${label}: a frozen seat is only seat and reason`);
+  }
+  // A waiting order or message is its sender's alone, and listed in no other way.
+  assert.deepEqual(
+    view.sendQueue.items.map((item) => item.id),
+    truth.queued.filter((item) => item.seat === seat).map((item) => item.id),
+    `${label}: the waiting list is the seat's own`,
+  );
+  for (const item of truth.queued.filter((one) => one.seat !== seat)) {
+    tally.hiddenQueued += 1;
+    assert.equal(text.includes(item.id), false, `${label}: waiting item of ${String(item.seat)}`);
+    // A unit is in this seat's view if it can see it; only the waiting order about it is hidden.
+    assert.equal(item.secret.startsWith("body-") && text.includes(item.secret), false, `${label}: waiting message body`);
   }
   for (const message of truth.messages) {
     const mayRead = message.from === seat || (message.to === seat && message.delivered);
@@ -547,7 +564,7 @@ describe("information-model table", () => {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD, bearers: [bearer],
       units: [{ seat: 0, id: "u0", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null },
         { seat: 1, id: "u1", kind: "scout", space: "a2", destination: null, nextSpace: null, departedAt: null, arrivesAt: null, damage: 0, heldDestination: null }],
-      builders: [], builds: [], buildings: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], townOwners: [], nextTownWagonAt: null, nextUpkeepAt: null, damaged: new Set(), damagedPlaces: [], roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+      builders: [], builds: [], buildings: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], townOwners: [], nextTownWagonAt: null, nextUpkeepAt: null, damaged: new Set(), damagedPlaces: [], roads: [], messages: [], sendQueue: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
     };
     assert.equal(buildView(snapshot, 0).units.others[0]?.travel.destination, "hub");
     assert.equal(buildView(snapshot, 1).units.bearers[0]?.travel?.destination, "c1");
@@ -559,7 +576,7 @@ describe("information-model table", () => {
       ({ id, fromSeat: 0, toSeat: 1, body: "b", sentAt: 1, deliveredAt, bearerKilled: true });
     const snapshot: WorldSnapshot = {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD, bearers: [],
-      units: [], builders: [], builds: [], buildings: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], townOwners: [], nextTownWagonAt: null, nextUpkeepAt: null, damaged: new Set(), damagedPlaces: [], roads: [], messages: [killed("m1", null), killed("m2", 3)], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+      units: [], builders: [], builds: [], buildings: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], townOwners: [], nextTownWagonAt: null, nextUpkeepAt: null, damaged: new Set(), damagedPlaces: [], roads: [], messages: [killed("m1", null), killed("m2", 3)], sendQueue: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
     };
     assert.deepEqual(buildView(snapshot, 0).messages.map((one) => [one.id, one.bearerKilled]), [["m1", true], ["m2", undefined]]);
     assert.deepEqual(buildView(snapshot, 1).messages.map((one) => [one.id, "bearerKilled" in one]), [["m2", false]]);
@@ -762,9 +779,15 @@ describe("property: no view holds what the table hides", () => {
         repair: state === "working" ? { space: from, doneAt: 100 } : null,
       };
     }));
+    const sendQueue = Array.from({ length: rng.nextInt(6) }, (_, index): QueuedSend => {
+      const common = { seat: rng.nextInt(3), id: token("queued", index), idempotencyKey: token("key", index) };
+      return rng.nextInt(2) === 0
+        ? { ...common, kind: "order", unitId: token("queuedunit", index), destination: pick(UNIT_SPACES) }
+        : { ...common, kind: "message", toSeat: (common.seat + 1) % 3, body: `body-${token("queuedbody", index)}` };
+    });
     const snapshot: WorldSnapshot = {
       serverTime: 60, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET, map: TOWNS_WORLD,
-      bearers, units, builders, builds, buildings, training, wagons, enemies, intel, fights: fights.map((space) => ({ space, attacker: "soldiers" })), losses, supply, townLines, townGoods, townOwners, nextTownWagonAt: 90, nextUpkeepAt: null, damaged, damagedPlaces: [], roads: [], messages, frozenSeats, kickVotes: [],
+      bearers, units, builders, builds, buildings, training, wagons, enemies, intel, fights: fights.map((space) => ({ space, attacker: "soldiers" })), losses, supply, townLines, townGoods, townOwners, nextTownWagonAt: 90, nextUpkeepAt: null, damaged, damagedPlaces: [], roads: [], messages, frozenSeats, kickVotes: [], sendQueue,
       // Any seat as host, or none; with a host, a code or (no server key) none.
       invite: pick([null, 0, 1, 2].map((hostSeat) => ({
         hostSeat,
@@ -778,6 +801,7 @@ describe("property: no view holds what the table hides", () => {
     return {
       snapshot,
       truth: {
+        queued: sendQueue.map((item) => ({ seat: item.seat, id: item.id, secret: item.kind === "message" ? item.body : item.unitId })),
         towns: townOwners,
         messages: messages.map((message) => ({
           id: message.id, body: message.body, from: message.fromSeat, to: message.toSeat,
@@ -865,7 +889,7 @@ describe("property: no view holds what the table hides", () => {
     assert.ok(shownCodes > 0 && hiddenCodes > 0, "control: codes were both shown and hidden");
     assert.ok(shownTowns > 20, "control: towns were shown");
     assert.ok(claimed > 20 && unclaimed > 20, "control: towns were both claimed and not");
-    for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers", "lostBearers", "shownFrozen", "fightShown", "fightHidden", "hiddenLosses", "hiddenWagons", "shownWagons", "awayWagons", "liveWagons", "hiddenBuilders", "shownBuilders", "hiddenJobs", "awayBuilders", "liveBuilders", "hiddenSites", "shownSites", "farSites", "nearSites"] as const) {
+    for (const key of ["hiddenMessages", "hiddenUnits", "unseenEnemies", "foreignIntel", "hiddenBearers", "shownBearers", "lostBearers", "shownFrozen", "fightShown", "fightHidden", "hiddenLosses", "hiddenWagons", "shownWagons", "awayWagons", "liveWagons", "hiddenBuilders", "shownBuilders", "hiddenJobs", "hiddenQueued", "awayBuilders", "liveBuilders", "hiddenSites", "shownSites", "farSites", "nearSites"] as const) {
       assert.ok(tally[key] > 20, `control: the worlds hide and show every kind of thing (${key} is ${String(tally[key])})`);
     }
   });
@@ -914,7 +938,11 @@ describe("property: no view holds what the table hides", () => {
       }
       const wagons = await db.pool.query<{ id: string; seat: number; space: SpaceId }>(
         "SELECT id, seat, space FROM wagons WHERE game_id = $1", [gameId]);
+      const queued = await db.pool.query<{ seat: number; id: string; secret: string }>(
+        "SELECT seat, id, COALESCE(body, unit_id::text) AS secret FROM queued_sends WHERE game_id = $1 ORDER BY seat, position",
+        [gameId]);
       return {
+        queued: queued.rows,
         wagons: wagons.rows,
         messages: messages.rows.map((row) => ({
           id: row.id, body: row.body, from: row.sender_seat, to: row.recipient_seat, delivered: row.delivered_at !== null,
@@ -967,11 +995,11 @@ describe("property: no view holds what the table hides", () => {
               break;
             }
             case 1:
-              // A seat whose bearers are all away may not send; that refusal is a rule, not a leak.
+              // With its bearers away the message waits (#496), and a full list refuses it: a rule, not a leak.
               await sendMessage(world, {
                 gameId, fromSeat: seat, toSeat: (seat + 1 + rng.nextInt(2)) % 3, body: `body-${randomUUID()}`, accountId: NO_PLAYER, idempotencyKey: randomUUID(),
               }).catch((error: unknown) => {
-                assert.ok(error instanceof AppError && error.code === "no_bearer_available");
+                assert.ok(error instanceof AppError && error.code === "send_queue_full");
               });
               break;
             case 2:

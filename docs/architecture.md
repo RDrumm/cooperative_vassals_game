@@ -889,6 +889,27 @@ whole number from 0 to 32767 (migration 0011). The intel settings came in rulese
 **Message content and the seat.** Messages address a *seat*, not an account, so a replacement player (MH-13)
 finds the inbox with its full history, sent and received (decided 2026-10-31).
 
+**As built (#496, waiting for a free bearer).** `server/src/world/send-queue.ts` (commands and the event) and
+`send-queue-store.ts` (rows), migration 0044, ruleset version 37 (`send_queue_limit`, 10, so games of version 36 are
+not read). `POST /games/:id/messages` and `.../orders` keep their requests. With no free bearer, or with earlier sends
+still waiting, they check the send as usual and add it to `queued_sends`, replying `{messageId|orderId, queued: true}`
+instead of `{..., sentAt}`; a full list is 409 `send_queue_full` (the former `no_bearer_available` is gone). The key is
+kept in `queued_send_keys`, so a repeat answers that reply while the item waits and after it was removed; once it has
+left, a repeat answers the sent reply with its `sentAt`.
+`POST /games/:id/queued/:itemId/remove` and `.../move` (`{before: id|null}`) reply `{}`; an item that has left, is
+unknown or is another seat's is 404 `queued_not_found`. No `orders` or `messages` row exists until departure, so no
+other read can meet a waiting item; the view lists it for its own seat only
+(`sendQueue: {limit, items: [{id, kind: "order", unitId, destination} | {id, kind: "message", toSeat, body, place?}]}`).
+Every write of a bearer's `at_hold` state (home again, and back after being destroyed) queues a `send_queued` event
+due at once when the seat has something waiting; its handler sends items first first while a bearer is free. The order
+or message keeps the item's id and is stamped (`sent_at`, and an order's sequence number) with that time. A removed
+unit's waiting orders are deleted with it, and a frozen seat's whole list at the freeze.
+
+*Client.* `SendQueueState` parses `sendQueue` and `GameService.queued` (`QueueCommands`) moves and removes, without
+idempotency keys; removing also drops the key of an unanswered send of the same thing. `SendQueuePanel` is the
+"Waiting for a bearer" list at the top of the inbox, shown while something waits, and `SendQueueDesk` sends for it. Its
+dragging is `ReorderList`, shared with the build queue's `BuildPanel`.
+
 ### C2. Order precedence: newest send wins (one-way)
 
 When a player sends an order to a unit, the server stamps it with a per-unit sequence number taken from the
@@ -910,7 +931,7 @@ possible). The sender is not told that an order was ignored; they see their own 
 **As built (M3-T2).** `POST /games/:id/orders` (`{unitId, destination, idempotencyKey}`, reply `{orderId, sentAt}`,
 `server/src/world/orders.ts`) takes the sender seat from the account, like the message route. A unit that is another
 seat's, unknown or removed gets the same 404 (`game_not_found`) as a game the caller is not in; an unknown space is
-`unknown_space`, and no free bearer is `no_bearer_available`. Orders are rows in `orders`, with idempotency keys unique
+`unknown_space`, and with no free bearer the order waits (#496, above). Orders are rows in `orders`, with idempotency keys unique
 per sender seat and a repeat answered before any other check. The sequence number is per unit and strictly increasing:
 the game time at send, or one more than the unit's last issued number when that is later (a paused clock). The unit
 stores the highest number received (`units.order_seq`). On arrival the order is checked again (the unit still exists

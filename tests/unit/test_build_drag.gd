@@ -56,7 +56,7 @@ func _ids(panel: BuildPanel) -> Array[String]:
 
 
 func _handle_middle(panel: BuildPanel, job_id: String) -> Vector2:
-	return panel.job_button(job_id, "drag").get_global_rect().get_center()
+	return panel.row_button(job_id, "drag").get_global_rect().get_center()
 
 
 ## Sends a mouse button or motion through the viewport, as the engine does.
@@ -94,7 +94,7 @@ func _touch(point: Vector2, pressed: bool, moving: bool = false) -> void:
 
 ## The height of the middle of a job's row.
 func _middle(panel: BuildPanel, job_id: String) -> float:
-	return panel.job_button(job_id, "open").get_global_rect().get_center().y
+	return panel.row_button(job_id, "open").get_global_rect().get_center().y
 
 
 func _open(api: FakeApiClient) -> GameScreen:
@@ -139,7 +139,7 @@ func test_dragging_asks_for_a_move() -> void:
 func test_a_drag_holds_the_list() -> void:
 	var view := _queue()
 	var panel := await _panel(view)
-	var handle := panel.job_button("b", "drag")
+	var handle := panel.row_button("b", "drag")
 	var press := InputEventMouseButton.new()
 	press.button_index = MOUSE_BUTTON_LEFT
 	press.pressed = true
@@ -147,7 +147,7 @@ func test_a_drag_holds_the_list() -> void:
 	var shorter := _queue()
 	shorter.builds.pop_back()
 	panel.show_view(shorter, 0)
-	assert_eq(panel.job_button("b", "drag"), handle)
+	assert_eq(panel.row_button("b", "drag"), handle)
 	var release := InputEventMouseButton.new()
 	release.button_index = MOUSE_BUTTON_LEFT
 	release.global_position = Vector2(0, _middle(panel, "b"))
@@ -160,7 +160,7 @@ func test_a_drag_holds_the_list() -> void:
 func test_a_job_arriving_mid_drag_does_not_break_the_drop() -> void:
 	var panel := await _panel(_queue())
 	watch_signals(panel)
-	var handle := panel.job_button("b", "drag")
+	var handle := panel.row_button("b", "drag")
 	var press := InputEventMouseButton.new()
 	press.button_index = MOUSE_BUTTON_LEFT
 	press.pressed = true
@@ -183,7 +183,7 @@ func test_a_job_arriving_mid_drag_does_not_break_the_drop() -> void:
 func test_the_held_row_moves_live() -> void:
 	var panel := await _panel(_queue())
 	watch_signals(panel)
-	var held := panel.job_button("d", "open")
+	var held := panel.row_button("d", "open")
 	_mouse(panel, _handle_middle(panel, "d"), true)
 	assert_eq(held.theme_type_variation, GameTheme.MAIN_BUTTON, "highlighted")
 	_mouse(panel, Vector2(_handle_middle(panel, "d").x, 0), true, true)
@@ -204,7 +204,7 @@ func test_the_held_row_moves_live() -> void:
 	await wait_process_frames(2)
 	assert_signal_emitted_with_parameters(panel, "move_requested", ["d", "b"])
 	assert_eq(_ids(panel), ["1,0", "4,0", "2,0", "3,0"] as Array[String], "stays while sent")
-	assert_eq(panel.job_button("d", "open").theme_type_variation, GameTheme.LIST_BUTTON)
+	assert_eq(panel.row_button("d", "open").theme_type_variation, GameTheme.LIST_BUTTON)
 	panel.reset_order()
 	assert_eq(_ids(panel), ["1,0", "2,0", "3,0", "4,0"] as Array[String])
 
@@ -256,7 +256,7 @@ func test_a_cancelled_drag_lets_go() -> void:
 	var panel := await _panel(_queue())
 	watch_signals(panel)
 	for hide: bool in [false, true]:
-		var handle := panel.job_button("b", "drag")
+		var handle := panel.row_button("b", "drag")
 		var press := InputEventMouseButton.new()
 		press.button_index = MOUSE_BUTTON_LEFT
 		press.pressed = true

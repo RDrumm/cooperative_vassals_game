@@ -177,7 +177,7 @@ describe("the supply at the hold", () => {
     const snapshot: WorldSnapshot = {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET,
       map: FIXTURE_WORLD, bearers: [], units: [], builders: [], builds: [], buildings: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], damaged: new Set(), damagedPlaces: [],
-      roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+      roads: [], messages: [], sendQueue: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
       supply: [{ seat: 1, good: "gold", amount: 55 }, { seat: 0, good: "wood", amount: 3 }], townLines: [], townGoods: [], townOwners: [], nextTownWagonAt: null, nextUpkeepAt: null,
     };
     assert.deepEqual(amounts(buildView(snapshot, 0)), { wood: 3 });

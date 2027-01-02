@@ -17,6 +17,9 @@ signal refresh_accepted
 
 var view: GameView = null
 var clock: ServerClock
+## How many view requests were made, and which of them the last accepted answer was for.
+var requests_made: int = 0
+var accepted_request: int = 0
 
 var _service: GameService
 var _game_id: String
@@ -88,6 +91,7 @@ func refresh() -> void:
 		return
 	_elapsed = 0.0
 	_in_flight = true
+	requests_made += 1
 	var generation := _generation
 	# Once a view is held, ask only whether it is still current; the first request has no since.
 	var since := view.revision if view != null else -1
@@ -99,6 +103,7 @@ func refresh() -> void:
 	if answer["unchanged"]:
 		var server_time: int = answer["server_time"]
 		clock.observe_time(server_time, int(_device_now.call()))
+		accepted_request = requests_made
 		refresh_accepted.emit()
 		return
 	var fetched: GameView = answer["view"]
@@ -107,6 +112,7 @@ func refresh() -> void:
 		return
 	if view != null and fetched.revision < view.revision:
 		return
+	accepted_request = requests_made
 	var changed := view == null or fetched.revision > view.revision
 	view = fetched
 	var device_ms := int(_device_now.call())

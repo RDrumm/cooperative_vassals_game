@@ -43,7 +43,7 @@ func test_send_order_key_reuse() -> void:
 	api.queue(ApiResult.timeout_failure())
 	api.queue(ApiResult.network_failure())
 	api.queue(ApiResult.success(200, { }))
-	api.queue(ApiResult.failure(409, "no_bearer_available", "No bearer is free."))
+	api.queue(ApiResult.failure(409, "send_queue_full", "The list is full."))
 	api.queue(ApiResult.success(200, { }))
 	var service := _service(api)
 	for attempt in 5:

@@ -44,6 +44,8 @@ export interface Ruleset {
   /** Game hours between two checks of what a build site misses, counted from when its Builder set off. */
   site_wagon_interval_hours: number;
   message_max_length: number;
+  /** The most orders and messages of one seat that wait for a free bearer (#496). */
+  send_queue_limit: number;
   /** How far from its seat's hold a space is in vision. */
   vision_radius_hops: number;
   /** How far from one of its seat's units a space is in vision. */
@@ -303,7 +305,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 36,
+  version: 37,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   // The speed of a Wagon, as a Builder travels beside one (designer, 2026-12-31). Remove when: the designer sets the
@@ -327,6 +329,8 @@ export const DEFAULT_RULESET: Readonly<Ruleset> = {
   // Not a placeholder: every 3 hours (designer, 2026-12-30).
   site_wagon_interval_hours: 3,
   message_max_length: 280,
+  // Remove when: the designer sets it (#496).
+  send_queue_limit: 10,
   vision_radius_hops: 2,
   unit_seconds_per_hop: 600,
   rough_terrain_time_percent: 200,

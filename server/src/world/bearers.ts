@@ -5,7 +5,8 @@
  * message's bearer heads for the recipient's hold, delivers there and heads home. An order's bearer (launched by
  * `orders.ts`) chases its unit: at every space it heads for the space the unit is in now. It hands the order over as
  * soon as the two are in the same space, whether the bearer or the unit arrived there, and heads home. Each is in the
- * space it left until it arrives (MH-22). A raider destroys it and a fight stops it (`noncombatants.ts`).
+ * space it left until it arrives (MH-22). A raider destroys it and a fight stops it (`noncombatants.ts`). With no
+ * bearer free, a send waits in a queue and leaves when one is back (`send-queue.ts`).
  */
 import type pg from "pg";
 import { AppError, gameNotFound } from "../errors.ts";
@@ -19,6 +20,7 @@ import type { Ruleset } from "./ruleset.ts";
 import { runCommand } from "./settle.ts";
 import type { EventContext, EventHandlers, WorldDeps } from "./settle.ts";
 import { BEARER_ARRIVE, cancelBearerArrival, isDeadly, loseBearer } from "./noncombatants.ts";
+import { bearerFreed, earlierQueuedSend, hasQueuedSends, queueSend } from "./send-queue-store.ts";
 import { noteSeenDeliveries } from "./sightings.ts";
 import { loadRoadConditions, ownUnitSpace, receiveOrder, requireSpace } from "./units.ts";
 import type { Moment, OrderResult } from "./units.ts";
@@ -43,10 +45,8 @@ export interface SendMessageInput {
   idempotencyKey: string;
 }
 
-export interface SentMessage {
-  messageId: string;
-  sentAt: number;
-}
+/** Sent, or waiting for a free bearer (#496); a waiting one keeps its id when it leaves. */
+export type SentMessage = { messageId: string; sentAt: number } | { messageId: string; queued: true };
 
 /** A message as one seat sees it. `deliveredAt` is null until that seat may know of the delivery. */
 export interface MessageView {
@@ -139,18 +139,59 @@ export async function startHop(
   }
 }
 
-/** The seat's lowest-slot bearer waiting at the hold, locked; a 409 when every one is away. */
-export async function takeFreeBearer(client: pg.PoolClient, gameId: string, seat: number): Promise<number> {
+/** The seat's lowest-slot bearer waiting at the hold, locked; null when every one is away. */
+export async function freeBearer(client: pg.PoolClient, gameId: string, seat: number): Promise<number | null> {
   const bearer = await client.query<{ slot: number }>(
     `SELECT slot FROM bearers WHERE game_id = $1 AND seat = $2 AND state = 'at_hold'
      ORDER BY slot LIMIT 1 FOR UPDATE`,
     [gameId, seat],
   );
-  const free = bearer.rows[0];
-  if (free === undefined) {
-    throw new AppError(409, "no_bearer_available", "Every bearer is away from the hold.");
+  return bearer.rows[0]?.slot ?? null;
+}
+
+/** A checked message whose bearer is about to leave. */
+export interface Letter {
+  /** The id of the queued item it was; a message sent at once gets a new one. */
+  id?: string;
+  /** The send command's idempotency key, lower case. */
+  key: string;
+  fromSeat: number;
+  toSeat: number;
+  body: string;
+  place?: SpaceId | undefined;
+}
+
+/**
+ * Stores the message, sent now, and launches its free bearer. Returns its id, or null, storing nothing, when there is no
+ * route to the recipient's hold.
+ */
+export async function departMessage(
+  client: pg.PoolClient,
+  { gameId, config, map, now, schedule }: Moment,
+  slot: number,
+  letter: Letter,
+): Promise<string | null> {
+  const created = await client.query<{ id: string }>(
+    `INSERT INTO messages (id, game_id, sender_seat, recipient_seat, body, sent_at, idempotency_key, place)
+     VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [letter.id ?? null, gameId, letter.fromSeat, letter.toSeat, letter.body, now, letter.key, letter.place ?? null],
+  );
+  const messageId = (created.rows[0] as { id: string }).id;
+  const hop = {
+    seat: letter.fromSeat,
+    slot,
+    state: "outbound",
+    messageId,
+    orderId: null,
+    from: map.holdForSeat(letter.fromSeat),
+    target: map.holdForSeat(letter.toSeat),
+    now,
+  } as const;
+  if (!(await tryStartHop(client, gameId, config, map, hop, schedule))) {
+    await client.query("DELETE FROM messages WHERE id = $1", [messageId]);
+    return null;
   }
-  return free.slot;
+  return messageId;
 }
 
 interface MessageDbRow {
@@ -158,7 +199,10 @@ interface MessageDbRow {
   sent_at: string;
 }
 
-/** Sends a message: validates, takes a free bearer from the sender's hold and launches it. */
+/**
+ * Sends a message: validates, takes a free bearer from the sender's hold and launches it. With none free, or with
+ * earlier sends still waiting, it joins the sender's queue instead (#496).
+ */
 export async function sendMessage(deps: WorldDeps, input: SendMessageInput): Promise<SentMessage> {
   const sent = await runCommand<SentMessage | null>(deps, input.gameId, async ({ client, game, map, now }) => {
     // First, and answered instead of thrown, so a kick the settle just made is kept.
@@ -185,6 +229,11 @@ export async function sendMessage(deps: WorldDeps, input: SendMessageInput): Pro
     const first = earlier.rows[0];
     if (first !== undefined) {
       return { value: { messageId: first.id, sentAt: Number(first.sent_at) }, changed: false };
+    }
+    // Only while no row exists: a queued item that has left answers as a sent one.
+    const queued = await earlierQueuedSend(client, game.id, input.fromSeat, "message", key);
+    if (queued !== undefined) {
+      return { value: { messageId: queued, queued: true }, changed: false };
     }
 
     if (game.status !== "running") {
@@ -216,34 +265,34 @@ export async function sendMessage(deps: WorldDeps, input: SendMessageInput): Pro
       requireSpace(map, input.place);
     }
 
-    const slot = await takeFreeBearer(client, game.id, input.fromSeat);
-
-    const created = await client.query<{ id: string }>(
-      `INSERT INTO messages (game_id, sender_seat, recipient_seat, body, sent_at, idempotency_key, place)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-      [game.id, input.fromSeat, input.toSeat, input.body, now, key, input.place ?? null],
-    );
-    const messageId = (created.rows[0] as { id: string }).id;
-    const started = await tryStartHop(
-      client,
-      game.id,
-      game.config,
-      map,
-      {
+    const noRoute = new AppError(409, "no_route", "There is no route to that hold.");
+    const letter = { key, fromSeat: input.fromSeat, toSeat: input.toSeat, body: input.body, place: input.place };
+    const slot = (await hasQueuedSends(client, game.id, input.fromSeat))
+      ? null
+      : await freeBearer(client, game.id, input.fromSeat);
+    if (slot === null) {
+      const roads = await loadRoadConditions(client, game.id, map, game.config);
+      const [from, to] = [map.holdForSeat(input.fromSeat), map.holdForSeat(input.toSeat)];
+      if (fastestRoute(bearerPace(game.config), map, roads, from, to) === null) {
+        throw noRoute;
+      }
+      const messageId = await queueSend(client, game.id, game.config.send_queue_limit, {
+        kind: "message",
         seat: input.fromSeat,
-        slot,
-        state: "outbound",
-        messageId,
-        orderId: null,
-        from: map.holdForSeat(input.fromSeat),
-        target: map.holdForSeat(input.toSeat),
-        now,
-      },
-      (kind, dueAt, payload) => scheduleEvent(client, game.id, kind, dueAt, payload),
-    );
-    if (!started) {
-      // Rolls back the message with the rest of the command.
-      throw new AppError(409, "no_route", "There is no route to that hold.");
+        idempotencyKey: key,
+        toSeat: input.toSeat,
+        body: input.body,
+        ...(input.place === undefined ? {} : { place: input.place }),
+      });
+      return { value: { messageId, queued: true }, changed: true };
+    }
+
+    const schedule = (kind: string, dueAt: number, payload: Record<string, string | number>): Promise<void> =>
+      scheduleEvent(client, game.id, kind, dueAt, payload);
+    const moment = { gameId: game.id, config: game.config, map, now, schedule };
+    const messageId = await departMessage(client, moment, slot, letter);
+    if (messageId === null) {
+      throw noRoute;
     }
     return { value: { messageId, sentAt: now }, changed: true };
   });
@@ -388,6 +437,7 @@ async function restAtHold(context: BearerContext, seat: number, slot: number): P
      WHERE game_id = $1 AND seat = $2 AND slot = $3`,
     [context.gameId, seat, slot],
   );
+  await bearerFreed(context.client, context.gameId, seat, context.now, context.schedule);
 }
 
 interface OrderErrand {

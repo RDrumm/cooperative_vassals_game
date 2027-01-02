@@ -30,6 +30,8 @@ func _view(messages: Array, revision: int = 1) -> ApiResult:
 	var body: Dictionary = _golden("view_seat0.json")
 	body["revision"] = revision
 	body["messages"] = messages
+	# What waits for a bearer would push the letters down the inbox (`test_send_queue.gd`).
+	body["sendQueue"] = { "limit": 10, "items": [] }
 	return ApiResult.success(200, body)
 
 
