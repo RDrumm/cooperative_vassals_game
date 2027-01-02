@@ -65,6 +65,29 @@ worked; descriptions in art terms and figures drawn by hand in code did not.
 Known limit: a black player's roofs are close to the grey ones of an unclaimed town. The flag tells them apart, since only
 a claimed town has one.
 
+## Building ranges (#521)
+
+Each player's building range, shown only when zoomed out past the opening view (`MapBorders.BORDER_HEXES_ACROSS`, about
+11 hexes across against the opening view's 9). The designer, 2027-01-01: "Clear but calm" in attention, and "I want it to
+lightly tint the tiles inside it the color of the faction while visible" and "the border/tint drawn over everything else".
+
+- **Tint:** every space inside, even, 13% of the owner's colour; black takes its darker shade at 19.5%.
+- **Line:** 1.3 UI units of colour on a 2.4 dark outline, its middle 1.3 inside the area's edge, so two neighbouring lines
+  both show. Black: a near-black line on a light grey rim. One outline round each player's spaces, none inside.
+- **Layering:** over everything on the map; buttons, bars, menus and panels lie above.
+- **Who:** players only. Owners are told apart by colour alone (`docs/ui-guide.md`).
+
+| Tried | Result |
+|-------|--------|
+| Full ranges of two players crossing each other, or the shared spaces hatched | Dropped: crossing lines don't say where you may build, and hatching was busiest. |
+| A space farms may not use shaded, or a mark for it | Dropped: a second kind of mark, and the border is hidden at the zoom where farms are placed. |
+| A grey border for unclaimed towns | Dropped: "Don't mark borders for unclaimed towns". |
+| A very thick line, then two thinner ones | "B: thinner still" (1.3 on 2.4). |
+| A stronger light tint, even or only along the edge | Dropped for "very light". |
+| Tint only on spaces in sight | Dropped. |
+
+Known limit, accepted by the designer: a black player's line is hard to see on unexplored ground.
+
 ## Icons of the goods (#504)
 
 The designer, 2026-12-30, on the town panel: "a lot of our language could be simplified if we used icons for certain
