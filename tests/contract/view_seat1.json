@@ -108,17 +108,20 @@
         {
           "seat": 0,
           "space": "-2,0",
-          "reservedFor": 0
+          "reservedFor": 0,
+          "name": "Marrowford"
         },
         {
           "seat": 0,
           "space": "-1,0",
-          "reservedFor": 0
+          "reservedFor": 0,
+          "name": "Cinderwick"
         },
         {
           "seat": null,
           "space": "2,-2",
-          "reservedFor": 1
+          "reservedFor": 1,
+          "name": "Thistlecombe"
         }
       ],
       "roadExits": [

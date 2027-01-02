@@ -17,7 +17,7 @@ import { GOODS } from "../src/world/goods.ts";
 import { DEFAULT_RULESET, parseRuleset } from "../src/world/ruleset.ts";
 import { buildView } from "../src/world/view.ts";
 import type { SeatView, WorldSnapshot } from "../src/world/view.ts";
-import { createTestDatabase, testConfig } from "./helpers.ts";
+import { createTestDatabase, testConfig, townNamesOf } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 import { FIXTURE_MAP, FIXTURE_WORLD } from "./fixtures/map.ts";
 
@@ -178,7 +178,7 @@ describe("the supply at the hold", () => {
       serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: DEFAULT_RULESET,
       map: FIXTURE_WORLD, bearers: [], units: [], builders: [], builds: [], buildings: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], damaged: new Set(), damagedPlaces: [],
       roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
-      supply: [{ seat: 1, good: "gold", amount: 55 }, { seat: 0, good: "wood", amount: 3 }], townLines: [], townGoods: [], townOwners: [], nextTownWagonAt: null, nextUpkeepAt: null,
+      supply: [{ seat: 1, good: "gold", amount: 55 }, { seat: 0, good: "wood", amount: 3 }], townLines: [], townGoods: [], townOwners: [], townNames: townNamesOf(FIXTURE_WORLD), nextTownWagonAt: null, nextUpkeepAt: null,
     };
     assert.deepEqual(amounts(buildView(snapshot, 0)), { wood: 3 });
     assert.equal(buildView(snapshot, 0).supply.length, GOODS.length);

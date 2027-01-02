@@ -20,7 +20,7 @@ import { UNIT_ARRIVE, setRoadCondition, setUnitDestination, spawnUnit } from "..
 import type { UnitKind } from "../src/world/units.ts";
 import { buildView } from "../src/world/view.ts";
 import type { SeatView, UnitState, WorldSnapshot } from "../src/world/view.ts";
-import { createTestDatabase, testConfig } from "./helpers.ts";
+import { createTestDatabase, testConfig, townNamesOf } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
 /** Default numbers: an open hop without a road. Rough doubles it; an undamaged road halves it. */
@@ -486,7 +486,7 @@ describe("buildView with units", () => {
   );
   const world: WorldSnapshot = {
     serverTime: 0, clockSpeed: 1, clockPaused: false, revision: 0, refreshIntervalMs: null, config: DEFAULT_RULESET, map: FIXTURE_WORLD,
-    bearers: [], units, builders: [], builds: [], buildings: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], townOwners: [], nextTownWagonAt: null, nextUpkeepAt: null, damaged: new Set(), damagedPlaces: [], roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+    bearers: [], units, builders: [], builds: [], buildings: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], townOwners: [], townNames: townNamesOf(FIXTURE_WORLD), nextTownWagonAt: null, nextUpkeepAt: null, damaged: new Set(), damagedPlaces: [], roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
   };
 
   /** Guards the pure filter: with every space occupied by every seat, each seat's `own` list is exactly its units, and the others appear only as allies, never as the seat's own. */

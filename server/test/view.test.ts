@@ -17,7 +17,7 @@ import { visionOf } from "../src/world/vision.ts";
 import type { BearerState, SeatView, WorldSnapshot } from "../src/world/view.ts";
 import type { WorldDeps } from "../src/world/settle.ts";
 import { NO_PLAYER } from "../src/world/seat-access.ts";
-import { FLAT_GROUND, createTestDatabase, testConfig } from "./helpers.ts";
+import { FLAT_GROUND, createTestDatabase, testConfig, townNamesOf } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 import { FIXTURE_MAP } from "./fixtures/map.ts";
 
@@ -48,7 +48,7 @@ function snapshot(bearers: BearerState[], messages: MessageView[] = [], radius =
   return {
     serverTime: 5, clockSpeed: 1, clockPaused: false, revision: 3, refreshIntervalMs: null,
     config: { ...DEFAULT_RULESET, vision_radius_hops: radius }, map: FIXTURE_WORLD,
-    bearers, units: [], builders: [], builds: [], buildings: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], townOwners: [], nextTownWagonAt: null, nextUpkeepAt: null, damaged: new Set(), damagedPlaces: [], roads: [], messages, frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
+    bearers, units: [], builders: [], builds: [], buildings: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], townOwners: [], townNames: townNamesOf(FIXTURE_WORLD), nextTownWagonAt: null, nextUpkeepAt: null, damaged: new Set(), damagedPlaces: [], roads: [], messages, frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null },
   };
 }
 

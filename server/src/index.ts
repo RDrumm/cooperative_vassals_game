@@ -9,6 +9,7 @@ import { startListening } from "./listen.ts";
 import { createShutdown } from "./shutdown.ts";
 import { worldHandlers } from "./world/handlers.ts";
 import { Heartbeat, markStopped, recoverDowntime } from "./world/heartbeat.ts";
+import { nameUnnamedTowns } from "./world/town-name-store.ts";
 import { systemWallClock } from "./world/clock.ts";
 import { SettleTimer } from "./world/timer.ts";
 
@@ -21,6 +22,7 @@ try {
     console.error("database pool error:", error.message);
   });
   await runMigrations(pool, MIGRATIONS_DIR);
+  await nameUnnamedTowns(pool);
   // Before anything can settle: the time the server was down is not game time.
   const resumedGames = await recoverDowntime(pool, systemWallClock);
   const sender =

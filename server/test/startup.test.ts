@@ -11,6 +11,7 @@ import { MIGRATIONS_DIR, listMigrationFiles, runMigrations } from "../src/migrat
 import { systemWallClock } from "../src/world/clock.ts";
 import { createGame, scheduleEvent } from "../src/world/game.ts";
 import { QA_EVENT_CREATE_GAME } from "../src/world/qa.ts";
+import { loadTownNames } from "../src/world/town-name-store.ts";
 import { createTestDatabase, testDatabaseUrl } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 import { FIXTURE_MAP } from "./fixtures/map.ts";
@@ -227,6 +228,30 @@ describe("startup files", () => {
       applied.rows.map((row: { name: string }) => row.name),
       await listMigrationFiles(MIGRATIONS_DIR),
     );
+    server.child.send("stop");
+    assert.equal(await server.exited, 0, server.output());
+  });
+
+  /** Guards that both entry points name the towns of a game made before names (#457) ahead of anything else. */
+  it("index.ts and migrate-cli.ts name the towns of older games", { timeout: 60_000 }, async () => {
+    await runMigrations(db.pool, MIGRATIONS_DIR);
+    const gameId = await createGame(db.pool, systemWallClock, { seed: 1 });
+    const names = async (): Promise<number> => (await loadTownNames(db.pool, gameId)).length;
+    const towns = await names();
+    assert.ok(towns > 0, "control: the game has towns");
+
+    await db.pool.query("DELETE FROM town_names");
+    const migrate = run("src/migrate-cli.ts", { DATABASE_URL: schemaUrl(db.schema) });
+    assert.equal(await migrate.exited, 0, migrate.output());
+    assert.equal(await names(), towns);
+
+    await db.pool.query("DELETE FROM town_names");
+    const server = run("src/index.ts", { DATABASE_URL: schemaUrl(db.schema), PORT: String(await freePort()) }, [
+      "--import",
+      SIGNAL_ON_MESSAGE,
+    ]);
+    await server.printed(/Server listening/);
+    assert.equal(await names(), towns);
     server.child.send("stop");
     assert.equal(await server.exited, 0, server.output());
   });

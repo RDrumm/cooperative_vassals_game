@@ -4,6 +4,7 @@ import { addBuilder } from "./builders.ts";
 import { placeStartingFarm } from "./buildings.ts";
 import { startHoldGold, stockHold } from "./goods.ts";
 import { createTown } from "./town-store.ts";
+import { saveTownNames } from "./town-name-store.ts";
 import { startTowns } from "./towns.ts";
 import { startRaiders } from "./enemies.ts";
 import { startInactivityTimer } from "./inactivity.ts";
@@ -201,6 +202,7 @@ export async function createGame(pool: pg.Pool, wall: WallClock, options: Create
     const id = (created.rows[0] as { id: string }).id;
     await client.query("INSERT INTO game_rng_keys (game_id, rng_key) VALUES ($1, $2)", [id, rulesKey]);
     await saveMap(client, id, stored);
+    await saveTownNames(client, id, stored);
     const map = new WorldMap(stored);
     for (let index = 0; index < seatCount; index += 1) {
       await client.query("INSERT INTO seats (game_id, index, account_id, hold_space) VALUES ($1, $2, $3, $4)", [
