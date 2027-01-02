@@ -14,6 +14,7 @@ import { NO_PLAYER } from "../src/world/seat-access.ts";
 import type { SeatView } from "../src/world/view.ts";
 import { spawnUnit } from "../src/world/units.ts";
 import { BuilderWorld, HOUR, MIN } from "./builder-helpers.ts";
+import { withoutTownNames } from "./helpers.ts";
 import { FIXTURE_MAP, withTowns } from "./fixtures/map.ts";
 
 const OWNED = withTowns(FIXTURE_MAP, [["a1", "a2"], ["b1"]]);
@@ -107,7 +108,7 @@ describe("what stays hidden about vision", () => {
       [id],
     );
     for (const seat of [0, 1, 2]) {
-      const sent = JSON.stringify(await t.view(id, seat));
+      const sent = JSON.stringify(withoutTownNames(await t.view(id, seat)));
       for (const camp of camps.rows) {
         assert.equal(sent.includes(camp.id), false);
       }

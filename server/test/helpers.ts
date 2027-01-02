@@ -65,6 +65,15 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   };
 }
 
+/**
+ * `view` with its town names blanked, for a test that searches a whole view for words: the names are drawn at random,
+ * and one can hold such a word ("Campionby").
+ */
+export function withoutTownNames<T extends { map: { places: { towns: { name: string }[] } } }>(view: T): T {
+  const towns = view.map.places.towns.map((town) => ({ ...town, name: "" }));
+  return { ...view, map: { ...view.map, places: { ...view.map.places, towns } } };
+}
+
 export function testConfig(overrides: Partial<Config> = {}): Config {
   return {
     port: 0,
