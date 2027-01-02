@@ -284,13 +284,13 @@ export interface Ruleset {
   map_starting_soldiers: number;
 }
 
-/** The map settings that differ between the game sizes, tuned by the designer (2026-12-18 and 2026-12-19, `docs/map-tuning.md`). */
+/** The map settings that differ between the game sizes, tuned by the designer (2026-12-18 to 2027-01-01, `docs/map-tuning.md`). */
 const MAP_LAYOUTS = {
-  4: { map_hold_spacing_hexes: 9, map_capital_radius_hexes: 2, map_outer_width_hexes: 7, map_river_width: 2 },
+  4: { map_hold_spacing_hexes: 9, map_capital_radius_hexes: 2, map_outer_width_hexes: 11, map_river_width: 2 },
   8: {
     map_hold_spacing_hexes: 6,
     map_capital_radius_hexes: 3,
-    map_outer_width_hexes: 10,
+    map_outer_width_hexes: 16,
     map_river_width: 3,
     map_stone_deposits: 18,
     map_ore_deposits: 14,
@@ -305,7 +305,7 @@ const MAP_LAYOUTS = {
  * speed, rough-terrain and road numbers; the terrain features and town distance of the map).
  */
 export const DEFAULT_RULESET: Readonly<Ruleset> = {
-  version: 37,
+  version: 38,
   bearer_seconds_per_hop: 600,
   bearers_per_seat: 2,
   // The speed of a Wagon, as a Builder travels beside one (designer, 2026-12-31). Remove when: the designer sets the

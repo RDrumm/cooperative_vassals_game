@@ -70,13 +70,13 @@ Further decisions of 2026-12-18 (#346), word for word:
 The defaults are in `server/src/world/ruleset.ts`. Each size of game has its own layout,
 kept by the designer on 2026-12-18 (round 1, #350). Round 2 (#356) set the river width. Round 3 (#358) made
 the terrain settings scale with the map. Round 4 (#364) filled the outer ring
-and made the capital take up the same share of both maps. Saved as `small-4-players` and `small-8-players`.
+and made the capital take up the same share of both maps. Round 6 (#605) widened the outer ring. Saved as `small-4-players` and `small-8-players`.
 
 | Setting | 4 players | 8 players |
 | --- | --- | --- |
 | `map_hold_spacing_hexes` | 9 | 6 |
 | `map_capital_radius_hexes` | 2 | 3 |
-| `map_outer_width_hexes` | 7 | 10 |
+| `map_outer_width_hexes` | 11 | 16 |
 | `map_river_width` | 2 | 3 |
 
 The same for both sizes (placeholders, but for the towns and starting units):
@@ -125,7 +125,7 @@ every game tried was made (measured 2026-12-27).
 
 Since #394 a game's map is the best of `map_candidates` maps that meet the rules under "Fair maps" in
 `docs/architecture.md`, with towns chosen for even trips. The workbench draws those, with the marked spaces: deposits of
-stone, ore and gold (#395), timber and fish (#525). A page takes about three quarters of a second for each 8-player map.
+stone, ore and gold (#395), timber and fish (#525). A page takes a little over a second for each 8-player map.
 The designer accepted how deposits look on 2026-12-28.
 
 To tune what players can collect, change the `map_worth_*` settings (what each kind counts for), `map_fair_worth_percent`
@@ -143,10 +143,10 @@ What that gives, averaged over 100 maps (the fastest way, with today's unit spee
 | | 4 players | 8 players |
 | --- | --- | --- |
 | Hold to market | 6 hexes, 30 minutes | 8 hexes, 40 minutes |
-| Hold to the next hold | 9 hexes, 55 minutes | 6 hexes, 53 minutes |
-| Hold to the map edge | 7 hexes, 57 minutes | 10 hexes, 79 minutes |
-| Hexes beyond the holds, per player | 105 | 101 |
-| Capital, share of the map | 19 hexes, 3.5% | 37 hexes, 3.6% |
+| Hold to the next hold | 9 hexes, 55 minutes | 6 hexes, 52 minutes |
+| Hold to the map edge | 11 hexes, 87 minutes | 16 hexes, 123 minutes |
+| Hexes beyond the holds, per player | 198 | 198 |
+| Capital, share of the map | 19 hexes, 2.1% | 37 hexes, 2.1% |
 
 ## Terrain shapes, first version (#346)
 
@@ -463,8 +463,36 @@ What try 7 gives (360 games with 4 players and 180 with 8, all with a map):
   that later" (designer).
 * Not decided: growing the little added woods into clumps of 3 or 4, and 20 candidates for each game instead of 30.
 
+## Round 6 (kept 2027-01-01, #605)
+
+Aim: a bigger map. The designer first asked what one hex more in both the middle and the outer ring would change. The
+middle ring makes every trip to the market and between holds longer, so only the outer ring was widened after that. The
+designer on the empty land this leaves behind the outer towns: "it does make a difference because it gives room for camps to
+spawn".
+
+Only `map_outer_width_hexes` changed. Averages over 50 games (40 for 8 players with 6 more); every game got a map:
+
+| | 4 players: before, 4 more (kept), 6 more | 8 players: before, 2 more, 4 more, 6 more (kept) |
+| --- | --- | --- |
+| Hexes on the map | 547, 919, 1,141 | 1,027, 1,261, 1,519, 1,801 |
+| Map edge to hold along the main road, the warning a siege gives, minutes | 54, 85, 96 | 76, 91, 106, 120 |
+| Outer towns to the map edge, hexes | 2.2, 5.0, 6.6 | 4.0, 5.7, 7.5, 9.2 |
+| Hexes where a camp could form once every town is claimed | 91, 330, 491 | 155, 322, 507, 706 |
+| Land outside the capital that no hold or town can build on | 21%, 47%, 56% | 20%, 34%, 44%, 52% |
+| Candidates that meet every rule | 83%, 93%, 95% | 58%, 70%, 78%, 81% |
+
+* The designer chose 6 more with 8 players ("I think I prefer the +6 most") and 4 more with 4 players, which gives each
+  player about as much land: 230 and 225 hexes.
+* Trips to the market, between holds and to the outer towns, the number of deposits and the mix of ground stay as they were.
+* The numbers of raiders, camps and deposits do not grow with the map. Raiders are spread over about 65% more ground with 4
+  players and 75% with 8. To be judged after playing.
+
 ## Tried and dropped
 
+* 2027-01-01 (round 6): one hex more in the middle ring as well (`map_hold_spacing_hexes` 10 with 4 players, 7 with 8). Not
+  chosen: hold to market took 5 minutes longer, and hold to the next hold 10 minutes with 4 players and 6 with 8.
+* 2027-01-01 (round 6): with 8 players and 4 hexes more, a rougher outer ring: 20% open, 50% rough and 30% impassable
+  (`map_mountain_percent` 22, `map_forest_percent` 70) instead of 39%, 42% and 19%. Not chosen; no reason given.
 * 2026-12-28 (round 5): these rules of #394 and #395, each dropped by the designer. Room for 4 farms (now 1, as every
   player gets a starting farm, #506). Forest near at least 2 or 3 players: timber spots replace it. A deposit of each kind
   near at least 2 or 3 players, a deposit near every player's outer towns, and two kinds near outer towns: even totals are

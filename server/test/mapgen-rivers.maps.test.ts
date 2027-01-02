@@ -47,7 +47,7 @@ describe("map generator: rivers over many seeds", () => {
    * over the market (designer, 2026-12-19).
    */
   it("makes rivers long lines from the map edge, no wider than set", () => {
-    const [shortest, longest] = riverLengths(8);
+    const [shortest, longest] = riverLengths();
     let long = 0;
     let through = 0;
     for (let seed = 0; seed < 300; seed += 1) {

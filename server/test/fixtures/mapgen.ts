@@ -124,12 +124,15 @@ export const NO_MARKS = {
   map_start_fish_spots: 0,
 };
 
-/** An 8-player map with only the features `amounts` asks for. */
+/** The outer ring of the maps of `only`. Fixed, because the amounts below give one feature on a map of this size only. */
+const FEATURE_MAP = { map_outer_width_hexes: 10 };
+
+/** An 8-player map with only the features `amounts` asks for, of the same size whatever the default is (#605). */
 export function only(seed: number, amounts: Partial<Ruleset>): GameMap {
-  return generateMap(seed, 8, resolveRuleset({ ...NO_FEATURES, ...NO_MARKS, ...amounts }, 8));
+  return generateMap(seed, 8, resolveRuleset({ ...FEATURE_MAP, ...NO_FEATURES, ...NO_MARKS, ...amounts }, 8));
 }
 
-/** Amounts that give an 8-player map of the default size exactly one feature of a kind. */
+/** Amounts that give a map of `only` exactly one feature of a kind. */
 export const ONE_FOREST = { map_forest_percent: 2 };
 
 export const ONE_HILL_GROUP = { map_hill_group_percent: 1 };
@@ -141,10 +144,10 @@ export const ONE_RIVER = { map_rivers_per_1000_edge_hexes: 10 };
 /** Bridges long enough that no river is cut short under a road. */
 export const LONG_BRIDGES = { map_bridge_max_hexes: 10 };
 
-/** The shortest and longest river of a default game of `players`, in hexes. */
-export function riverLengths(players: 4 | 8): [number, number] {
-  const config = defaultRuleset(players);
-  const width = 2 * generateMap(1, players, config).radius + 1;
+/** The shortest and longest river on a map of `only`, in hexes. */
+export function riverLengths(): [number, number] {
+  const config = defaultRuleset(8);
+  const width = 2 * only(1, {}).radius + 1;
   return [config.map_river_min_length_percent, config.map_river_max_length_percent].map((percent) =>
     Math.round((width * percent) / 100),
   ) as [number, number];

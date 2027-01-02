@@ -396,8 +396,8 @@ town it finds every possible site with its road and travel time, prefers sets of
 towns and, for outer towns, the most hills no other player could build on, draws random sets of sites for each seat (no town
 within 2 steps of another, and none on a main road), and takes each seat's set from one band of times that all seats can
 meet. `createGame` runs all this on a worker thread
-(`map-thread.ts`, `map-worker.ts`), so the server goes on answering; 30 candidates take about 0.35 s with 4 players and
-0.75 s with 8. One thread is started for each game being created.
+(`map-thread.ts`, `map-worker.ts`), so the server goes on answering; 30 candidates take about 0.6 s with 4 players and
+1.3 s with 8. One thread is started for each game being created.
 
 **Fair maps: what every map must meet (#394, #395, tuned in #525).** Without rules the generator accepts any map it can build, nothing
 compares the players' positions and nothing knows about resources, while every mechanic that depends on the map adds to
@@ -453,10 +453,9 @@ road, a hold or a town, or in the capital.
 The map stores them as `deposits` (space id to kind), and they are part of `map.version`: the view sends them with
 `spaces` and `terrain`, to every seat, and leaves all three out together.
 
-**Measured** (generator version 12, default settings, 2026-12-28, 360 games with 4 players and 180 with 8): 83% of
-candidates meet every rule with 4 players and 58% with 8, and no game was left without a map. The edge limit rejects most
-(13%, given up before the towns are placed); with 8 players timber at the start (13%) and the trips to starting towns (11%)
-follow. A game's map takes about 0.35 s and 0.75 s to make.
+**Measured** (generator version 13, default settings of #605, 2027-01-01, 100 games for each size): 93% of candidates meet
+every rule with 4 players and 81% with 8, and no game was left without a map. With 4 players the edge limit rejects most
+(3%), with 8 timber at the start (6%) and the trips to starting towns (5%). A game's map takes about 0.6 s and 1.3 s to make.
 
 **Not chosen:**
 

@@ -322,7 +322,7 @@ has 2 towns (config), map locations only until the economy. Terrain is open, rou
 (Mountains, River or Lake; units cannot enter); the subtypes of a type differ only in look. Each hold has roads to the
 capital, the map edge and each of its towns, and a road makes any hex passable. Each seat starts with a Scout, a
 Soldier and a Builder near its hold (config). The hold spacing, the capital's size and the
-outer ring's width are set for each game size, 4 or 8 players (config, tuned in #350 and #364). The fixed 9-space map leaves every
+outer ring's width are set for each game size, 4 or 8 players (config, tuned in #350, #364 and #605). The fixed 9-space map leaves every
 game, the sandbox and `dev.sh`; tests may keep small hand-made maps as fixtures that no game can use. `dev.sh`
 always creates a 4-seat game and opens windows for 1 to 3 players.
 
@@ -402,7 +402,7 @@ Map, one at a time:
 4. *Must* – M7-T1-M2: keep at least 2 spaces between towns (#445).
 5. *Must* – M7-T1-M3: towns never sit on the main road (#446).
 6. *Must* – M7-T1-M4: outer towns lie closer to the hold and the main road (#474).
-7. *Must* – M7-T2-M1: deposits of stone, ore and gold on the map (#395); M7-T2-M2: tuned, with timber and fish spots (#525). Follows the map rules under "Fair maps" in `docs/architecture.md`.
+7. *Must* – M7-T2-M1: deposits of stone, ore and gold on the map (#395); M7-T2-M2: tuned, with timber and fish spots (#525); M7-T2-M3: a wider outer ring (#605, in Balance and tuning). Follows the map rules under "Fair maps" in `docs/architecture.md`.
 
 Economy:
 

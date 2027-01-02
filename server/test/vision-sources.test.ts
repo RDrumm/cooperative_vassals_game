@@ -224,10 +224,10 @@ describe("vision and intel from towns and buildings", () => {
     assert.deepEqual((await t.view(id)).wagons.own, []);
   });
 
-  /** Guards the new number of the ruleset: version 37, 3 hours, and refused below 1. */
+  /** Guards the new number of the ruleset: version 38, 3 hours, and refused below 1. */
   it("takes the output interval from the ruleset", () => {
     const rules = resolveRuleset({});
-    assert.deepEqual([rules.version, rules.building_output_interval_hours], [37, 3]);
+    assert.deepEqual([rules.version, rules.building_output_interval_hours], [38, 3]);
     assert.throws(() => resolveRuleset({ building_output_interval_hours: 0 }), RulesetError);
   });
 });
