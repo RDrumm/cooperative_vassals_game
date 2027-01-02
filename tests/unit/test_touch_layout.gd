@@ -472,6 +472,38 @@ func test_the_whole_town_panel_shows_in_the_game_screen() -> void:
 	assert_almost_eq(screen._map.size.y, 2.0 * screen._below.size.y, 2.0)
 
 
+## A town panel's title, which clips, still shows the longest town name (#457) whole on a 360x740
+## phone, beside the next Wagon's count-down.
+func test_the_longest_town_name_fits_the_town_panel() -> void:
+	var frame := _frame()
+	GameTheme.apply(frame, GamePalette.menu_of(0))
+	var api := FakeApiClient.new()
+	var golden := FileAccess.get_file_as_string("res://tests/contract/view_seat0.json")
+	var body: Dictionary = JSON.parse_string(golden)
+	var towns: Array = body["map"]["places"]["towns"]
+	# The longest name in `server/src/world/town-names.ts`.
+	towns[0]["name"] = "Thistlewhistle"
+	api.queue(ApiResult.success(200, body))
+	var entry := GameEntry.new()
+	entry.game_id = "g1"
+	entry.seat = 0
+	entry.seat_count = 3
+	var screen := GameScreen.new()
+	screen.service = _service(api)
+	screen.entry = entry
+	frame.add_child(screen)
+	await wait_process_frames(3)
+	screen._on_space_tapped(str(towns[0]["space"]))
+	await wait_process_frames(4)
+	var title := screen._town_panel._title
+	assert_eq(title.text, "Thistlewhistle")
+	var font := title.get_theme_font("font")
+	var font_size := title.get_theme_font_size("font_size")
+	var wide := font.get_string_size(title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	assert_true(screen._town_panel._next.visible, "the count-down takes its share of the line")
+	assert_gte(title.size.x, wide, "the name is not cut off")
+
+
 ## The debug overlay is a top strip with a touch-sized button, and does not reach the composer.
 func test_overlay_is_touch_sized_top_strip() -> void:
 	var frame := _frame()

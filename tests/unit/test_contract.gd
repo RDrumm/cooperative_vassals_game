@@ -352,6 +352,12 @@ func test_golden_map_is_readable_as_hexes() -> void:
 	assert_gt(view.towns.size(), 0)
 	for space: String in view.towns:
 		assert_true(space in view.spaces, "town %s" % space)
+	# Every town is named, the unclaimed one too (#457).
+	var names := { "-2,0": "Marrowford", "-1,0": "Cinderwick", "2,-2": "Thistlecombe" }
+	for space: String in names:
+		assert_eq(view.town_names[space], names[space], space)
+		assert_eq(MapMarkers.place_name(view, space), names[space], space)
+	assert_eq(view.town_names.size(), view.towns.size())
 	# Two starting towns of seat 0, and one unclaimed outer town that only seat 1 may claim.
 	assert_eq(view.towns.values().count(0), 2)
 	assert_eq(view.towns.values().count(GameView.UNCLAIMED), 1)
@@ -368,6 +374,7 @@ func test_places_are_the_same_in_every_seat_view() -> void:
 	assert_eq(first.capital, second.capital)
 	assert_eq(first.holds, second.holds)
 	assert_eq(first.towns, second.towns)
+	assert_eq(first.town_names, second.town_names, "every seat reads the same names")
 	assert_gt(first.road_exits.size(), 0, "the road exits are read")
 	assert_eq(first.road_exits, second.road_exits)
 	assert_eq(first.hold_of(0), "-3,0")

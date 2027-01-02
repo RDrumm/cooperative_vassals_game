@@ -25,7 +25,7 @@ static func paused_count(view: GameView) -> int:
 	return count
 
 
-## "Builder 1: repairing your town, 1 h left"; `now_ms` is game time.
+## "Builder 1: repairing Marrowford, 1 h left"; `now_ms` is game time.
 static func builder_text(view: GameView, builder: GameView.Builder, now_ms: int) -> String:
 	var state := "at the hold"
 	if builder.state == "lost":
@@ -88,7 +88,7 @@ static func job_state(view: GameView, job: GameView.BuildJob, now_ms: int) -> St
 	return "Waiting"
 
 
-## "1. Repair road: your town" or "2. Build quarry: 3,1", with the state line under it. A repair
+## "1. Repair road: Marrowford" or "2. Build quarry: 3,1", with the state line under it. A repair
 ## names what is left to repair on its space, and only "Repair" once that is nothing (its Builder
 ## goes on for the neighbours).
 static func job_text(view: GameView, job: GameView.BuildJob, number: int, now_ms: int) -> String:

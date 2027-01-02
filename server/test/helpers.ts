@@ -6,6 +6,8 @@ import pg from "pg";
 import type { Config } from "../src/config.ts";
 import { queryVisibleMessages } from "../src/world/bearers.ts";
 import type { MessageView } from "../src/world/bearers.ts";
+import type { WorldMap } from "../src/world/game-map.ts";
+import type { TownName } from "../src/world/town-name-store.ts";
 import type { Json } from "../src/world/game.ts";
 import type { EventHandlers, WorldDeps } from "../src/world/settle.ts";
 import { loadView } from "../src/world/view.ts";
@@ -63,6 +65,15 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   };
 }
 
+/**
+ * `view` with its town names blanked, for a test that searches a whole view for words: the names are drawn at random,
+ * and one can hold such a word ("Campionby").
+ */
+export function withoutTownNames<T extends { map: { places: { towns: { name: string }[] } } }>(view: T): T {
+  const towns = view.map.places.towns.map((town) => ({ ...town, name: "" }));
+  return { ...view, map: { ...view.map, places: { ...view.map.places, towns } } };
+}
+
 export function testConfig(overrides: Partial<Config> = {}): Config {
   return {
     port: 0,
@@ -85,6 +96,11 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     claimFailureLimitPerHour: 10,
     ...overrides,
   };
+}
+
+/** A name for every town on `map`, for a snapshot built by hand: `buildView` wants one for each. */
+export function townNamesOf(map: WorldMap): TownName[] {
+  return map.places.towns.map(({ space }) => ({ space, name: `Town ${space}` }));
 }
 
 /** A writable that keeps everything written to it, for asserting on log output. */

@@ -99,8 +99,14 @@ describe("an unclaimed town is nobody's", () => {
       const view = await loadView(world, id, seat, NO_PLAYER);
       assert.ok(view !== null);
       assert.deepEqual(
-        view.map.places.towns.filter((town) => town.space === "c1" || town.space === "b2"),
-        [{ seat: null, space: "c1", reservedFor: 0 }, { seat: null, space: "b2", reservedFor: 1 }],
+        view.map.places.towns
+          .filter((town) => town.space === "c1" || town.space === "b2")
+          // The names are drawn at random (#457).
+          .map((town) => ({ ...town, name: typeof town.name })),
+        [
+          { seat: null, space: "c1", reservedFor: 0, name: "string" },
+          { seat: null, space: "b2", reservedFor: 1, name: "string" },
+        ],
       );
       assert.deepEqual(view.towns.map((town) => town.space), [seat === 0 ? "a2" : "b1"]);
     }

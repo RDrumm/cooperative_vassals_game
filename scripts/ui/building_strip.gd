@@ -21,7 +21,7 @@ const ROUTE_TEXT := "Dashed on the map: white, materials from your hold; yellow,
 const NO_TOWN_TEXT := "No town in reach: its goods would go nowhere."
 const UNSEEN_TEXT := "Progress: out of sight."
 const NOT_THERE_TEXT := "Your Builder has not arrived."
-const CLAIM_TITLE := "Claim this town"
+const CLAIM_TITLE := "Claim %s"
 const SEND_TEXT := "Send Wagon"
 const CARRIES_TEXT := "A supply Wagon takes it from your hold; the town is yours when it arrives."
 const ON_ITS_WAY_TEXT := "Your Wagon is on its way."
@@ -38,6 +38,8 @@ var preview: BuildPreview = null
 var claim: ClaimPreview = null
 
 var _kind := ""
+## The name of the town being claimed (#457).
+var _town := ""
 var _box: VBoxContainer
 var _action: Button
 var _close: Button
@@ -102,9 +104,10 @@ func show_preview(view: GameView, found: BuildPreview) -> void:
 
 
 ## Opens for the outer town on `at` while its claim is asked for.
-func show_claim_offer(at: String) -> void:
+func show_claim_offer(view: GameView, at: String) -> void:
 	_open(at, "claim", "")
-	_show([LOADING_TEXT % CLAIM_TITLE])
+	_town = view.town_names[at]
+	_show([LOADING_TEXT % (CLAIM_TITLE % _town)])
 
 
 ## Fills the claim with what the server said, and offers to send the Wagon unless one is on its way.
@@ -123,7 +126,7 @@ func mark_sent(view: GameView) -> void:
 
 ## Says why the server will not have it there.
 func show_refusal(message: String) -> void:
-	_show([CLAIM_TITLE if mode == "claim" else _title(_kind), message])
+	_show([CLAIM_TITLE % _town if mode == "claim" else _title(_kind), message])
 
 
 ## Opens for the own site or building on `at`; closes when the view has none there.
@@ -145,7 +148,7 @@ func refresh(view: GameView, now_ms: int) -> void:
 		if not view.is_claimable(space):
 			close()
 		elif claim != null:
-			_show(claim_lines(claim, _on_its_way(view)))
+			_show(claim_lines(_town, claim, _on_its_way(view)))
 		return
 	var building := view.buildings.own_on(space)
 	if building == null:
@@ -166,8 +169,8 @@ func claim_route() -> Array[String]:
 
 
 ## What is said about a town that can be claimed: texts, and `[heading, goods]` pairs.
-static func claim_lines(found: ClaimPreview, on_its_way: bool) -> Array:
-	var lines: Array = [CLAIM_TITLE, ["Costs", found.cost]]
+static func claim_lines(town: String, found: ClaimPreview, on_its_way: bool) -> Array:
+	var lines: Array = [CLAIM_TITLE % town, ["Costs", found.cost]]
 	if on_its_way:
 		lines.append(ON_ITS_WAY_TEXT)
 	else:

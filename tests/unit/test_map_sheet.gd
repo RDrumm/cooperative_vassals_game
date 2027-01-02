@@ -63,6 +63,8 @@ func test_view_of_a_map() -> void:
 	var towns: Dictionary[String, int] = { "1,0": 0, "2,-1": GameView.UNCLAIMED }
 	assert_eq(view.towns, towns)
 	assert_eq(view.town_reserved, { "1,0": 0, "2,-1": 0 } as Dictionary[String, int])
+	var names := { "1,0": "town", "2,-1": "town" } as Dictionary[String, String]
+	assert_eq(view.town_names, names, "every town can be named on the map (#457)")
 	assert_eq(view.edges.size(), 1)
 	assert_eq(view.edges[0].road_condition, 100.0)
 	assert_eq(view.road_exits, { "-1,0": "0,0" } as Dictionary[String, String])

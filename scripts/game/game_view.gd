@@ -253,6 +253,8 @@ var towns: Dictionary[String, int] = { }
 ## Each town's space and the seat that may claim it, which for a starting town is its owner.
 ## The map marks an unclaimed town with it, and only that seat may claim the town (#505).
 var town_reserved: Dictionary[String, int] = { }
+## Each town's name by its space (#457): what the map and every text call it, whoever owns it.
+var town_names: Dictionary[String, String] = { }
 ## Each hex where a road built to the map edge ends, and the hex that road comes from.
 var road_exits: Dictionary[String, String] = { }
 ## The spaces in this seat's vision; everything else is fogged.
@@ -367,7 +369,7 @@ static func _parse_road_exits(view: GameView, value: Variant) -> bool:
 	return true
 
 
-## Reads `{ seat, space, reservedFor }` into `view`; `seat` must be sent and is null while the
+## Reads `{ seat, space, reservedFor, name }` into `view`; `seat` must be sent and is null while the
 ## town is unclaimed. False when it is not that.
 static func _parse_town(view: GameView, entry: Variant) -> bool:
 	if not entry is Dictionary:
@@ -377,12 +379,15 @@ static func _parse_town(view: GameView, entry: Variant) -> bool:
 		return false
 	if not is_num(dict.get("reservedFor")):
 		return false
+	if not dict.get("name") is String or str(dict["name"]).is_empty():
+		return false
 	var holder: Variant = dict["seat"]
 	if holder != null and not is_num(holder):
 		return false
 	var space := str(dict["space"])
 	view.towns[space] = UNCLAIMED if holder == null else int(holder)
 	view.town_reserved[space] = int(dict["reservedFor"])
+	view.town_names[space] = str(dict["name"])
 	return true
 
 

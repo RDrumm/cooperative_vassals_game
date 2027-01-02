@@ -180,7 +180,7 @@ func test_the_route_is_shown_before_building() -> void:
 	assert_true(strip.visible)
 	assert_string_contains(strip.text(), "Costs Wood 20")
 	assert_string_contains(strip.text(), "Makes Gold 2")
-	assert_string_contains(strip.text(), "Goods go to your town.")
+	assert_string_contains(strip.text(), "Goods go to Cinderwick.")
 	var preview := screen._build_desk.map_buildings.preview
 	assert_eq(preview.materials_route, ["-3,0", "-2,0", "1,-1"] as Array[String])
 	assert_eq(screen._build_desk.map_buildings.route_points(preview.product_route).size(), 2)
