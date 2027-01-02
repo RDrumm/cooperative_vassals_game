@@ -320,6 +320,16 @@ describe("camps in a game", () => {
     assert.deepEqual(await raiders(id), ["s01"]);
   });
 
+  /** Guards the nearest camp growing when a farther one is in range too, with no draw between them. */
+  it("grow the nearer of two camps in range", async () => {
+    const id = await game({ ruleset: NO_CAMPS });
+    await make(id, "s05");
+    await make(id, "s09");
+    // s08 is 3 from s05 and 1 from s09: only the space and the turned-away raider's new one are drawn.
+    assert.equal((await batch(id, [7, 0])).length, 2);
+    assert.deepEqual(await camps(id), [["s05", 0, 0, false], ["s09", 1, 0, false]]);
+  });
+
   /** Guards that a tie between camps is drawn in the map's order, not in the order the database sorts their names. */
   it("draw a tie between camps in the map's order", async () => {
     const map = storedMapOf(Object.fromEntries(Object.entries(lineHexes(16)).reverse()), {}, [], ["h"]);

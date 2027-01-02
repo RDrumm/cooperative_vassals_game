@@ -394,14 +394,19 @@ func test_full_intel_level_matches_server() -> void:
 	assert_eq(GameView.Intel.FULL, int(_golden("world_constants.json")["fullIntel"]))
 
 
-## The unit kinds the client has a map name for are exactly the server's, so a kind added, renamed
-## or removed on one side only fails here.
-func test_unit_kinds_match_server() -> void:
+## The unit kinds the client has a map name for, and the building it offers on each deposit mark,
+## are exactly the server's, so one added, renamed or removed on one side only fails here.
+func test_kind_tables_match_server() -> void:
 	var client_kinds: Array = MapMarkers.KIND_NAMES.keys()
 	var server_kinds: Array = _golden("world_constants.json")["unitKinds"]
 	client_kinds.sort()
 	server_kinds.sort()
 	assert_eq(client_kinds, server_kinds)
+	var golden: Dictionary = _golden("world_constants.json")["markBuildings"]
+	var marks: Dictionary = BuildingState.MARK_KINDS
+	assert_eq(marks.size(), golden.size())
+	for mark: String in golden:
+		assert_eq(str(marks.get(mark, "")), str(golden[mark]), mark)
 
 
 ## The client's name length limit, refused control characters and trimmed characters equal the

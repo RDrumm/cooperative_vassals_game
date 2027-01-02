@@ -15,8 +15,8 @@ describe("what stays hidden about Wagons", () => {
   beforeEach(() => t.open());
   afterEach(() => t.close());
 
-  /** Guards another seat getting a Wagon only in its vision, whatever its intel, and never with an arrival time. */
-  it("sends another seat's Wagon only in vision, without an arrival time", async () => {
+  /** Guards another seat getting a Wagon only in its vision, whatever its intel, and with no `arrivesAt` of its own. */
+  it("sends another seat's Wagon only in vision, without its arrivesAt", async () => {
     const id = await t.game();
     const wagonId = await t.send(id, "A_hold", "b2");
     // Seat 1's Scout sees `c1` and `hub`, not `a1` or `a2`.

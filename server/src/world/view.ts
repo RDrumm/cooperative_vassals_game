@@ -47,8 +47,9 @@
  * - its own Wagons (`wagons.own`, #503, MH-22): while the space one is in is in vision, its step, cargo and when it
  *   should arrive: the fastest way under the roads as they are now, which takes no raider or fight ahead into account.
  *   Out of vision only `away`, its destination and cargo (#586): no space, step, fight or arrival time. Another seat's
- *   Wagon (`wagons.others`) only while the space it is in is in vision, then with its destination and cargo but no
- *   arrival time; intel never matters. Wagons give no vision;
+ *   Wagon (`wagons.others`) only while the space it is in is in vision, then with its destination, cargo and current
+ *   step and no `arrivesAt` (on its last step, that step's end is when it arrives); intel never matters. Wagons give
+ *   no vision;
  * - its own towns (`towns`, #504): each one's pool and refining lines, its request settings and when its next Wagon
  *   leaves, wherever the seat's vision is. What a town holds is in no other seat's view;
  * - whether it is the host (`isHost`, #302) and, if so, the invite code (`inviteCode`). The code is in no other seat's
