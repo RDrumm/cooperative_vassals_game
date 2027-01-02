@@ -13,6 +13,7 @@ import { nonCombatantHandlers } from "./noncombatants.ts";
 import { qaHandlers } from "./qa.ts";
 import { raidHandlers } from "./raids.ts";
 import { repairHandlers } from "./repairs.ts";
+import { sendQueueHandlers } from "./send-queue.ts";
 import { townHandlers } from "./towns.ts";
 import { trainingHandlers } from "./training.ts";
 import { upkeepHandlers } from "./upkeep.ts";
@@ -47,6 +48,7 @@ export const worldHandlers: EventHandlers = {
   ...trainingHandlers,
   ...upkeepHandlers,
   ...repairHandlers,
+  ...sendQueueHandlers,
   ...combatHandlers,
   ...nonCombatantHandlers,
   ...inactivityHandlers,

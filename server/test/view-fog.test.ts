@@ -23,7 +23,7 @@ const fightsAt = (...spaces: SpaceId[]): WorldSnapshot["fights"] => spaces.map((
 function snapshot(parts: Partial<WorldSnapshot> = {}, config: Partial<ViewConfig> = {}): WorldSnapshot {
   return {
     serverTime: NOW, clockSpeed: 1, clockPaused: false, revision: 1, refreshIntervalMs: null, config: { ...DEFAULT_RULESET, ...config }, map: FIXTURE_WORLD,
-    bearers: [], units: [], builders: [], builds: [], buildings: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], townOwners: [], nextTownWagonAt: null, nextUpkeepAt: null, damaged: new Set(), damagedPlaces: [], roads: [], messages: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null }, ...parts,
+    bearers: [], units: [], builders: [], builds: [], buildings: [], training: [], wagons: [], enemies: [], intel: [], fights: [], losses: [], supply: [], townLines: [], townGoods: [], townOwners: [], nextTownWagonAt: null, nextUpkeepAt: null, damaged: new Set(), damagedPlaces: [], roads: [], messages: [], sendQueue: [], frozenSeats: [], kickVotes: [], invite: { hostSeat: null, code: null }, ...parts,
   };
 }
 

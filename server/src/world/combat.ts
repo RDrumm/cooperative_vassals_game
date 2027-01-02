@@ -21,6 +21,7 @@ import type { FightSide } from "./fight-rules.ts";
 import type { FoughtRound } from "./fight-log.ts";
 import { FULL_INTEL, intelGround, intelLevelAt } from "./intel.ts";
 import { forgetUnseenLossPlaces, syncNonCombatants } from "./noncombatants.ts";
+import { dropQueuedOrders } from "./send-queue-store.ts";
 import { syncRepairs } from "./repairs.ts";
 import type { SpaceId } from "./game-map.ts";
 import type { EventContext, EventHandlers } from "./settle.ts";
@@ -248,6 +249,7 @@ async function destroySoldier(
 ): Promise<void> {
   const { gameId, now } = moment;
   await client.query("DELETE FROM units WHERE game_id = $1 AND id = $2", [gameId, soldier.id]);
+  await dropQueuedOrders(client, gameId, soldier.id);
   await client.query(
     "INSERT INTO losses (game_id, seat, unit_id, kind, space, lost_at) VALUES ($1, $2, $3, 'soldier', $4, $5)",
     [gameId, soldier.seat, soldier.id, space, now],

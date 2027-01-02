@@ -401,6 +401,17 @@
       "deliveredAt": 800
     }
   ],
+  "sendQueue": {
+    "limit": 10,
+    "items": [
+      {
+        "id": "10000000-0000-4000-8000-000000000007",
+        "kind": "message",
+        "toSeat": 0,
+        "body": "waiting from 1 to 0"
+      }
+    ]
+  },
   "losses": [
     {
       "unitId": "30000000-0000-4000-8000-0000000000f3",

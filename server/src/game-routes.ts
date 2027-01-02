@@ -7,6 +7,7 @@ import { addBuild, addRepair, moveJob, previewBuild, removeBuilding, removeJob, 
 import type { BuildPreview } from "./world/buildings.ts";
 import type { SentMessage } from "./world/bearers.ts";
 import { sendOrder } from "./world/orders.ts";
+import { moveQueuedSend, removeQueuedSend } from "./world/send-queue.ts";
 import type { SentOrder } from "./world/orders.ts";
 import { claimOuterTown, previewTownClaim } from "./world/town-claim.ts";
 import type { ClaimPreview } from "./world/town-claim.ts";
@@ -331,6 +332,35 @@ export function registerGameRoutes(scope: FastifyInstance, world: WorldDeps): vo
       },
     );
   }
+
+  // What waits for a free bearer (#496). The seat comes from the account, as for the build queue.
+  scope.post<{ Params: { id: string; itemId: string } }>(
+    "/games/:id/queued/:itemId/move",
+    async (request, reply): Promise<Record<string, never>> => {
+      const { id: gameId, itemId } = request.params;
+      const { accountId, fromSeat } = await member(request.account?.id, gameId);
+      const input: unknown = request.body;
+      const fields = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+      const { before } = fields;
+      if (typeof before !== "string" && before !== null) {
+        throw new AppError(400, "bad_request", "before (a waiting item's id, or null for the end) is required.");
+      }
+      void reply.header("cache-control", "no-store");
+      await moveQueuedSend(world, { gameId, seat: fromSeat, accountId, itemId, before });
+      return {};
+    },
+  );
+
+  scope.post<{ Params: { id: string; itemId: string } }>(
+    "/games/:id/queued/:itemId/remove",
+    async (request, reply): Promise<Record<string, never>> => {
+      const { id: gameId, itemId } = request.params;
+      const { accountId, fromSeat } = await member(request.account?.id, gameId);
+      void reply.header("cache-control", "no-store");
+      await removeQueuedSend(world, { gameId, seat: fromSeat, accountId, itemId });
+      return {};
+    },
+  );
 
   // Training at the hold (#508). The seat comes from the account, as for the build queue.
   scope.post<{ Params: { id: string } }>("/games/:id/training", async (request, reply): Promise<{ jobId: string }> => {
