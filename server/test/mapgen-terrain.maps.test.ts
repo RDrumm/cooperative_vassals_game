@@ -29,7 +29,7 @@ describe("map generator: terrain over many seeds", () => {
    */
   it("makes mountain ranges short lines with hills beside them", () => {
     const config = defaultRuleset(8);
-    assert.ok(config.map_range_max_length < riverLengths(8)[0]);
+    assert.ok(config.map_range_max_length < riverLengths()[0]);
     let long = 0;
     for (let seed = 0; seed < 300; seed += 1) {
       const map = only(seed, { ...BARE, ...ONE_RANGE, map_range_hill_percent: 100 });

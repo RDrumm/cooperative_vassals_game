@@ -70,13 +70,15 @@ describe("map generator", () => {
 
   /**
    * Guards that the map names each seat's main road end, on the map edge and with the road into it (#402), also where
-   * another road goes on from that hex, which the roads alone cannot tell from a road passing through.
+   * another road goes on from that hex, which the roads alone cannot tell from a road passing through. That needs an outer
+   * town close to the map edge, so the outer ring is narrower here than in a game (#605).
    */
   it("names where each road built to the map edge ends", () => {
     let goneOn = 0;
-    for (const players of PLAYER_COUNTS) {
+    for (const [players, outer] of [[4, 7], [8, 10]] as const) {
+      const settings = { map_fair_edge_percent: 1000, map_outer_width_hexes: outer };
       for (const seed of [8, 3]) {
-        const { map, mainRoads } = buildMap(seed, players, resolveRuleset({ map_fair_edge_percent: 1000 }, players));
+        const { map, mainRoads } = buildMap(seed, players, resolveRuleset(settings, players));
         const expected = mainRoads.map((road) => ({ space: road.at(-1), from: road.at(-2) }));
         assert.deepEqual(map.roadExits, expected);
         assert.equal(map.roadExits.length, players);
@@ -133,8 +135,7 @@ describe("map generator", () => {
   it("places holds evenly on one ring", () => {
     for (const players of PLAYER_COUNTS) {
       const config = defaultRuleset(players);
-      for (const seed of SEEDS) {
-        const map = generateMap(seed, players, config);
+      for (const [, map] of builtMaps(10, players, config, 90)) {
         const holds = map.domains.map((domain) => parseSpaceId(domain.hold));
         assert.deepEqual(
           map.domains.map((domain) => domain.seat),
@@ -169,8 +170,7 @@ describe("map generator", () => {
   it("connects every hold to the capital, the map edge and its towns by road", () => {
     for (const players of PLAYER_COUNTS) {
       const config = defaultRuleset(players);
-      for (const seed of SEEDS) {
-        const map = generateMap(seed, players, config);
+      for (const [seed, map] of builtMaps(10, players, config, 90)) {
         const capital = new Set(map.capital);
         for (const domain of map.domains) {
           assert.ok(byRoad(map, domain.hold).has(map.market), "no road to the capital");
@@ -457,6 +457,19 @@ describe("map generator", () => {
       assert.deepEqual(resolveRuleset({}, players), defaultRuleset(players));
       assert.deepEqual(shared(defaultRuleset(players)), shared(DEFAULT_RULESET));
       assert.equal(resolveRuleset({ map_outer_width_hexes: 3 }, players).map_outer_width_hexes, 3);
+    }
+  });
+
+  /**
+   * Guards the size the designer kept in tuning round 6 (#605): the outer ring reaches 11 hexes past the holds with 4
+   * players and 16 with 8, and the holds stay 6 and 8 hexes from the market.
+   */
+  it("gives each size of game the map size the designer chose", () => {
+    for (const [players, holds, outer, hexes] of [[4, 6, 11, 919], [8, 8, 16, 1801]] as const) {
+      const map = generateMap(5, players, defaultRuleset(players));
+      assert.ok(map.domains.every((domain) => fromCentre(domain.hold) === holds));
+      assert.equal(map.radius, holds + outer);
+      assert.equal(map.spaces.length, hexes);
     }
   });
 
