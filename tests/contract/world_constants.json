@@ -3,5 +3,12 @@
   "unitKinds": [
     "soldier",
     "scout"
-  ]
+  ],
+  "markBuildings": {
+    "fish": "fishery",
+    "timber": "lumber_camp",
+    "stone": "quarry",
+    "ore": "mine",
+    "gold": "gold_mine"
+  }
 }
