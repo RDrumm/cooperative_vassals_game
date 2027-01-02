@@ -170,9 +170,8 @@ func test_a_malformed_answer_is_refused() -> void:
 	assert_null(FightLog.parse(_log_body([_fight([_round({ "struck": { "seat": 1 } })])])))
 
 
-## The entry says where, how long ago and how it ended (#456); a round says the seat's rolls, whose
-## Soldier was
-## hit and what became of it.
+## The entry says how long ago and how it ended (#456); a round says the seat's rolls, whose Soldier
+## was hit and what became of it.
 func test_what_an_entry_and_a_round_say() -> void:
 	var fight_log := FightLog.parse(
 		_log_body(
@@ -188,8 +187,9 @@ func test_what_an_entry_and_a_round_say() -> void:
 		),
 	)
 	var fight := fight_log.fights[0]
-	var summary := FightsPanel.summary_text(null, fight, 7_200_000 + 5 * 60_000)
-	assert_string_contains(summary, "a2, 5 min ago")
+	var summary := FightsPanel.summary_text(fight, 7_200_000 + 5 * 60_000)
+	assert_true(summary.begins_with("5 min ago. Raiders"), summary)
+	assert_true(FightsPanel.summary_text(fight, 0).begins_with("Just now. "))
 	assert_false(summary.contains("game time"))
 	assert_string_contains(summary, "Raiders destroyed: 1.")
 	assert_string_contains(summary, "lost: 2, wounded: 3.")
@@ -204,8 +204,8 @@ func test_what_an_entry_and_a_round_say() -> void:
 	assert_string_contains(last, "The raider was destroyed.")
 
 
-## Opening "Fights" asks the server, lists the fight by its place name, and a press on it shows and
-## then hides its rounds; the message lists close and do not come back by themselves.
+## Opening "Fights" asks the server, lists the fight under its place name, and a press on its entry
+## shows and then hides its rounds; the message lists close and do not come back by themselves.
 func test_the_fights_button_lists_fights_and_opens_rounds() -> void:
 	var api := FakeApiClient.new()
 	api.queue(_view_result())
@@ -216,13 +216,14 @@ func test_the_fights_button_lists_fights_and_opens_rounds() -> void:
 	toggle.button_pressed = true
 	await wait_process_frames(2)
 	assert_eq(str(api.calls.back()["path"]), "/games/g1/fights")
-	var entry := _button(screen, "the market")
+	assert_not_null(_button(screen, "The market"))
+	var entry := _button(screen, "Just now.")
 	assert_not_null(entry)
 	assert_false(_shown(screen).contains("rolling"))
 	assert_false(_shown(screen).contains("Received"))
 	entry.pressed.emit()
 	assert_string_contains(_shown(screen), "rolling: 2")
-	_button(screen, "the market").pressed.emit()
+	_button(screen, "Just now.").pressed.emit()
 	assert_false(_shown(screen).contains("rolling"))
 	toggle.button_pressed = false
 	assert_false(_shown(screen).contains("Received"))
@@ -255,7 +256,7 @@ func test_the_list_counts_from_the_servers_time() -> void:
 	api.queue(ApiResult.success(200, body))
 	_button(screen, GameScreen.FIGHTS_TEXT).button_pressed = true
 	await wait_process_frames(2)
-	assert_not_null(_button(screen, "the market, 3 h ago"))
+	assert_not_null(_button(screen, "3 h ago."))
 
 
 ## Opening "Fights" over a collapsed inbox shows the fights and no messages, and closing it leaves
@@ -353,5 +354,81 @@ func test_a_late_answer_is_dropped() -> void:
 	await wait_process_frames(2)
 	api.answer(1, ApiResult.success(200, _log_body([])))
 	await wait_process_frames(2)
-	assert_not_null(_button(screen, "the market"))
+	assert_not_null(_button(screen, "The market"))
 	assert_false(_shown(screen).contains(FightsPanel.EMPTY_TEXT))
+
+
+## A view for seat 1: its hold, seat 0's, an own town, two other towns, the market and the capital.
+func _places() -> GameView:
+	var view := GameView.new()
+	view.seat = 1
+	view.holds = { 0: "-6,0", 1: "6,0" }
+	view.towns = { "0,0": GameView.UNCLAIMED, "0,4": 0, "4,0": 1 }
+	view.town_names = { "0,0": "Marrowford", "0,4": "Cinderwick", "4,0": "Teaselford" }
+	view.market = "0,-9"
+	view.capital.assign(["9,-9"])
+	return view
+
+
+## A fight in a town, hold, the market or the capital is named by it; any other by the nearest town,
+## claimed or not, or hold, counted in hexes; a line starts with a capital, a seat's number stays.
+func test_a_fight_is_placed_by_the_nearest_town_or_hold() -> void:
+	var expected := {
+		"0,0": "Marrowford", "0,4": "Cinderwick", "6,0": "Your hold", "-6,0": "Seat 0's hold",
+		"0,-9": "The market", "9,-9": "The capital", "1,0": "Near Marrowford",
+		"0,3": "Near Cinderwick", "8,0": "Near your hold", "-7,0": "Near Seat 0's hold",
+		"-3,3": "Near Marrowford",
+	}
+	var view := _places()
+	for space: String in expected:
+		assert_eq(FightsPanel.place_text(view, space), expected[space], space)
+
+
+## Of places equally near, the viewer's own hold or town comes before any other, then the first by
+## name.
+func test_a_tie_goes_to_the_own_place_then_by_name() -> void:
+	var view := _places()
+	assert_eq(FightsPanel.place_text(view, "2,0"), "Near Teaselford", "own town over an unclaimed")
+	assert_eq(FightsPanel.place_text(view, "5,0"), "Near Teaselford", "own town and hold: by name")
+	assert_eq(FightsPanel.place_text(view, "0,2"), "Near Cinderwick", "neither own: by name")
+	view.holds = { 0: "-2,0", 1: "2,0" }
+	view.towns = { "-2,4": GameView.UNCLAIMED }
+	view.town_names = { "-2,4": "Aldby" }
+	assert_eq(FightsPanel.place_text(view, "0,0"), "Near your hold", "own hold over a lower seat's")
+	assert_eq(FightsPanel.place_text(view, "-2,2"), "Near Aldby", "another's hold and a town")
+
+
+## Without a view, a town or a hold there is no name to give, and the line is the space's id.
+func test_a_fight_with_no_place_to_name_keeps_its_space() -> void:
+	assert_eq(FightsPanel.place_text(null, "2,-2"), "2,-2")
+	assert_eq(FightsPanel.place_text(GameView.new(), "2,-2"), "2,-2")
+
+
+## Each fight has its place as a link of touch size that lets a drag scroll the list; pressing it
+## asks for that fight's space and neither shows rounds nor closes the list, and the map keeps its
+## zoom while it outlines the space.
+func test_the_place_link_shows_the_space_on_the_map() -> void:
+	var api := FakeApiClient.new()
+	api.queue(_view_result())
+	var screen := await _open_screen(api)
+	var second := _fight([_round()])
+	second["id"] = "f2"
+	second["space"] = "3,1"
+	api.queue(ApiResult.success(200, _log_body([_fight([_round()]), second])))
+	var toggle := _button(screen, GameScreen.FIGHTS_TEXT)
+	toggle.button_pressed = true
+	await wait_process_frames(2)
+	var link := _button(screen, "3,1") as PlaceLink
+	assert_not_null(link)
+	assert_eq(link.mouse_filter, Control.MOUSE_FILTER_PASS)
+	assert_gte(link.size.x, TouchLayout.MIN_TOUCH_SIZE)
+	assert_gte(link.size.y, TouchLayout.MIN_TOUCH_SIZE)
+	var map: MapView = screen.find_children("*", "Control", true, false).filter(
+		func(node: Node) -> bool: return node is MapView
+	)[0]
+	var zoom := map.camera.hex_size
+	link.pressed.emit()
+	assert_eq(map.highlight_space, "3,1")
+	assert_eq(map.camera.hex_size, zoom)
+	assert_true(toggle.button_pressed)
+	assert_false(_shown(screen).contains("rolling"))

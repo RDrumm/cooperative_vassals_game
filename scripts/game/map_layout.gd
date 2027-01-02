@@ -28,6 +28,12 @@ static func space_of_hex(hex: Vector2i) -> String:
 	return "%d,%d" % [hex.x, hex.y]
 
 
+## The number of steps from one hex to another over the map.
+static func hex_distance(a: Vector2i, b: Vector2i) -> int:
+	var step := a - b
+	return (absi(step.x) + absi(step.y) + absi(step.x + step.y)) / 2
+
+
 ## A hex's centre when the hex size is 1 and hex (0, 0) is at the origin.
 static func unit_center(hex: Vector2i) -> Vector2:
 	return Vector2(SQRT3 * (hex.x + hex.y / 2.0), 1.5 * hex.y)
