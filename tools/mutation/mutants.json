@@ -672,5 +672,6 @@
   {"id": "589-queued-repair-offered", "area": "client", "file": "scripts/ui/repair_strip.gd", "find": "if nothing or _is_queued(view, _space):", "replace": "if nothing:", "tests": ["tests/unit/test_build_panel.gd", "tests/unit/test_raid_damage.gd"]},
   {"id": "589-loss-told-twice", "area": "client", "file": "scripts/ui/loss_info.gd", "find": "(told and MapLossMarks.KINDS.has(noticed.kind))", "replace": "false", "tests": ["tests/unit/test_loss_marks.gd"]},
   {"id": "589-stored-gap", "area": "client", "file": "scripts/ui/town_panel.gd", "find": "storage.add_theme_constant_override(\"separation\", STORED_GAP)", "replace": "storage.add_theme_constant_override(\"separation\", 0)", "tests": ["tests/unit/test_towns.gd", "tests/unit/test_touch_layout.gd"]},
-  {"id": "589-stored-text", "area": "client", "file": "scripts/ui/town_panel.gd", "find": "\"%d/%d\" % [line.stored", "replace": "\"%d of %d\" % [line.stored", "tests": ["tests/unit/test_towns.gd"]}
+  {"id": "589-stored-text", "area": "client", "file": "scripts/ui/town_panel.gd", "find": "\"%d/%d\" % [line.stored", "replace": "\"%d of %d\" % [line.stored", "tests": ["tests/unit/test_towns.gd"]},
+  {"id": "587-claim-keeps-draining", "area": "intel", "file": "server/src/world/intel.ts", "find": "if (row.level !== FULL_INTEL || !row.rising) {", "replace": "if (row.level !== FULL_INTEL) {", "tests": ["server/test/vision-sources.test.ts"]}
 ]

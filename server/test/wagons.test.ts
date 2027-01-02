@@ -345,8 +345,8 @@ describe("Wagons", () => {
     assert.deepEqual((await view(id)).vision, before);
   });
 
-  /** Guards Musts 5 and 6: another seat sees it only while the space it left is in its vision, then with owner, destination and cargo but no arrival time, and intel makes no difference. */
-  it("is shown to others only inside their vision, without its arrival time", async () => {
+  /** Guards Musts 5 and 6: another seat sees it only while the space it left is in its vision, then with owner, destination, cargo and current step but no `arrivesAt`, and intel makes no difference. */
+  it("is shown to others only inside their vision, without its arrivesAt", async () => {
     const id = await game();
     const wagonId = await send(id, "A_hold", "b2", [{ good: "stone", amount: 5 }]);
     // Seat 1's Scout sees `c1` and `hub`, not `a1`.
