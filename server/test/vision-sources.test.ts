@@ -121,6 +121,19 @@ describe("vision and intel from towns and buildings", () => {
     assert.equal((await t.view(id)).vision.includes("c1"), true);
   });
 
+  /** Guards a claim on a space whose intel was draining, full or lower, filling it at once and for good. */
+  it("fills draining intel when the space is claimed", async () => {
+    for (const level of [100, 40]) {
+      const id = await game();
+      await t.db.pool.query("UPDATE stores SET amount = 100 WHERE game_id = $1 AND place_kind = 'hold'", [id]);
+      await qaSetIntel(t.world, id, 0, "c1", level);
+      assert.notDeepEqual(await intelOn(id, "c1"), held("c1"), "control: the intel is draining before the claim");
+      await claim(id);
+      await t.pass(id, 40 * MIN);
+      assert.deepEqual(await intelOn(id, "c1"), held("c1"), `set to ${String(level)}`);
+    }
+  });
+
   /** Guards the claim starting the fight that its full intel allows, at once. */
   it("starts a fight where a claim brings a Soldier full intel", async () => {
     const id = await game();
