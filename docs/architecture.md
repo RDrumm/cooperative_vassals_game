@@ -582,7 +582,8 @@ JSON. The speed is `wagon_seconds_per_hop` (ruleset version 24, a placeholder), 
 roads as for units. A seat view carries `wagons: {own, others}`. An own one whose space is in the seat's vision is
 `{id, travel, cargo, arrivesAt}`; out of it (#586) it is `{id, away: true, destination, cargo}`, with no step, wait or
 arrival time. Another seat's is sent only while its space is in the viewer's vision, with its seat, step, destination
-and cargo, and never its arrival time. Towns send them (#504), and so does a QA command.
+and cargo, and no `arrivesAt`; the step carries its own end time, so on the last step that is when it arrives
+(accepted, #523; bearers send the same step times). Towns send them (#504), and so does a QA command.
 
 **As built (#586, own Wagons out of sight).** `wagonViews` tests the space an own Wagon is in with `visionOf`, as for
 another seat's. `loseWagon` stores the loss's `space` only if the owner sees it at that moment (migration 0043), and

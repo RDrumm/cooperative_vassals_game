@@ -48,6 +48,16 @@ const KINDS = {
   gold_mine: { mark: "gold", makes: "gold" },
 } as const satisfies Record<BuildingKind, { mark: string | null; makes: Good }>;
 
+/** The building that stands on each deposit mark. The client keeps a copy (golden `world_constants.json`). */
+export function markBuildings(): Record<string, BuildingKind> {
+  return Object.fromEntries(
+    BUILDING_KINDS.flatMap((kind) => {
+      const { mark } = KINDS[kind];
+      return mark === null ? [] : [[mark, kind]];
+    }),
+  );
+}
+
 export const SITE_SUPPLY = "site_supply";
 export const BUILD_DONE = "build_done";
 export const BUILDING_OUTPUT = "building_output";

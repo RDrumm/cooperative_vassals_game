@@ -13,6 +13,7 @@ import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
 import { WorldMap } from "../src/world/game-map.ts";
 import type { StoredMap } from "../src/world/game-map.ts";
+import { markBuildings } from "../src/world/buildings.ts";
 import { FULL_INTEL } from "../src/world/intel.ts";
 import { parseSpaceId } from "../src/world/mapgen.ts";
 import type { MapTerrain } from "../src/world/mapgen.ts";
@@ -542,9 +543,9 @@ describe("golden contract fixtures", () => {
     checkGolden("limits.json", { minRefreshSec: MIN_REFRESH_SEC, maxRefreshSec: MAX_REFRESH_SEC });
   });
 
-  /** Guards the world constants the client duplicates: the full intel level and the unit kinds. */
+  /** Guards the world constants the client duplicates: full intel, the unit kinds and the building on each mark. */
   it("matches the golden world constants", () => {
-    checkGolden("world_constants.json", { fullIntel: FULL_INTEL, unitKinds: UNIT_KINDS });
+    checkGolden("world_constants.json", { fullIntel: FULL_INTEL, unitKinds: UNIT_KINDS, markBuildings: markBuildings() });
   });
 
   /** Guards the name rules the client duplicates: the length limit, refused control characters and trimmed characters. */
