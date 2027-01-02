@@ -126,7 +126,8 @@ reverse or that affects other tasks. That means one of:
 - adopting a new dependency, library, plugin or external service;
 - a choice that another issue named in the issue body or docs/roadmap.md will depend on.
 Anything else it simply builds, except on the screen: where something goes and how it looks is decided by the mock-up
-step ("Screen changes"). If the chosen mock-up cannot be built as drawn, that is a `QUESTION:` too.
+step ("Screen changes"). If the chosen mock-up cannot be built as drawn, that is a `QUESTION:` too. So is having to place
+something new, or move something, when your brief has no mock-up.
 The orchestrator asks the designer; nobody else answers it.
 Whether or not a question was needed, the PR body's "What changed" has a one-line `Design:` bullet with the choice and
 why. Example (PR 136, push dispatcher): "Design: stays at-most-once. At-least-once (delete after send) would risk
@@ -390,19 +391,23 @@ works differently. It is skipped only when it stays in place and behaves the sam
 With mock-ups, no implementer starts (a server one included) until the choice is recorded:
 1. Screen questions: when the player needs this, what they do next, where they would look for it, and how much it should
    draw attention. Ask one at a time; skip what the issue already answers.
-2. Mock-ups. You never draw: start a separate subagent (Agent, `implementer`, `isolation: worktree`, `model` per the
+2. Mock-ups. Create `mockups/<N>/` next to the queue file first. You never draw: start a separate subagent (Agent, `implementer`, `isolation: worktree`, `model` per the
    implementer row of SESSION MODELS). Its brief, instead of the IMPLEMENTER BRIEF: the issue number and the answers;
    `git fetch origin`, then `git switch --detach origin/main`; read `docs/ui-guide.md` and `docs/style.md`; take a real
    phone-size picture of the game's screen and draw 2 or 3 mock-ups over it that look like the game (its theme, font and
-   art), side by side in one image; save the pictures in `mockups/<N>/` next to the queue file (give the full path);
-   change no tracked file and open no PR; the HEAVY RUNS rules.
+   art), side by side in one image; save the pictures in `mockups/<N>/` (give the full path); change no tracked file and
+   open no PR; the HEAVY RUNS rules. This brief and the implementer's both say: if writing there is refused, save the
+   pictures untracked in your own worktree, create an untracked `KEEP-WORKTREE` there and report the path.
 3. Show the image with `SendUserFile` (publish and commit nothing). The designer chooses one or asks for another try.
+   Each further try is a fresh mock-up subagent with the same brief plus the earlier pictures' paths and the designer's
+   words.
 4. Before any code is written, record on the issue as a comment the choice, and what was dropped with the reason. Every
    implementer brief from then on has the choice and the mock-up's file path.
 5. The designer's look: the implementer's brief also says to save real pictures of the built screen in the same folder,
    beside the chosen mock-up in one image, before `DONE:`. After step 4 of "The run", show it with `SendUserFile` and
    start no review (code or security) until the designer approves. Changes they ask for go to the same implementer
-   first, then new pictures.
+   first, then new pictures. If a fix round changes what they approved on screen, they get a new picture and approve it
+   before "ready for merge".
 
 New feedback from the designer about layout or behaviour: ask them whether it becomes a rule in `docs/ui-guide.md`. On a
 yes, the implementer adds it in the same PR.
@@ -493,7 +498,8 @@ Never merge and never enable auto-merge. The merge is the designer's decision.
 When the designer says it is merged: run the FRESHNESS CHECK, confirm the issue is closed, send `GO` as below, tell the
 orchestrators of the queue's other open PRs to update their branch from `main` and read CI again, and remove your own
 implementers' worktrees (a split run has two): delete its `KEEP-WORKTREE` file, then `git worktree remove` (without `--force`; if it refuses,
-leave it and say so). Also remove the security reviewer's and the finding check's worktrees if `git worktree list`
+leave it and say so). Do the same for mock-up subagents' worktrees still listed; pictures saved in any of these
+worktrees are deleted with `KEEP-WORKTREE`. Also remove the security reviewer's and the finding check's worktrees if `git worktree list`
 still shows them, without `--force`. Then see "The Archive button", and before you show it, move the finished issues'
 lines out of the queue file as under "The queue file".
 
