@@ -49,8 +49,9 @@ static func kind_name(kind: String) -> String:
 	return KIND_NAMES.get(kind, kind.left(3).capitalize())
 
 
-## What to call a space that is a hold, town, market or the capital, as the viewer's own seat sees
-## it ("your hold", "Seat 2's hold", "the market"); "" for any other space.
+## What to call a space that is a hold, town, market or the capital: a town by its name alone
+## (#457), whoever owns it, the others as the viewer's own seat sees them ("your hold",
+## "Seat 2's hold", "the market"); "" for any other space.
 static func place_name(view: GameView, space: String) -> String:
 	for holder: int in view.holds:
 		if view.holds[holder] == space:
@@ -58,23 +59,12 @@ static func place_name(view: GameView, space: String) -> String:
 				return "your hold"
 			return "%s's hold" % GameEntry.seat_label(holder)
 	if view.towns.has(space):
-		var owner_seat: int = view.towns[space]
-		if owner_seat == GameView.UNCLAIMED:
-			return _unclaimed_name(view, space)
-		if owner_seat == view.seat:
-			return "your town"
-		return "%s's town" % GameEntry.seat_label(owner_seat)
+		return view.town_names[space]
 	if space == view.market:
 		return "the market"
 	if view.capital.has(space):
 		return "the capital"
 	return ""
-
-
-static func _unclaimed_name(view: GameView, space: String) -> String:
-	var reserved: int = view.town_reserved[space]
-	var whose := "your" if reserved == view.seat else "%s's" % GameEntry.seat_label(reserved)
-	return "%s unclaimed town" % whose
 
 
 ## The seat number written on a town: the one it is reserved for while it is unclaimed (the viewer's

@@ -599,7 +599,9 @@ it, for the claim.
 unclaimed ones included, with each name once in a game. `createGame` draws them from `town-names.ts` with the system's
 random source, not the rules' generator or the map seed. When the server starts, and in `npm run migrate`,
 `nameUnnamedTowns` names the towns of games that have none (Remove when: no game made before #457 is left). A name is
-sent only in `map.places.towns`; other messages give a town's space.
+sent only in `map.places.towns`; other messages give a town's space. The client calls a town by that name
+alone, on the map and in text, its own, another seat's or unclaimed (`MapMarkers.place_name`); the owner shows by
+colour, flag and the unclaimed town's seat number.
 
 **As built (#504, towns).** Migration 0033 adds `towns(game_id, space, seat)`, a row for every owned town (the
 starting towns at creation; a claim, #505, adds more), `town_lines(game_id, space, good, request_hours, disabled, done_at)`, one

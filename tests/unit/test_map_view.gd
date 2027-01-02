@@ -379,6 +379,7 @@ func test_roads_and_places_follow_the_view() -> void:
 	view.market = "0,0"
 	view.towns = { "-2,0": 0, "9,9": 0, "-1,0": GameView.UNCLAIMED }
 	view.town_reserved = { "-2,0": 0, "9,9": 0, "-1,0": 1 }
+	view.town_names = { "-2,0": "Marrowford", "9,9": "Cinderwick", "-1,0": "Thistlecombe" }
 	var road := GameView.Edge.new()
 	road.from_space = "-3,0"
 	road.to_space = "-2,0"
@@ -426,6 +427,7 @@ func test_roads_run_out_to_the_map_edge() -> void:
 	view.road_exits = { "0,2": "0,1", "0,-2": "0,-1", "2,0": "1,0" }
 	view.holds = { 0: "0,2" }
 	view.towns = { "0,-2": 0 }
+	view.town_names = { "0,-2": "Marrowford", "2,0": "Cinderwick" }
 	var map: MapView = autofree(MapView.new())
 	map.size = SIZE
 	map.view = view

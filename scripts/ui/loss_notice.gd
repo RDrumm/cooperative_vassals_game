@@ -67,7 +67,7 @@ static func notice_text(view: GameView, loss: GameView.Loss, waiting: int) -> St
 	var place := "" if loss.space.is_empty() else " at " + MapMarkers.space_label(view, loss.space)
 	var when := ServerClock.format_game_time(loss.lost_at)
 	if loss.kind == "raid":
-		# A town's space is named "your town" already.
+		# A town's space is named by the town's name already.
 		var target := MapMarkers.space_label(view, loss.space)
 		if loss.robbed_from == "site":
 			target = "your build site" + place

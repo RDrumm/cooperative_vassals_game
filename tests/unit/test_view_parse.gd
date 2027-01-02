@@ -92,7 +92,8 @@ func _strings() -> Array[Array]:
 	for key: String in ["space", "kind"]:
 		paths.append(["map", "damagedPlaces", 0, key])
 	paths.append(["map", "places", "holds", 0, "space"])
-	paths.append(["map", "places", "towns", 0, "space"])
+	for key: String in ["space", "name"]:
+		paths.append(["map", "places", "towns", 0, key])
 	paths.append(["map", "places", "roadExits", 0, "space"])
 	paths.append(["map", "places", "roadExits", 0, "from"])
 	paths.append(["frozenSeats", 0, "reason"])
@@ -262,7 +263,7 @@ func test_rejects_a_bad_entry_in_any_list() -> void:
 
 
 ## A town's seat is null while it is unclaimed, and the seat that may claim it is kept either way.
-## The seat must still be sent, and anything but null or a number is refused.
+## The seat must still be sent, and anything but null or a number is refused, as is an empty name.
 func test_town_seat_is_required_and_nullable() -> void:
 	if not _golden_shape_ok():
 		return
@@ -275,6 +276,8 @@ func test_town_seat_is_required_and_nullable() -> void:
 		assert_eq(view.towns[space], GameView.UNCLAIMED)
 		assert_eq(view.town_reserved[space], int(town["reservedFor"]))
 	assert_null(GameView.parse(_without(path)), "a missing seat")
+	var name_path: Array = ["map", "places", "towns", 0, "name"]
+	assert_null(GameView.parse(_with(name_path, "")), "an empty name")
 	for bad: Variant in ["1", true, [], { }]:
 		assert_null(GameView.parse(_with(path, bad)), "seat %s" % var_to_str(bad))
 
@@ -364,7 +367,7 @@ func test_copies_each_checked_field() -> void:
 			"market": "s2",
 			"capital": ["s2", "s1"],
 			"holds": [{ "seat": 0, "space": "s1" }, { "seat": 3, "space": "s2" }],
-			"towns": [{ "seat": 3, "space": "s1", "reservedFor": 3 }],
+			"towns": [{ "seat": 3, "space": "s1", "reservedFor": 3, "name": "Marrowford" }],
 			"roadExits": [{ "space": "s2", "from": "s1" }],
 		},
 	}

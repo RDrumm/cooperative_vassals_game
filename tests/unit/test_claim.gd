@@ -160,6 +160,7 @@ func test_tap_shows_the_claim_and_sends_the_wagon() -> void:
 	var strip := screen._build_desk.strip
 	assert_eq([api.calls[-1]["method"], api.calls[-1]["path"]], ["GET", PATH])
 	assert_true(strip.visible)
+	assert_string_starts_with(strip.text(), "Claim Thistlecombe")
 	assert_string_contains(strip.text(), "Costs Food 10, Wood 30")
 	assert_string_contains(strip.text(), BuildingStrip.CARRIES_TEXT)
 	var route := screen._build_desk.map_buildings.claim_route
@@ -177,7 +178,7 @@ func test_tap_shows_the_claim_and_sends_the_wagon() -> void:
 	assert_eq(_posts(api).size(), 1)
 	assert_eq(_posts(api)[0]["path"], PATH)
 	assert_eq((_posts(api)[0]["body"] as Dictionary).keys(), ["idempotencyKey"])
-	assert_eq(screen._status_label.text, BuildDesk.WAGON_SENT_TEXT)
+	assert_eq(screen._status_label.text, BuildDesk.WAGON_SENT_TEXT % "Thistlecombe")
 	assert_string_contains(strip.text(), BuildingStrip.ON_ITS_WAY_TEXT)
 	assert_false(button.visible)
 	assert_true(screen._build_desk.map_buildings.claim_route.is_empty(), "no whole way once sent")
@@ -333,7 +334,7 @@ func test_the_number_a_town_carries() -> void:
 	assert_eq(MapMarkers.town_number(GameView.parse(_body(2)), TOWN), 2)
 	assert_eq(MapMarkers.town_number(GameView.parse(_body(1, 1)), TOWN), -1)
 	assert_eq(MapMarkers.town_number(GameView.parse(_body(0, 0)), TOWN), -1)
-	assert_eq(MapMarkers.place_name(GameView.parse(_body(0)), TOWN), "your unclaimed town")
+	assert_eq(MapMarkers.place_name(GameView.parse(_body(0)), TOWN), "Thistlecombe")
 
 
 ## The map writes those numbers while hexes are big enough to read them, and none when far out or
