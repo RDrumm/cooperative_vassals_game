@@ -72,7 +72,7 @@ const TOWNS_WORLD = new WorldMap({
 /** Every field a view may carry. A new field fails the tests until the designer's table says who may see it. */
 const VIEW_KEYS = ["buildings", "builds", "clockPaused", "clockSpeed", "fights", "frozenSeats", "intel", "inviteCode", "isHost", "kickVotes", "losses", "map", "messages", "refreshIntervalMs", "requestChoices", "revision", "seat", "sendQueue", "serverTime", "supply", "towns", "training", "units", "upkeep", "vision", "wagons"];
 const UNITS_KEYS = ["allies", "bearers", "builders", "enemies", "otherBuilders", "others", "own"];
-const MAP_KEYS = ["damaged", "damagedPlaces", "deposits", "edges", "places", "spaces", "terrain", "version"];
+const MAP_KEYS = ["buildAreas", "damaged", "damagedPlaces", "deposits", "edges", "places", "spaces", "terrain", "version"];
 const UNIT_KEYS = ["id", "kind", "space", "travel"];
 /** A Soldier's entry also says how it is (#416): the table gives this to its owner and to everyone who sees it. */
 const SOLDIER_KEYS = [...UNIT_KEYS, "fighting", "health", "heldDestination", "maxHealth"].sort();

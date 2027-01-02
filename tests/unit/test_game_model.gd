@@ -29,6 +29,7 @@ func _view_body() -> Dictionary:
 			"edges": [{ "from": "-3,0", "to": "-2,0", "road": null }],
 			"damaged": [],
 			"damagedPlaces": [],
+			"buildAreas": [],
 			"places": {
 				"market": "0,0",
 				"capital": ["0,0"],

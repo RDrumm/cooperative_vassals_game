@@ -255,6 +255,9 @@ var towns: Dictionary[String, int] = { }
 var town_reserved: Dictionary[String, int] = { }
 ## Each town's name by its space (#457): what the map and every text call it, whoever owns it.
 var town_names: Dictionary[String, String] = { }
+## Each seat's building range by seat (#521): the spaces the server says are its own to build
+## from. A seat with none has no entry.
+var build_areas: Dictionary[int, PackedStringArray] = { }
 ## Each hex where a road built to the map edge ends, and the hex that road comes from.
 var road_exits: Dictionary[String, String] = { }
 ## The spaces in this seat's vision; everything else is fogged.
@@ -460,6 +463,8 @@ static func parse(body: Dictionary, known: GameView = null) -> GameView:
 	if not trimmed and not _parse_deposits(view, map_dict.get("deposits")):
 		return null
 	if not _parse_places(view, map_dict.get("places")):
+		return null
+	if not BuildAreas.parse_into(view, map_dict.get("buildAreas")):
 		return null
 	var vision_value: Variant = body.get("vision")
 	var intel_value: Variant = body.get("intel")

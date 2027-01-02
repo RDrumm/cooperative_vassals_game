@@ -105,6 +105,52 @@ async function loadOwnedTowns(client: pg.PoolClient, gameId: string): Promise<To
   return found.rows;
 }
 
+/** The fewest spaces in a straight line from `space` to any of `centres`; Infinity for none. */
+function stepsFrom(map: WorldMap, centres: readonly Town[], space: SpaceId): number {
+  return Math.min(...centres.map((centre) => map.distance(centre.space, space)));
+}
+
+/** The seat whose hold or town is nearest to `space`, or null with a tie between two seats: the space is nobody's. */
+function nearestSeat(map: WorldMap, centres: readonly Town[], space: SpaceId): number | null {
+  const steps = stepsFrom(map, centres, space);
+  const seats = new Set(centres.filter((centre) => map.distance(centre.space, space) === steps).map(({ seat }) => seat));
+  return seats.size === 1 ? ([...seats][0] as number) : null;
+}
+
+/** One seat's building range: every space that is its own to build from, in the map's order. */
+export interface BuildArea {
+  seat: number;
+  spaces: SpaceId[];
+}
+
+/**
+ * Where each seat's building range lies (#521), by the same setting and the same "the closer one's, with a tie nobody's"
+ * as `placeRefusal`: the spaces within `build_range_hexes` of its hold or a town it owns that no other seat is as near
+ * to, the capital left out. Spaces where nothing can be built (the holds and towns themselves) are inside too. By seat,
+ * seats with no space left out. It rests on what every seat knows.
+ */
+export function buildAreas(
+  config: Pick<Ruleset, "build_range_hexes">,
+  map: WorldMap,
+  towns: readonly Town[],
+): BuildArea[] {
+  const centres = [...map.places.holds, ...towns];
+  const capital = new Set(map.places.capital);
+  const areas = new Map<number, SpaceId[]>();
+  for (const space of map.spaces) {
+    if (capital.has(space) || stepsFrom(map, centres, space) > config.build_range_hexes) {
+      continue;
+    }
+    const seat = nearestSeat(map, centres, space);
+    if (seat !== null) {
+      const spaces = areas.get(seat) ?? [];
+      spaces.push(space);
+      areas.set(seat, spaces);
+    }
+  }
+  return [...areas].sort(([a], [b]) => a - b).map(([seat, spaces]) => ({ seat, spaces }));
+}
+
 /**
  * Why `seat` may not put a building of `kind` on `space`, or null. It rests on the map, the holds and who owns which
  * town, all of which every seat knows. What stands there already is the caller's to check.
@@ -142,17 +188,12 @@ export function placeRefusal(
     }
     return null;
   }
-  const nearest = (mine: boolean): number =>
-    Math.min(
-      ...places.holds.filter((hold) => (hold.seat === seat) === mine).map((hold) => map.distance(hold.space, space)),
-      ...towns.filter((town) => (town.seat === seat) === mine).map((town) => map.distance(town.space, space)),
-    );
-  const own = nearest(true);
-  if (own > config.build_range_hexes) {
+  const centres = [...places.holds, ...towns];
+  if (stepsFrom(map, centres.filter((centre) => centre.seat === seat), space) > config.build_range_hexes) {
     return new AppError(409, "out_of_range", "That is too far from your hold and towns.");
   }
   // The space is the closer one's, and with a tie nobody's (designer, 2026-12-27).
-  if (nearest(false) <= own) {
+  if (nearestSeat(map, centres, space) !== seat) {
     return new AppError(409, "contested_space", "Another player is just as near to that space.");
   }
   return null;

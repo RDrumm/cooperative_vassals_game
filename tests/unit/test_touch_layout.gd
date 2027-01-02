@@ -60,6 +60,7 @@ func _game_screen(frame: Control, supply: Array[Dictionary] = []) -> GameScreen:
 			"edges": [],
 			"damaged": [],
 			"damagedPlaces": [],
+			"buildAreas": [],
 			"places": { "market": "", "capital": [], "holds": [], "towns": [], "roadExits": [] },
 		},
 		"units": {

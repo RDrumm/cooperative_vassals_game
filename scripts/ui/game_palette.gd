@@ -173,6 +173,12 @@ const FULL_INTEL := Color("ffe633")
 const LOST_BEARER := Color("9e9ea3")
 const LETTER := Color("fbf4e2")
 
+## How much of the owner's colour lies over a building range (#521). Black is the darker shade,
+## laid on thicker, because black at the others' strength hardly shows.
+const RANGE_TINT := 0.13
+const BLACK_RANGE_TINT := 0.195
+const BLACK_SEAT := 1
+
 ## The enemies and what is dangerous.
 const ENEMY_DARK := Color("6e1214")
 const ENEMY := Color("d62a24")
@@ -244,6 +250,23 @@ static func player(seat: int) -> Array[Color]:
 ## The colour a player's things are drawn in: route lines, bearers and progress markers.
 static func player_color(seat: int) -> Color:
 	return player(seat)[2]
+
+
+## What lies over the spaces of a seat's building range.
+static func range_tint(seat: int) -> Color:
+	if posmod(seat, PLAYERS.size()) == BLACK_SEAT:
+		return Color(player(seat)[1], BLACK_RANGE_TINT)
+	return Color(player_color(seat), RANGE_TINT)
+
+
+## The line around a seat's building range: a black player's is near black.
+static func range_line(seat: int) -> Color:
+	return player(seat)[0] if posmod(seat, PLAYERS.size()) == BLACK_SEAT else player_color(seat)
+
+
+## What the line lies on: dark, and for a black player light grey.
+static func range_rim(seat: int) -> Color:
+	return player(seat)[3] if posmod(seat, PLAYERS.size()) == BLACK_SEAT else INK
 
 
 static func menu_of(seat: int) -> Menu:

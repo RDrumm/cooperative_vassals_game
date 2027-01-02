@@ -20,6 +20,8 @@ var center := Vector2.ZERO
 ## The pixels at the bottom of `area` that something is drawn over (the order row): the map can be
 ## dragged that much past its lower edge, so the hexes under it can be brought into view.
 var covered_bottom: float = 0.0
+## The hex size the view opened at (`open_on`), 0 before.
+var opened_size: float = 0.0
 
 
 ## Starts zoomed out, with the whole map in view.
@@ -105,6 +107,13 @@ func open_on(point: Vector2, hexes_across: float) -> void:
 	var shorter := minf(area.size.x, area.size.y)
 	hex_size = shorter / (hexes_across * MapLayout.SQRT3)
 	center_on(point)
+	opened_size = hex_size
+
+
+## Whether the hexes are now at most `share` of their size at the opening view: zoomed out at
+## least that far. It does not depend on the area, so resizing the map changes nothing.
+func zoomed_out_past(share: float) -> bool:
+	return is_valid() and hex_size <= opened_size * share
 
 
 ## Puts a unit point in the middle of the area, as far as the limits allow.

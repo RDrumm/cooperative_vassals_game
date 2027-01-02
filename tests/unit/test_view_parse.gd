@@ -56,6 +56,7 @@ func _numbers() -> Array[Array]:
 	for key: String in ["level", "maxLevel"]:
 		paths.append(["map", "damagedPlaces", 0, key])
 	paths.append(["map", "places", "holds", 0, "seat"])
+	paths.append(["map", "buildAreas", 0, "seat"])
 	paths.append(["map", "places", "towns", 0, "reservedFor"])
 	paths.append(["intel", 0, "level"])
 	paths.append(["frozenSeats", 0, "seat"])
@@ -128,6 +129,8 @@ func _arrays() -> Array[Array]:
 		["map", "places", "holds"],
 		["map", "places", "towns"],
 		["map", "places", "roadExits"],
+		["map", "buildAreas"],
+		["map", "buildAreas", 0, "spaces"],
 		["units", "bearers"],
 		["units", "others"],
 		["units", "own"],
@@ -249,6 +252,7 @@ func test_rejects_a_bad_entry_in_any_list() -> void:
 	for path: Array in lists:
 		var entry_values: Array = [null, 5, true, "x", []]
 		var strings: Array[Array] = [["map", "spaces"], ["map", "places", "capital"]]
+		strings.append(["map", "buildAreas", 0, "spaces"])
 		strings.append_array([["vision"], ["map", "damaged"]])
 		if path in strings:
 			entry_values = [null, 5, true, [], { }]
@@ -363,6 +367,7 @@ func test_copies_each_checked_field() -> void:
 		],
 		"damaged": ["s2"],
 		"damagedPlaces": [{ "space": "s1", "kind": "building", "level": 64, "maxLevel": 65 }],
+		"buildAreas": [],
 		"places": {
 			"market": "s2",
 			"capital": ["s2", "s1"],

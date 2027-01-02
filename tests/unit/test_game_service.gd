@@ -52,6 +52,7 @@ func _view_result(revision: int, server_time: int = 1000) -> ApiResult:
 				"edges": [],
 				"damaged": [],
 				"damagedPlaces": [],
+				"buildAreas": [],
 				"places": { "market": "", "capital": [], "holds": [], "towns": [], "roadExits": [] },
 			},
 			"units": {

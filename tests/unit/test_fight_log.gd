@@ -67,6 +67,7 @@ func _view_result() -> ApiResult:
 				"edges": [],
 				"damaged": [],
 				"damagedPlaces": [],
+				"buildAreas": [],
 				"places": {
 					"market": "a2",
 					"capital": [],

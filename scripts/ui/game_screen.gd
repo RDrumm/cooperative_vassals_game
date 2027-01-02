@@ -99,6 +99,7 @@ var start_inbox_expanded := false
 var _poller: ViewPoller
 var _draft := MessageDraft.new()
 var _map: MapView
+var _borders: MapBorders
 var _loss_notice: LossNotice
 var _loss_marks: MapLossMarks
 var _loss_info: LossInfo
@@ -275,6 +276,9 @@ func _build() -> void:
 	_map.order = _orders
 	_map.space_tapped.connect(_on_space_tapped)
 	root.add_child(_map)
+	# The building ranges lie over all the map draws; everything added to it after them lies over them.
+	_borders = MapBorders.new(_map)
+	_map.add_child(_borders)
 	# The badge floats over the map's top-left corner and covers the hexes under it; taps on the
 	# button do not reach the map, taps elsewhere do.
 	_inbox_badge = Button.new()
@@ -438,7 +442,8 @@ func _build_order_overlay() -> void:
 	overlay.visibility_changed.connect(_update_covered_bottom)
 	_order_bar.visibility_changed.connect(_update_order_overlay)
 	_map.add_child(overlay)
-	_map.move_child(overlay, 0)
+	# Under the buttons, but over the building ranges, which are part of the map.
+	_map.move_child(overlay, _borders.get_index() + 1)
 
 
 ## Puts the order row under the lists while they show and over the map while they do not.

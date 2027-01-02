@@ -11,6 +11,8 @@
  *
  * Nothing about the world outside a seat's vision is shown to it, apart from:
  * - every town's name (`map.places.towns`, #457), the unclaimed outer towns included;
+ * - where each seat's building range lies (`map.buildAreas`, #521): it follows from the holds and who owns which town,
+ *   both public;
  * - every space and road, with its terrain and current condition, which roads are damaged (`map.damaged`, #421) and
  *   which towns and buildings, and how far (`map.damagedPlaces`, #507; design: infrastructure damage is public): not
  *   when or by what. What a raid took is in the owner's `losses` alone;
@@ -97,8 +99,8 @@ import type pg from "pg";
 import { GameClock } from "./clock.ts";
 import { queryVisibleMessages } from "./bearers.ts";
 import type { JobKind } from "./builders.ts";
-import { BUILDING_OUTPUT, buildCapMs, buildCost, buildMs, buildingOutput } from "./buildings.ts";
-import type { BuildingKind } from "./buildings.ts";
+import { BUILDING_OUTPUT, buildAreas, buildCapMs, buildCost, buildMs, buildingOutput } from "./buildings.ts";
+import type { BuildArea, BuildingKind } from "./buildings.ts";
 import type { DepositKind } from "./deposits.ts";
 import type { MessageView } from "./bearers.ts";
 import { walkedMs } from "./noncombatants.ts";
@@ -345,6 +347,7 @@ export type ViewConfig = Pick<
   | "town_line_storage"
   | "town_request_amount"
   | "building_build_hours"
+  | "build_range_hexes"
   | "building_output_amount"
   | `build_cost_${BuildingKind}_wood`
   | "send_queue_limit"
@@ -695,6 +698,8 @@ export interface SeatView {
     damagedPlaces: { space: SpaceId; kind: "town" | "building"; level: number; maxLevel: number }[];
     /** The market, the capital and every seat's holds and towns: public like terrain and roads (2026-12-16). */
     places: PlacesView;
+    /** Where each seat's building range lies, the same for every seat (`buildAreas`). */
+    buildAreas: BuildArea[];
   };
   units: {
     own: OwnUnitView[];
@@ -1068,6 +1073,7 @@ export function buildView(snapshot: WorldSnapshot, seat: number): SeatView {
       deposits: snapshot.map.deposits,
       edges: currentEdges(snapshot.map, snapshot.roads),
       places: placesOf(snapshot),
+      buildAreas: buildAreas(snapshot.config, snapshot.map, snapshot.townOwners),
       damaged: snapshot.map.spaces.filter((space) => snapshot.damaged.has(space)),
       // Field by field, as for enemies.
       damagedPlaces: snapshot.map.spaces.flatMap((at) =>
