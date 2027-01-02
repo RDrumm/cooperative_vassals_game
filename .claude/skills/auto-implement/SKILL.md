@@ -98,6 +98,7 @@ IMPLEMENTER BRIEF (step 2 of "The run" adds lines to it)
 - Then read AGENTS.md, then the sections of docs/design.md and docs/architecture.md the issue names.
 - Implement issue #<N>: do the Must items and stop. No Should items, nothing out of scope. Do not guess at open design
   questions.
+- For work on what the player sees, read `docs/ui-guide.md` (layout and behaviour) and `docs/style.md` (look).
 - Add tests with the change, run lint and the targeted tests, and open a PR whose body contains `Closes #<N>`.
 - Do only this issue's items. If you notice a worthwhile extra, do not add it to the PR: open or extend the task's
   `-S` issue as AGENTS.md describes ("Musts and Shoulds are separate issues") and mention it in the PR body.
@@ -124,7 +125,10 @@ reverse or that affects other tasks. That means one of:
 - concurrency or delivery semantics (at-most-once or at-least-once, locking, ordering);
 - adopting a new dependency, library, plugin or external service;
 - a choice that another issue named in the issue body or docs/roadmap.md will depend on.
-Anything else it simply builds. The orchestrator asks the designer; nobody else answers it.
+Anything else it simply builds, except on the screen: where something goes and how it looks is decided by the mock-up
+step ("Screen changes"). If the chosen mock-up cannot be built as drawn, that is a `QUESTION:` too. So is having to place
+something new, or move something, when your brief has no mock-up.
+The orchestrator asks the designer; nobody else answers it.
 Whether or not a question was needed, the PR body's "What changed" has a one-line `Design:` bullet with the choice and
 why. Example (PR 136, push dispatcher): "Design: stays at-most-once. At-least-once (delete after send) would risk
 duplicate pushes after a crash, so it was not chosen."
@@ -324,7 +328,7 @@ one waiting for the designer's merge): if starting would make a third, wait as u
 1. Questions first: before any subagent writes code, read the issue for "Ask first" or open choices and ask the designer
    those at once, while they are still at the screen. If a question needs figures, the implementer gets those first and
    asks before building the rest. Other questions are asked when you reach them. While a question is open, work that
-   does not depend on the answer goes on.
+   does not depend on the answer goes on. If the issue changes the screen, do "Screen changes" below before step 2.
 2. Run the FRESHNESS CHECK. Start the implementer: Agent, `implementer` (`.claude/agents/implementer.md`, which has
    only the tools the job needs), `isolation: worktree`, `model` per the implementer row of SESSION MODELS. If the Agent
    tool does not offer `implementer`, stop and tell the designer; never use another agent instead. If it runs in the background, end your turn and wait for its
@@ -350,10 +354,12 @@ one waiting for the designer's merge): if starting would make a third, wait as u
 4. On `DONE:`, check it yourself: `gh pr view` for the body (it must contain `Closes #<N>`; a report is not proof), and
    read the whole diff (`gh pr diff`) against the issue's Must and Out-of-scope lists. That is a sanity check, not the
    independent review.
-5. Code review beside CI: without waiting for CI, invoke the `review-pr` skill with the Skill tool (skill `review-pr`).
+5. Code review beside CI (with mock-ups, only once the designer approved the built screen, see "Screen changes"):
+   without waiting for CI, invoke the `review-pr` skill with the Skill tool (skill `review-pr`).
    Its args are the PR number first, then the checks its prompt leaves out (the PR against issue #<N>'s Must / Should /
    Out-of-scope lists; only this issue's items; each finding labelled "fix in this PR" or "candidate review item"; for
-   security-control work, point 3 of "SECURITY-CONTROL WORK") and the HEAVY RUNS rules. It must run forked as
+   security-control work, point 3 of "SECURITY-CONTROL WORK"; for work on what the player sees, the PR against
+   `docs/ui-guide.md`) and the HEAVY RUNS rules. It must run forked as
    `pr-reviewer`. If it is refused or its result does not say "forked execution", stop and tell the designer; never
    review by hand (they can type `/review-pr <pr>` in your chat, which counts).
    Record the review, because the reviewer cannot write: the full report as a PR comment (`gh pr comment`), then the
@@ -378,6 +384,34 @@ one waiting for the designer's merge): if starting would make a third, wait as u
    give it the source issue's GitHub milestone, and link it in the PR body. Exception (AGENTS.md, "Use GitHub
    Milestones"): a bug or missing feature found in a Balance and tuning issue goes to a roadmap milestone instead.
 
+## Screen changes
+For an issue that changes the screen, ask the designer before starting whether it needs mock-ups, with your
+recommendation. It does when something new appears on screen (button, panel, notice, map mark) or something moves or
+works differently. It is skipped only when it stays in place and behaves the same: wording, spacing, colour, icon art.
+With mock-ups, no implementer starts (a server one included) until the choice is recorded:
+1. Screen questions: when the player needs this, what they do next, where they would look for it, and how much it should
+   draw attention. Ask one at a time; skip what the issue already answers.
+2. Mock-ups. Create `mockups/<N>/` next to the queue file first. You never draw: start a separate subagent (Agent, `implementer`, `isolation: worktree`, `model` per the
+   implementer row of SESSION MODELS). Its brief, instead of the IMPLEMENTER BRIEF: the issue number and the answers;
+   `git fetch origin`, then `git switch --detach origin/main`; read `docs/ui-guide.md` and `docs/style.md`; take a real
+   phone-size picture of the game's screen and draw 2 or 3 mock-ups over it that look like the game (its theme, font and
+   art), side by side in one image; save the pictures in `mockups/<N>/` (give the full path); change no tracked file and
+   open no PR; the HEAVY RUNS rules. This brief and the implementer's both say: if writing there is refused, save the
+   pictures untracked in your own worktree, create an untracked `KEEP-WORKTREE` there and report the path.
+3. Show the image with `SendUserFile` (publish and commit nothing). The designer chooses one or asks for another try.
+   Each further try is a fresh mock-up subagent with the same brief plus the earlier pictures' paths and the designer's
+   words.
+4. Before any code is written, record on the issue as a comment the choice, and what was dropped with the reason. Every
+   implementer brief from then on has the choice and the mock-up's file path.
+5. The designer's look: the implementer's brief also says to save real pictures of the built screen in the same folder,
+   beside the chosen mock-up in one image, before `DONE:`. After step 4 of "The run", show it with `SendUserFile` and
+   start no review (code or security) until the designer approves. Changes they ask for go to the same implementer
+   first, then new pictures. If a fix round changes what they approved on screen, they get a new picture and approve it
+   before "ready for merge".
+
+New feedback from the designer about layout or behaviour: ask them whether it becomes a rule in `docs/ui-guide.md`. On a
+yes, the implementer adds it in the same PR.
+
 ## Server, then client
 Only for a run with "implementers: server, then client". The same branch and the same PR hold both parts, and the two
 implementers never run at the same time.
@@ -391,6 +425,8 @@ implementers never run at the same time.
   private), then run the FRESHNESS CHECK and start a fresh implementer as in step 2 of "The run". Its brief is the one
   under "Replacing a lost implementer", with: "Do the client part", the handover word for word, and "the PR you open
   covers both parts, and its body contains `Closes #<N>`". It may change the server where the client part needs it.
+- With mock-ups ("Screen changes"), they come before the server implementer; the pictures of the built screen and the
+  designer's look come after the client implementer's `DONE:`.
 - Review fixes and red CI go to the client implementer. The server implementer is not resumed after its handover.
 - A lost implementer is replaced for the same part: before the handover, the replacement does the server part and ends
   with `HANDOVER:`; after it, the replacement's brief carries the handover.
@@ -462,7 +498,8 @@ Never merge and never enable auto-merge. The merge is the designer's decision.
 When the designer says it is merged: run the FRESHNESS CHECK, confirm the issue is closed, send `GO` as below, tell the
 orchestrators of the queue's other open PRs to update their branch from `main` and read CI again, and remove your own
 implementers' worktrees (a split run has two): delete its `KEEP-WORKTREE` file, then `git worktree remove` (without `--force`; if it refuses,
-leave it and say so). Also remove the security reviewer's and the finding check's worktrees if `git worktree list`
+leave it and say so). Do the same for mock-up subagents' worktrees still listed; pictures saved in any of these
+worktrees are deleted with `KEEP-WORKTREE`. Also remove the security reviewer's and the finding check's worktrees if `git worktree list`
 still shows them, without `--force`. Then see "The Archive button", and before you show it, move the finished issues'
 lines out of the queue file as under "The queue file".
 

@@ -97,6 +97,8 @@ Correctness and safety
 - Anything that changes or deletes user data (restore, reset, migration). Is the old data kept?
 - Anything that is correct only while an assumption holds (one instance, a trusted proxy header,
   a writable folder). Is the assumption stated and checked?
+Screen (only when the PR changes what the player sees)
+- Check it against `docs/ui-guide.md`; a broken rule is a finding (a rule marked as a goal is low at most).
 Project rules (from AGENTS.md)
 - Every change has tests; GDScript is fully typed; lint is clean; the PR body has "Closes #N".
 - Any other layout or workflow rules AGENTS.md states.

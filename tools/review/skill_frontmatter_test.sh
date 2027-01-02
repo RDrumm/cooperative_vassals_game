@@ -8,7 +8,8 @@
 # the security review of a security-sensitive issue, which stays on the Opus family (#433), and that an orchestrator
 # chat ends with the app's Archive button (#514). Checks the token savings (#535): the implementer agent and its short tool
 # list, the short queue file, and the separate server and client implementers. Checks that a second implementer takes over
-# a branch in its own worktree, after the branch is freed (#581).
+# a branch in its own worktree, after the branch is freed (#581). Checks the steps for an issue that changes the screen
+# (#601): screen questions, mock-ups before code, the designer's look before the review, and the rule in AGENTS.md.
 # Also checks the checks themselves by feeding them broken copies, which must fail.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -376,6 +377,33 @@ rules=(
 	'ORCHESTRATOR~Wait for both reviews'
 	'ORCHESTRATOR~For a `security-sensitive` issue the security review block must exist'
 	'ORCHESTRATOR~with `--security-sensitive` for such an issue'
+	# An issue that changes the screen (#601): screen questions, mock-ups before code, the designer's look.
+	'SHARED RULES~where something goes and how it looks is decided by the mock-up step'
+	'ORCHESTRATOR~If the issue changes the screen, do "Screen changes" below before step 2'
+	'ORCHESTRATOR~ask the designer before starting whether it needs mock-ups, with your recommendation'
+	'ORCHESTRATOR~something new appears on screen (button, panel, notice, map mark) or something moves or works differently'
+	'ORCHESTRATOR~skipped only when it stays in place and behaves the same: wording, spacing, colour, icon art'
+	'ORCHESTRATOR~no implementer starts (a server one included) until the choice is recorded'
+	'ORCHESTRATOR~when the player needs this, what they do next, where they would look for it, and how much it should draw attention'
+	'ORCHESTRATOR~skip what the issue already answers'
+	'ORCHESTRATOR~You never draw: start a separate subagent'
+	'ORCHESTRATOR~take a real phone-size picture of the game'\''s screen and draw 2 or 3 mock-ups over it'
+	'ORCHESTRATOR~The designer chooses one or asks for another try'
+	'ORCHESTRATOR~Before any code is written, record on the issue as a comment the choice, and what was dropped with the reason'
+	'ORCHESTRATOR~Every implementer brief from then on has the choice and the mock-up'\''s file path'
+	'ORCHESTRATOR~save real pictures of the built screen'
+	'ORCHESTRATOR~start no review (code or security) until the designer approves'
+	'ORCHESTRATOR~Changes they ask for go to the same implementer first, then new pictures'
+	'ORCHESTRATOR~with mock-ups, only once the designer approved the built screen'
+	'ORCHESTRATOR~With mock-ups ("Screen changes"), they come before the server implementer'
+	'ORCHESTRATOR~beside the chosen mock-up in one image'
+	'ORCHESTRATOR~After step 4 of "The run", show it with `SendUserFile`'
+	'ORCHESTRATOR~Each further try is a fresh mock-up subagent with the same brief plus the earlier pictures'\'' paths'
+	'ORCHESTRATOR~Create `mockups/<N>/` next to the queue file first'
+	'ORCHESTRATOR~if writing there is refused, save the pictures untracked in your own worktree'
+	'ORCHESTRATOR~Do the same for mock-up subagents'\'' worktrees still listed'
+	'SHARED RULES~So is having to place something new, or move something, when your brief has no mock-up'
+	'ORCHESTRATOR~If a fix round changes what they approved on screen, they get a new picture and approve it before "ready for merge"'
 	'review~MUTANT RUNS. A review makes these and no others'
 	'review~does NOT run the whole saved list'
 	'review~does NOT sweep the diff with new mutants'
@@ -503,6 +531,34 @@ for want in "${retired[@]}"; do
 done
 sed 's/^# ORCHESTRATOR SESSION /# SOME SESSION /' "$auto" > "$tmp/nopart.md"
 expect_routes "orchestrator heading gone" fail "$skill" "$tmp/nopart.md" "no part 'ORCHESTRATOR'"
+
+# --- the screen rule in AGENTS.md (#601) ---
+agents_md="$here/../../AGENTS.md"
+
+# Returns 0 when AGENTS.md says an issue that changes the screen holds the four answers or lists them under "Ask first".
+check_screen_rule() { # check_screen_rule <AGENTS.md file>
+	local want
+	fold_file "$1"
+	for want in 'An issue that changes the screen says how the player meets it' \
+		'when they need this, what they do next, where they would look for it and how much it should draw attention' \
+		'The issue contains these answers or lists them under "Ask first"'; do
+		[[ "$folded_text" == *"$want"* ]] || { why="AGENTS.md lacks '$want'"; return 1; }
+	done
+	return 0
+}
+
+expect_screen() { # expect_screen <description> <pass|fail> <file> [text of the failure]
+	why=""
+	if check_screen_rule "$3"; then got=pass; else got=fail; fi
+	if [[ "$got" == "$2" && "$why" == *"${4:-}"* ]]; then echo "ok: $1"; else echo "FAIL: $1 (expected $2, got $got) $why"; fail=1; fi
+}
+
+expect_screen "the real AGENTS.md screen rule" pass "$agents_md"
+fold_file "$agents_md"; agents_folded="$folded_text"
+for want in 'says how the player meets it' 'how much it should draw attention' 'lists them under "Ask first"'; do
+	printf '%s\n' "${agents_folded//"$want"/}" > "$tmp/agents.md"
+	expect_screen "AGENTS.md without '$want'" fail "$tmp/agents.md" "AGENTS.md lacks"
+done
 
 # --- the implementer agent (#535) ---
 impl="$here/../../.claude/agents/implementer.md"
