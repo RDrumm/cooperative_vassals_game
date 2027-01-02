@@ -4,6 +4,8 @@
  */
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { createPool, DEFAULT_LIMITS } from "../src/db.ts";
 import { MIGRATIONS_DIR, runMigrations } from "../src/migrate.ts";
 import { FakeWallClock } from "../src/world/clock.ts";
 import { createGame } from "../src/world/game.ts";
@@ -14,7 +16,7 @@ import { drawTownNames, loadTownNames, nameUnnamedTowns } from "../src/world/tow
 import type { TownName } from "../src/world/town-name-store.ts";
 import { TOWN_NAMES } from "../src/world/town-names.ts";
 import { loadView } from "../src/world/view.ts";
-import { createTestDatabase } from "./helpers.ts";
+import { createTestDatabase, testDatabaseUrl } from "./helpers.ts";
 import type { TestDatabase } from "./helpers.ts";
 
 describe("the written list of town names", () => {
@@ -101,5 +103,59 @@ describe("town names of a game", () => {
 
     await nameUnnamedTowns(db.pool);
     assert.deepEqual(await sorted(older), given);
+  });
+
+  /**
+   * Guards the server start against old stored maps: one without outer towns gets its starting towns named, and one
+   * that cannot be named at all is reported and left, while the other games are still named.
+   */
+  it("names what it can of older maps and goes on past one it cannot", async (t) => {
+    const broken = await createGame(db.pool, wall, { seed: 5 });
+    const noOuter = await createGame(db.pool, wall, { seed: 6 });
+    const good = await createGame(db.pool, wall, { seed: 7 });
+    await db.pool.query("DELETE FROM town_names");
+    // A stored map cannot be changed; these stand for maps written in an earlier shape.
+    await db.pool.query("ALTER TABLE game_maps DISABLE TRIGGER USER");
+    await db.pool.query("UPDATE game_maps SET map = map - 'domains' WHERE game_id = $1", [broken]);
+    await db.pool.query(
+      `UPDATE game_maps SET map = jsonb_set(map, '{domains}',
+         (SELECT jsonb_agg(domain - 'outerTowns') FROM jsonb_array_elements(map -> 'domains') AS domain))
+       WHERE game_id = $1`,
+      [noOuter],
+    );
+    const warn = t.mock.method(console, "warn", () => undefined);
+
+    await nameUnnamedTowns(db.pool);
+    assert.equal((await sorted(broken)).length, 0);
+    assert.equal((await sorted(noOuter)).length, 8);
+    assert.equal((await sorted(good)).length, 16);
+    assert.equal(warn.mock.callCount(), 1);
+    assert.ok(String(warn.mock.calls[0]?.arguments[0]).includes(broken));
+  });
+
+  /** Guards the server start against a game row locked from outside: naming waits past the pool's lock limit. */
+  it("waits for a locked game instead of failing the start", async () => {
+    const id = await createGame(db.pool, wall, { seed: 5 });
+    await db.pool.query("DELETE FROM town_names");
+    const url = new URL(testDatabaseUrl());
+    url.searchParams.set("options", `-c search_path=${db.schema}`);
+    const impatient = createPool(url.toString(), () => undefined, { ...DEFAULT_LIMITS, lockWaitMs: 200, statementMs: 200 });
+    const holder = await db.pool.connect();
+    try {
+      await holder.query("BEGIN");
+      await holder.query("SELECT 1 FROM games WHERE id = $1 FOR UPDATE", [id]);
+      let done = false;
+      const naming = nameUnnamedTowns(impatient).then(() => {
+        done = true;
+      });
+      await sleep(1_000);
+      assert.equal(done, false);
+      await holder.query("COMMIT");
+      await naming;
+      assert.equal((await sorted(id)).length, 16);
+    } finally {
+      holder.release(true);
+      await impatient.end();
+    }
   });
 });

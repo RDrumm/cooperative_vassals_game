@@ -174,6 +174,8 @@ describe("a place on a letter", () => {
           await copyFile(join(MIGRATIONS_DIR, name), join(earlier, name));
         }
       }
+      // `createGame` names the towns, so that table is there too.
+      await copyFile(join(MIGRATIONS_DIR, "0044_town_names.sql"), join(earlier, "0044_town_names.sql"));
       await runMigrations(old.pool, earlier);
       const oldGame = await createGame(old.pool, wall, { map: FIXTURE_MAP, seed: 1 });
       await old.pool.query(
